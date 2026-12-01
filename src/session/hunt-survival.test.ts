@@ -27,7 +27,13 @@ test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生�
     positions: { player: { x: 368, y: 400 }, monsters: { 1: position } },
     intent: {},
   };
-  const warning = advanceHunt({ ...second.state, health: 3 }, 0, threatened, noDrop);
+  const provoke = { ...threatened, intent: { basicAttack: true } };
+  const warning = advanceHunt(
+    { ...second.state, health: 3, basicCooldownMs: 0 },
+    0,
+    provoke,
+    noDrop,
+  );
   const fatal = advanceHunt(warning.state, 500, threatened, noDrop);
   session.dispatch({ type: "hunt-events", events: fatal.events });
 

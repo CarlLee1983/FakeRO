@@ -1,0 +1,84 @@
+import type { HuntFrame, HuntMonster, HuntState, Rng } from "./hunt";
+import { meadow, type Point } from "./meadow";
+
+export type Wander =
+  | { readonly phase: "walk"; readonly remainingMs: number; readonly direction: Point }
+  | { readonly phase: "pause"; readonly remainingMs: number };
+
+/** 被動怪在被角色命中前（激怒前）的狀態。 */
+export function isUnprovoked(monster: HuntMonster): boolean {
+  return monster.kind.temperament === "passive" && !monster.provoked;
+}
+
+export function wanderVelocity(monster: HuntMonster): Point {
+  if (monster.kind.temperament !== "passive" || monster.wander?.phase !== "walk") {
+    return { x: 0, y: 0 };
+  }
+  const { speed } = monster.kind.wander;
+  const { direction } = monster.wander;
+  return { x: direction.x * speed, y: direction.y * speed };
+}
+
+function startPause(monster: HuntMonster, rng: Rng): HuntMonster {
+  if (monster.kind.temperament !== "passive") {
+    return monster;
+  }
+  const rules = monster.kind.wander;
+  const remainingMs = rules.pauseMinMs + rng.next() * (rules.pauseMaxMs - rules.pauseMinMs);
+  return { ...monster, wander: { phase: "pause", remainingMs } };
+}
+
+function startWalk(monster: HuntMonster, position: Point, rng: Rng): HuntMonster {
+  const zone = meadow.spawnZones.find(({ id }) => id === monster.spawnZoneId);
+  if (monster.kind.temperament !== "passive" || !zone) {
+    return monster;
+  }
+  const rules = monster.kind.wander;
+  // 目標點取自補生區內縮 edgeMargin 之後的範圍，直線走過去不會離開補生區。
+  const target = {
+    x: zone.x + rules.edgeMargin + rng.next() * (zone.width - rules.edgeMargin * 2),
+    y: zone.y + rules.edgeMargin + rng.next() * (zone.height - rules.edgeMargin * 2),
+  };
+  const x = target.x - position.x;
+  const y = target.y - position.y;
+  const distance = Math.hypot(x, y);
+  if (distance === 0) {
+    return startPause(monster, rng);
+  }
+  return {
+    ...monster,
+    wander: {
+      phase: "walk",
+      remainingMs: (distance / rules.speed) * 1000,
+      direction: { x: x / distance, y: y / distance },
+    },
+  };
+}
+
+export function advanceWander(
+  state: HuntState,
+  dtMs: number,
+  { positions }: HuntFrame,
+  rng: Rng,
+): HuntState {
+  const monsters = state.monsters.map((monster) => {
+    if (monster.kind.temperament !== "passive") {
+      return monster;
+    }
+    const position = positions.monsters[monster.id];
+    if (monster.health <= 0 || !isUnprovoked(monster)) {
+      return monster.wander ? { ...monster, wander: undefined } : monster;
+    }
+    if (!position) {
+      return monster;
+    }
+
+    const wander = monster.wander;
+    const remainingMs = (wander?.remainingMs ?? 0) - dtMs;
+    if (wander && remainingMs > 0) {
+      return { ...monster, wander: { ...wander, remainingMs } };
+    }
+    return wander?.phase === "pause" ? startWalk(monster, position, rng) : startPause(monster, rng);
+  });
+  return { ...state, monsters };
+}

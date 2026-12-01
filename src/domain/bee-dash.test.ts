@@ -6,10 +6,10 @@ import type { Point } from "./meadow";
 const character = createCharacter();
 const rng = { next: () => 0.5 };
 
-test("四隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短衝", () => {
+test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短衝", () => {
   const initial = createHunt(character);
   const bees = initial.monsters.filter(({ kind }) => kind.id === "thorn-bee");
-  expect(bees).toHaveLength(4);
+  expect(bees).toHaveLength(2);
   const [bee] = bees;
   if (!bee) {
     throw new Error("風車草原缺少刺蜂");

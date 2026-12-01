@@ -390,8 +390,10 @@ export class MeadowScene extends Phaser.Scene {
     const terrain = this.add.graphics();
     terrain.fillStyle(0xa68e65).fillRoundedRect(112, 120, 1376, 960, 180);
     terrain.fillStyle(0x718e5f).fillRoundedRect(288, 252, 1024, 696, 112);
-    terrain.fillStyle(0x8a9e68).fillRoundedRect(344, 292, 676, 144, 56);
-    terrain.fillRoundedRect(552, 766, 648, 144, 56);
+    terrain.fillStyle(0x8a9e68);
+    for (const { x, y, width, height } of meadow.spawnZones) {
+      terrain.fillRoundedRect(x, y, width, height, 40);
+    }
     terrain
       .fillStyle(0x31574a)
       .fillRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);

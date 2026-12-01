@@ -4,6 +4,7 @@ import { damageFor } from "./damage";
 import { type Id, isAtEntrance, type MonsterDefinition, meadow, type Point } from "./meadow";
 import { advancePotion } from "./potion";
 import { advanceRatMelee, type RatMelee } from "./rat-melee";
+import { advanceWander, isUnprovoked, type Wander, wanderVelocity } from "./wander";
 
 export { damageFor } from "./damage";
 
@@ -44,6 +45,9 @@ export interface HuntMonster {
   readonly spawnPosition: Point;
   readonly respawnRemainingMs?: number;
   readonly health: number;
+  /** 被動怪被角色命中後為 true（激怒）；補生後回到未激怒。 */
+  readonly provoked?: boolean;
+  readonly wander?: Wander;
   readonly melee?: RatMelee;
   readonly dash?: BeeDash;
 }
@@ -130,7 +134,10 @@ export function monsterPursuit(monster: HuntMonster, from: Point, player: Point)
     const { facing } = monster.dash;
     return { x: facing.x * monster.kind.dash.speed, y: facing.y * monster.kind.dash.speed };
   }
-  const { noticeRadius, stopDistance, speed } = monster.kind.pursuit;
+  if (monster.health > 0 && isUnprovoked(monster)) {
+    return wanderVelocity(monster);
+  }
+  const { stopDistance, speed } = monster.kind.pursuit;
   const x = player.x - from.x;
   const y = player.y - from.y;
   const distance = Math.hypot(x, y);
@@ -139,7 +146,7 @@ export function monsterPursuit(monster: HuntMonster, from: Point, player: Point)
     monster.melee?.phase === "windup" ||
     monster.dash?.phase === "windup" ||
     isAtEntrance(player) ||
-    distance > noticeRadius ||
+    (monster.kind.temperament === "aggressive" && distance > monster.kind.pursuit.noticeRadius) ||
     distance <= stopDistance
   ) {
     return { x: 0, y: 0 };
@@ -181,11 +188,12 @@ export function advanceHunt(
   const attacks = advancePlayerAttacks(potion.state, dtMs, frame, rng);
   const melee = advanceRatMelee(attacks.state, dtMs, frame);
   const dash = advanceBeeDash(melee.state, dtMs, frame);
+  const wandering = advanceWander(dash.state, dtMs, frame, rng);
   const events = [...potion.events, ...attacks.events, ...melee.events, ...dash.events];
-  const monsters = dash.state.monsters.map((monster) =>
+  const monsters = wandering.monsters.map((monster) =>
     advanceRespawn(monster, dtMs, frame.positions.player, events),
   );
-  return { state: { ...dash.state, monsters }, events };
+  return { state: { ...wandering, monsters }, events };
 }
 
 function advancePlayerAttacks(
@@ -234,7 +242,8 @@ function advancePlayerAttacks(
         drops,
       });
     }
-    return { ...monster, health };
+    const provoked = health > 0 && monster.kind.temperament === "passive";
+    return provoked ? { ...monster, health, provoked, wander: undefined } : { ...monster, health };
   }
 
   if (intent.basicAttack && basicCooldownMs === 0) {

@@ -78,11 +78,11 @@ test("角色在 64px 內自動拾取，且同一件素材只拾取一次", () =>
   expect(advanceWalking(inside.state, 503).events).toEqual([]);
 });
 
-test("草鼠死後滿 6 秒才補生，角色距原位置過近時改在同一區的安全位置補生", () => {
+test("草鼠死後滿 10 秒才補生，角色距原位置過近時改在同一區的安全位置補生", () => {
   const killed = killRat(createHunt(character), 0, noDrop);
-  const nearbyPlayer = { x: 290, y: 365 };
+  const nearbyPlayer = { x: 400, y: 200 };
   const frame = { character, positions: { player: nearbyPlayer, monsters: {} }, intent: {} };
-  const early = advanceHunt(killed.state, 5999, frame, noDrop);
+  const early = advanceHunt(killed.state, 9999, frame, noDrop);
   expect(early.state.monsters[0]?.health).toBe(0);
   expect(early.events).toEqual([]);
 
@@ -94,9 +94,9 @@ test("草鼠死後滿 6 秒才補生，角色距原位置過近時改在同一�
     throw new Error("預期草鼠補生");
   }
   expect(respawn.position.x).toBeGreaterThanOrEqual(380);
-  expect(respawn.position.x).toBeLessThanOrEqual(540);
-  expect(respawn.position.y).toBeGreaterThanOrEqual(325);
-  expect(respawn.position.y).toBeLessThanOrEqual(445);
+  expect(respawn.position.x).toBeLessThanOrEqual(580);
+  expect(respawn.position.y).toBeGreaterThanOrEqual(170);
+  expect(respawn.position.y).toBeLessThanOrEqual(330);
   expect(
     Math.hypot(respawn.position.x - nearbyPlayer.x, respawn.position.y - nearbyPlayer.y),
   ).toBeGreaterThan(200);
@@ -106,10 +106,10 @@ test("整個補生區都在角色 200px 內時，保持死亡直到有安全位�
   const killed = killRat(createHunt(character), 0, noDrop);
   const blocked = advanceHunt(
     killed.state,
-    6000,
+    10_000,
     {
       character,
-      positions: { player: { x: 460, y: 385 }, monsters: {} },
+      positions: { player: { x: 480, y: 250 }, monsters: {} },
       intent: {},
     },
     noDrop,
@@ -127,5 +127,7 @@ test("整個補生區都在角色 200px 內時，保持死亡直到有安全位�
     },
     noDrop,
   );
-  expect(cleared.events).toEqual([{ type: "respawn", target: 0, position: { x: 420, y: 365 } }]);
+  expect(cleared.events).toEqual([
+    { type: "respawn", target: 0, position: { x: 430, y: 170 + 160 / 3 } },
+  ]);
 });

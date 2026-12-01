@@ -33,7 +33,7 @@ const beeDrops = {
   entries: [{ material: beeStinger, chance: 0.4 }],
 } as const satisfies DropTable;
 
-export interface MonsterDefinition {
+interface MonsterBase {
   readonly id: Id<"monster">;
   readonly name: string;
   readonly health: number;
@@ -60,12 +60,30 @@ export interface MonsterDefinition {
     readonly cooldownMs: number;
     readonly multiplier: number;
   };
+}
+
+interface PassiveTemperament {
+  readonly temperament: "passive";
+  readonly wander: {
+    readonly speed: number;
+    readonly pauseMinMs: number;
+    readonly pauseMaxMs: number;
+    readonly edgeMargin: number;
+  };
+  /** 被動怪激怒後不看距離，所以沒有察覺半徑。 */
+  readonly pursuit: { readonly stopDistance: number; readonly speed: number };
+}
+
+interface AggressiveTemperament {
+  readonly temperament: "aggressive";
   readonly pursuit: {
     readonly noticeRadius: number;
     readonly stopDistance: number;
     readonly speed: number;
   };
 }
+
+export type MonsterDefinition = MonsterBase & (PassiveTemperament | AggressiveTemperament);
 
 export const grassRat = {
   id: "grass-rat" as Id<"monster">,
@@ -75,7 +93,9 @@ export const grassRat = {
   defense: 0,
   reward: { baseExperience: 5, jobExperience: 2, money: 1 },
   drops: ratDrops,
-  pursuit: { noticeRadius: 420, stopDistance: 32, speed: 135 },
+  temperament: "passive",
+  wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
+  pursuit: { stopDistance: 32, speed: 135 },
   melee: { range: 40, intervalMs: 1500, windupMs: 500, multiplier: 1 },
 } as const satisfies MonsterDefinition;
 
@@ -87,6 +107,7 @@ export const thornBee = {
   defense: 1,
   reward: { baseExperience: 8, jobExperience: 3, money: 2 },
   drops: beeDrops,
+  temperament: "aggressive",
   pursuit: { noticeRadius: 320, stopDistance: 64, speed: 150 },
   dash: {
     triggerRange: 72,
@@ -104,45 +125,63 @@ export const meadow = {
   name: "風車草原",
   entrance: { x: 80, y: 506, width: 240, height: 188 },
   pickupRadius: 64,
-  respawn: { delayMs: 6000, clearance: 200 },
+  respawn: { delayMs: 10_000, clearance: 200 },
   monsters: [grassRat, thornBee],
   materials: materialCatalog,
   spawnZones: [
     {
-      id: "north-meadow" as Id<"spawn-zone">,
+      id: "northwest-rats" as Id<"spawn-zone">,
       kind: grassRat,
       x: 380,
-      y: 325,
-      width: 160,
-      height: 120,
-      count: 6,
-    },
-    {
-      id: "south-meadow" as Id<"spawn-zone">,
-      kind: grassRat,
-      x: 380,
-      y: 745,
-      width: 160,
-      height: 120,
-      count: 6,
-    },
-    {
-      id: "north-bees" as Id<"spawn-zone">,
-      kind: thornBee,
-      x: 690,
-      y: 310,
-      width: 180,
-      height: 120,
+      y: 170,
+      width: 200,
+      height: 160,
       count: 2,
     },
     {
-      id: "south-bees" as Id<"spawn-zone">,
-      kind: thornBee,
-      x: 650,
-      y: 775,
-      width: 180,
-      height: 120,
+      id: "northeast-rats" as Id<"spawn-zone">,
+      kind: grassRat,
+      x: 1230,
+      y: 170,
+      width: 200,
+      height: 160,
       count: 2,
+    },
+    {
+      id: "southwest-rats" as Id<"spawn-zone">,
+      kind: grassRat,
+      x: 380,
+      y: 830,
+      width: 200,
+      height: 160,
+      count: 2,
+    },
+    {
+      id: "southeast-rats" as Id<"spawn-zone">,
+      kind: grassRat,
+      x: 1000,
+      y: 850,
+      width: 200,
+      height: 160,
+      count: 2,
+    },
+    {
+      id: "east-bees" as Id<"spawn-zone">,
+      kind: thornBee,
+      x: 1250,
+      y: 420,
+      width: 200,
+      height: 160,
+      count: 1,
+    },
+    {
+      id: "southeast-bees" as Id<"spawn-zone">,
+      kind: thornBee,
+      x: 1300,
+      y: 920,
+      width: 200,
+      height: 160,
+      count: 1,
     },
   ],
 } as const;
