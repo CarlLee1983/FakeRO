@@ -1,5 +1,10 @@
 import type { Character } from "./character";
+import { damageFor } from "./damage";
 import { type Id, isAtEntrance, type MonsterDefinition, meadow, type Point } from "./meadow";
+import { advancePotion } from "./potion";
+import { advanceRatMelee, type RatMelee } from "./rat-melee";
+
+export { damageFor } from "./damage";
 
 export const basicAttack = {
   id: "basic-attack" as Id<"skill">,
@@ -14,10 +19,13 @@ export interface HuntMonster {
   readonly spawnZoneId: Id<"spawn-zone">;
   readonly spawnPosition: Point;
   readonly health: number;
+  readonly melee?: RatMelee;
 }
 
 export interface HuntState {
   readonly health: number;
+  readonly potions: number;
+  readonly potionCooldownMs: number;
   readonly lastMovement: Point;
   readonly basicCooldownMs: number;
   readonly monsters: readonly HuntMonster[];
@@ -29,15 +37,19 @@ export interface HuntPositions {
 }
 
 export interface HuntFrame {
-  readonly character: Pick<Character, "attack">;
+  readonly character: Pick<Character, "attack" | "defense" | "maxHealth">;
   readonly positions: HuntPositions;
   readonly intent: {
     readonly movement?: Point;
     readonly basicAttack?: boolean;
+    readonly potion?: boolean;
   };
 }
 
 export type HuntEvent =
+  | { readonly type: "player-hurt"; readonly damage: number }
+  | { readonly type: "player-death" }
+  | { readonly type: "potion-used" }
   | { readonly type: "swing"; readonly facing: Point }
   | { readonly type: "hit"; readonly target: number; readonly damage: number }
   | {
@@ -48,7 +60,7 @@ export type HuntEvent =
       readonly reward: MonsterDefinition["reward"];
     };
 
-export function createHunt(character: Pick<Character, "maxHealth">): HuntState {
+export function createHunt(character: Pick<Character, "maxHealth" | "potions">): HuntState {
   const monsters: HuntMonster[] = [];
   for (const zone of meadow.spawnZones) {
     // Space the initial positions within each zone so the monsters have room to move.
@@ -68,14 +80,12 @@ export function createHunt(character: Pick<Character, "maxHealth">): HuntState {
 
   return {
     health: character.maxHealth,
+    potions: character.potions,
+    potionCooldownMs: 0,
     lastMovement: { x: 1, y: 0 },
     basicCooldownMs: 0,
     monsters,
   };
-}
-
-export function damageFor(attack: number, multiplier: number, defense: number): number {
-  return Math.max(1, Math.floor(attack * multiplier) - defense);
 }
 
 export function monsterPursuit(monster: HuntMonster, from: Point, player: Point): Point {
@@ -85,6 +95,7 @@ export function monsterPursuit(monster: HuntMonster, from: Point, player: Point)
   const distance = Math.hypot(x, y);
   if (
     monster.health <= 0 ||
+    monster.melee?.phase === "windup" ||
     isAtEntrance(player) ||
     distance > noticeRadius ||
     distance <= stopDistance
@@ -96,6 +107,20 @@ export function monsterPursuit(monster: HuntMonster, from: Point, player: Point)
 }
 
 export function advanceHunt(
+  previous: HuntState,
+  dtMs: number,
+  frame: HuntFrame,
+): { state: HuntState; events: readonly HuntEvent[] } {
+  if (previous.health <= 0) {
+    return { state: previous, events: [] };
+  }
+  const potion = advancePotion(previous, dtMs, frame);
+  const attacks = advanceBasicAttack(potion.state, dtMs, frame);
+  const melee = advanceRatMelee(attacks.state, dtMs, frame);
+  return { state: melee.state, events: [...potion.events, ...attacks.events, ...melee.events] };
+}
+
+function advanceBasicAttack(
   previous: HuntState,
   dtMs: number,
   { character, positions, intent }: HuntFrame,

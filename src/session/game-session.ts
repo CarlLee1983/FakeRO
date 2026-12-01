@@ -36,6 +36,10 @@ export class GameSession {
           for (const event of command.events) {
             if (event.type === "kill") {
               character = gainHuntReward(character, event.reward);
+            } else if (event.type === "potion-used" && character.potions > 0) {
+              character = { ...character, potions: character.potions - 1 };
+            } else if (event.type === "player-death") {
+              map = "town";
             }
           }
         }

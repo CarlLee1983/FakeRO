@@ -30,9 +30,11 @@ export class MeadowScene extends Phaser.Scene {
     Phaser.Types.Physics.Arcade.ImageWithDynamicBody
   >();
   private monsterHealth!: Phaser.GameObjects.Graphics;
+  private ratTelegraphs!: Phaser.GameObjects.Graphics;
   private swing!: Phaser.GameObjects.Graphics;
   private hunt!: HuntState;
   private hud!: HuntHud;
+  private potionPressed = false;
   private keyboard?: Record<
     "up" | "left" | "down" | "right" | "basicAttack",
     Phaser.Input.Keyboard.Key
@@ -79,8 +81,9 @@ export class MeadowScene extends Phaser.Scene {
       this.physics.add.collider(monsters, wall);
     }
 
+    this.potionPressed = false;
     const keyboard = this.input.keyboard;
-    const { W, A, S, D, SPACE } = Phaser.Input.Keyboard.KeyCodes;
+    const { W, A, S, D, SPACE, E } = Phaser.Input.Keyboard.KeyCodes;
     if (keyboard) {
       this.keyboard = {
         up: keyboard.addKey(W),
@@ -89,18 +92,24 @@ export class MeadowScene extends Phaser.Scene {
         right: keyboard.addKey(D),
         basicAttack: keyboard.addKey(SPACE),
       };
+      keyboard.addKey(E).on("down", () => {
+        this.potionPressed = true;
+      });
     }
 
+    this.ratTelegraphs = this.add.graphics();
     this.monsterHealth = this.add.graphics().setDepth(2);
     this.swing = this.add.graphics().setDepth(2);
     this.hud = new HuntHud(this);
-    this.hud.update(this.hunt.health, character);
+    this.hud.update(this.hunt, character);
     this.cameras.main.startFollow(this.player);
     this.setAtEntrance(true);
   }
 
   update(_time: number, dt: number): void {
     let attackHeld = false;
+    const drinkPotion = this.potionPressed;
+    this.potionPressed = false;
     if (this.keyboard) {
       const { up, left, down, right, basicAttack } = this.keyboard;
       this.direction
@@ -126,6 +135,7 @@ export class MeadowScene extends Phaser.Scene {
       intent: {
         movement: { x: this.direction.x, y: this.direction.y },
         basicAttack: attackHeld,
+        potion: drinkPotion,
       },
     });
     this.hunt = result.state;
@@ -136,19 +146,27 @@ export class MeadowScene extends Phaser.Scene {
       this.session.dispatch({ type: "hunt-events", events: result.events });
     }
 
+    if (this.hunt.health <= 0) {
+      return;
+    }
+
+    this.ratTelegraphs.clear();
     this.monsterHealth.clear();
     for (const monster of this.hunt.monsters) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active) {
         const velocity = monsterPursuit(monster, body, player);
         body.setVelocity(velocity.x, velocity.y);
+        if (monster.melee?.phase === "windup" && monster.kind.melee) {
+          this.drawRatTelegraph(body, monster.melee.facing, monster.kind.melee.range);
+        }
         this.monsterHealth.fillStyle(0x354b39).fillRect(body.x - 13, body.y - 17, 26, 4);
         this.monsterHealth
           .fillStyle(0xf29b78)
           .fillRect(body.x - 13, body.y - 17, 26 * (monster.health / monster.kind.health), 4);
       }
     }
-    this.hud.update(this.hunt.health, this.session.getSnapshot().character);
+    this.hud.update(this.hunt, this.session.getSnapshot().character);
   }
 
   private showHuntEvent(event: HuntEvent): void {
@@ -169,31 +187,56 @@ export class MeadowScene extends Phaser.Scene {
       case "hit": {
         const body = this.monsterBodies.get(event.target);
         if (body) {
-          const number = this.add
-            .text(body.x, body.y - 20, String(event.damage), {
-              color: "#fff4bd",
-              stroke: "#462b23",
-              strokeThickness: 4,
-              fontFamily: "system-ui",
-              fontStyle: "bold",
-              fontSize: "22px",
-            })
-            .setOrigin(0.5)
-            .setDepth(3);
-          this.tweens.add({
-            targets: number,
-            y: number.y - 30,
-            alpha: 0,
-            duration: 500,
-            onComplete: () => number.destroy(),
-          });
+          this.showDamage(body, event.damage, "#fff4bd");
         }
         break;
       }
+      case "player-hurt":
+        this.showDamage(this.player, event.damage, "#ffc0af");
+        break;
       case "kill":
         this.monsterBodies.get(event.target)?.disableBody(true, true);
         break;
     }
+  }
+
+  private drawRatTelegraph({ x, y }: Point, facing: Point, range: number): void {
+    const angle = Math.atan2(facing.y, facing.x);
+    this.ratTelegraphs
+      .fillStyle(0xff994d, 0.3)
+      .fillCircle(x, y, range)
+      .lineStyle(2, 0xffa353)
+      .strokeCircle(x, y, range)
+      .fillStyle(0xffd685)
+      .fillTriangle(
+        x + Math.cos(angle) * range,
+        y + Math.sin(angle) * range,
+        x + Math.cos(angle - 0.4) * (range - 14),
+        y + Math.sin(angle - 0.4) * (range - 14),
+        x + Math.cos(angle + 0.4) * (range - 14),
+        y + Math.sin(angle + 0.4) * (range - 14),
+      );
+  }
+
+  private showDamage({ x, y }: Point, damage: number, color: string): void {
+    const number = this.add
+      .text(x, y - 20, String(damage), {
+        color,
+        stroke: "#462b23",
+        strokeThickness: 4,
+        fontFamily: "system-ui",
+        fontStyle: "bold",
+        fontSize: "22px",
+      })
+      .setOrigin(0.5)
+      .setDepth(3);
+    this.tweens.add({
+      targets: number,
+      y: number.y - 30,
+      alpha: 0,
+      duration: 500,
+      onComplete: () => number.destroy(),
+    });
   }
 
   private drawMeadow(): void {
