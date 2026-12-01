@@ -11,10 +11,15 @@ export function SaveRecovery({
     return (
       <section class="town save-recovery" aria-labelledby="recovery-title">
         <h1 id="recovery-title">無法讀取存檔</h1>
-        <p>請確認瀏覽器允許儲存此網站的資料，再重新讀取。</p>
-        <button type="button" onClick={() => session.dispatch({ type: "retry-load" })}>
-          重試讀取
-        </button>
+        <p>你可以重試讀取，或使用新角色遊玩。選擇不存檔時，此次進度會在離開網頁後消失。</p>
+        <div class="save-actions">
+          <button type="button" onClick={() => session.dispatch({ type: "retry-load" })}>
+            重試讀取
+          </button>
+          <button type="button" onClick={() => session.dispatch({ type: "play-without-saving" })}>
+            不存檔遊玩
+          </button>
+        </div>
       </section>
     );
   }

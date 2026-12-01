@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import { type Character, experienceRequired } from "../domain/character";
+import { type Character, experienceRequired, levelCurves } from "../domain/character";
 import type { HuntState } from "../domain/hunt";
 
 const textStyle = {
@@ -24,14 +24,14 @@ export class HuntHud {
     this.money = scene.add.text(14, 117, "", textStyle);
     this.potion = scene.add.text(238, 115, "", textStyle);
     scene.add
-      .container(16, 382, [this.bars, this.health, this.base, this.job, this.money, this.potion])
+      .container(16, 90, [this.bars, this.health, this.base, this.job, this.money, this.potion])
       .setScrollFactor(0)
       .setDepth(10);
   }
 
   update({ health, potions, potionCooldownMs }: HuntState, character: Character): void {
-    const baseRequired = experienceRequired("base", character.baseLevel);
-    const jobRequired = experienceRequired("job", character.jobLevel);
+    const baseRequired = experienceRequired(levelCurves.base, character.baseLevel);
+    const jobRequired = experienceRequired(levelCurves.job, character.jobLevel);
     this.health.setText(`生命 ${health} / ${character.maxHealth}`);
     this.base.setText(
       `Base ${character.baseLevel}　${baseRequired ? `${character.baseExperience} / ${baseRequired}` : "MAX"}`,

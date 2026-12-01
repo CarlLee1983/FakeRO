@@ -1,6 +1,5 @@
 import { useRef, useState } from "preact/hooks";
-import type { Point } from "../domain/meadow";
-import type { TouchAction, TouchInput } from "../game/touch-input";
+import type { TouchAction, TouchControlInput } from "../session/touch-controls";
 
 const actions: { label: string; action: TouchAction }[] = [
   { label: "普攻", action: "basicAttack" },
@@ -8,10 +7,10 @@ const actions: { label: string; action: TouchAction }[] = [
   { label: "紅藥", action: "potion" },
 ];
 
-export function TouchControls({ input }: { input: TouchInput }) {
+export function TouchControls({ input }: { input: TouchControlInput }) {
   const stickPointer = useRef<number | null>(null);
   const attackPointers = useRef(new Set<number>());
-  const [thumb, setThumb] = useState<Point>({ x: 0, y: 0 });
+  const [thumb, setThumb] = useState({ x: 0, y: 0 });
 
   function steer(event: PointerEvent, stick: HTMLElement) {
     const rect = stick.getBoundingClientRect();

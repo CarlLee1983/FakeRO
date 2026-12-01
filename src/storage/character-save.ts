@@ -1,34 +1,29 @@
 import { z } from "zod";
+import { type Character, levelCurves } from "../domain/character";
+import { materialCatalog } from "../domain/meadow";
+import { redPotion } from "../domain/potion";
 import {
-  type Character,
-  characterRules,
-  characterStatsAt,
-  experienceRequired,
-} from "../domain/character";
-import { beeStinger, ratTail } from "../domain/meadow";
+  hasValidSavedExperience,
+  restoreCharacter,
+  saveCharacter,
+  saveVersion,
+} from "../domain/save-format";
 
 const primaryKey = "fakero:save";
 const backupKey = "fakero:save-backup";
 const count = z.int().nonnegative();
 const saveSchema = z
   .object({
-    schemaVersion: z.literal(1),
-    baseLevel: z.int().min(1).max(characterRules.base.maxLevel),
+    schemaVersion: z.literal(saveVersion),
+    baseLevel: z.int().min(1).max(levelCurves.base.maxLevel),
     baseExperience: count,
-    jobLevel: z.int().min(1).max(characterRules.job.maxLevel),
+    jobLevel: z.int().min(1).max(levelCurves.job.maxLevel),
     jobExperience: count,
     money: count,
-    materials: z.strictObject({
-      [ratTail.id]: count.optional(),
-      [beeStinger.id]: count.optional(),
-    }),
-    potions: count,
+    materials: z.partialRecord(z.enum(materialCatalog.map(({ id }) => id)), count),
+    potions: count.max(redPotion.initialCount),
   })
-  .refine(
-    (save) =>
-      save.baseExperience < (experienceRequired("base", save.baseLevel) || 1) &&
-      save.jobExperience < (experienceRequired("job", save.jobLevel) || 1),
-  );
+  .refine(hasValidSavedExperience);
 
 function readSave(raw: string | null) {
   if (raw === null) {
@@ -40,11 +35,6 @@ function readSave(raw: string | null) {
   } catch {
     return null;
   }
-}
-
-function toCharacter(save: z.infer<typeof saveSchema>): Character {
-  const { schemaVersion: _, ...progress } = save;
-  return { ...progress, ...characterStatsAt(progress.baseLevel) };
 }
 
 export type SaveLoadResult =
@@ -68,14 +58,14 @@ export function createCharacterSave(
         const raw = storage.getItem(primaryKey);
         const primary = readSave(raw);
         if (primary) {
-          return { status: "loaded", character: toCharacter(primary) };
+          return { status: "loaded", character: restoreCharacter(primary) };
         }
         const rawBackup = storage.getItem(backupKey);
         if (raw === null && rawBackup === null) {
           return { status: "empty" };
         }
         const backup = readSave(rawBackup);
-        return { status: "recovery", backup: backup && toCharacter(backup) };
+        return { status: "recovery", backup: backup && restoreCharacter(backup) };
       } catch {
         return { status: "read-failed" };
       }
@@ -88,8 +78,7 @@ export function createCharacterSave(
           storage.setItem(backupKey, previous);
         }
 
-        const { maxHealth: _, attack: _attack, defense: _defense, ...progress } = character;
-        storage.setItem(primaryKey, JSON.stringify({ schemaVersion: 1, ...progress }));
+        storage.setItem(primaryKey, JSON.stringify(saveCharacter(character)));
         return true;
       } catch {
         return false;

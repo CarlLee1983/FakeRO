@@ -1,4 +1,5 @@
 import type { Id } from "./meadow";
+import { redPotion } from "./potion";
 
 export type MaterialCounts = Readonly<Partial<Record<Id<"material">, number>>>;
 
@@ -15,21 +16,29 @@ export interface Character {
   readonly potions: number;
 }
 
-export const characterRules = {
+const characterRules = {
+  id: "starting-character" as Id<"character-rules">,
   initialMaxHealth: 100,
   initialAttack: 10,
   initialDefense: 2,
-  initialPotions: 3,
-  base: { experiencePerLevel: 30, maxLevel: 15, healthPerLevel: 8, attackPerLevel: 1 },
-  job: { experiencePerLevel: 20, maxLevel: 5 },
+} as const;
+
+export const levelCurves = {
+  base: {
+    id: "base" as Id<"level-curve">,
+    experiencePerLevel: 30,
+    maxLevel: 15,
+    healthPerLevel: 8,
+    attackPerLevel: 1,
+  },
+  job: { id: "job" as Id<"level-curve">, experiencePerLevel: 20, maxLevel: 5 },
 } as const;
 
 export function characterStatsAt(baseLevel: number) {
   const gainedBaseLevels = baseLevel - 1;
   return {
-    maxHealth:
-      characterRules.initialMaxHealth + gainedBaseLevels * characterRules.base.healthPerLevel,
-    attack: characterRules.initialAttack + gainedBaseLevels * characterRules.base.attackPerLevel,
+    maxHealth: characterRules.initialMaxHealth + gainedBaseLevels * levelCurves.base.healthPerLevel,
+    attack: characterRules.initialAttack + gainedBaseLevels * levelCurves.base.attackPerLevel,
     defense: characterRules.initialDefense,
   };
 }
@@ -43,25 +52,22 @@ export function createCharacter(): Character {
     ...characterStatsAt(1),
     money: 0,
     materials: {},
-    potions: characterRules.initialPotions,
+    potions: redPotion.initialCount,
   };
 }
 
-export function experienceRequired(
-  track: keyof Pick<typeof characterRules, "base" | "job">,
-  level: number,
-) {
-  return level >= characterRules[track].maxLevel
-    ? 0
-    : level * characterRules[track].experiencePerLevel;
+type LevelCurve = (typeof levelCurves)[keyof typeof levelCurves];
+
+export function experienceRequired(curve: LevelCurve, level: number) {
+  return level >= curve.maxLevel ? 0 : level * curve.experiencePerLevel;
 }
 
-function gainExperience(track: "base" | "job", level: number, experience: number) {
-  let required = experienceRequired(track, level);
+function gainExperience(curve: LevelCurve, level: number, experience: number) {
+  let required = experienceRequired(curve, level);
   while (required > 0 && experience >= required) {
     experience -= required;
     level += 1;
-    required = experienceRequired(track, level);
+    required = experienceRequired(curve, level);
   }
 
   return { level, experience: required === 0 ? 0 : experience };
@@ -76,12 +82,12 @@ export function gainHuntReward(
   },
 ): Character {
   const base = gainExperience(
-    "base",
+    levelCurves.base,
     character.baseLevel,
     character.baseExperience + reward.baseExperience,
   );
   const job = gainExperience(
-    "job",
+    levelCurves.job,
     character.jobLevel,
     character.jobExperience + reward.jobExperience,
   );

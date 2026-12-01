@@ -13,14 +13,14 @@
 | 規格範圍                                             | 驗證                                                                                                                                                                                                                   |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 新角色、城鎮資訊、出發、入口安全區、回城、再出發     | [城鎮往返測試](../../tests/e2e/town-meadow.spec.ts)驗證地圖資訊、畫布尺寸與可走出／走回安全區。[里程碑測試](../../tests/e2e/milestone-1.spec.ts)確認回城進度與重新出發補滿。                                           |
-| 連續普攻、最後移動方向、自動轉向、傷害與距離         | [戰況測試](../../src/domain/hunt.test.ts)確認按住普攻間隔、最近目標、48 px 邊界與傷害公式。                                                                                                                            |
+| 短按與連續普攻、最後移動方向、自動轉向、傷害與距離   | [戰況測試](../../src/domain/hunt.test.ts)確認按住普攻間隔、最近目標、48 px 邊界與傷害公式。[瀏覽器測試](../../tests/e2e/persistence.spec.ts)確認在同一個瀏覽器事件迴圈內按下、放開空白鍵也能擊殺。 |
 | 迴旋斬、同群命中、能量、冷卻、Job 倍率、防止重複結算 | [迴旋斬測試](../../src/domain/spin-attack.test.ts)逐一斷言同幀命中的兩隻草鼠與各自傷害，驗證半徑外的草鼠未受傷，另測能量與 Job 2／4 的傷害提升。                                                                       |
 | 草鼠追擊與前搖、刺蜂停頓及側移閃避                   | [普攻與追擊測試](../../src/domain/hunt.test.ts)、[生存測試](../../src/domain/hunt-survival.test.ts)與[刺蜂短衝測試](../../src/domain/bee-dash.test.ts)驗證追擊、草鼠結算當下的距離、刺蜂 600 ms 前搖、鎖向和側移結果。 |
 | 紅藥、死亡、重新開始狩獵                             | [生存規則測試](../../src/domain/hunt-survival.test.ts)驗證回復量、滿血不消耗及 4 秒冷卻。[生存流程測試](../../src/session/hunt-survival.test.ts)驗證死亡回城保留成長、錢、素材及剩餘紅藥。                             |
 | 擊殺獎勵、掉落、拾取、補生                           | [里程碑測試](../../tests/e2e/milestone-1.spec.ts)觀察獵場經驗條與回城物品數量。[掉落測試](../../src/domain/hunt-loot.test.ts)驗證掉落與未掉落的亂數路徑、拾取一次、補生時間及保護距離。                                |
 | 連升與達等級上限                                     | [GameSession 測試](../../src/session/game-session.test.ts)驗證溢出經驗、生命與攻擊成長、Base 15／Job 5 的 MAX 門檻。                                                                                                   |
-| 手機直／橫向、同時移動與施放、選單和背景暫停         | [觸控測試](../../tests/e2e/touch-controls.spec.ts)驗證旋轉提示、同時觸控與暫停。                                                                                                                                       |
-| 存檔、讀檔、備份、毀損、寫入失敗                     | [持久化測試](../../src/session/persistence.test.ts)驗證合併寫入、強制存檔、備份與讀取驗證。[瀏覽器測試](../../tests/e2e/persistence.spec.ts)驗證立即重整、切背景、復原選項與寫入失敗提示。                             |
+| 手機直／橫向、同時移動與施放、選單和背景暫停         | [觸控測試](../../tests/e2e/touch-controls.spec.ts)驗證旋轉提示、同時觸控、搖桿與兩條經驗條同時可見，以及暫停時按住 Q 不會在恢復時施放。 |
+| 存檔、讀檔、備份、毀損、瀏覽器拒絕存取               | [持久化測試](../../src/session/persistence.test.ts)驗證合併寫入、強制存檔、備份與紅藥上限。[瀏覽器測試](../../tests/e2e/persistence.spec.ts)驗證立即重整、切背景、復原與寫入失敗提示，以及讀取失敗時可選擇不存檔遊玩。若瀏覽器在此次遊玩中恢復存取，原始主檔與備份均會保留。 |
 | 資料表與可見回饋                                     | [草原資料](../../src/domain/meadow.ts)、[戰況規則](../../src/domain/hunt.ts)與[草原畫面](../../src/game/meadow-scene.ts)可追溯怪物、技能和素材定義，以及傷害數字、前搖、攻擊範圍與拾取名稱。實際閱讀感受待使用者試玩。 |
 
 ## 重跑驗收
@@ -33,9 +33,9 @@ bun run test:coverage
 bun run test:e2e
 ```
 
-Domain 覆蓋率使用 Vitest V8，只統計 `src/domain` 的正式程式碼。實測敘述 98.44%、分支 94.77%、函式 100%、行數 98.42%，四項門檻皆為 80%。
+Domain 覆蓋率使用 Vitest V8，只統計 `src/domain` 的正式程式碼。實測敘述 99.01%、分支 93.71%、函式 100%、行數 99%，四項門檻皆為 80%。
 
-CI 與 GitHub Pages 最新版本留待合併與部署完成後驗證。部署後可用相同瀏覽器套件對公開網址執行完整流程。
+CI 與 GitHub Pages 部署由 [Check and deploy 工作流程](../../.github/workflows/pages.yml)執行。公開網址的驗收證據以[驗收單 #10](https://github.com/CarlLee1983/FakeRO/issues/10)為準。可用相同瀏覽器套件對公開網址執行完整流程。
 
 ```sh
 PLAYWRIGHT_BASE_URL=https://carllee1983.github.io/FakeRO/ bun run test:e2e

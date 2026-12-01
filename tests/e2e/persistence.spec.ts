@@ -1,4 +1,5 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { hudPixel } from "./hud-sampler";
 
 async function delayAutosave(page: Page) {
   await page.addInitScript(() => {
@@ -12,29 +13,9 @@ async function delayAutosave(page: Page) {
   });
 }
 
-async function hasHuntExperience(page: Page) {
-  const frame = await page.locator("canvas").screenshot({
-    scale: "css",
-    // The mobile joystick overlays the canvas HUD without changing the rendered experience bar.
-    style: ".touch-controls { opacity: 0 !important; }",
-  });
-  return page.evaluate(async (image) => {
-    const bitmap = await createImageBitmap(
-      await (await fetch(`data:image/png;base64,${image}`)).blob(),
-    );
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("無法讀取遊戲畫面");
-    context.drawImage(bitmap, 0, 0);
-    // Sample inside the left edge of the Base experience bar at logical 960×540.
-    const x = Math.round((36 / 960) * bitmap.width);
-    const y = Math.round((451 / 540) * bitmap.height);
-    const [red, green, blue] = context.getImageData(x, y, 1, 1).data;
-    return red === 240 && green === 192 && blue === 105;
-  }, frame.toString("base64"));
-}
+const baseExperiencePixel = (page: Page) => hudPixel(page, 36, 159);
 
-test("狩獵擊殺後立即重新整理，經驗與錢仍在城鎮", async ({ page }) => {
+test("空白鍵短按可擊殺，立即重新整理後保留經驗與錢", async ({ page }) => {
   await delayAutosave(page);
   await page.goto("./");
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
@@ -43,17 +24,27 @@ test("狩獵擊殺後立即重新整理，經驗與錢仍在城鎮", async ({ pa
 
   await page.keyboard.down("d");
   await page.keyboard.down("s");
-  await page.keyboard.down("Space");
   try {
-    // Walk southeast out of the entrance and toward the southern grass rats.
     await expect(returnButton).toBeHidden();
-    await page.keyboard.up("d");
-    await page.keyboard.up("s");
-    await expect.poll(() => hasHuntExperience(page), { timeout: 8000 }).toBe(true);
   } finally {
     await page.keyboard.up("d");
     await page.keyboard.up("s");
-    await page.keyboard.up("Space");
+  }
+
+  const taps = await page.evaluate(() =>
+    window.setInterval(() => {
+      // Release during the same browser task, before a hunt frame can poll key state.
+      const options = { code: "Space", key: " ", keyCode: 32, bubbles: true };
+      window.dispatchEvent(new KeyboardEvent("keydown", options));
+      window.dispatchEvent(new KeyboardEvent("keyup", options));
+    }, 75),
+  );
+  try {
+    await expect
+      .poll(() => baseExperiencePixel(page), { timeout: 12_000, intervals: [100] })
+      .toEqual([240, 192, 105, 255]);
+  } finally {
+    await page.evaluate((interval) => window.clearInterval(interval), taps);
   }
   expect(await page.evaluate(() => localStorage.getItem("fakero:save"))).toBeNull();
 
@@ -62,6 +53,24 @@ test("狩獵擊殺後立即重新整理，經驗與錢仍在城鎮", async ({ pa
   expect(progress.base).toBeGreaterThan(0);
   expect(progress.job).toBeGreaterThan(0);
   expect(progress.money).toBeGreaterThan(0);
+});
+
+test("瀏覽器拒絕讀取存檔時，可選擇不存檔遊玩", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("Storage blocked", "SecurityError");
+      },
+    });
+  });
+  await page.goto("./");
+  await expect(page.getByRole("heading", { name: "無法讀取存檔" })).toBeVisible();
+  await page.getByRole("button", { name: "不存檔遊玩" }).click();
+  await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText("目前不存檔，離開網頁後此次進度會消失。");
+  await page.getByRole("button", { name: "出發前往風車草原" }).click();
+  await page.getByRole("button", { name: "返回城鎮" }).click();
+  await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
 });
 
 async function readTownProgress(page: Page) {
@@ -118,7 +127,9 @@ test.describe("手機橫向", () => {
         type: "touchMove",
         touchPoints: [thumb, sword],
       });
-      await expect.poll(() => hasHuntExperience(page), { timeout: 8000 }).toBe(true);
+      await expect
+        .poll(() => baseExperiencePixel(page), { timeout: 8000 })
+        .toEqual([240, 192, 105, 255]);
     } finally {
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }

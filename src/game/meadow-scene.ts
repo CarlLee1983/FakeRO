@@ -19,6 +19,8 @@ const world = { width: 1600, height: 1200 };
 const { entrance } = meadow;
 const movementSpeed = 220;
 const rng: Rng = { next: Math.random };
+const { W, A, S, D, SPACE, Q, E } = Phaser.Input.Keyboard.KeyCodes;
+const heldKeys = new Set([W, A, S, D, SPACE]);
 
 const walls = [
   { x: 576, y: 460, width: 448, height: 280 },
@@ -39,15 +41,13 @@ export class MeadowScene extends Phaser.Scene {
   private monsterTelegraphs!: Phaser.GameObjects.Graphics;
   private swing!: Phaser.GameObjects.Graphics;
   private spin!: Phaser.GameObjects.Graphics;
-  private hunt!: HuntState;
+  private hunt: HuntState | null = null;
   private hud!: HuntHud;
   private spinHud!: SpinHud;
+  private basicPressed = false;
   private spinPressed = false;
   private potionPressed = false;
-  private keyboard?: Record<
-    "up" | "left" | "down" | "right" | "basicAttack",
-    Phaser.Input.Keyboard.Key
-  >;
+  private readonly keysDown = new Set<number>();
   private readonly direction = new Phaser.Math.Vector2();
 
   constructor(
@@ -93,22 +93,27 @@ export class MeadowScene extends Phaser.Scene {
     }
 
     this.clearControls();
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.clearControls());
+    this.game.events.on(Phaser.Core.Events.BLUR, this.clearControls, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.BLUR, this.clearControls, this);
+      this.clearControls();
+      this.hunt = null;
+      this.monsterBodies.clear();
+    });
     const keyboard = this.input.keyboard;
-    const { W, A, S, D, SPACE, Q, E } = Phaser.Input.Keyboard.KeyCodes;
     if (keyboard) {
-      this.keyboard = {
-        up: keyboard.addKey(W),
-        left: keyboard.addKey(A),
-        down: keyboard.addKey(S),
-        right: keyboard.addKey(D),
-        basicAttack: keyboard.addKey(SPACE),
-      };
-      keyboard.addKey(E).on("down", () => {
-        this.potionPressed = true;
+      keyboard.on("keydown", (event: KeyboardEvent) => {
+        const { keyCode, repeat } = event;
+        if (keyCode === SPACE) event.preventDefault();
+        // OS repeats can arrive even when the original press happened during pause.
+        if (repeat) return;
+        if (heldKeys.has(keyCode)) this.keysDown.add(keyCode);
+        if (keyCode === SPACE) this.basicPressed = true;
+        if (keyCode === Q) this.spinPressed = true;
+        if (keyCode === E) this.potionPressed = true;
       });
-      keyboard.addKey(Q).on("down", () => {
-        this.spinPressed = true;
+      keyboard.on("keyup", ({ keyCode }: KeyboardEvent) => {
+        this.keysDown.delete(keyCode);
       });
     }
 
@@ -126,22 +131,23 @@ export class MeadowScene extends Phaser.Scene {
   }
 
   update(_time: number, dt: number): void {
-    let attackHeld = this.touch.consume("basicAttack") || this.touch.basicAttackHeld;
+    if (!this.hunt) return;
+    const basicAttackPressed =
+      this.touch.consume("basicAttack") ||
+      this.touch.basicAttackHeld ||
+      this.basicPressed ||
+      this.keysDown.has(SPACE);
     const spinPressed = this.touch.consume("spinAttack") || this.spinPressed;
     const drinkPotion = this.touch.consume("potion") || this.potionPressed;
+    this.basicPressed = false;
     this.spinPressed = false;
     this.potionPressed = false;
-    this.direction.copy(this.touch.movement);
-    if (this.keyboard) {
-      const { up, left, down, right, basicAttack } = this.keyboard;
-      this.direction
-        .set(
-          this.direction.x + Number(right.isDown) - Number(left.isDown),
-          this.direction.y + Number(down.isDown) - Number(up.isDown),
-        )
-        .limit(1);
-      attackHeld = Phaser.Input.Keyboard.JustDown(basicAttack) || basicAttack.isDown || attackHeld;
-    }
+    this.direction
+      .set(
+        this.touch.movement.x + Number(this.keysDown.has(D)) - Number(this.keysDown.has(A)),
+        this.touch.movement.y + Number(this.keysDown.has(S)) - Number(this.keysDown.has(W)),
+      )
+      .limit(1);
     this.player.setVelocity(this.direction.x * movementSpeed, this.direction.y * movementSpeed);
 
     const { x, y } = this.player;
@@ -162,14 +168,15 @@ export class MeadowScene extends Phaser.Scene {
         positions: { player, monsters },
         intent: {
           movement: { x: this.direction.x, y: this.direction.y },
-          basicAttack: attackHeld,
+          basicAttack: basicAttackPressed,
           spinAttack: spinPressed,
           potion: drinkPotion,
         },
       },
       rng,
     );
-    this.hunt = result.state;
+    const hunt = result.state;
+    this.hunt = hunt;
     for (const event of result.events) {
       this.showHuntEvent(event);
     }
@@ -177,7 +184,7 @@ export class MeadowScene extends Phaser.Scene {
       this.session.dispatch({ type: "hunt-events", events: result.events });
     }
 
-    if (this.hunt.health <= 0) {
+    if (hunt.health <= 0) {
       return;
     }
 
@@ -185,12 +192,12 @@ export class MeadowScene extends Phaser.Scene {
     this.drops.clear().fillStyle(0xffd165).lineStyle(2, 0x493920);
     for (const {
       position: { x, y },
-    } of this.hunt.groundDrops) {
+    } of hunt.groundDrops) {
       this.drops.fillCircle(x, y, 6).strokeCircle(x, y, 6);
     }
 
     this.monsterHealth.clear();
-    for (const monster of this.hunt.monsters) {
+    for (const monster of hunt.monsters) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active) {
         const velocity = monsterPursuit(monster, body, player);
@@ -214,13 +221,15 @@ export class MeadowScene extends Phaser.Scene {
           .fillRect(body.x - 13, body.y - 17, 26 * (monster.health / monster.kind.health), 4);
       }
     }
-    this.hud.update(this.hunt, this.session.getSnapshot().character);
-    this.spinHud.update(this.hunt);
+    this.hud.update(hunt, this.session.getSnapshot().character);
+    this.spinHud.update(hunt);
   }
 
   clearControls(): void {
+    this.basicPressed = false;
     this.spinPressed = false;
     this.potionPressed = false;
+    this.keysDown.clear();
     this.touch.reset();
     this.player.body?.stop();
   }

@@ -1,11 +1,18 @@
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
 import type { Id } from "./meadow";
 
-const redPotion = {
+export const redPotion = {
   id: "red-potion" as Id<"consumable">,
+  initialCount: 3,
   healing: 40,
   cooldownMs: 4000,
 } as const;
+
+export function consumePotion<Stock extends { readonly potions: number }>(
+  stock: Stock,
+): Omit<Stock, "potions"> & { readonly potions: number } {
+  return stock.potions > 0 ? { ...stock, potions: stock.potions - 1 } : stock;
+}
 
 export function advancePotion(
   previous: HuntState,
@@ -24,9 +31,8 @@ export function advancePotion(
 
   return {
     state: {
-      ...previous,
+      ...consumePotion(previous),
       health: Math.min(character.maxHealth, previous.health + redPotion.healing),
-      potions: previous.potions - 1,
       potionCooldownMs: redPotion.cooldownMs,
     },
     events: [{ type: "potion-used" }],

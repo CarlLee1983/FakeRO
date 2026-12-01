@@ -1,28 +1,5 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
-
-async function hudPixel(page: Page, x: number, y: number) {
-  const box = await page.locator("canvas").boundingBox();
-  if (!box) throw new Error("找不到遊戲畫面");
-  const frame = await page.screenshot({
-    scale: "css",
-    clip: {
-      x: Math.round(box.x + (x / 960) * box.width),
-      y: Math.round(box.y + (y / 540) * box.height),
-      width: 1,
-      height: 1,
-    },
-    style: ".touch-controls { opacity: 0 !important; }",
-  });
-  return page.evaluate(async (image) => {
-    const bitmap = await createImageBitmap(
-      await (await fetch(`data:image/png;base64,${image}`)).blob(),
-    );
-    const context = new OffscreenCanvas(1, 1).getContext("2d");
-    if (!context) throw new Error("無法讀取遊戲畫面");
-    context.drawImage(bitmap, 0, 0);
-    return Array.from(context.getImageData(0, 0, 1, 1).data);
-  }, frame.toString("base64"));
-}
+import { hudPixel } from "./hud-sampler";
 
 function townStat(page: Page, name: string) {
   return page
@@ -60,7 +37,7 @@ async function expectRatReward(page: Page, kills: number) {
   // Sample just inside the Job bar's fill for the expected two experience per kill.
   const x = 30 + (kills - 0.2) * 19.4;
   await expect
-    .poll(() => hudPixel(page, x, 487), { timeout: 8000, intervals: [50] })
+    .poll(() => hudPixel(page, x, 195), { timeout: 8000, intervals: [50] })
     .toEqual([155, 216, 203, 255]);
 }
 
@@ -99,7 +76,7 @@ async function expectProgressOnReentry(
 
   await hunt.departFromTown();
   await expect(hunt.returnButton).toBeVisible();
-  await expect.poll(() => hudPixel(page, 203, 415)).toEqual([230, 121, 112, 255]);
+  await expect.poll(() => hudPixel(page, 203, 123)).toEqual([230, 121, 112, 255]);
   await expect.poll(() => hudPixel(page, 203, 341)).toEqual([141, 207, 255, 255]);
   await hunt.returnToTown();
   await expectLevelTwo(page, ratKills);

@@ -1,18 +1,12 @@
-import { type Character, experienceRequired } from "../domain/character";
-import { meadow } from "../domain/meadow";
+import { meadowPreview, type TownDetails } from "../session/town-details";
 
 function Experience({
-  track,
-  level,
-  amount,
+  name,
+  progress: { level, amount, required },
 }: {
-  track: "base" | "job";
-  level: number;
-  amount: number;
+  name: "Base" | "Job";
+  progress: TownDetails["base"];
 }) {
-  const name = track === "base" ? "Base" : "Job";
-  const required = experienceRequired(track, level);
-
   return (
     <div class="experience">
       <div class="experience-label">
@@ -30,7 +24,7 @@ function Experience({
   );
 }
 
-export function Town({ character, depart }: { character: Character; depart: () => void }) {
+export function Town({ details, depart }: { details: TownDetails; depart: () => void }) {
   return (
     <section class="town" aria-labelledby="town-title">
       <header class="town-header">
@@ -40,47 +34,47 @@ export function Town({ character, depart }: { character: Character; depart: () =
       <div class="town-grid">
         <section class="town-panel" aria-labelledby="character-title">
           <h2 id="character-title">角色狀態</h2>
-          <Experience track="base" level={character.baseLevel} amount={character.baseExperience} />
-          <Experience track="job" level={character.jobLevel} amount={character.jobExperience} />
+          <Experience name="Base" progress={details.base} />
+          <Experience name="Job" progress={details.job} />
           <dl class="stats">
             <div>
               <dt>生命上限</dt>
-              <dd>{character.maxHealth}</dd>
+              <dd>{details.maxHealth}</dd>
             </div>
             <div>
               <dt>攻擊</dt>
-              <dd>{character.attack}</dd>
+              <dd>{details.attack}</dd>
             </div>
             <div>
               <dt>防禦</dt>
-              <dd>{character.defense}</dd>
+              <dd>{details.defense}</dd>
             </div>
             <div>
               <dt>錢</dt>
-              <dd>{character.money}</dd>
+              <dd>{details.money}</dd>
             </div>
             <div>
               <dt>紅藥</dt>
-              <dd>{character.potions}</dd>
+              <dd>{details.potions}</dd>
             </div>
-            {meadow.materials.map(({ id, name }) => (
+            {details.materials.map(({ id, name, count }) => (
               <div key={id}>
                 <dt>{name}</dt>
-                <dd>{character.materials[id] ?? 0}</dd>
+                <dd>{count}</dd>
               </div>
             ))}
           </dl>
         </section>
         <section class="town-panel hunting-ground" aria-labelledby="meadow-title">
-          <h2 id="meadow-title">{meadow.name}</h2>
+          <h2 id="meadow-title">{meadowPreview.name}</h2>
           <dl>
             <div>
               <dt>主要怪物</dt>
-              <dd>{meadow.monsters.map(({ name }) => name).join("、")}</dd>
+              <dd>{meadowPreview.monsters.join("、")}</dd>
             </div>
             <div>
               <dt>可得素材</dt>
-              <dd>{meadow.materials.map(({ name }) => name).join("、")}</dd>
+              <dd>{meadowPreview.materials.join("、")}</dd>
             </div>
           </dl>
           <button type="button" onClick={depart}>

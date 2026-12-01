@@ -1,9 +1,8 @@
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { meadow } from "../domain/meadow";
-import { createGame } from "../game/create-game";
-import { TouchInput } from "../game/touch-input";
 import type { GameSession } from "../session/game-session";
+import type { TouchControlInput } from "../session/touch-controls";
+import { meadowPreview, townDetails } from "../session/town-details";
 
 import { SaveRecovery } from "./save-recovery";
 import { TouchControls } from "./touch-controls";
@@ -11,22 +10,30 @@ import { Town } from "./town";
 
 const touchPortrait = "(any-pointer: coarse) and (orientation: portrait)";
 
-export function App({ session }: { session: GameSession }) {
-  const { map, character, saveFailed, loadProblem } = useSyncExternalStore(
+interface AppProps {
+  session: GameSession;
+  touch: TouchControlInput;
+  mountGame: (
+    host: HTMLDivElement,
+    setAtEntrance: (value: boolean) => void,
+  ) => { setPaused(value: boolean): void; destroy(): void };
+}
+
+export function App({ session, touch, mountGame }: AppProps) {
+  const { map, character, saveFailed, loadProblem, unsavedPlay } = useSyncExternalStore(
     session.subscribe,
     session.getSnapshot,
   );
   const [atEntrance, setAtEntrance] = useState(false);
   const canvasHost = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
-  const [touch] = useState(() => new TouchInput());
   const [portrait, setPortrait] = useState(() => matchMedia(touchPortrait).matches);
   const [paused, setPaused] = useState(false);
   const syncPause = useRef(() => {});
 
   useEffect(() => {
     if (!canvasHost.current) return;
-    const game = createGame(canvasHost.current, session, setAtEntrance, touch);
+    const game = mountGame(canvasHost.current, setAtEntrance);
     const orientation = matchMedia(touchPortrait);
     const sync = () => {
       const blocked = document.hidden || orientation.matches || Boolean(menu.current?.open);
@@ -43,7 +50,7 @@ export function App({ session }: { session: GameSession }) {
       orientation.removeEventListener("change", sync);
       game.destroy();
     };
-  }, [session, touch]);
+  }, [mountGame]);
 
   useEffect(() => {
     if (map === "town" && menu.current?.open) {
@@ -52,7 +59,11 @@ export function App({ session }: { session: GameSession }) {
     }
   }, [map]);
 
-  const saveWarning = saveFailed ? "存檔寫入失敗，最新進度尚未儲存。" : null;
+  const saveWarning = unsavedPlay
+    ? "目前不存檔，離開網頁後此次進度會消失。"
+    : saveFailed
+      ? "存檔寫入失敗，最新進度尚未儲存。"
+      : null;
 
   return (
     <>
@@ -61,12 +72,15 @@ export function App({ session }: { session: GameSession }) {
         {loadProblem ? (
           <SaveRecovery problem={loadProblem} session={session} />
         ) : map === "town" ? (
-          <Town character={character} depart={() => session.dispatch({ type: "depart" })} />
+          <Town
+            details={townDetails(character)}
+            depart={() => session.dispatch({ type: "depart" })}
+          />
         ) : (
           <>
             <div class="hunt-controls">
               <div class="hunt-label">
-                <strong>{meadow.name}</strong>
+                <strong>{meadowPreview.name}</strong>
                 <span>WASD 移動　空白鍵普攻　Q 迴旋斬　E 紅藥</span>
               </div>
               <div class="hunt-menu-buttons">

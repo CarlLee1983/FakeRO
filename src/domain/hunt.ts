@@ -22,11 +22,11 @@ export const spinAttack = {
   multiplierByJobLevel: [1.4, 1.7, 1.7, 2.0, 2.0],
 } as const;
 
-export const energyRules = { maximum: 30, recoveryPerSecond: 1 } as const;
-
-const pickupRadius = 64;
-const respawnDelayMs = 6000;
-const respawnClearance = 200;
+export const energyRules = {
+  id: "energy" as Id<"resource">,
+  maximum: 30,
+  recoveryPerSecond: 1,
+} as const;
 
 export interface Rng {
   next(): number;
@@ -206,7 +206,7 @@ function advancePlayerAttacks(
   const events: HuntEvent[] = [];
   const groundDrops: GroundDrop[] = [];
   for (const drop of previous.groundDrops) {
-    if (distanceSquared(drop.position, positions.player) <= pickupRadius ** 2) {
+    if (distanceSquared(drop.position, positions.player) <= meadow.pickupRadius ** 2) {
       events.push({ type: "pickup", ...drop });
     } else {
       groundDrops.push(drop);
@@ -219,7 +219,7 @@ function advancePlayerAttacks(
     const health = Math.max(0, monster.health - damage);
     events.push({ type: "hit", target: monster.id, damage });
     if (health === 0) {
-      const drops = monster.kind.drops
+      const drops = monster.kind.drops.entries
         .filter(({ chance }) => rng.next() < chance)
         .map(({ material }) => material.id);
       for (const material of drops) {
@@ -276,7 +276,7 @@ function advancePlayerAttacks(
 }
 
 function respawnPosition(monster: HuntMonster, player: Point): Point | undefined {
-  if (distanceSquared(monster.spawnPosition, player) > respawnClearance ** 2) {
+  if (distanceSquared(monster.spawnPosition, player) > meadow.respawn.clearance ** 2) {
     return monster.spawnPosition;
   }
 
@@ -290,7 +290,7 @@ function respawnPosition(monster: HuntMonster, player: Point): Point | undefined
     x: player.x < zone.x + zone.width / 2 ? zone.x + zone.width : zone.x,
     y: player.y < zone.y + zone.height / 2 ? zone.y + zone.height : zone.y,
   };
-  return distanceSquared(corner, player) > respawnClearance ** 2 ? corner : undefined;
+  return distanceSquared(corner, player) > meadow.respawn.clearance ** 2 ? corner : undefined;
 }
 
 function advanceRespawn(
@@ -305,7 +305,7 @@ function advanceRespawn(
 
   const { respawnRemainingMs, id, kind, spawnPosition, spawnZoneId } = monster;
   if (respawnRemainingMs === undefined) {
-    return { ...monster, respawnRemainingMs: respawnDelayMs };
+    return { ...monster, respawnRemainingMs: meadow.respawn.delayMs };
   }
 
   const remaining = Math.max(0, respawnRemainingMs - dtMs);

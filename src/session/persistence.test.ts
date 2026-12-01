@@ -189,6 +189,8 @@ test.each([
   ["毀損 JSON", "{"],
   ["未支援版本", JSON.stringify({ ...savedProgress, schemaVersion: 2 })],
   ["不合法欄位", JSON.stringify({ ...savedProgress, materials: { "rat-tail": -1 } })],
+  ["未知素材", JSON.stringify({ ...savedProgress, materials: { "unknown-material": 1 } })],
+  ["超出新角色紅藥數量", JSON.stringify({ ...savedProgress, potions: 4 })],
   ["主存檔遺失", null],
 ])("%s 需要玩家選擇，才能從備份還原", (_case, previous) => {
   vi.useFakeTimers();
@@ -302,4 +304,39 @@ test.each(["access", "read"])("存檔 %s 失敗會顯示重試，並保留既有
   session.dispatch({ type: "retry-load" });
   expect(session.getSnapshot().loadProblem).toBeNull();
   expect(session.getSnapshot().character.money).toBe(9);
+});
+
+test("明確選擇不存檔後可狩獵，瀏覽器恢復存取也保留原檔", () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage({ [primary]: validBackup, [backup]: validBackup });
+  let canRead = false;
+  const saves = createCharacterSave(() => {
+    if (!canRead) {
+      throw new Error("SecurityError");
+    }
+    return storage;
+  });
+  const session = new GameSession(saves);
+  session.dispatch({ type: "play-without-saving" });
+  expect(session.getSnapshot()).toMatchObject({
+    map: "town",
+    loadProblem: null,
+    unsavedPlay: true,
+    character: { money: 0, potions: 3 },
+  });
+
+  session.dispatch({ type: "depart" });
+  expect(session.getSnapshot().map).toBe("meadow");
+  killRat(session);
+  canRead = true;
+  vi.advanceTimersByTime(2000);
+  session.dispatch({ type: "visibility-changed", hidden: true });
+  session.dispatch({ type: "return-to-town" });
+  expect(session.getSnapshot()).toMatchObject({
+    map: "town",
+    unsavedPlay: true,
+    character: { money: 1 },
+  });
+  expect(storage.getItem(primary)).toBe(validBackup);
+  expect(storage.getItem(backup)).toBe(validBackup);
 });

@@ -1,9 +1,7 @@
-import type { Point } from "../domain/meadow";
+import type { TouchAction, TouchControlInput } from "../session/touch-controls";
 
-export type TouchAction = "basicAttack" | "spinAttack" | "potion";
-
-export class TouchInput {
-  movement: Point = { x: 0, y: 0 };
+export class TouchInput implements TouchControlInput {
+  movement = { x: 0, y: 0 };
   basicAttackHeld = false;
   private readonly pressed = new Set<TouchAction>();
 

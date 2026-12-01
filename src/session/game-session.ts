@@ -1,11 +1,13 @@
 import { type Character, createCharacter, gainHuntReward, gainMaterial } from "../domain/character";
 import type { HuntEvent } from "../domain/hunt";
+import { consumePotion } from "../domain/potion";
 import type { CharacterSave, SaveLoadResult } from "../storage/character-save";
 
 export interface SessionSnapshot {
   readonly map: "town" | "meadow";
   readonly character: Character;
   readonly saveFailed: boolean;
+  readonly unsavedPlay: boolean;
   readonly loadProblem: Exclude<SaveLoadResult, { status: "loaded" | "empty" }> | null;
 }
 
@@ -15,6 +17,7 @@ export type SessionCommand =
   | { type: "hunt-events"; events: readonly HuntEvent[] }
   | { type: "visibility-changed"; hidden: boolean }
   | { type: "retry-load" }
+  | { type: "play-without-saving" }
   | { type: "restore-backup" }
   | { type: "start-new-character" };
 
@@ -25,6 +28,7 @@ function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
     map: "town",
     character: loaded?.status === "loaded" ? loaded.character : createCharacter(),
     saveFailed: false,
+    unsavedPlay: false,
     loadProblem: loaded?.status === "recovery" || loaded?.status === "read-failed" ? loaded : null,
   };
 }
@@ -84,6 +88,8 @@ export class GameSession {
     if (loadProblem.status === "read-failed") {
       if (command.type === "retry-load") {
         this.publish(townSnapshot(this.saves.load()));
+      } else if (command.type === "play-without-saving") {
+        this.publish({ ...townSnapshot(), unsavedPlay: true });
       }
       return;
     }
@@ -96,7 +102,7 @@ export class GameSession {
           : null;
     if (character) {
       if (this.saves.write(character)) {
-        this.publish({ map: "town", character, saveFailed: false, loadProblem: null });
+        this.publish(townSnapshot({ status: "loaded", character }));
       } else if (!this.state.saveFailed) {
         this.publish({ ...this.state, saveFailed: true });
       }
@@ -132,8 +138,8 @@ export class GameSession {
               character = gainHuntReward(character, event.reward);
             } else if (event.type === "pickup") {
               character = gainMaterial(character, event.material);
-            } else if (event.type === "potion-used" && character.potions > 0) {
-              character = { ...character, potions: character.potions - 1 };
+            } else if (event.type === "potion-used") {
+              character = consumePotion(character);
             } else if (event.type === "player-death") {
               map = "town";
               forceSave = true;
@@ -145,7 +151,7 @@ export class GameSession {
         return;
     }
 
-    if (character !== this.state.character) {
+    if (!this.state.unsavedPlay && character !== this.state.character) {
       this.dirty = true;
     }
     if (forceSave) {

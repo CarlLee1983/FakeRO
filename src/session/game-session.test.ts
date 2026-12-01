@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { experienceRequired } from "../domain/character";
 import { grassRat, ratTail } from "../domain/meadow";
 import { GameSession } from "./game-session";
+import { townDetails } from "./town-details";
 
 test("角色從城鎮出發與回城後保有起始狀態", () => {
   const session = new GameSession();
@@ -17,6 +17,7 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
   expect(session.getSnapshot()).toEqual({
     map: "town",
     saveFailed: false,
+    unsavedPlay: false,
     loadProblem: null,
     character: {
       baseLevel: 1,
@@ -132,8 +133,8 @@ test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () 
     attack: 24,
     money: 2,
   });
-  expect(experienceRequired("base", character.baseLevel)).toBe(0);
-  expect(experienceRequired("job", character.jobLevel)).toBe(0);
+  expect(townDetails(character).base.required).toBe(0);
+  expect(townDetails(character).job.required).toBe(0);
 });
 
 test("掉落的素材要等拾取才入帳，同種素材累加並保留回城", () => {

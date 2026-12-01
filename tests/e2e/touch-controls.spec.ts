@@ -1,4 +1,5 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { hudPixel, hudRegion, hudScreenshot } from "./hud-sampler";
 
 const phone = devices["iPhone 13 landscape"];
 test.use({
@@ -14,20 +15,7 @@ async function center(control: Locator) {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
-async function energyPixel(page: Page) {
-  const frame = await page.locator("canvas").screenshot({ scale: "css" });
-  return page.evaluate(async (image) => {
-    const blob = await (await fetch(`data:image/png;base64,${image}`)).blob();
-    const bitmap = await createImageBitmap(blob);
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("無法讀取遊戲畫面");
-    context.drawImage(bitmap, 0, 0);
-    const x = Math.round((208 / 960) * bitmap.width);
-    const y = Math.round((341 / 540) * bitmap.height);
-    return Array.from(context.getImageData(x, y, 1, 1).data);
-  }, frame.toString("base64"));
-}
+const energyPixel = (page: Page) => hudPixel(page, 208, 341);
 
 test("手機橫向可同時推搖桿移動並施放迴旋斬", async ({ page, context }) => {
   await page.goto("./");
@@ -41,6 +29,13 @@ test("手機橫向可同時推搖桿移動並施放迴旋斬", async ({ page, co
   await expect(page.getByRole("button", { name: "普攻" })).toBeVisible();
   await expect(page.getByRole("button", { name: "紅藥" })).toBeVisible();
   expect(await energyPixel(page)).toEqual([141, 207, 255, 255]);
+  const stickBox = await stick.boundingBox();
+  if (!stickBox) throw new Error("找不到觸控搖桿");
+  for (const y of [159, 195]) {
+    const bar = await hudRegion(page, 30, y, 194, 5);
+    expect(bar.y + bar.height).toBeLessThanOrEqual(stickBox.y);
+    expect(await hudPixel(page, 36, y)).toEqual([66, 81, 74, 255]);
+  }
 
   const touch = await context.newCDPSession(page);
   const thumb = { ...(await center(stick)), id: 1 };
@@ -74,19 +69,7 @@ test("手機直向會提示轉為橫向，轉回橫向後可以出發", async ({
   await expect(page.getByRole("button", { name: "移動搖桿" })).toBeVisible();
 });
 
-async function energyBar(page: Page) {
-  const box = await page.locator("canvas").boundingBox();
-  if (!box) throw new Error("找不到遊戲畫面");
-  return page.screenshot({
-    scale: "css",
-    clip: {
-      x: Math.round(box.x + (30 / 960) * box.width),
-      y: Math.round(box.y + (341 / 540) * box.height),
-      width: Math.floor((194 / 960) * box.width),
-      height: 1,
-    },
-  });
-}
+const energyBar = (page: Page) => hudScreenshot(page, 30, 341, 194);
 
 async function setDocumentHidden(page: Page, hidden: boolean) {
   // Keep Chromium rendering frames so a stopped clock must come from the game.
@@ -127,4 +110,27 @@ test("選單與背景暫停能量回復和戰鬥輸入，恢復可見後繼續",
   await setDocumentHidden(page, false);
   await expect.poll(() => energyBar(page)).not.toEqual(inBackground);
   await expect(entrance).toBeVisible();
+});
+
+test("暫停期間按住 Q，恢復時的按鍵重複不會施放迴旋斬", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "出發前往風車草原" }).tap();
+  await expect.poll(() => energyPixel(page)).toEqual([141, 207, 255, 255]);
+  await page.getByRole("button", { name: "暫停", exact: true }).tap();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.down("q");
+  try {
+    await page.getByRole("button", { name: "繼續狩獵" }).tap();
+    await expect(page.getByRole("button", { name: "迴旋斬" })).toBeVisible();
+    await page.keyboard.down("q");
+    await page.waitForTimeout(200);
+    expect(await energyPixel(page)).toEqual([141, 207, 255, 255]);
+  } finally {
+    await page.keyboard.up("q");
+  }
+  await page.keyboard.press("q");
+  await expect.poll(() => energyPixel(page)).toEqual([66, 81, 74, 255]);
+  await page.getByRole("button", { name: "返回城鎮" }).tap();
+  await page.getByRole("button", { name: "出發前往風車草原" }).tap();
+  await expect.poll(() => energyPixel(page)).toEqual([141, 207, 255, 255]);
 });

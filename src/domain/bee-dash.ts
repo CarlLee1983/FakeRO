@@ -1,4 +1,4 @@
-import { damageFor } from "./damage";
+import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
 import { isAtEntrance, type Point } from "./meadow";
 
@@ -41,12 +41,10 @@ export function advanceBeeDash(
     const distance = Math.hypot(x, y);
     if (dash?.phase === "dashing") {
       if (!atEntrance && distance <= rules.hitRadius) {
-        const damage = damageFor(monster.kind.attack, 1, character.defense);
-        health = Math.max(0, health - damage);
-        events.push({ type: "player-hurt", damage });
-        if (health === 0) {
-          events.push({ type: "player-death" });
-        }
+        const damage = damageFor(monster.kind.attack, rules.multiplier, character.defense);
+        const hit = hurtPlayer(health, damage);
+        health = hit.health;
+        events.push(...hit.events);
       }
       return { ...monster, dash: { phase: "cooldown" as const, remainingMs: rules.cooldownMs } };
     }

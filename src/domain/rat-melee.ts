@@ -1,4 +1,4 @@
-import { damageFor } from "./damage";
+import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
 import { isAtEntrance, type Point } from "./meadow";
 
@@ -35,11 +35,9 @@ export function advanceRatMelee(
     if (melee?.phase === "windup") {
       if (inRange) {
         const damage = damageFor(monster.kind.attack, rules.multiplier, character.defense);
-        health = Math.max(0, health - damage);
-        events.push({ type: "player-hurt", damage });
-        if (health === 0) {
-          events.push({ type: "player-death" });
-        }
+        const hit = hurtPlayer(health, damage);
+        health = hit.health;
+        events.push(...hit.events);
       }
       return {
         ...monster,

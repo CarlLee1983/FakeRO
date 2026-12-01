@@ -1,4 +1,6 @@
 import { render } from "preact";
+import { createGame } from "./game/create-game";
+import { TouchInput } from "./game/touch-input";
 import { GameSession } from "./session/game-session";
 import { createCharacterSave } from "./storage/character-save";
 import { App } from "./ui/app";
@@ -20,4 +22,12 @@ window.addEventListener("pagehide", () =>
 );
 syncVisibility();
 
-render(<App session={session} />, root);
+const touch = new TouchInput();
+render(
+  <App
+    session={session}
+    touch={touch}
+    mountGame={(host, setAtEntrance) => createGame(host, session, setAtEntrance, touch)}
+  />,
+  root,
+);
