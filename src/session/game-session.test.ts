@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import { experienceRequired } from "../domain/character";
+import { grassRat } from "../domain/meadow";
 import { GameSession } from "./game-session";
 
 test("角色從城鎮出發與回城後保有起始狀態", () => {
@@ -26,4 +28,103 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
       potions: 3,
     },
   });
+});
+
+test("狩獵六隻草鼠後升到 Base 2 並保留進度回城", () => {
+  const session = new GameSession();
+  session.dispatch({ type: "depart" });
+  for (let target = 0; target < 6; target += 1) {
+    session.dispatch({
+      type: "hunt-events",
+      events: [
+        {
+          type: "kill",
+          target,
+          kind: grassRat.id,
+          position: { x: 0, y: 0 },
+          reward: grassRat.reward,
+        },
+      ],
+    });
+  }
+  session.dispatch({ type: "return-to-town" });
+
+  expect(session.getSnapshot().character).toMatchObject({
+    baseLevel: 2,
+    baseExperience: 0,
+    jobLevel: 1,
+    jobExperience: 12,
+    maxHealth: 108,
+    attack: 11,
+    defense: 2,
+    money: 6,
+  });
+});
+
+test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留溢出的經驗", () => {
+  const session = new GameSession();
+  session.dispatch({ type: "depart" });
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "kill",
+        target: 0,
+        kind: grassRat.id,
+        position: { x: 0, y: 0 },
+        reward: { baseExperience: 95, jobExperience: 64, money: 1 },
+      },
+    ],
+  });
+
+  expect(session.getSnapshot().character).toMatchObject({
+    baseLevel: 3,
+    baseExperience: 5,
+    jobLevel: 3,
+    jobExperience: 4,
+    maxHealth: 116,
+    attack: 12,
+  });
+});
+
+test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () => {
+  const session = new GameSession();
+  session.dispatch({ type: "depart" });
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "kill",
+        target: 0,
+        kind: grassRat.id,
+        position: { x: 0, y: 0 },
+        reward: { baseExperience: 4000, jobExperience: 4000, money: 1 },
+      },
+    ],
+  });
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "kill",
+        target: 1,
+        kind: grassRat.id,
+        position: { x: 0, y: 0 },
+        reward: grassRat.reward,
+      },
+    ],
+  });
+
+  const character = session.getSnapshot().character;
+  expect(character).toMatchObject({
+    baseLevel: 15,
+    baseExperience: 0,
+    jobLevel: 5,
+    jobExperience: 0,
+    maxHealth: 212,
+    attack: 24,
+    money: 2,
+  });
+  expect(experienceRequired("base", character.baseLevel)).toBe(0);
+  expect(experienceRequired("job", character.jobLevel)).toBe(0);
 });

@@ -1,15 +1,76 @@
 declare const idBrand: unique symbol;
-type Id<Kind extends string> = string & { readonly [idBrand]: Kind };
+export type Id<Kind extends string> = string & { readonly [idBrand]: Kind };
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface MonsterDefinition {
+  readonly id: Id<"monster">;
+  readonly name: string;
+  readonly health: number;
+  readonly attack: number;
+  readonly defense: number;
+  readonly reward: {
+    readonly baseExperience: number;
+    readonly jobExperience: number;
+    readonly money: number;
+  };
+  readonly pursuit: {
+    readonly noticeRadius: number;
+    readonly stopDistance: number;
+    readonly speed: number;
+  };
+}
+
+export const grassRat = {
+  id: "grass-rat" as Id<"monster">,
+  name: "草鼠",
+  health: 16,
+  attack: 5,
+  defense: 0,
+  reward: { baseExperience: 5, jobExperience: 2, money: 1 },
+  pursuit: { noticeRadius: 420, stopDistance: 32, speed: 135 },
+} as const satisfies MonsterDefinition;
 
 export const meadow = {
   id: "windmill-meadow" as Id<"hunting-ground">,
   name: "風車草原",
-  monsters: [
-    { id: "grass-rat" as Id<"monster">, name: "草鼠" },
-    { id: "thorn-bee" as Id<"monster">, name: "刺蜂" },
-  ],
+  entrance: { x: 80, y: 506, width: 240, height: 188 },
+  monsters: [grassRat, { id: "thorn-bee" as Id<"monster">, name: "刺蜂" }],
   materials: [
     { id: "rat-tail" as Id<"material">, name: "鼠尾" },
     { id: "bee-stinger" as Id<"material">, name: "蜂針" },
   ],
+  spawnZones: [
+    {
+      id: "north-meadow" as Id<"spawn-zone">,
+      kind: grassRat,
+      x: 380,
+      y: 325,
+      width: 160,
+      height: 120,
+      count: 6,
+    },
+    {
+      id: "south-meadow" as Id<"spawn-zone">,
+      kind: grassRat,
+      x: 380,
+      y: 745,
+      width: 160,
+      height: 120,
+      count: 6,
+    },
+  ],
 } as const;
+
+export function isAtEntrance({ x, y }: Point): boolean {
+  const entrance = meadow.entrance;
+  return (
+    x >= entrance.x &&
+    x <= entrance.x + entrance.width &&
+    y >= entrance.y &&
+    y <= entrance.y + entrance.height
+  );
+}

@@ -1,7 +1,18 @@
 import Phaser from "phaser";
+import {
+  advanceHunt,
+  basicAttack,
+  createHunt,
+  type HuntEvent,
+  type HuntState,
+  monsterPursuit,
+} from "../domain/hunt";
+import { isAtEntrance, meadow, type Point } from "../domain/meadow";
+import type { GameSession } from "../session/game-session";
+import { HuntHud } from "./hunt-hud";
 
 const world = { width: 1600, height: 1200 };
-const entrance = { x: 80, y: 506, width: 240, height: 188 };
+const { entrance } = meadow;
 const movementSpeed = 220;
 
 const walls = [
@@ -14,10 +25,24 @@ export const meadowSceneKey = "meadow";
 
 export class MeadowScene extends Phaser.Scene {
   private player!: Phaser.Types.Physics.Arcade.ImageWithDynamicBody;
-  private keyboard?: Record<"up" | "left" | "down" | "right", Phaser.Input.Keyboard.Key>;
+  private readonly monsterBodies = new Map<
+    number,
+    Phaser.Types.Physics.Arcade.ImageWithDynamicBody
+  >();
+  private monsterHealth!: Phaser.GameObjects.Graphics;
+  private swing!: Phaser.GameObjects.Graphics;
+  private hunt!: HuntState;
+  private hud!: HuntHud;
+  private keyboard?: Record<
+    "up" | "left" | "down" | "right" | "basicAttack",
+    Phaser.Input.Keyboard.Key
+  >;
   private readonly direction = new Phaser.Math.Vector2();
 
-  constructor(private readonly setAtEntrance: (value: boolean) => void) {
+  constructor(
+    private readonly session: GameSession,
+    private readonly setAtEntrance: (value: boolean) => void,
+  ) {
     super(meadowSceneKey);
   }
 
@@ -33,43 +58,142 @@ export class MeadowScene extends Phaser.Scene {
       .setDepth(1)
       .setCollideWorldBounds(true);
 
+    const character = this.session.getSnapshot().character;
+    this.hunt = createHunt(character);
+    const monsters = this.physics.add.group({ collideWorldBounds: true });
+    this.monsterBodies.clear();
+    for (const monster of this.hunt.monsters) {
+      const body = this.physics.add
+        .image(monster.spawnPosition.x, monster.spawnPosition.y, "__WHITE")
+        .setDisplaySize(22, 18)
+        .setTint(0xb4594b)
+        .setDepth(1);
+      this.monsterBodies.set(monster.id, body);
+      monsters.add(body);
+    }
+    this.physics.add.collider(monsters, monsters);
+
     for (const { x, y, width, height } of walls) {
       const wall = this.physics.add.staticBody(x, y, width, height);
       this.physics.add.collider(this.player, wall);
+      this.physics.add.collider(monsters, wall);
     }
 
     const keyboard = this.input.keyboard;
-    const { W, A, S, D } = Phaser.Input.Keyboard.KeyCodes;
+    const { W, A, S, D, SPACE } = Phaser.Input.Keyboard.KeyCodes;
     if (keyboard) {
       this.keyboard = {
         up: keyboard.addKey(W),
         left: keyboard.addKey(A),
         down: keyboard.addKey(S),
         right: keyboard.addKey(D),
+        basicAttack: keyboard.addKey(SPACE),
       };
     }
 
+    this.monsterHealth = this.add.graphics().setDepth(2);
+    this.swing = this.add.graphics().setDepth(2);
+    this.hud = new HuntHud(this);
+    this.hud.update(this.hunt.health, character);
     this.cameras.main.startFollow(this.player);
     this.setAtEntrance(true);
   }
 
-  update(): void {
+  update(_time: number, dt: number): void {
+    let attackHeld = false;
     if (this.keyboard) {
-      const { up, left, down, right } = this.keyboard;
+      const { up, left, down, right, basicAttack } = this.keyboard;
       this.direction
         .set(Number(right.isDown) - Number(left.isDown), Number(down.isDown) - Number(up.isDown))
-        .normalize()
-        .scale(movementSpeed);
-      this.player.setVelocity(this.direction.x, this.direction.y);
+        .normalize();
+      attackHeld = Phaser.Input.Keyboard.JustDown(basicAttack) || basicAttack.isDown;
     }
+    this.player.setVelocity(this.direction.x * movementSpeed, this.direction.y * movementSpeed);
 
     const { x, y } = this.player;
-    this.setAtEntrance(
-      x >= entrance.x &&
-        x <= entrance.x + entrance.width &&
-        y >= entrance.y &&
-        y <= entrance.y + entrance.height,
-    );
+    const player = { x, y };
+    this.setAtEntrance(isAtEntrance(player));
+    const monsters: Record<number, Point> = {};
+    for (const [id, body] of this.monsterBodies) {
+      if (body.active) {
+        monsters[id] = { x: body.x, y: body.y };
+      }
+    }
+
+    const result = advanceHunt(this.hunt, dt, {
+      character: this.session.getSnapshot().character,
+      positions: { player, monsters },
+      intent: {
+        movement: { x: this.direction.x, y: this.direction.y },
+        basicAttack: attackHeld,
+      },
+    });
+    this.hunt = result.state;
+    for (const event of result.events) {
+      this.showHuntEvent(event);
+    }
+    if (result.events.length > 0) {
+      this.session.dispatch({ type: "hunt-events", events: result.events });
+    }
+
+    this.monsterHealth.clear();
+    for (const monster of this.hunt.monsters) {
+      const body = this.monsterBodies.get(monster.id);
+      if (body?.active) {
+        const velocity = monsterPursuit(monster, body, player);
+        body.setVelocity(velocity.x, velocity.y);
+        this.monsterHealth.fillStyle(0x354b39).fillRect(body.x - 13, body.y - 17, 26, 4);
+        this.monsterHealth
+          .fillStyle(0xf29b78)
+          .fillRect(body.x - 13, body.y - 17, 26 * (monster.health / monster.kind.health), 4);
+      }
+    }
+    this.hud.update(this.hunt.health, this.session.getSnapshot().character);
+  }
+
+  private showHuntEvent(event: HuntEvent): void {
+    switch (event.type) {
+      case "swing": {
+        const angle = Math.atan2(event.facing.y, event.facing.x);
+        this.swing
+          .clear()
+          .setPosition(this.player.x, this.player.y)
+          .setAlpha(1)
+          .lineStyle(5, 0xffedb0)
+          .beginPath()
+          .arc(0, 0, basicAttack.range - 3, angle - 0.65, angle + 0.65)
+          .strokePath();
+        this.tweens.add({ targets: this.swing, alpha: 0, duration: 160 });
+        break;
+      }
+      case "hit": {
+        const body = this.monsterBodies.get(event.target);
+        if (body) {
+          const number = this.add
+            .text(body.x, body.y - 20, String(event.damage), {
+              color: "#fff4bd",
+              stroke: "#462b23",
+              strokeThickness: 4,
+              fontFamily: "system-ui",
+              fontStyle: "bold",
+              fontSize: "22px",
+            })
+            .setOrigin(0.5)
+            .setDepth(3);
+          this.tweens.add({
+            targets: number,
+            y: number.y - 30,
+            alpha: 0,
+            duration: 500,
+            onComplete: () => number.destroy(),
+          });
+        }
+        break;
+      }
+      case "kill":
+        this.monsterBodies.get(event.target)?.disableBody(true, true);
+        break;
+    }
   }
 
   private drawMeadow(): void {

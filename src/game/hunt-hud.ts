@@ -1,0 +1,51 @@
+import type Phaser from "phaser";
+import { type Character, experienceRequired } from "../domain/character";
+
+const textStyle = {
+  color: "#fff5db",
+  fontFamily: "system-ui",
+  fontSize: "15px",
+};
+
+export class HuntHud {
+  private readonly bars: Phaser.GameObjects.Graphics;
+  private readonly health: Phaser.GameObjects.Text;
+  private readonly base: Phaser.GameObjects.Text;
+  private readonly job: Phaser.GameObjects.Text;
+  private readonly money: Phaser.GameObjects.Text;
+
+  constructor(scene: Phaser.Scene) {
+    this.bars = scene.add.graphics();
+    this.health = scene.add.text(14, 9, "", textStyle);
+    this.base = scene.add.text(14, 45, "", textStyle);
+    this.job = scene.add.text(14, 81, "", textStyle);
+    this.money = scene.add.text(14, 117, "", textStyle);
+    scene.add
+      .container(16, 382, [this.bars, this.health, this.base, this.job, this.money])
+      .setScrollFactor(0)
+      .setDepth(10);
+  }
+
+  update(health: number, character: Character): void {
+    const baseRequired = experienceRequired("base", character.baseLevel);
+    const jobRequired = experienceRequired("job", character.jobLevel);
+    this.health.setText(`生命 ${health} / ${character.maxHealth}`);
+    this.base.setText(
+      `Base ${character.baseLevel}　${baseRequired ? `${character.baseExperience} / ${baseRequired}` : "MAX"}`,
+    );
+    this.job.setText(
+      `Job ${character.jobLevel}　${jobRequired ? `${character.jobExperience} / ${jobRequired}` : "MAX"}`,
+    );
+    this.money.setText(`錢 ${character.money}`);
+
+    this.bars.clear().fillStyle(0x16251d, 0.94).fillRoundedRect(0, 0, 222, 142, 8);
+    this.drawBar(31, health / character.maxHealth, 0xe67970);
+    this.drawBar(67, baseRequired ? character.baseExperience / baseRequired : 1, 0xf0c069);
+    this.drawBar(103, jobRequired ? character.jobExperience / jobRequired : 1, 0x9bd8cb);
+  }
+
+  private drawBar(y: number, ratio: number, color: number): void {
+    this.bars.fillStyle(0x42514a).fillRect(14, y, 194, 5);
+    this.bars.fillStyle(color).fillRect(14, y, 194 * ratio, 5);
+  }
+}

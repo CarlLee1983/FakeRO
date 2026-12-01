@@ -15,7 +15,7 @@ export const characterRules = {
   initialAttack: 10,
   initialDefense: 2,
   initialPotions: 3,
-  base: { experiencePerLevel: 30, maxLevel: 15 },
+  base: { experiencePerLevel: 30, maxLevel: 15, healthPerLevel: 8, attackPerLevel: 1 },
   job: { experiencePerLevel: 20, maxLevel: 5 },
 } as const;
 
@@ -40,4 +40,47 @@ export function experienceRequired(
   return level >= characterRules[track].maxLevel
     ? 0
     : level * characterRules[track].experiencePerLevel;
+}
+
+function gainExperience(track: "base" | "job", level: number, experience: number) {
+  let required = experienceRequired(track, level);
+  while (required > 0 && experience >= required) {
+    experience -= required;
+    level += 1;
+    required = experienceRequired(track, level);
+  }
+
+  return { level, experience: required === 0 ? 0 : experience };
+}
+
+export function gainHuntReward(
+  character: Character,
+  reward: {
+    readonly baseExperience: number;
+    readonly jobExperience: number;
+    readonly money: number;
+  },
+): Character {
+  const base = gainExperience(
+    "base",
+    character.baseLevel,
+    character.baseExperience + reward.baseExperience,
+  );
+  const job = gainExperience(
+    "job",
+    character.jobLevel,
+    character.jobExperience + reward.jobExperience,
+  );
+  const gainedBaseLevels = base.level - character.baseLevel;
+
+  return {
+    ...character,
+    baseLevel: base.level,
+    baseExperience: base.experience,
+    jobLevel: job.level,
+    jobExperience: job.experience,
+    maxHealth: character.maxHealth + gainedBaseLevels * characterRules.base.healthPerLevel,
+    attack: character.attack + gainedBaseLevels * characterRules.base.attackPerLevel,
+    money: character.money + reward.money,
+  };
 }

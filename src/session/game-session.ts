@@ -1,11 +1,15 @@
-import { type Character, createCharacter } from "../domain/character";
+import { type Character, createCharacter, gainHuntReward } from "../domain/character";
+import type { HuntEvent } from "../domain/hunt";
 
 export interface SessionSnapshot {
   readonly map: "town" | "meadow";
   readonly character: Character;
 }
 
-export type SessionCommand = { type: "depart" } | { type: "return-to-town" };
+export type SessionCommand =
+  | { type: "depart" }
+  | { type: "return-to-town" }
+  | { type: "hunt-events"; events: readonly HuntEvent[] };
 
 export class GameSession {
   private state: SessionSnapshot = { map: "town", character: createCharacter() };
@@ -19,9 +23,27 @@ export class GameSession {
   };
 
   dispatch(command: SessionCommand): void {
-    const map = command.type === "depart" ? "meadow" : "town";
-    if (this.state.map !== map) {
-      this.state = { ...this.state, map };
+    let { map, character } = this.state;
+    switch (command.type) {
+      case "depart":
+        map = "meadow";
+        break;
+      case "return-to-town":
+        map = "town";
+        break;
+      case "hunt-events":
+        if (map === "meadow") {
+          for (const event of command.events) {
+            if (event.type === "kill") {
+              character = gainHuntReward(character, event.reward);
+            }
+          }
+        }
+        break;
+    }
+
+    if (map !== this.state.map || character !== this.state.character) {
+      this.state = { map, character };
       for (const listener of this.listeners) {
         listener();
       }

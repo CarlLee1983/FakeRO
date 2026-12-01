@@ -26,7 +26,7 @@ export function App({ session }: { session: GameSession }) {
         <div class="hunt-controls">
           <div class="hunt-label">
             <strong>{meadow.name}</strong>
-            <span>WASD 移動</span>
+            <span>WASD 移動　空白鍵普攻</span>
           </div>
           {atEntrance && (
             <button type="button" onClick={() => session.dispatch({ type: "return-to-town" })}>
