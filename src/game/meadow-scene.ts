@@ -10,6 +10,7 @@ import {
   spinAttack,
 } from "../domain/hunt";
 import { isAtEntrance, meadow, type Point, thornBee } from "../domain/meadow";
+import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import { HuntHud } from "./hunt-hud";
 import { SpinHud } from "./spin-hud";
@@ -17,7 +18,6 @@ import type { TouchInput } from "./touch-input";
 
 const world = { width: 1600, height: 1200 };
 const { entrance } = meadow;
-const movementSpeed = 220;
 const rng: Rng = { next: Math.random };
 const { W, A, S, D, SPACE, Q, E } = Phaser.Input.Keyboard.KeyCodes;
 const heldKeys = new Set([W, A, S, D, SPACE]);
@@ -92,12 +92,20 @@ export class MeadowScene extends Phaser.Scene {
       this.physics.add.collider(monsters, wall);
     }
 
+    const arcadeWorld = this.physics.world;
+    arcadeWorld.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.keepWanderingMonstersInZone, this);
+
     this.clearControls();
     const keyboard = new AbortController();
     const stopListening = () => keyboard.abort();
     this.game.events.on(Phaser.Core.Events.BLUR, this.clearControls, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, stopListening);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      arcadeWorld.off(
+        Phaser.Physics.Arcade.Events.WORLD_STEP,
+        this.keepWanderingMonstersInZone,
+        this,
+      );
       this.events.off(Phaser.Scenes.Events.DESTROY, stopListening);
       stopListening();
       this.game.events.off(Phaser.Core.Events.BLUR, this.clearControls, this);
@@ -157,7 +165,10 @@ export class MeadowScene extends Phaser.Scene {
         this.touch.movement.y + Number(this.keysDown.has(S)) - Number(this.keysDown.has(W)),
       )
       .limit(1);
-    this.player.setVelocity(this.direction.x * movementSpeed, this.direction.y * movementSpeed);
+    this.player.setVelocity(
+      this.direction.x * meadow.playerMovementSpeed,
+      this.direction.y * meadow.playerMovementSpeed,
+    );
 
     const { x, y } = this.player;
     const player = { x, y };
@@ -241,6 +252,23 @@ export class MeadowScene extends Phaser.Scene {
     this.keysDown.clear();
     this.touch.reset();
     this.player.body?.stop();
+  }
+
+  private keepWanderingMonstersInZone(): void {
+    if (!this.hunt) return;
+    for (const monster of this.hunt.monsters) {
+      const body = this.monsterBodies.get(monster.id)?.body;
+      if (!body?.enable) continue;
+
+      const { x, y } = body.center;
+      const confined = confineWanderingMonster(monster, body.center);
+      if (confined.x === x && confined.y === y) continue;
+
+      // The step has resolved collisions. postUpdate applies this body delta to the sprite.
+      body.position.x += confined.x - x;
+      body.position.y += confined.y - y;
+      body.updateCenter();
+    }
   }
 
   private showHuntEvent(event: HuntEvent): void {

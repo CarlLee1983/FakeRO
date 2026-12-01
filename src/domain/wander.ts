@@ -10,6 +10,20 @@ export function isUnprovoked(monster: HuntMonster): boolean {
   return monster.kind.temperament === "passive" && !monster.provoked;
 }
 
+export function confineWanderingMonster(monster: HuntMonster, position: Point): Point {
+  if (monster.health <= 0 || !isUnprovoked(monster)) {
+    return position;
+  }
+  const zone = meadow.spawnZones.find(({ id }) => id === monster.spawnZoneId);
+  if (!zone) {
+    return position;
+  }
+  return {
+    x: Math.max(zone.x, Math.min(position.x, zone.x + zone.width)),
+    y: Math.max(zone.y, Math.min(position.y, zone.y + zone.height)),
+  };
+}
+
 export function wanderVelocity(monster: HuntMonster): Point {
   if (monster.kind.temperament !== "passive" || monster.wander?.phase !== "walk") {
     return { x: 0, y: 0 };
@@ -34,7 +48,7 @@ function startWalk(monster: HuntMonster, position: Point, rng: Rng): HuntMonster
     return monster;
   }
   const rules = monster.kind.wander;
-  // 目標點取自補生區內縮 edgeMargin 之後的範圍，直線走過去不會離開補生區。
+  // 目標點取自補生區內縮 edgeMargin 之後的範圍。
   const target = {
     x: zone.x + rules.edgeMargin + rng.next() * (zone.width - rules.edgeMargin * 2),
     y: zone.y + rules.edgeMargin + rng.next() * (zone.height - rules.edgeMargin * 2),

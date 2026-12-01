@@ -11,17 +11,15 @@ export type Move = (leg: Leg) => Promise<void>;
 /** 回報目標是否達成，並附上取樣值，失敗訊息才看得出當時畫面。 */
 export type Probe = () => Promise<{ reached: boolean; sample: string }>;
 
-// 角色移動速度，對應 src/game/meadow-scene.ts 的 movementSpeed（該檔 import phaser，測試不能直接引用）。
-const playerSpeed = 220;
 const maxLegMs = 400;
 const stepMs = 150;
 const restLeg: Leg = { x: 0, y: 0, ms: 400 };
 // 從補生區（x ≤ 700）往左走到撞世界邊界所需時間，含餘裕。
-const leftEdgeMs = 3500;
+const leftEdgeMs = durationFor(770);
 // 從獵場任何位置往上走到撞世界邊界所需時間（世界高 1200 px），含餘裕。
-const topEdgeMs = 5800;
-// 靠左邊界（x≈13）後依序試的右移時間，滿速下對應 x ≈ 145、240、80+ px，落在入口 x 範圍 80..320 內。
-const enterEntranceMs = [1100, 600, 1500, 300];
+const topEdgeMs = durationFor(1276);
+// 靠左邊界後依序嘗試不同的右移距離，容納觸控與預期的偏差。
+const enterEntranceMs = [242, 132, 330, 66].map((distance) => durationFor(distance));
 // 普攻範圍 48 px：掃描列距取 72 px，上下各留 48 px 觸及，列與列之間不留空隙。
 const sweepRowGap = 72;
 
@@ -39,10 +37,14 @@ const ratZone = meadow.spawnZones
       : nearest,
   );
 
+function durationFor(distance: number, speed: number = meadow.playerMovementSpeed): number {
+  return Math.round((distance / speed) * 1000);
+}
+
 function axisLegs(x: Leg["x"], y: Leg["y"], distance: number, chunkMs = maxLegMs): Leg[] {
-  // 斜走時方向向量長度限制為 1，每軸只有 220 / √2 px/s。
-  const speed = x !== 0 && y !== 0 ? playerSpeed / Math.SQRT2 : playerSpeed;
-  const total = Math.round((distance / speed) * 1000);
+  // 斜走時方向向量長度限制為 1，每軸速度除以 √2。
+  const speed = meadow.playerMovementSpeed / (x !== 0 && y !== 0 ? Math.SQRT2 : 1);
+  const total = durationFor(distance, speed);
   const legs: Leg[] = [];
   for (let left = total; left > 0; left -= chunkMs) {
     legs.push({ x, y, ms: Math.min(left, chunkMs) });
@@ -66,7 +68,7 @@ function pathLegs(from: Point, to: Point, chunkMs = maxLegMs): Leg[] {
 }
 
 // 蛇行掃過整個補生區：掃描線離上下緣各 36 px，上緣的草鼠也在 48 px 觸及內。
-// 每走 33 px 停一下：激怒的草鼠追擊速度（135 px/s）比角色慢，要停下來才吃得到第二下普攻。
+// 每移動一小段就停一下：激怒的草鼠追擊速度（135 px/s）比角色慢，要停下來才吃得到第二下普攻。
 function sweepLegs(): Leg[] {
   const edge = sweepRowGap / 2;
   const rows = Math.max(2, Math.ceil((ratZone.height - 2 * edge) / sweepRowGap) + 1);
@@ -171,7 +173,7 @@ export function stickMove(
   radius: number,
   held: readonly { x: number; y: number; id: number }[] = [],
 ): Move {
-  // 搖桿超過半徑即滿速，斜向每軸取 0.75 倍半徑讓合成長度 ≥ 1，與鍵盤同為 220 px/s。
+  // 搖桿超過半徑即滿速，斜向每軸取 0.75 倍半徑讓合成長度 ≥ 1，與鍵盤滿速相同。
   return async ({ x, y, ms }) => {
     const reach = x !== 0 && y !== 0 ? radius * 0.75 : radius;
     // 停止時微偏 2 px（在 0.15 死區內）而不是回到正中央，否則 pointermove 不會更新搖桿。

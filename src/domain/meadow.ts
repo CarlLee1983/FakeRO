@@ -124,6 +124,7 @@ export const meadow = {
   id: "windmill-meadow" as Id<"hunting-ground">,
   name: "風車草原",
   entrance: { x: 80, y: 506, width: 240, height: 188 },
+  playerMovementSpeed: 220,
   pickupRadius: 64,
   respawn: { delayMs: 10_000, clearance: 200 },
   monsters: [grassRat, thornBee],

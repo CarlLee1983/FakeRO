@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt, type HuntFrame, type HuntState, monsterPursuit } from "./hunt";
 import { grassRat, meadow, thornBee } from "./meadow";
+import { confineWanderingMonster } from "./wander";
 
 const character = createCharacter();
 const noDrop = { next: () => 0.5 };
@@ -125,6 +126,35 @@ test("草鼠閒晃一百分鐘的模擬步進也不離開自己的補生區", ()
     expect(position.y).toBeLessThanOrEqual(zone.y + zone.height);
   }
   expect(moved).toBeGreaterThan(1000);
+});
+
+test("碰撞推擠後，停頓的草鼠仍留在補生區，激怒後則能跨過邊界", () => {
+  const displaced = { x: 379.3, y: 178 };
+  const outsidePlayer = { x: 346, y: 178 };
+  const initial = createHunt(character);
+  const paused = advanceHunt(
+    initial,
+    0,
+    frameOf(outsidePlayer, { 0: { x: 380.4, y: 178 } }),
+    noDrop,
+  ).state;
+  const passiveRat = paused.monsters[0];
+  if (!passiveRat) throw new Error("缺少草鼠");
+
+  expect(passiveRat.wander?.phase).toBe("pause");
+  const confined = confineWanderingMonster(passiveRat, displaced);
+  expect(confined).toEqual({ x: 380, y: 178 });
+
+  const hit = advanceHunt(
+    paused,
+    0,
+    frameOf(outsidePlayer, { 0: confined }, { basicAttack: true }),
+    noDrop,
+  );
+  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 10 });
+  const provokedRat = hit.state.monsters[0];
+  if (!provokedRat) throw new Error("缺少草鼠");
+  expect(confineWanderingMonster(provokedRat, displaced)).toEqual(displaced);
 });
 
 test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群其他草鼠不受影響", () => {
