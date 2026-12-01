@@ -63,6 +63,12 @@ export function Town({ character, depart }: { character: Character; depart: () =
               <dt>紅藥</dt>
               <dd>{character.potions}</dd>
             </div>
+            {meadow.materials.map(({ id, name }) => (
+              <div key={id}>
+                <dt>{name}</dt>
+                <dd>{character.materials[id] ?? 0}</dd>
+              </div>
+            ))}
           </dl>
         </section>
         <section class="town-panel hunting-ground" aria-labelledby="meadow-title">

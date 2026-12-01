@@ -6,6 +6,7 @@ import {
   type HuntEvent,
   type HuntState,
   monsterPursuit,
+  type Rng,
 } from "../domain/hunt";
 import { isAtEntrance, meadow, type Point } from "../domain/meadow";
 import type { GameSession } from "../session/game-session";
@@ -14,6 +15,7 @@ import { HuntHud } from "./hunt-hud";
 const world = { width: 1600, height: 1200 };
 const { entrance } = meadow;
 const movementSpeed = 220;
+const rng: Rng = { next: Math.random };
 
 const walls = [
   { x: 576, y: 460, width: 448, height: 280 },
@@ -30,6 +32,7 @@ export class MeadowScene extends Phaser.Scene {
     Phaser.Types.Physics.Arcade.ImageWithDynamicBody
   >();
   private monsterHealth!: Phaser.GameObjects.Graphics;
+  private drops!: Phaser.GameObjects.Graphics;
   private swing!: Phaser.GameObjects.Graphics;
   private hunt!: HuntState;
   private hud!: HuntHud;
@@ -91,6 +94,7 @@ export class MeadowScene extends Phaser.Scene {
       };
     }
 
+    this.drops = this.add.graphics();
     this.monsterHealth = this.add.graphics().setDepth(2);
     this.swing = this.add.graphics().setDepth(2);
     this.hud = new HuntHud(this);
@@ -120,20 +124,32 @@ export class MeadowScene extends Phaser.Scene {
       }
     }
 
-    const result = advanceHunt(this.hunt, dt, {
-      character: this.session.getSnapshot().character,
-      positions: { player, monsters },
-      intent: {
-        movement: { x: this.direction.x, y: this.direction.y },
-        basicAttack: attackHeld,
+    const result = advanceHunt(
+      this.hunt,
+      dt,
+      {
+        character: this.session.getSnapshot().character,
+        positions: { player, monsters },
+        intent: {
+          movement: { x: this.direction.x, y: this.direction.y },
+          basicAttack: attackHeld,
+        },
       },
-    });
+      rng,
+    );
     this.hunt = result.state;
     for (const event of result.events) {
       this.showHuntEvent(event);
     }
     if (result.events.length > 0) {
       this.session.dispatch({ type: "hunt-events", events: result.events });
+    }
+
+    this.drops.clear().fillStyle(0xffd165).lineStyle(2, 0x493920);
+    for (const {
+      position: { x, y },
+    } of this.hunt.groundDrops) {
+      this.drops.fillCircle(x, y, 6).strokeCircle(x, y, 6);
     }
 
     this.monsterHealth.clear();
@@ -193,6 +209,35 @@ export class MeadowScene extends Phaser.Scene {
       case "kill":
         this.monsterBodies.get(event.target)?.disableBody(true, true);
         break;
+      case "respawn":
+        this.monsterBodies
+          .get(event.target)
+          ?.enableBody(true, event.position.x, event.position.y, true, true);
+        break;
+      case "pickup": {
+        const material = meadow.materials.find(({ id }) => id === event.material);
+        if (material) {
+          const notice = this.add
+            .text(event.position.x, event.position.y - 24, `拾取 ${material.name}`, {
+              color: "#ffdf7a",
+              stroke: "#493920",
+              strokeThickness: 4,
+              fontFamily: "system-ui",
+              fontStyle: "bold",
+              fontSize: "19px",
+            })
+            .setOrigin(0.5)
+            .setDepth(3);
+          this.tweens.add({
+            targets: notice,
+            y: notice.y - 24,
+            alpha: 0,
+            duration: 1000,
+            onComplete: () => notice.destroy(),
+          });
+        }
+        break;
+      }
     }
   }
 

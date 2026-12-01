@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { experienceRequired } from "../domain/character";
-import { grassRat } from "../domain/meadow";
+import { grassRat, ratTail } from "../domain/meadow";
 import { GameSession } from "./game-session";
 
 test("角色從城鎮出發與回城後保有起始狀態", () => {
@@ -26,6 +26,7 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
       defense: 2,
       money: 0,
       potions: 3,
+      materials: {},
     },
   });
 });
@@ -39,6 +40,7 @@ test("狩獵六隻草鼠後升到 Base 2 並保留進度回城", () => {
       events: [
         {
           type: "kill",
+          drops: [],
           target,
           kind: grassRat.id,
           position: { x: 0, y: 0 },
@@ -69,6 +71,7 @@ test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留�
     events: [
       {
         type: "kill",
+        drops: [],
         target: 0,
         kind: grassRat.id,
         position: { x: 0, y: 0 },
@@ -95,6 +98,7 @@ test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () 
     events: [
       {
         type: "kill",
+        drops: [],
         target: 0,
         kind: grassRat.id,
         position: { x: 0, y: 0 },
@@ -107,6 +111,7 @@ test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () 
     events: [
       {
         type: "kill",
+        drops: [],
         target: 1,
         kind: grassRat.id,
         position: { x: 0, y: 0 },
@@ -127,4 +132,31 @@ test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () 
   });
   expect(experienceRequired("base", character.baseLevel)).toBe(0);
   expect(experienceRequired("job", character.jobLevel)).toBe(0);
+});
+
+test("掉落的素材要等拾取才入帳，同種素材累加並保留回城", () => {
+  const session = new GameSession();
+  const position = { x: 440, y: 365 };
+  session.dispatch({ type: "depart" });
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "kill",
+        target: 0,
+        kind: grassRat.id,
+        position,
+        reward: grassRat.reward,
+        drops: [ratTail.id],
+      },
+    ],
+  });
+  expect(session.getSnapshot().character.materials).toEqual({});
+
+  const pickup = { type: "pickup", material: ratTail.id, position } as const;
+  session.dispatch({ type: "hunt-events", events: [pickup] });
+  session.dispatch({ type: "hunt-events", events: [pickup] });
+  session.dispatch({ type: "return-to-town" });
+
+  expect(session.getSnapshot().character.materials).toEqual({ "rat-tail": 2 });
 });

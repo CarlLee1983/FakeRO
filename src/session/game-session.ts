@@ -1,4 +1,4 @@
-import { type Character, createCharacter, gainHuntReward } from "../domain/character";
+import { type Character, createCharacter, gainHuntReward, gainMaterial } from "../domain/character";
 import type { HuntEvent } from "../domain/hunt";
 
 export interface SessionSnapshot {
@@ -36,6 +36,8 @@ export class GameSession {
           for (const event of command.events) {
             if (event.type === "kill") {
               character = gainHuntReward(character, event.reward);
+            } else if (event.type === "pickup") {
+              character = gainMaterial(character, event.material);
             }
           }
         }
