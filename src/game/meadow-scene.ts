@@ -13,6 +13,7 @@ import { isAtEntrance, meadow, type Point, thornBee } from "../domain/meadow";
 import type { GameSession } from "../session/game-session";
 import { HuntHud } from "./hunt-hud";
 import { SpinHud } from "./spin-hud";
+import type { TouchInput } from "./touch-input";
 
 const world = { width: 1600, height: 1200 };
 const { entrance } = meadow;
@@ -52,6 +53,7 @@ export class MeadowScene extends Phaser.Scene {
   constructor(
     private readonly session: GameSession,
     private readonly setAtEntrance: (value: boolean) => void,
+    private readonly touch: TouchInput,
   ) {
     super(meadowSceneKey);
   }
@@ -90,8 +92,8 @@ export class MeadowScene extends Phaser.Scene {
       this.physics.add.collider(monsters, wall);
     }
 
-    this.spinPressed = false;
-    this.potionPressed = false;
+    this.clearControls();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.clearControls());
     const keyboard = this.input.keyboard;
     const { W, A, S, D, SPACE, Q, E } = Phaser.Input.Keyboard.KeyCodes;
     if (keyboard) {
@@ -124,17 +126,21 @@ export class MeadowScene extends Phaser.Scene {
   }
 
   update(_time: number, dt: number): void {
-    let attackHeld = false;
-    const spinPressed = this.spinPressed;
-    const drinkPotion = this.potionPressed;
+    let attackHeld = this.touch.consume("basicAttack") || this.touch.basicAttackHeld;
+    const spinPressed = this.touch.consume("spinAttack") || this.spinPressed;
+    const drinkPotion = this.touch.consume("potion") || this.potionPressed;
     this.spinPressed = false;
     this.potionPressed = false;
+    this.direction.copy(this.touch.movement);
     if (this.keyboard) {
       const { up, left, down, right, basicAttack } = this.keyboard;
       this.direction
-        .set(Number(right.isDown) - Number(left.isDown), Number(down.isDown) - Number(up.isDown))
-        .normalize();
-      attackHeld = Phaser.Input.Keyboard.JustDown(basicAttack) || basicAttack.isDown;
+        .set(
+          this.direction.x + Number(right.isDown) - Number(left.isDown),
+          this.direction.y + Number(down.isDown) - Number(up.isDown),
+        )
+        .limit(1);
+      attackHeld = Phaser.Input.Keyboard.JustDown(basicAttack) || basicAttack.isDown || attackHeld;
     }
     this.player.setVelocity(this.direction.x * movementSpeed, this.direction.y * movementSpeed);
 
@@ -210,6 +216,13 @@ export class MeadowScene extends Phaser.Scene {
     }
     this.hud.update(this.hunt, this.session.getSnapshot().character);
     this.spinHud.update(this.hunt);
+  }
+
+  clearControls(): void {
+    this.spinPressed = false;
+    this.potionPressed = false;
+    this.touch.reset();
+    this.player.body?.stop();
   }
 
   private showHuntEvent(event: HuntEvent): void {

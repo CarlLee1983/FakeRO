@@ -1,12 +1,14 @@
 import Phaser from "phaser";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
 import { MeadowScene, meadowSceneKey } from "./meadow-scene";
+import type { TouchInput } from "./touch-input";
 
 export function createGame(
   parent: HTMLElement,
   session: GameSession,
   setAtEntrance: (value: boolean) => void,
-): () => void {
+  touch: TouchInput,
+) {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -17,9 +19,21 @@ export function createGame(
     physics: { default: "arcade" },
   });
 
+  const meadowScene = new MeadowScene(session, setAtEntrance, touch);
+  let paused = false;
+  function syncPause() {
+    if (paused && game.scene.isActive(meadowSceneKey)) {
+      meadowScene.clearControls();
+      game.scene.pause(meadowSceneKey);
+    } else if (!paused && game.scene.isPaused(meadowSceneKey)) {
+      meadowScene.clearControls();
+      game.scene.resume(meadowSceneKey);
+    }
+  }
+
   let unsubscribe: (() => void) | undefined;
   game.events.once(Phaser.Core.Events.READY, () => {
-    game.scene.add(meadowSceneKey, new MeadowScene(session, setAtEntrance));
+    game.scene.add(meadowSceneKey, meadowScene);
     let activeMap: SessionSnapshot["map"] | undefined;
     const syncScene = () => {
       const { map } = session.getSnapshot();
@@ -29,6 +43,7 @@ export function createGame(
       activeMap = map;
       if (map === "meadow") {
         game.scene.start(meadowSceneKey);
+        syncPause();
       } else {
         setAtEntrance(false);
         game.scene.stop(meadowSceneKey);
@@ -38,8 +53,14 @@ export function createGame(
     syncScene();
   });
 
-  return () => {
-    unsubscribe?.();
-    game.destroy(true);
+  return {
+    setPaused(value: boolean) {
+      paused = value;
+      syncPause();
+    },
+    destroy() {
+      unsubscribe?.();
+      game.destroy(true);
+    },
   };
 }
