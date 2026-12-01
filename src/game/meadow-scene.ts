@@ -93,16 +93,24 @@ export class MeadowScene extends Phaser.Scene {
     }
 
     this.clearControls();
+    const keyboard = new AbortController();
+    const stopListening = () => keyboard.abort();
     this.game.events.on(Phaser.Core.Events.BLUR, this.clearControls, this);
+    this.events.once(Phaser.Scenes.Events.DESTROY, stopListening);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.DESTROY, stopListening);
+      stopListening();
       this.game.events.off(Phaser.Core.Events.BLUR, this.clearControls, this);
       this.clearControls();
       this.hunt = null;
       this.monsterBodies.clear();
     });
-    const keyboard = this.input.keyboard;
-    if (keyboard) {
-      keyboard.on("keydown", (event: KeyboardEvent) => {
+    // Accept input when the native event arrives. Phaser's queue can replay
+    // events received while paused when the first key is released on resume.
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (!this.sys.isActive() || event.defaultPrevented) return;
         const { keyCode, repeat } = event;
         if (keyCode === SPACE) event.preventDefault();
         // OS repeats can arrive even when the original press happened during pause.
@@ -111,11 +119,12 @@ export class MeadowScene extends Phaser.Scene {
         if (keyCode === SPACE) this.basicPressed = true;
         if (keyCode === Q) this.spinPressed = true;
         if (keyCode === E) this.potionPressed = true;
-      });
-      keyboard.on("keyup", ({ keyCode }: KeyboardEvent) => {
-        this.keysDown.delete(keyCode);
-      });
-    }
+      },
+      { signal: keyboard.signal },
+    );
+    window.addEventListener("keyup", ({ keyCode }) => this.keysDown.delete(keyCode), {
+      signal: keyboard.signal,
+    });
 
     this.drops = this.add.graphics();
     this.monsterTelegraphs = this.add.graphics().setDepth(1);

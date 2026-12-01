@@ -12,6 +12,18 @@ import {
 const primaryKey = "fakero:save";
 const backupKey = "fakero:save-backup";
 const count = z.int().nonnegative();
+const materialIds = materialCatalog.map(({ id }) => id);
+const allowedMaterialKeys = new Set<string>(materialIds);
+const materials = z
+  .unknown()
+  // Check the JSON keys before Zod's record parser can drop reserved keys.
+  .refine(
+    (value) =>
+      typeof value === "object" &&
+      value !== null &&
+      Object.keys(value).every((key) => allowedMaterialKeys.has(key)),
+  )
+  .pipe(z.partialRecord(z.enum(materialIds), count));
 const saveSchema = z
   .object({
     schemaVersion: z.literal(saveVersion),
@@ -20,7 +32,7 @@ const saveSchema = z
     jobLevel: z.int().min(1).max(levelCurves.job.maxLevel),
     jobExperience: count,
     money: count,
-    materials: z.partialRecord(z.enum(materialCatalog.map(({ id }) => id)), count),
+    materials,
     potions: count.max(redPotion.initialCount),
   })
   .refine(hasValidSavedExperience);

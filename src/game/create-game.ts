@@ -17,6 +17,7 @@ export function createGame(
     backgroundColor: "#18251e",
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     physics: { default: "arcade" },
+    input: { keyboard: false },
   });
 
   const meadowScene = new MeadowScene(session, setAtEntrance, touch);

@@ -190,6 +190,8 @@ test.each([
   ["未支援版本", JSON.stringify({ ...savedProgress, schemaVersion: 2 })],
   ["不合法欄位", JSON.stringify({ ...savedProgress, materials: { "rat-tail": -1 } })],
   ["未知素材", JSON.stringify({ ...savedProgress, materials: { "unknown-material": 1 } })],
+  ["保留的素材鍵 __proto__", JSON.stringify({ ...savedProgress, materials: { ["__proto__"]: 1 } })],
+  ["保留的素材鍵 constructor", JSON.stringify({ ...savedProgress, materials: { constructor: 1 } })],
   ["超出新角色紅藥數量", JSON.stringify({ ...savedProgress, potions: 4 })],
   ["主存檔遺失", null],
 ])("%s 需要玩家選擇，才能從備份還原", (_case, previous) => {

@@ -134,3 +134,26 @@ test("暫停期間按住 Q，恢復時的按鍵重複不會施放迴旋斬", asy
   await page.getByRole("button", { name: "出發前往風車草原" }).tap();
   await expect.poll(() => energyPixel(page)).toEqual([141, 207, 255, 255]);
 });
+
+test("暫停期間按下 Q，恢復後同一幀放開也不會施放", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "出發前往風車草原" }).tap();
+  await expect.poll(() => energyPixel(page)).toEqual([141, 207, 255, 255]);
+
+  await page.evaluate(() => {
+    // Pause, resume, and release in one browser task before the next game tick.
+    const options = { code: "KeyQ", key: "q", keyCode: 81, bubbles: true };
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new KeyboardEvent("keydown", options));
+    Reflect.deleteProperty(document, "hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new KeyboardEvent("keyup", options));
+  });
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  expect(await energyPixel(page)).toEqual([141, 207, 255, 255]);
+  await page.keyboard.press("q");
+  await expect.poll(() => energyPixel(page)).toEqual([66, 81, 74, 255]);
+});
