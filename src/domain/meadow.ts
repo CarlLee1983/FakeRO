@@ -29,6 +29,12 @@ export interface MonsterDefinition {
     readonly material: MaterialDefinition;
     readonly chance: number;
   }[];
+  readonly melee?: {
+    readonly range: number;
+    readonly intervalMs: number;
+    readonly windupMs: number;
+    readonly multiplier: number;
+  };
   readonly pursuit: {
     readonly noticeRadius: number;
     readonly stopDistance: number;
@@ -45,6 +51,7 @@ export const grassRat = {
   reward: { baseExperience: 5, jobExperience: 2, money: 1 },
   drops: [{ material: ratTail, chance: 0.5 }],
   pursuit: { noticeRadius: 420, stopDistance: 32, speed: 135 },
+  melee: { range: 40, intervalMs: 1500, windupMs: 500, multiplier: 1 },
 } as const satisfies MonsterDefinition;
 
 export const meadow = {

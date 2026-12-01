@@ -71,7 +71,7 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
   const character = createCharacter();
   const frame = {
     character,
-    positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 30, y: 0 } } },
+    positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 44, y: 0 } } },
     intent: { basicAttack: true },
   };
   const initial = createHunt(character);
@@ -85,7 +85,7 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
     type: "kill",
     target: 0,
     kind: "grass-rat",
-    position: { x: 30, y: 0 },
+    position: { x: 44, y: 0 },
     reward: { baseExperience: 5, jobExperience: 2, money: 1 },
     drops: [],
   });

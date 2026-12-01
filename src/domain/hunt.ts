@@ -1,5 +1,10 @@
 import type { Character } from "./character";
+import { damageFor } from "./damage";
 import { type Id, isAtEntrance, type MonsterDefinition, meadow, type Point } from "./meadow";
+import { advancePotion } from "./potion";
+import { advanceRatMelee, type RatMelee } from "./rat-melee";
+
+export { damageFor } from "./damage";
 
 export const basicAttack = {
   id: "basic-attack" as Id<"skill">,
@@ -7,6 +12,16 @@ export const basicAttack = {
   multiplier: 1,
   cooldownMs: 550,
 } as const;
+
+export const spinAttack = {
+  id: "spin-attack" as Id<"skill">,
+  radius: 80,
+  energyCost: 8,
+  cooldownMs: 3000,
+  multiplierByJobLevel: [1.4, 1.7, 1.7, 2.0, 2.0],
+} as const;
+
+export const energyRules = { maximum: 30, recoveryPerSecond: 1 } as const;
 
 const pickupRadius = 64;
 const respawnDelayMs = 6000;
@@ -28,12 +43,17 @@ export interface HuntMonster {
   readonly spawnPosition: Point;
   readonly respawnRemainingMs?: number;
   readonly health: number;
+  readonly melee?: RatMelee;
 }
 
 export interface HuntState {
   readonly health: number;
+  readonly potions: number;
+  readonly potionCooldownMs: number;
   readonly lastMovement: Point;
   readonly basicCooldownMs: number;
+  readonly spinCooldownMs: number;
+  readonly energy: number;
   readonly monsters: readonly HuntMonster[];
   readonly groundDrops: readonly GroundDrop[];
 }
@@ -44,16 +64,24 @@ export interface HuntPositions {
 }
 
 export interface HuntFrame {
-  readonly character: Pick<Character, "attack">;
+  readonly character: Pick<Character, "attack" | "defense" | "jobLevel" | "maxHealth">;
   readonly positions: HuntPositions;
   readonly intent: {
     readonly movement?: Point;
     readonly basicAttack?: boolean;
+    readonly spinAttack?: boolean;
+    readonly potion?: boolean;
   };
 }
 
-type CombatEvent =
+export type HuntEvent =
+  | { readonly type: "respawn"; readonly target: number; readonly position: Point }
+  | { readonly type: "pickup"; readonly material: Id<"material">; readonly position: Point }
+  | { readonly type: "player-hurt"; readonly damage: number }
+  | { readonly type: "player-death" }
+  | { readonly type: "potion-used" }
   | { readonly type: "swing"; readonly facing: Point }
+  | { readonly type: "spin" }
   | { readonly type: "hit"; readonly target: number; readonly damage: number }
   | {
       readonly type: "kill";
@@ -61,16 +89,10 @@ type CombatEvent =
       readonly kind: Id<"monster">;
       readonly position: Point;
       readonly reward: MonsterDefinition["reward"];
+      readonly drops: readonly Id<"material">[];
     };
 
-type KillEvent = Extract<CombatEvent, { type: "kill" }>;
-export type HuntEvent =
-  | { readonly type: "respawn"; readonly target: number; readonly position: Point }
-  | { readonly type: "pickup"; readonly material: Id<"material">; readonly position: Point }
-  | Exclude<CombatEvent, KillEvent>
-  | (KillEvent & { readonly drops: readonly Id<"material">[] });
-
-export function createHunt(character: Pick<Character, "maxHealth">): HuntState {
+export function createHunt(character: Pick<Character, "maxHealth" | "potions">): HuntState {
   const monsters: HuntMonster[] = [];
   for (const zone of meadow.spawnZones) {
     // Space the initial positions within each zone so the monsters have room to move.
@@ -90,15 +112,15 @@ export function createHunt(character: Pick<Character, "maxHealth">): HuntState {
 
   return {
     health: character.maxHealth,
+    potions: character.potions,
+    potionCooldownMs: 0,
     lastMovement: { x: 1, y: 0 },
     basicCooldownMs: 0,
+    spinCooldownMs: 0,
+    energy: energyRules.maximum,
     monsters,
     groundDrops: [],
   };
-}
-
-export function damageFor(attack: number, multiplier: number, defense: number): number {
-  return Math.max(1, Math.floor(attack * multiplier) - defense);
 }
 
 export function monsterPursuit(monster: HuntMonster, from: Point, player: Point): Point {
@@ -108,6 +130,7 @@ export function monsterPursuit(monster: HuntMonster, from: Point, player: Point)
   const distance = Math.hypot(x, y);
   if (
     monster.health <= 0 ||
+    monster.melee?.phase === "windup" ||
     isAtEntrance(player) ||
     distance > noticeRadius ||
     distance <= stopDistance
@@ -118,75 +141,134 @@ export function monsterPursuit(monster: HuntMonster, from: Point, player: Point)
   return { x: (x / distance) * speed, y: (y / distance) * speed };
 }
 
-function advanceCombat(
-  previous: HuntState,
-  dtMs: number,
-  { character, positions, intent }: HuntFrame,
-): { state: HuntState; events: readonly CombatEvent[] } {
-  const movement = intent.movement;
-  const lastMovement =
-    movement && (movement.x !== 0 || movement.y !== 0) ? movement : previous.lastMovement;
-  const basicCooldownMs = Math.max(0, previous.basicCooldownMs - dtMs);
-  const state = { ...previous, lastMovement, basicCooldownMs };
-  if (!intent.basicAttack || basicCooldownMs > 0) {
-    return { state, events: [] };
-  }
+function distanceSquared(from: Point, to: Point): number {
+  return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
+}
 
-  let nearest: { monster: HuntMonster; position: Point; distanceSquared: number } | undefined;
-  for (const monster of state.monsters) {
+function nearestBasicTarget(monsters: readonly HuntMonster[], positions: HuntPositions) {
+  let nearest: { monster: HuntMonster; position: Point; distance: number } | undefined;
+  for (const monster of monsters) {
     const position = positions.monsters[monster.id];
     if (monster.health <= 0 || !position) {
       continue;
     }
 
-    const distanceSquared =
-      (position.x - positions.player.x) ** 2 + (position.y - positions.player.y) ** 2;
-    if (
-      distanceSquared <= basicAttack.range ** 2 &&
-      (!nearest || distanceSquared < nearest.distanceSquared)
-    ) {
-      nearest = { monster, position, distanceSquared };
+    const distance = distanceSquared(position, positions.player);
+    if (distance <= basicAttack.range ** 2 && (!nearest || distance < nearest.distance)) {
+      nearest = { monster, position, distance };
+    }
+  }
+  return nearest;
+}
+
+export function advanceHunt(
+  previous: HuntState,
+  dtMs: number,
+  frame: HuntFrame,
+  rng: Rng,
+): { state: HuntState; events: readonly HuntEvent[] } {
+  if (previous.health <= 0) {
+    return { state: previous, events: [] };
+  }
+  const potion = advancePotion(previous, dtMs, frame);
+  const attacks = advancePlayerAttacks(potion.state, dtMs, frame, rng);
+  const melee = advanceRatMelee(attacks.state, dtMs, frame);
+  const events = [...potion.events, ...attacks.events, ...melee.events];
+  const monsters = melee.state.monsters.map((monster) =>
+    advanceRespawn(monster, dtMs, frame.positions.player, events),
+  );
+  return { state: { ...melee.state, monsters }, events };
+}
+
+function advancePlayerAttacks(
+  previous: HuntState,
+  dtMs: number,
+  { character, positions, intent }: HuntFrame,
+  rng: Rng,
+): { state: HuntState; events: readonly HuntEvent[] } {
+  const movement = intent.movement;
+  const lastMovement =
+    movement && (movement.x !== 0 || movement.y !== 0) ? movement : previous.lastMovement;
+  const basicCooldownMs = Math.max(0, previous.basicCooldownMs - dtMs);
+  const spinCooldownMs = Math.max(0, previous.spinCooldownMs - dtMs);
+  const energy = Math.min(
+    energyRules.maximum,
+    previous.energy + (dtMs / 1000) * energyRules.recoveryPerSecond,
+  );
+  const events: HuntEvent[] = [];
+  const groundDrops: GroundDrop[] = [];
+  for (const drop of previous.groundDrops) {
+    if (distanceSquared(drop.position, positions.player) <= pickupRadius ** 2) {
+      events.push({ type: "pickup", ...drop });
+    } else {
+      groundDrops.push(drop);
+    }
+  }
+  let state = { ...previous, lastMovement, basicCooldownMs, spinCooldownMs, energy, groundDrops };
+
+  function hit(monster: HuntMonster, position: Point, multiplier: number): HuntMonster {
+    const damage = damageFor(character.attack, multiplier, monster.kind.defense);
+    const health = Math.max(0, monster.health - damage);
+    events.push({ type: "hit", target: monster.id, damage });
+    if (health === 0) {
+      const drops = monster.kind.drops
+        .filter(({ chance }) => rng.next() < chance)
+        .map(({ material }) => material.id);
+      for (const material of drops) {
+        groundDrops.push({ material, position });
+      }
+      events.push({
+        type: "kill",
+        target: monster.id,
+        kind: monster.kind.id,
+        position,
+        reward: monster.kind.reward,
+        drops,
+      });
+    }
+    return { ...monster, health };
+  }
+
+  if (intent.basicAttack && basicCooldownMs === 0) {
+    const nearest = nearestBasicTarget(state.monsters, positions);
+    const facing =
+      nearest && nearest.distance > 0
+        ? { x: nearest.position.x - positions.player.x, y: nearest.position.y - positions.player.y }
+        : lastMovement;
+    events.push({ type: "swing", facing });
+    state = { ...state, basicCooldownMs: basicAttack.cooldownMs };
+    if (nearest) {
+      const damaged = hit(nearest.monster, nearest.position, basicAttack.multiplier);
+      state.monsters = state.monsters.map((monster) =>
+        monster.id === damaged.id ? damaged : monster,
+      );
     }
   }
 
-  const facing =
-    nearest && nearest.distanceSquared > 0
-      ? { x: nearest.position.x - positions.player.x, y: nearest.position.y - positions.player.y }
-      : lastMovement;
-  const events: CombatEvent[] = [{ type: "swing", facing }];
-  const afterSwing = { ...state, basicCooldownMs: basicAttack.cooldownMs };
-  if (!nearest) {
-    return { state: afterSwing, events };
-  }
-
-  const { monster, position } = nearest;
-  const damage = damageFor(character.attack, basicAttack.multiplier, monster.kind.defense);
-  const health = Math.max(0, monster.health - damage);
-  events.push({ type: "hit", target: monster.id, damage });
-  if (health === 0) {
-    events.push({
-      type: "kill",
-      target: monster.id,
-      kind: monster.kind.id,
-      position,
-      reward: monster.kind.reward,
+  if (intent.spinAttack && spinCooldownMs === 0 && energy >= spinAttack.energyCost) {
+    events.push({ type: "spin" });
+    state = {
+      ...state,
+      spinCooldownMs: spinAttack.cooldownMs,
+      energy: energy - spinAttack.energyCost,
+    };
+    const jobMultipliers = spinAttack.multiplierByJobLevel;
+    const multiplier = jobMultipliers[character.jobLevel - 1] ?? jobMultipliers[0];
+    state.monsters = state.monsters.map((monster) => {
+      const position = positions.monsters[monster.id];
+      return monster.health > 0 &&
+        position &&
+        distanceSquared(position, positions.player) <= spinAttack.radius ** 2
+        ? hit(monster, position, multiplier)
+        : monster;
     });
   }
 
-  return {
-    state: {
-      ...afterSwing,
-      monsters: state.monsters.map((other) =>
-        other.id === monster.id ? { ...other, health } : other,
-      ),
-    },
-    events,
-  };
+  return { state, events };
 }
 
 function respawnPosition(monster: HuntMonster, player: Point): Point | undefined {
-  const distanceToPlayer = (point: Point) => Math.hypot(point.x - player.x, point.y - player.y);
-  if (distanceToPlayer(monster.spawnPosition) > respawnClearance) {
+  if (distanceSquared(monster.spawnPosition, player) > respawnClearance ** 2) {
     return monster.spawnPosition;
   }
 
@@ -200,62 +282,30 @@ function respawnPosition(monster: HuntMonster, player: Point): Point | undefined
     x: player.x < zone.x + zone.width / 2 ? zone.x + zone.width : zone.x,
     y: player.y < zone.y + zone.height / 2 ? zone.y + zone.height : zone.y,
   };
-  return distanceToPlayer(corner) > respawnClearance ? corner : undefined;
+  return distanceSquared(corner, player) > respawnClearance ** 2 ? corner : undefined;
 }
 
-export function advanceHunt(
-  previous: HuntState,
+function advanceRespawn(
+  monster: HuntMonster,
   dtMs: number,
-  frame: HuntFrame,
-  rng: Rng,
-): { state: HuntState; events: readonly HuntEvent[] } {
-  const combat = advanceCombat(previous, dtMs, frame);
-  const events: HuntEvent[] = [];
-  const groundDrops: GroundDrop[] = [];
-  for (const drop of previous.groundDrops) {
-    const player = frame.positions.player;
-    if (Math.hypot(drop.position.x - player.x, drop.position.y - player.y) <= pickupRadius) {
-      events.push({ type: "pickup", ...drop });
-    } else {
-      groundDrops.push(drop);
-    }
+  player: Point,
+  events: HuntEvent[],
+): HuntMonster {
+  if (monster.health > 0) {
+    return monster;
   }
 
-  for (const event of combat.events) {
-    if (event.type !== "kill") {
-      events.push(event);
-      continue;
-    }
-
-    const monster = combat.state.monsters.find(({ id }) => id === event.target);
-    const drops = (monster?.kind.drops ?? [])
-      .filter(({ chance }) => rng.next() < chance)
-      .map(({ material }) => material.id);
-    for (const material of drops) {
-      groundDrops.push({ material, position: event.position });
-    }
-    events.push({ ...event, drops });
+  const { respawnRemainingMs, id, kind, spawnPosition, spawnZoneId } = monster;
+  if (respawnRemainingMs === undefined) {
+    return { ...monster, respawnRemainingMs: respawnDelayMs };
   }
 
-  const monsters = combat.state.monsters.map((monster): HuntMonster => {
-    if (monster.health > 0) {
-      return monster;
-    }
+  const remaining = Math.max(0, respawnRemainingMs - dtMs);
+  const position = remaining === 0 ? respawnPosition(monster, player) : undefined;
+  if (!position) {
+    return { ...monster, respawnRemainingMs: remaining };
+  }
 
-    const { respawnRemainingMs, id, kind, spawnPosition, spawnZoneId } = monster;
-    if (respawnRemainingMs === undefined) {
-      return { ...monster, respawnRemainingMs: respawnDelayMs };
-    }
-
-    const remaining = Math.max(0, respawnRemainingMs - dtMs);
-    const position = remaining === 0 ? respawnPosition(monster, frame.positions.player) : undefined;
-    if (!position) {
-      return { ...monster, respawnRemainingMs: remaining };
-    }
-
-    events.push({ type: "respawn", target: id, position });
-    return { id, kind, spawnPosition, spawnZoneId, health: kind.health };
-  });
-
-  return { state: { ...combat.state, monsters, groundDrops }, events };
+  events.push({ type: "respawn", target: id, position });
+  return { id, kind, spawnPosition, spawnZoneId, health: kind.health };
 }
