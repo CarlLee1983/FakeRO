@@ -32,15 +32,20 @@ function townStat(page: Page, name: string) {
     .getByRole("definition");
 }
 
-async function expectLevelTwo(page: Page) {
+async function expectLevelTwo(page: Page, ratKills: number) {
   await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
   await expect(page.getByText("Base 等級 2", { exact: true })).toBeVisible();
-  await expect(page.getByRole("progressbar", { name: "Base 經驗" })).toHaveAttribute("value", "0");
-  await expect(page.getByRole("progressbar", { name: "Job 經驗" })).toHaveAttribute("value", "12");
+  const base = page.getByRole("progressbar", { name: "Base 經驗" });
+  const job = page.getByRole("progressbar", { name: "Job 經驗" });
+  await expect(base).toHaveAttribute("value", String(ratKills * 5 - 30));
+  await expect(job).toHaveAttribute(
+    "value",
+    String(ratKills * 2 >= 20 ? ratKills * 2 - 20 : ratKills * 2),
+  );
   await expect(townStat(page, "生命上限")).toHaveText("108");
   await expect(townStat(page, "攻擊")).toHaveText("11");
-  await expect(townStat(page, "錢")).toHaveText("6");
-  await expect(townStat(page, "鼠尾")).toHaveText("6");
+  await expect(townStat(page, "錢")).toHaveText(String(ratKills));
+  await expect(townStat(page, "鼠尾")).toHaveText(String(ratKills));
   await expect(townStat(page, "蜂針")).toHaveText("0");
 }
 
@@ -86,17 +91,18 @@ async function startFromTown(page: Page, phone: boolean) {
 async function expectProgressOnReentry(
   page: Page,
   hunt: Awaited<ReturnType<typeof startFromTown>>,
+  ratKills: number,
 ) {
-  await expectLevelTwo(page);
+  await expectLevelTwo(page, ratKills);
   await page.reload();
-  await expectLevelTwo(page);
+  await expectLevelTwo(page, ratKills);
 
   await hunt.departFromTown();
   await expect(hunt.returnButton).toBeVisible();
   await expect.poll(() => hudPixel(page, 203, 415)).toEqual([230, 121, 112, 255]);
   await expect.poll(() => hudPixel(page, 203, 341)).toEqual([141, 207, 255, 255]);
   await hunt.returnToTown();
-  await expectLevelTwo(page);
+  await expectLevelTwo(page, ratKills);
 }
 
 async function earnLevelTwo(
@@ -105,24 +111,29 @@ async function earnLevelTwo(
   fight: (kills: number) => Promise<void>,
   walkHome: () => Promise<void>,
 ) {
-  // Return through the safety zone after each kill so the player can recover
-  // before engaging the next pack.
-  for (let kills = 1; kills <= 6; kills += 1) {
-    await test.step(`擊殺第 ${kills} 隻草鼠並拾取鼠尾`, async () => {
+  // Return through the safety zone as soon as another kill is visible. If a
+  // second rat fell before the capture, the town totals carry that kill forward.
+  let ratKills = 0;
+  for (let trip = 1; trip <= 6 && ratKills < 6; trip += 1) {
+    await test.step(`第 ${trip} 趟出發、擊殺並拾取鼠尾`, async () => {
       await hunt.departFromTown();
       await expect(hunt.returnButton).toBeVisible();
-      await fight(kills);
+      await fight(ratKills + 1);
       await walkHome();
       if (await hunt.returnButton.isVisible()) await hunt.returnToTown();
-      await expect(townStat(page, "錢")).toHaveText(String(kills));
-      await expect(townStat(page, "鼠尾")).toHaveText(String(kills));
+      await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
+      const tails = Number(await townStat(page, "鼠尾").textContent());
+      expect(tails).toBeGreaterThan(ratKills);
+      await expect(townStat(page, "錢")).toHaveText(String(tails));
+      ratKills = tails;
     });
   }
-  await expectProgressOnReentry(page, hunt);
+  expect(ratKills).toBeGreaterThanOrEqual(6);
+  await expectProgressOnReentry(page, hunt, ratKills);
 }
 
 test.describe("桌面", () => {
-  test("鍵盤擊殺六隻草鼠升到 Base 2，拾取後回城並保留進度", async ({ page }) => {
+  test("鍵盤狩獵升到 Base 2，拾取後回城並保留進度", async ({ page }) => {
     test.setTimeout(90_000);
     const hunt = await startFromTown(page, false);
     const { returnButton } = hunt;
@@ -160,7 +171,7 @@ test.describe("手機橫向", () => {
   const { viewport, isMobile, hasTouch, deviceScaleFactor } = devices["iPhone 13 landscape"];
   test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
 
-  test("搖桿與普攻擊殺六隻草鼠升到 Base 2，拾取後回城並保留進度", async ({ page, context }) => {
+  test("搖桿與普攻狩獵升到 Base 2，拾取後回城並保留進度", async ({ page, context }) => {
     test.setTimeout(90_000);
     const hunt = await startFromTown(page, true);
     const { returnButton } = hunt;
