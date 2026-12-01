@@ -2,13 +2,20 @@ import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt, damageFor, monsterPursuit } from "./hunt";
 
+const noDrop = { next: () => 0.5 };
+
 test("普攻可命中剛好 48px 的草鼠", () => {
   const character = createCharacter();
-  const result = advanceHunt(createHunt(character), 0, {
-    character,
-    positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 48, y: 0 } } },
-    intent: { basicAttack: true },
-  });
+  const result = advanceHunt(
+    createHunt(character),
+    0,
+    {
+      character,
+      positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 48, y: 0 } } },
+      intent: { basicAttack: true },
+    },
+    noDrop,
+  );
 
   expect(result.events).toContainEqual({ type: "hit", target: 0, damage: 10 });
   expect(result.state.monsters[0]?.health).toBe(6);
@@ -17,27 +24,42 @@ test("普攻可命中剛好 48px 的草鼠", () => {
 test("超出 48px 時沿最後的移動方向揮砍", () => {
   const character = createCharacter();
   const positions = { player: { x: 0, y: 0 }, monsters: { 0: { x: 48.01, y: 0 } } };
-  const moving = advanceHunt(createHunt(character), 0, {
-    character,
-    positions,
-    intent: { movement: { x: 0, y: -1 } },
-  });
-  const result = advanceHunt(moving.state, 0, {
-    character,
-    positions,
-    intent: { basicAttack: true, movement: { x: 0, y: 0 } },
-  });
+  const moving = advanceHunt(
+    createHunt(character),
+    0,
+    {
+      character,
+      positions,
+      intent: { movement: { x: 0, y: -1 } },
+    },
+    noDrop,
+  );
+  const result = advanceHunt(
+    moving.state,
+    0,
+    {
+      character,
+      positions,
+      intent: { basicAttack: true, movement: { x: 0, y: 0 } },
+    },
+    noDrop,
+  );
 
   expect(result.events).toEqual([{ type: "swing", facing: { x: 0, y: -1 } }]);
 });
 
 test("普攻自動轉向最近的活怪", () => {
   const character = createCharacter();
-  const result = advanceHunt(createHunt(character), 0, {
-    character,
-    positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 40, y: 0 }, 1: { x: 0, y: 20 } } },
-    intent: { basicAttack: true, movement: { x: -1, y: 0 } },
-  });
+  const result = advanceHunt(
+    createHunt(character),
+    0,
+    {
+      character,
+      positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 40, y: 0 }, 1: { x: 0, y: 20 } } },
+      intent: { basicAttack: true, movement: { x: -1, y: 0 } },
+    },
+    noDrop,
+  );
 
   expect(result.events).toEqual([
     { type: "swing", facing: { x: 0, y: 20 } },
@@ -53,21 +75,22 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
     intent: { basicAttack: true },
   };
   const initial = createHunt(character);
-  const first = advanceHunt(initial, 0, frame);
-  const beforeReady = advanceHunt(first.state, 549, frame);
+  const first = advanceHunt(initial, 0, frame, noDrop);
+  const beforeReady = advanceHunt(first.state, 549, frame, noDrop);
   expect(initial.monsters[0]?.health).toBe(16);
   expect(beforeReady.events).toEqual([]);
 
-  const second = advanceHunt(beforeReady.state, 1, frame);
+  const second = advanceHunt(beforeReady.state, 1, frame, noDrop);
   expect(second.events).toContainEqual({
     type: "kill",
     target: 0,
     kind: "grass-rat",
     position: { x: 44, y: 0 },
     reward: { baseExperience: 5, jobExperience: 2, money: 1 },
+    drops: [],
   });
 
-  expect(advanceHunt(second.state, 550, frame).events).toEqual([
+  expect(advanceHunt(second.state, 550, frame, noDrop).events).toEqual([
     { type: "swing", facing: { x: 1, y: 0 } },
   ]);
 });

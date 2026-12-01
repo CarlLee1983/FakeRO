@@ -1,3 +1,7 @@
+import type { Id } from "./meadow";
+
+export type MaterialCounts = Readonly<Partial<Record<Id<"material">, number>>>;
+
 export interface Character {
   readonly baseLevel: number;
   readonly baseExperience: number;
@@ -7,6 +11,7 @@ export interface Character {
   readonly attack: number;
   readonly defense: number;
   readonly money: number;
+  readonly materials: MaterialCounts;
   readonly potions: number;
 }
 
@@ -29,6 +34,7 @@ export function createCharacter(): Character {
     attack: characterRules.initialAttack,
     defense: characterRules.initialDefense,
     money: 0,
+    materials: {},
     potions: characterRules.initialPotions,
   };
 }
@@ -82,5 +88,12 @@ export function gainHuntReward(
     maxHealth: character.maxHealth + gainedBaseLevels * characterRules.base.healthPerLevel,
     attack: character.attack + gainedBaseLevels * characterRules.base.attackPerLevel,
     money: character.money + reward.money,
+  };
+}
+
+export function gainMaterial(character: Character, material: Id<"material">): Character {
+  return {
+    ...character,
+    materials: { ...character.materials, [material]: (character.materials[material] ?? 0) + 1 },
   };
 }

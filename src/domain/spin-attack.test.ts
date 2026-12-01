@@ -2,16 +2,23 @@ import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt } from "./hunt";
 
+const noDrop = { next: () => 0.5 };
+
 test("迴旋斬同時命中半徑 80px 內的所有活怪", () => {
   const character = createCharacter();
-  const result = advanceHunt(createHunt(character), 0, {
-    character,
-    positions: {
-      player: { x: 0, y: 0 },
-      monsters: { 0: { x: 48, y: 64 }, 1: { x: -65, y: 0 }, 2: { x: 80.01, y: 0 } },
+  const result = advanceHunt(
+    createHunt(character),
+    0,
+    {
+      character,
+      positions: {
+        player: { x: 0, y: 0 },
+        monsters: { 0: { x: 48, y: 64 }, 1: { x: -65, y: 0 }, 2: { x: 80.01, y: 0 } },
+      },
+      intent: { spinAttack: true },
     },
-    intent: { spinAttack: true },
-  });
+    noDrop,
+  );
 
   expect(result.events.filter(({ type }) => type === "hit")).toEqual([
     { type: "hit", target: 0, damage: 14 },
@@ -30,17 +37,17 @@ test("能量從 30 開始，迴旋斬扣 8 並冷卻 3 秒，能量每秒回 1",
   const initial = createHunt(character);
   expect(initial.energy).toBe(30);
 
-  const first = advanceHunt(initial, 0, frame);
+  const first = advanceHunt(initial, 0, frame, noDrop);
   expect(first.events).toEqual([{ type: "spin" }]);
   expect(first.state.energy).toBe(22);
   expect(first.state.spinCooldownMs).toBe(3000);
 
-  const cooling = advanceHunt(first.state, 2999, frame);
+  const cooling = advanceHunt(first.state, 2999, frame, noDrop);
   expect(cooling.events).toEqual([]);
   expect(cooling.state.energy).toBeCloseTo(24.999);
   expect(cooling.state.spinCooldownMs).toBe(1);
 
-  const ready = advanceHunt(cooling.state, 1, frame);
+  const ready = advanceHunt(cooling.state, 1, frame, noDrop);
   expect(ready.events).toEqual([{ type: "spin" }]);
   expect(ready.state.energy).toBeCloseTo(17);
 });
@@ -52,22 +59,22 @@ test("能量不足時無法施放，能量回復至 8 時可以再施放，能�
     positions: { player: { x: 0, y: 0 }, monsters: {} },
     intent: { spinAttack: true },
   };
-  let state = advanceHunt(createHunt(character), 0, frame).state;
+  let state = advanceHunt(createHunt(character), 0, frame, noDrop).state;
   for (let cast = 0; cast < 4; cast += 1) {
-    state = advanceHunt(state, 3000, frame).state;
+    state = advanceHunt(state, 3000, frame, noDrop).state;
   }
   expect(state.energy).toBe(2);
 
-  const insufficient = advanceHunt(state, 3000, frame);
+  const insufficient = advanceHunt(state, 3000, frame, noDrop);
   expect(insufficient.events).toEqual([]);
   expect(insufficient.state.energy).toBe(5);
   expect(insufficient.state.spinCooldownMs).toBe(0);
 
-  const enough = advanceHunt(insufficient.state, 3000, frame);
+  const enough = advanceHunt(insufficient.state, 3000, frame, noDrop);
   expect(enough.events).toEqual([{ type: "spin" }]);
   expect(enough.state.energy).toBe(0);
 
-  const full = advanceHunt(enough.state, 60_000, { ...frame, intent: {} });
+  const full = advanceHunt(enough.state, 60_000, { ...frame, intent: {} }, noDrop);
   expect(full.state.energy).toBe(30);
 });
 
@@ -79,11 +86,16 @@ test.each([
   [5, 20],
 ])("Job %i 的迴旋斬對草鼠造成 %i 傷害", (jobLevel, damage) => {
   const character = { ...createCharacter(), jobLevel };
-  const result = advanceHunt(createHunt(character), 0, {
-    character,
-    positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 50, y: 0 } } },
-    intent: { spinAttack: true },
-  });
+  const result = advanceHunt(
+    createHunt(character),
+    0,
+    {
+      character,
+      positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 50, y: 0 } } },
+      intent: { spinAttack: true },
+    },
+    noDrop,
+  );
 
   expect(result.events).toContainEqual({ type: "hit", target: 0, damage });
 });
@@ -94,21 +106,38 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
     character,
     positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 30, y: 0 } } },
   };
-  const bothHit = advanceHunt(createHunt(character), 0, {
-    ...frame,
-    intent: { basicAttack: true, spinAttack: true },
-  });
+  const bothHit = advanceHunt(
+    createHunt(character),
+    0,
+    {
+      ...frame,
+      intent: { basicAttack: true, spinAttack: true },
+    },
+    { next: () => 0 },
+  );
   expect(bothHit.events.filter(({ type }) => type === "hit")).toHaveLength(2);
   expect(bothHit.events.filter(({ type }) => type === "kill")).toHaveLength(1);
 
-  const wounded = advanceHunt(createHunt(character), 0, {
-    ...frame,
-    intent: { basicAttack: true },
-  });
-  const lethalBasic = advanceHunt(wounded.state, 550, {
-    ...frame,
-    intent: { basicAttack: true, spinAttack: true },
-  });
+  expect(bothHit.state.groundDrops).toEqual([{ material: "rat-tail", position: { x: 30, y: 0 } }]);
+
+  const wounded = advanceHunt(
+    createHunt(character),
+    0,
+    {
+      ...frame,
+      intent: { basicAttack: true },
+    },
+    noDrop,
+  );
+  const lethalBasic = advanceHunt(
+    wounded.state,
+    550,
+    {
+      ...frame,
+      intent: { basicAttack: true, spinAttack: true },
+    },
+    noDrop,
+  );
   expect(lethalBasic.events.filter(({ type }) => type === "hit")).toHaveLength(1);
   expect(lethalBasic.events.filter(({ type }) => type === "kill")).toHaveLength(1);
 });

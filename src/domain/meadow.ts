@@ -6,6 +6,14 @@ export interface Point {
   readonly y: number;
 }
 
+export interface MaterialDefinition {
+  readonly id: Id<"material">;
+  readonly name: string;
+}
+
+export const ratTail = { id: "rat-tail" as Id<"material">, name: "鼠尾" } as const;
+export const beeStinger = { id: "bee-stinger" as Id<"material">, name: "蜂針" } as const;
+
 export interface MonsterDefinition {
   readonly id: Id<"monster">;
   readonly name: string;
@@ -17,6 +25,10 @@ export interface MonsterDefinition {
     readonly jobExperience: number;
     readonly money: number;
   };
+  readonly drops: readonly {
+    readonly material: MaterialDefinition;
+    readonly chance: number;
+  }[];
   readonly melee?: {
     readonly range: number;
     readonly intervalMs: number;
@@ -37,6 +49,7 @@ export const grassRat = {
   attack: 5,
   defense: 0,
   reward: { baseExperience: 5, jobExperience: 2, money: 1 },
+  drops: [{ material: ratTail, chance: 0.5 }],
   pursuit: { noticeRadius: 420, stopDistance: 32, speed: 135 },
   melee: { range: 40, intervalMs: 1500, windupMs: 500, multiplier: 1 },
 } as const satisfies MonsterDefinition;
@@ -46,10 +59,7 @@ export const meadow = {
   name: "風車草原",
   entrance: { x: 80, y: 506, width: 240, height: 188 },
   monsters: [grassRat, { id: "thorn-bee" as Id<"monster">, name: "刺蜂" }],
-  materials: [
-    { id: "rat-tail" as Id<"material">, name: "鼠尾" },
-    { id: "bee-stinger" as Id<"material">, name: "蜂針" },
-  ],
+  materials: [ratTail, beeStinger],
   spawnZones: [
     {
       id: "north-meadow" as Id<"spawn-zone">,

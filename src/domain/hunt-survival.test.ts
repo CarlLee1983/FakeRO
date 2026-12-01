@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt } from "./hunt";
 
+const noDrop = { next: () => 0.5 };
+
 function encounter(playerX: number) {
   return {
     character: createCharacter(),
@@ -18,15 +20,15 @@ test.each([
   ({ destination, expectedHealth, expectedEvents }) => {
     const inRange = encounter(368);
     const initial = createHunt(inRange.character);
-    const warning = advanceHunt(initial, 0, inRange);
+    const warning = advanceHunt(initial, 0, inRange, noDrop);
     expect(warning.state.monsters[0]?.melee).toMatchObject({
       facing: { x: -32, y: 0 },
       remainingMs: 500,
     });
-    const beforeStrike = advanceHunt(warning.state, 499, inRange);
+    const beforeStrike = advanceHunt(warning.state, 499, inRange, noDrop);
     expect(beforeStrike.state.health).toBe(100);
     expect(beforeStrike.events).toEqual([]);
-    const strike = advanceHunt(beforeStrike.state, 1, encounter(destination));
+    const strike = advanceHunt(beforeStrike.state, 1, encounter(destination), noDrop);
     expect(strike.state.health).toBe(expectedHealth);
     expect(strike.events).toEqual(expectedEvents);
   },
@@ -34,35 +36,35 @@ test.each([
 
 test("草鼠每隔 1500ms 出手，致死後只發出一次死亡事件", () => {
   const close = encounter(368);
-  const warning = advanceHunt({ ...createHunt(close.character), health: 4 }, 0, close);
-  const first = advanceHunt(warning.state, 500, close);
+  const warning = advanceHunt({ ...createHunt(close.character), health: 4 }, 0, close, noDrop);
+  const first = advanceHunt(warning.state, 500, close, noDrop);
   expect(first.state.health).toBe(1);
-  const nextWarning = advanceHunt(first.state, 1000, close);
-  const beforeStrike = advanceHunt(nextWarning.state, 499, close);
+  const nextWarning = advanceHunt(first.state, 1000, close, noDrop);
+  const beforeStrike = advanceHunt(nextWarning.state, 499, close, noDrop);
   expect(beforeStrike.events).toEqual([]);
-  const fatal = advanceHunt(beforeStrike.state, 1, close);
+  const fatal = advanceHunt(beforeStrike.state, 1, close, noDrop);
   expect(fatal.state.health).toBe(0);
   expect(fatal.events).toEqual([{ type: "player-hurt", damage: 3 }, { type: "player-death" }]);
-  expect(advanceHunt(fatal.state, 1500, close).events).toEqual([]);
+  expect(advanceHunt(fatal.state, 1500, close, noDrop).events).toEqual([]);
 });
 
 test("紅藥回復 40 生命，冷卻四秒，滿血時不消耗", () => {
   const frame = { ...encounter(600), intent: { potion: true } };
   const initial = createHunt(frame.character);
-  const full = advanceHunt(initial, 0, frame);
+  const full = advanceHunt(initial, 0, frame, noDrop);
   expect(full.state.potions).toBe(3);
   expect(full.state.potionCooldownMs).toBe(0);
   expect(full.events).toEqual([]);
 
-  const first = advanceHunt({ ...full.state, health: 45 }, 0, frame);
+  const first = advanceHunt({ ...full.state, health: 45 }, 0, frame, noDrop);
   expect(first.state).toMatchObject({ health: 85, potions: 2, potionCooldownMs: 4000 });
   expect(first.events).toEqual([{ type: "potion-used" }]);
 
-  const cooling = advanceHunt(first.state, 3999, frame);
+  const cooling = advanceHunt(first.state, 3999, frame, noDrop);
   expect(cooling.state).toMatchObject({ health: 85, potions: 2, potionCooldownMs: 1 });
   expect(cooling.events).toEqual([]);
 
-  const second = advanceHunt(cooling.state, 1, frame);
+  const second = advanceHunt(cooling.state, 1, frame, noDrop);
   expect(second.state).toMatchObject({ health: 100, potions: 1, potionCooldownMs: 4000 });
   expect(second.events).toEqual([{ type: "potion-used" }]);
 });

@@ -3,6 +3,8 @@ import { advanceHunt, createHunt } from "../domain/hunt";
 import { grassRat } from "../domain/meadow";
 import { GameSession } from "./game-session";
 
+const noDrop = { next: () => 0.5 };
+
 test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生命與能量全滿且草鼠重新生成", () => {
   const session = new GameSession();
   session.dispatch({ type: "depart" });
@@ -14,9 +16,9 @@ test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生�
     positions: { player: { x: 356, y: 400 }, monsters: { 0: position } },
     intent: { basicAttack: true, potion: true, spinAttack: true },
   };
-  const first = advanceHunt({ ...hunt, health: 45 }, 0, frame);
+  const first = advanceHunt({ ...hunt, health: 45 }, 0, frame, noDrop);
   expect(first.state.energy).toBe(22);
-  const second = advanceHunt(first.state, 550, frame);
+  const second = advanceHunt(first.state, 550, frame, noDrop);
   session.dispatch({ type: "hunt-events", events: [...first.events, ...second.events] });
   expect(second.state.monsters[0]?.health).toBe(0);
 
@@ -25,8 +27,8 @@ test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生�
     positions: { player: { x: 368, y: 400 }, monsters: { 1: position } },
     intent: {},
   };
-  const warning = advanceHunt({ ...second.state, health: 3 }, 0, threatened);
-  const fatal = advanceHunt(warning.state, 500, threatened);
+  const warning = advanceHunt({ ...second.state, health: 3 }, 0, threatened, noDrop);
+  const fatal = advanceHunt(warning.state, 500, threatened, noDrop);
   session.dispatch({ type: "hunt-events", events: fatal.events });
 
   expect(session.getSnapshot()).toMatchObject({

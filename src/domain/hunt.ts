@@ -23,11 +23,25 @@ export const spinAttack = {
 
 export const energyRules = { maximum: 30, recoveryPerSecond: 1 } as const;
 
+const pickupRadius = 64;
+const respawnDelayMs = 6000;
+const respawnClearance = 200;
+
+export interface Rng {
+  next(): number;
+}
+
+interface GroundDrop {
+  readonly material: Id<"material">;
+  readonly position: Point;
+}
+
 export interface HuntMonster {
   readonly id: number;
   readonly kind: MonsterDefinition;
   readonly spawnZoneId: Id<"spawn-zone">;
   readonly spawnPosition: Point;
+  readonly respawnRemainingMs?: number;
   readonly health: number;
   readonly melee?: RatMelee;
 }
@@ -41,6 +55,7 @@ export interface HuntState {
   readonly spinCooldownMs: number;
   readonly energy: number;
   readonly monsters: readonly HuntMonster[];
+  readonly groundDrops: readonly GroundDrop[];
 }
 
 export interface HuntPositions {
@@ -60,6 +75,8 @@ export interface HuntFrame {
 }
 
 export type HuntEvent =
+  | { readonly type: "respawn"; readonly target: number; readonly position: Point }
+  | { readonly type: "pickup"; readonly material: Id<"material">; readonly position: Point }
   | { readonly type: "player-hurt"; readonly damage: number }
   | { readonly type: "player-death" }
   | { readonly type: "potion-used" }
@@ -72,6 +89,7 @@ export type HuntEvent =
       readonly kind: Id<"monster">;
       readonly position: Point;
       readonly reward: MonsterDefinition["reward"];
+      readonly drops: readonly Id<"material">[];
     };
 
 export function createHunt(character: Pick<Character, "maxHealth" | "potions">): HuntState {
@@ -101,6 +119,7 @@ export function createHunt(character: Pick<Character, "maxHealth" | "potions">):
     spinCooldownMs: 0,
     energy: energyRules.maximum,
     monsters,
+    groundDrops: [],
   };
 }
 
@@ -146,20 +165,26 @@ export function advanceHunt(
   previous: HuntState,
   dtMs: number,
   frame: HuntFrame,
+  rng: Rng,
 ): { state: HuntState; events: readonly HuntEvent[] } {
   if (previous.health <= 0) {
     return { state: previous, events: [] };
   }
   const potion = advancePotion(previous, dtMs, frame);
-  const attacks = advancePlayerAttacks(potion.state, dtMs, frame);
+  const attacks = advancePlayerAttacks(potion.state, dtMs, frame, rng);
   const melee = advanceRatMelee(attacks.state, dtMs, frame);
-  return { state: melee.state, events: [...potion.events, ...attacks.events, ...melee.events] };
+  const events = [...potion.events, ...attacks.events, ...melee.events];
+  const monsters = melee.state.monsters.map((monster) =>
+    advanceRespawn(monster, dtMs, frame.positions.player, events),
+  );
+  return { state: { ...melee.state, monsters }, events };
 }
 
 function advancePlayerAttacks(
   previous: HuntState,
   dtMs: number,
   { character, positions, intent }: HuntFrame,
+  rng: Rng,
 ): { state: HuntState; events: readonly HuntEvent[] } {
   const movement = intent.movement;
   const lastMovement =
@@ -170,20 +195,35 @@ function advancePlayerAttacks(
     energyRules.maximum,
     previous.energy + (dtMs / 1000) * energyRules.recoveryPerSecond,
   );
-  let state = { ...previous, lastMovement, basicCooldownMs, spinCooldownMs, energy };
   const events: HuntEvent[] = [];
+  const groundDrops: GroundDrop[] = [];
+  for (const drop of previous.groundDrops) {
+    if (distanceSquared(drop.position, positions.player) <= pickupRadius ** 2) {
+      events.push({ type: "pickup", ...drop });
+    } else {
+      groundDrops.push(drop);
+    }
+  }
+  let state = { ...previous, lastMovement, basicCooldownMs, spinCooldownMs, energy, groundDrops };
 
   function hit(monster: HuntMonster, position: Point, multiplier: number): HuntMonster {
     const damage = damageFor(character.attack, multiplier, monster.kind.defense);
     const health = Math.max(0, monster.health - damage);
     events.push({ type: "hit", target: monster.id, damage });
     if (health === 0) {
+      const drops = monster.kind.drops
+        .filter(({ chance }) => rng.next() < chance)
+        .map(({ material }) => material.id);
+      for (const material of drops) {
+        groundDrops.push({ material, position });
+      }
       events.push({
         type: "kill",
         target: monster.id,
         kind: monster.kind.id,
         position,
         reward: monster.kind.reward,
+        drops,
       });
     }
     return { ...monster, health };
@@ -225,4 +265,47 @@ function advancePlayerAttacks(
   }
 
   return { state, events };
+}
+
+function respawnPosition(monster: HuntMonster, player: Point): Point | undefined {
+  if (distanceSquared(monster.spawnPosition, player) > respawnClearance ** 2) {
+    return monster.spawnPosition;
+  }
+
+  const zone = meadow.spawnZones.find(({ id }) => id === monster.spawnZoneId);
+  if (!zone) {
+    return undefined;
+  }
+
+  // The farthest corner is the farthest point in the rectangular spawn zone.
+  const corner = {
+    x: player.x < zone.x + zone.width / 2 ? zone.x + zone.width : zone.x,
+    y: player.y < zone.y + zone.height / 2 ? zone.y + zone.height : zone.y,
+  };
+  return distanceSquared(corner, player) > respawnClearance ** 2 ? corner : undefined;
+}
+
+function advanceRespawn(
+  monster: HuntMonster,
+  dtMs: number,
+  player: Point,
+  events: HuntEvent[],
+): HuntMonster {
+  if (monster.health > 0) {
+    return monster;
+  }
+
+  const { respawnRemainingMs, id, kind, spawnPosition, spawnZoneId } = monster;
+  if (respawnRemainingMs === undefined) {
+    return { ...monster, respawnRemainingMs: respawnDelayMs };
+  }
+
+  const remaining = Math.max(0, respawnRemainingMs - dtMs);
+  const position = remaining === 0 ? respawnPosition(monster, player) : undefined;
+  if (!position) {
+    return { ...monster, respawnRemainingMs: remaining };
+  }
+
+  events.push({ type: "respawn", target: id, position });
+  return { id, kind, spawnPosition, spawnZoneId, health: kind.health };
 }
