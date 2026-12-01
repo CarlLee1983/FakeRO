@@ -4,10 +4,14 @@ import { meadow } from "../domain/meadow";
 import { createGame } from "../game/create-game";
 import type { GameSession } from "../session/game-session";
 
+import { SaveRecovery } from "./save-recovery";
 import { Town } from "./town";
 
 export function App({ session }: { session: GameSession }) {
-  const { map, character } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { map, character, saveFailed, loadProblem } = useSyncExternalStore(
+    session.subscribe,
+    session.getSnapshot,
+  );
   const [atEntrance, setAtEntrance] = useState(false);
   const canvasHost = useRef<HTMLDivElement>(null);
 
@@ -20,7 +24,9 @@ export function App({ session }: { session: GameSession }) {
   return (
     <>
       <div ref={canvasHost} class="game-canvas" aria-hidden="true" />
-      {map === "town" ? (
+      {loadProblem ? (
+        <SaveRecovery problem={loadProblem} session={session} />
+      ) : map === "town" ? (
         <Town character={character} depart={() => session.dispatch({ type: "depart" })} />
       ) : (
         <div class="hunt-controls">
@@ -35,6 +41,9 @@ export function App({ session }: { session: GameSession }) {
           )}
         </div>
       )}
+      <div role="alert" class="save-alert">
+        {saveFailed && <p>存檔寫入失敗，最新進度尚未儲存。</p>}
+      </div>
     </>
   );
 }

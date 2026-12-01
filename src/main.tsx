@@ -1,5 +1,6 @@
 import { render } from "preact";
 import { GameSession } from "./session/game-session";
+import { createCharacterSave } from "./storage/character-save";
 import { App } from "./ui/app";
 import "./ui/style.css";
 
@@ -8,4 +9,15 @@ if (!root) {
   throw new Error("找不到遊戲容器");
 }
 
-render(<App session={new GameSession()} />, root);
+const session = new GameSession(createCharacterSave(() => window.localStorage));
+const syncVisibility = () =>
+  session.dispatch({ type: "visibility-changed", hidden: document.hidden });
+document.addEventListener("visibilitychange", syncVisibility);
+window.addEventListener("pageshow", syncVisibility);
+// A full navigation also needs to flush pending progress before this document goes away.
+window.addEventListener("pagehide", () =>
+  session.dispatch({ type: "visibility-changed", hidden: true }),
+);
+syncVisibility();
+
+render(<App session={session} />, root);

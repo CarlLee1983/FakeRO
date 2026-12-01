@@ -157,6 +157,37 @@ button:focus-visible {
   font-size: 0.8rem;
 }
 
+.save-recovery {
+  justify-items: start;
+}
+
+.save-recovery p {
+  margin: 0;
+}
+
+.save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.save-alert {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.save-alert p {
+  margin: 0 0 0.45rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #f1ba9d;
+  border-radius: 0.25rem;
+  background: #432622;
+  color: #ffebdb;
+}
+
 @media (max-width: 35rem) {
   .town-grid {
     grid-template-columns: 1fr;

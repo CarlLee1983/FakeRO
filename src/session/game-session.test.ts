@@ -16,6 +16,8 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
   expect(observedMaps).toEqual(["meadow", "town"]);
   expect(session.getSnapshot()).toEqual({
     map: "town",
+    saveFailed: false,
+    loadProblem: null,
     character: {
       baseLevel: 1,
       baseExperience: 0,

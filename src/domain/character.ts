@@ -24,15 +24,23 @@ export const characterRules = {
   job: { experiencePerLevel: 20, maxLevel: 5 },
 } as const;
 
+export function characterStatsAt(baseLevel: number) {
+  const gainedBaseLevels = baseLevel - 1;
+  return {
+    maxHealth:
+      characterRules.initialMaxHealth + gainedBaseLevels * characterRules.base.healthPerLevel,
+    attack: characterRules.initialAttack + gainedBaseLevels * characterRules.base.attackPerLevel,
+    defense: characterRules.initialDefense,
+  };
+}
+
 export function createCharacter(): Character {
   return {
     baseLevel: 1,
     baseExperience: 0,
     jobLevel: 1,
     jobExperience: 0,
-    maxHealth: characterRules.initialMaxHealth,
-    attack: characterRules.initialAttack,
-    defense: characterRules.initialDefense,
+    ...characterStatsAt(1),
     money: 0,
     materials: {},
     potions: characterRules.initialPotions,
@@ -77,7 +85,8 @@ export function gainHuntReward(
     character.jobLevel,
     character.jobExperience + reward.jobExperience,
   );
-  const gainedBaseLevels = base.level - character.baseLevel;
+  const stats = characterStatsAt(base.level);
+  const previousStats = characterStatsAt(character.baseLevel);
 
   return {
     ...character,
@@ -85,8 +94,8 @@ export function gainHuntReward(
     baseExperience: base.experience,
     jobLevel: job.level,
     jobExperience: job.experience,
-    maxHealth: character.maxHealth + gainedBaseLevels * characterRules.base.healthPerLevel,
-    attack: character.attack + gainedBaseLevels * characterRules.base.attackPerLevel,
+    maxHealth: character.maxHealth + stats.maxHealth - previousStats.maxHealth,
+    attack: character.attack + stats.attack - previousStats.attack,
     money: character.money + reward.money,
   };
 }
