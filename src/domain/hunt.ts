@@ -4,7 +4,7 @@ import { damageFor } from "./damage";
 import { type Id, isAtEntrance, type MonsterDefinition, meadow, type Point } from "./meadow";
 import { advancePotion } from "./potion";
 import { advanceRatMelee, type RatMelee } from "./rat-melee";
-import { advanceWander, isUnprovoked, type Wander, wanderVelocity } from "./wander";
+import { advanceWander, canWander, type Wander, wanderVelocity } from "./wander";
 
 export { damageFor } from "./damage";
 
@@ -156,7 +156,7 @@ export function monsterPursuit(
     const { facing } = monster.dash;
     return { x: facing.x * monster.kind.dash.speed, y: facing.y * monster.kind.dash.speed };
   }
-  if (isUnprovoked(monster)) {
+  if (canWander(monster)) {
     return wanderVelocity(monster);
   }
   const { stopDistance, speed } = monster.kind.pursuit;
@@ -181,7 +181,7 @@ function distanceSquared(from: Point, to: Point): number {
 }
 
 function advanceMonsterReturn(monster: HuntMonster, position: Point | undefined): HuntMonster {
-  if (monster.health <= 0 || !position || isUnprovoked(monster)) return monster;
+  if (monster.health <= 0 || !position || canWander(monster)) return monster;
   const zone = meadow.spawnZones.find(({ id }) => id === monster.spawnZoneId);
   if (!zone) return monster;
 
@@ -260,7 +260,7 @@ export function advanceHunt(
   const { maxHealth } = frame.character;
   const intervalMs = previous.sitting ? healthRecovery.sittingMs : healthRecovery.standingMs;
   const elapsedMs =
-    previous.health < maxHealth && wandering.health > 0 ? previous.healthRecoveryMs + dtMs : 0;
+    potion.state.health < maxHealth && wandering.health > 0 ? previous.healthRecoveryMs + dtMs : 0;
   const ticks = Math.floor(elapsedMs / intervalMs);
   const recoveryPerTick = Math.max(1, maxHealth * healthRecovery.fraction);
   const health = Math.min(

@@ -5,7 +5,6 @@ import {
   createHunt,
   type HuntEvent,
   type HuntState,
-  monsterPursuit,
   type Rng,
   spinAttack,
 } from "../domain/hunt";
@@ -13,7 +12,8 @@ import { isAtEntrance, meadow, type Point, thornBee } from "../domain/meadow";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import { HuntHud } from "./hunt-hud";
-import { meadowReturnWaypoint, meadowWalls } from "./meadow-navigation";
+import { meadowMonsterVelocity, meadowPositions } from "./meadow-motion";
+import { meadowWalls } from "./meadow-navigation";
 import { SpinHud } from "./spin-hud";
 import type { TouchInput } from "./touch-input";
 
@@ -164,22 +164,16 @@ export class MeadowScene extends Phaser.Scene {
         this.touch.movement.y + Number(this.keysDown.has(S)) - Number(this.keysDown.has(W)),
       )
       .limit(1);
-    const { x, y } = this.player;
-    const player = { x, y };
+    const positions = meadowPositions(this.player, this.monsterBodies);
+    const { player } = positions;
     this.setAtEntrance(isAtEntrance(player));
-    const monsters: Record<number, Point> = {};
-    for (const [id, body] of this.monsterBodies) {
-      if (body.active) {
-        monsters[id] = { x: body.x, y: body.y };
-      }
-    }
 
     const result = advanceHunt(
       this.hunt,
       dt,
       {
         character: this.session.getSnapshot().character,
-        positions: { player, monsters },
+        positions,
         intent: {
           movement: { x: this.direction.x, y: this.direction.y },
           basicAttack: basicAttackPressed,
@@ -219,15 +213,7 @@ export class MeadowScene extends Phaser.Scene {
     for (const monster of hunt.monsters) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active) {
-        const returnWaypoint = monster.returnTarget
-          ? meadowReturnWaypoint(
-              body,
-              monster.returnTarget,
-              body.body.halfWidth,
-              body.body.halfHeight,
-            )
-          : undefined;
-        const velocity = monsterPursuit(monster, body, player, returnWaypoint);
+        const velocity = meadowMonsterVelocity(monster, body, player);
         body.setVelocity(velocity.x, velocity.y);
         if (monster.melee?.phase === "windup" && monster.kind.melee) {
           this.drawRatTelegraph(body, monster.melee.facing, monster.kind.melee.range);

@@ -107,3 +107,19 @@ test("起身後重新計算站立回復時間，持續移動時不會坐下", ()
   expect(step(moving.state, 5998).state.health).toBe(97);
   expect(step(moving.state, 5999).state.health).toBe(99);
 });
+
+test("同一幀喝紅藥補滿又受傷時，站立回復重新計時", () => {
+  const encounter = {
+    ...quiet,
+    positions: { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } },
+  };
+  const wounded = step({ ...createHunt(character), health: 97 }, 5500).state;
+  const warned = step(wounded, 0, { ...encounter, intent: { basicAttack: true } }).state;
+  const result = step(warned, 500, { ...encounter, intent: { potion: true } });
+
+  expect(result.events).toEqual([{ type: "potion-used" }, { type: "player-hurt", damage: 3 }]);
+  expect(result.state.health).toBe(97);
+  const beforeTick = step(result.state, 5999);
+  expect(beforeTick.state.health).toBe(97);
+  expect(step(beforeTick.state, 1).state.health).toBe(99);
+});

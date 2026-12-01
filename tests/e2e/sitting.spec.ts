@@ -91,8 +91,9 @@ test.describe("手機橫向", () => {
 
     await takeOneHit(page, () => attack.tap());
 
-    const sit = attack.locator("..").getByRole("button").nth(3);
-    await expect(sit).toHaveAccessibleName("坐下");
+    const actionButtons = page.locator(".touch-actions").getByRole("button");
+    await expect(actionButtons.nth(3)).toHaveAccessibleName("坐下");
+    const sit = page.getByRole("button", { name: "坐下" });
     await sitAndRecover(page, () => sit.tap());
   });
 });
