@@ -21,7 +21,7 @@ export function advanceBeeDash(
     if (monster.health <= 0) {
       return monster.dash ? { ...monster, dash: undefined } : monster;
     }
-    if (health <= 0 || !rules || !position) {
+    if (health <= 0 || !rules || !position || monster.returnTarget) {
       return monster;
     }
 

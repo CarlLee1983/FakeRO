@@ -7,7 +7,7 @@ export type Wander =
 
 /** 被動怪在被角色命中前（激怒前）的狀態。 */
 export function isUnprovoked(monster: HuntMonster): boolean {
-  return monster.kind.temperament === "passive" && !monster.provoked;
+  return monster.kind.temperament === "passive" && !monster.provoked && !monster.returnTarget;
 }
 
 export function confineWanderingMonster(monster: HuntMonster, position: Point): Point {

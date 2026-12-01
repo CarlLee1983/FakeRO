@@ -22,7 +22,7 @@ export function advanceRatMelee(
     if (monster.health <= 0) {
       return monster.melee ? { ...monster, melee: undefined } : monster;
     }
-    if (health === 0 || !rules || !position || isUnprovoked(monster)) {
+    if (health === 0 || !rules || !position || monster.returnTarget || isUnprovoked(monster)) {
       return monster;
     }
 

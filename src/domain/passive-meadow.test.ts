@@ -234,8 +234,8 @@ test("被打死的草鼠補生後回到被動怪", () => {
 test("刺蜂仍是主動怪：不必被打，進入察覺範圍就停頓 0.6 秒後衝刺", () => {
   const bee = createHunt(character).monsters.find(({ kind }) => kind.id === thornBee.id);
   if (!bee) throw new Error("缺少刺蜂");
-  const position = { x: 500, y: 500 };
-  const frame = frameOf({ x: 560, y: 500 }, { [bee.id]: position });
+  const position = { x: 1300, y: 500 };
+  const frame = frameOf({ x: 1360, y: 500 }, { [bee.id]: position });
   const warning = advanceHunt(createHunt(character), 0, frame, noDrop);
   expect(warning.state.monsters[bee.id]?.dash).toEqual({
     phase: "windup",
@@ -244,7 +244,7 @@ test("刺蜂仍是主動怪：不必被打，進入察覺範圍就停頓 0.6 秒
   });
   const dashing = advanceHunt(warning.state, 600, frame, noDrop);
   expect(dashing.state.monsters[bee.id]?.dash?.phase).toBe("dashing");
-  expect(monsterPursuit(bee, { x: 300, y: 500 }, { x: 560, y: 500 })).toEqual({
+  expect(monsterPursuit(bee, { x: 1100, y: 500 }, { x: 1360, y: 500 })).toEqual({
     x: 150,
     y: 0,
   });

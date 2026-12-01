@@ -13,20 +13,15 @@ import { isAtEntrance, meadow, type Point, thornBee } from "../domain/meadow";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import { HuntHud } from "./hunt-hud";
+import { meadowReturnWaypoint, meadowWalls } from "./meadow-navigation";
 import { SpinHud } from "./spin-hud";
 import type { TouchInput } from "./touch-input";
 
 const world = { width: 1600, height: 1200 };
 const { entrance } = meadow;
 const rng: Rng = { next: Math.random };
-const { W, A, S, D, SPACE, Q, E } = Phaser.Input.Keyboard.KeyCodes;
+const { W, A, S, D, SPACE, Q, E, X } = Phaser.Input.Keyboard.KeyCodes;
 const heldKeys = new Set([W, A, S, D, SPACE]);
-
-const walls = [
-  { x: 576, y: 460, width: 448, height: 280 },
-  { x: 1248, y: 786, width: 112, height: 88 },
-  { x: 1088, y: 280, width: 108, height: 96 },
-];
 
 export const meadowSceneKey = "meadow";
 
@@ -47,6 +42,7 @@ export class MeadowScene extends Phaser.Scene {
   private basicPressed = false;
   private spinPressed = false;
   private potionPressed = false;
+  private sitPressed = false;
   private readonly keysDown = new Set<number>();
   private readonly direction = new Phaser.Math.Vector2();
 
@@ -86,7 +82,7 @@ export class MeadowScene extends Phaser.Scene {
     }
     this.physics.add.collider(monsters, monsters);
 
-    for (const { x, y, width, height } of walls) {
+    for (const { x, y, width, height } of meadowWalls) {
       const wall = this.physics.add.staticBody(x, y, width, height);
       this.physics.add.collider(this.player, wall);
       this.physics.add.collider(monsters, wall);
@@ -127,6 +123,7 @@ export class MeadowScene extends Phaser.Scene {
         if (keyCode === SPACE) this.basicPressed = true;
         if (keyCode === Q) this.spinPressed = true;
         if (keyCode === E) this.potionPressed = true;
+        if (keyCode === X) this.sitPressed = true;
       },
       { signal: keyboard.signal },
     );
@@ -156,20 +153,17 @@ export class MeadowScene extends Phaser.Scene {
       this.keysDown.has(SPACE);
     const spinPressed = this.touch.consume("spinAttack") || this.spinPressed;
     const drinkPotion = this.touch.consume("potion") || this.potionPressed;
+    const toggleSitting = this.touch.consume("toggleSitting") || this.sitPressed;
     this.basicPressed = false;
     this.spinPressed = false;
     this.potionPressed = false;
+    this.sitPressed = false;
     this.direction
       .set(
         this.touch.movement.x + Number(this.keysDown.has(D)) - Number(this.keysDown.has(A)),
         this.touch.movement.y + Number(this.keysDown.has(S)) - Number(this.keysDown.has(W)),
       )
       .limit(1);
-    this.player.setVelocity(
-      this.direction.x * meadow.playerMovementSpeed,
-      this.direction.y * meadow.playerMovementSpeed,
-    );
-
     const { x, y } = this.player;
     const player = { x, y };
     this.setAtEntrance(isAtEntrance(player));
@@ -191,12 +185,17 @@ export class MeadowScene extends Phaser.Scene {
           basicAttack: basicAttackPressed,
           spinAttack: spinPressed,
           potion: drinkPotion,
+          toggleSitting,
         },
       },
       rng,
     );
     const hunt = result.state;
     this.hunt = hunt;
+    this.player.setVelocity(
+      result.movement.x * meadow.playerMovementSpeed,
+      result.movement.y * meadow.playerMovementSpeed,
+    );
     for (const event of result.events) {
       this.showHuntEvent(event);
     }
@@ -220,7 +219,15 @@ export class MeadowScene extends Phaser.Scene {
     for (const monster of hunt.monsters) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active) {
-        const velocity = monsterPursuit(monster, body, player);
+        const returnWaypoint = monster.returnTarget
+          ? meadowReturnWaypoint(
+              body,
+              monster.returnTarget,
+              body.body.halfWidth,
+              body.body.halfHeight,
+            )
+          : undefined;
+        const velocity = monsterPursuit(monster, body, player, returnWaypoint);
         body.setVelocity(velocity.x, velocity.y);
         if (monster.melee?.phase === "windup" && monster.kind.melee) {
           this.drawRatTelegraph(body, monster.melee.facing, monster.kind.melee.range);
@@ -249,6 +256,7 @@ export class MeadowScene extends Phaser.Scene {
     this.basicPressed = false;
     this.spinPressed = false;
     this.potionPressed = false;
+    this.sitPressed = false;
     this.keysDown.clear();
     this.touch.reset();
     this.player.body?.stop();
@@ -429,7 +437,7 @@ export class MeadowScene extends Phaser.Scene {
       .lineStyle(3, 0xffedb0)
       .strokeRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);
 
-    for (const { x, y, width, height } of walls) {
+    for (const { x, y, width, height } of meadowWalls) {
       terrain.fillStyle(0x354b39).fillRect(x, y, width, height);
       terrain.fillStyle(0x456047).fillRect(x + 8, y + 8, width - 16, height - 16);
     }
