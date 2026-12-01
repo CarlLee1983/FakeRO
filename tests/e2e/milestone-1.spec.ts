@@ -1,6 +1,15 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { hudPixel } from "./hud-sampler";
-import { combatMs, diagonalWalkMs, pauseHuntClock } from "./hunt-clock";
+import {
+  keyboardMove,
+  pauseHuntClock,
+  stickMove,
+  stickRadius,
+  sweepUntil,
+  visibleProbe,
+  walkHomeUntil,
+  walkToRats,
+} from "./hunt-clock";
 
 function townStat(page: Page, name: string) {
   return page
@@ -34,12 +43,11 @@ async function center(control: Locator) {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
-async function expectRatReward(page: Page, kills: number) {
+async function hasRatReward(page: Page, kills: number) {
   // Sample just inside the Job bar's fill for the expected two experience per kill.
   const x = 30 + (kills - 0.2) * 19.4;
-  await expect
-    .poll(() => hudPixel(page, x, 195), { timeout: 8000, intervals: [50] })
-    .toEqual([155, 216, 203, 255]);
+  const sample = (await hudPixel(page, x, 195)).join();
+  return { reached: sample === [155, 216, 203, 255].join(), sample };
 }
 
 async function startFromTown(page: Page, phone: boolean) {
@@ -115,22 +123,11 @@ async function earnLevelTwo(
 }
 
 test.describe("桌面", () => {
-  test("鍵盤狩獵升到 Base 2，拾取後回城並保留進度", async ({ page }) => {
-    test.setTimeout(90_000);
+  test("鍵盤走向草鼠狩獵升到 Base 2，拾取後回城並保留進度", async ({ page }) => {
+    test.setTimeout(120_000);
     const hunt = await startFromTown(page, false);
     const { returnButton } = hunt;
-    const town = page.getByRole("heading", { name: "風車鎮" });
-
-    async function walk(keyX: string, keyY: string) {
-      await page.keyboard.down(keyX);
-      await page.keyboard.down(keyY);
-      try {
-        await page.clock.runFor(diagonalWalkMs);
-      } finally {
-        await page.keyboard.up(keyX);
-        await page.keyboard.up(keyY);
-      }
-    }
+    const move = keyboardMove(page, (ms) => page.clock.runFor(ms));
 
     await earnLevelTwo(
       page,
@@ -138,18 +135,18 @@ test.describe("桌面", () => {
       async (kills) => {
         await page.keyboard.down("Space");
         try {
-          await walk("d", "s");
+          await walkToRats(move);
           await expect(returnButton).toBeHidden();
-          await page.clock.runFor(combatMs);
-          await expectRatReward(page, kills);
+          await sweepUntil(move, () => hasRatReward(page, kills));
         } finally {
           await page.keyboard.up("Space");
         }
       },
-      async () => {
-        await walk("a", "w");
-        await expect(returnButton.or(town)).toBeVisible();
-      },
+      () =>
+        walkHomeUntil(
+          move,
+          visibleProbe(returnButton.or(page.getByRole("heading", { name: "風車鎮" }))),
+        ),
     );
   });
 });
@@ -158,11 +155,10 @@ test.describe("手機橫向", () => {
   const { viewport, isMobile, hasTouch, deviceScaleFactor } = devices["iPhone 13 landscape"];
   test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
 
-  test("搖桿與普攻狩獵升到 Base 2，拾取後回城並保留進度", async ({ page, context }) => {
-    test.setTimeout(90_000);
+  test("搖桿走向草鼠並普攻狩獵升到 Base 2，拾取後回城並保留進度", async ({ page, context }) => {
+    test.setTimeout(120_000);
     const hunt = await startFromTown(page, true);
     const { returnButton } = hunt;
-    const town = page.getByRole("heading", { name: "風車鎮" });
     const touch = await context.newCDPSession(page);
     const stick = page.getByRole("button", { name: "移動搖桿" });
     const attack = page.getByRole("button", { name: "普攻" });
@@ -178,33 +174,22 @@ test.describe("手機橫向", () => {
           touchPoints: [thumb, sword],
         });
         try {
-          await touch.send("Input.dispatchTouchEvent", {
-            type: "touchMove",
-            touchPoints: [{ ...thumb, x: thumb.x + 26, y: thumb.y + 26 }, sword],
-          });
-          await page.clock.runFor(diagonalWalkMs);
+          const move = stickMove(page, touch, thumb, await stickRadius(stick), [sword]);
+          await walkToRats(move);
           await expect(returnButton).toBeHidden();
-          await touch.send("Input.dispatchTouchEvent", {
-            type: "touchMove",
-            touchPoints: [thumb, sword],
-          });
-          await page.clock.runFor(combatMs);
-          await expectRatReward(page, kills);
+          await sweepUntil(move, () => hasRatReward(page, kills));
         } finally {
           await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         }
       },
       async () => {
-        if (await town.isVisible()) return;
         const thumb = { ...(await center(stick)), id: 1 };
         await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [thumb] });
         try {
-          await touch.send("Input.dispatchTouchEvent", {
-            type: "touchMove",
-            touchPoints: [{ ...thumb, x: thumb.x - 26, y: thumb.y - 26 }],
-          });
-          await page.clock.runFor(diagonalWalkMs);
-          await expect(returnButton.or(town)).toBeVisible();
+          await walkHomeUntil(
+            stickMove(page, touch, thumb, await stickRadius(stick)),
+            visibleProbe(returnButton.or(page.getByRole("heading", { name: "風車鎮" }))),
+          );
         } finally {
           await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         }

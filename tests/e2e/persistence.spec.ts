@@ -1,6 +1,15 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { hudPixel } from "./hud-sampler";
-import { combatMs, diagonalWalkMs, pauseHuntClock } from "./hunt-clock";
+import {
+  keyboardMove,
+  pauseHuntClock,
+  stickMove,
+  stickRadius,
+  sweepUntil,
+  visibleProbe,
+  walkHomeUntil,
+  walkToRats,
+} from "./hunt-clock";
 
 async function delayAutosave(page: Page) {
   await page.addInitScript(() => {
@@ -15,22 +24,21 @@ async function delayAutosave(page: Page) {
 }
 
 const baseExperiencePixel = (page: Page) => hudPixel(page, 36, 159);
+const hasBaseExperience = async (page: Page) => {
+  const sample = (await baseExperiencePixel(page)).join();
+  return { reached: sample === [240, 192, 105, 255].join(), sample };
+};
 
 test("空白鍵短按可擊殺，立即重新整理後保留經驗與錢", async ({ page }) => {
+  test.setTimeout(60_000);
   await delayAutosave(page);
+  await pauseHuntClock(page);
   await page.goto("./");
+  await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
+  await page.clock.runFor(100);
   const returnButton = page.getByRole("button", { name: "返回城鎮" });
   await expect(returnButton).toBeVisible();
-
-  await page.keyboard.down("d");
-  await page.keyboard.down("s");
-  try {
-    await expect(returnButton).toBeHidden();
-  } finally {
-    await page.keyboard.up("d");
-    await page.keyboard.up("s");
-  }
 
   const taps = await page.evaluate(() =>
     window.setInterval(() => {
@@ -41,9 +49,10 @@ test("空白鍵短按可擊殺，立即重新整理後保留經驗與錢", async
     }, 75),
   );
   try {
-    await expect
-      .poll(() => baseExperiencePixel(page), { timeout: 12_000, intervals: [100] })
-      .toEqual([240, 192, 105, 255]);
+    const move = keyboardMove(page, (ms) => page.clock.runFor(ms));
+    await walkToRats(move);
+    await expect(returnButton).toBeHidden();
+    await sweepUntil(move, () => hasBaseExperience(page));
   } finally {
     await page.evaluate((interval) => window.clearInterval(interval), taps);
   }
@@ -101,6 +110,7 @@ test.describe("手機橫向", () => {
   test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
 
   test("觸控擊殺後，暫停選單開啟時切到背景也會儲存", async ({ context, page }) => {
+    test.setTimeout(60_000);
     await pauseHuntClock(page);
     await page.goto("./");
     await page.clock.runFor(100);
@@ -121,20 +131,10 @@ test.describe("手機橫向", () => {
       touchPoints: [thumb, sword],
     });
     try {
-      await touch.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ ...thumb, x: thumb.x + 26, y: thumb.y + 26 }, sword],
-      });
-      await page.clock.runFor(diagonalWalkMs);
+      const move = stickMove(page, touch, thumb, await stickRadius(stick), [sword]);
+      await walkToRats(move);
       await expect(returnButton).toBeHidden();
-      await touch.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [thumb, sword],
-      });
-      await page.clock.runFor(combatMs);
-      await expect
-        .poll(() => baseExperiencePixel(page), { timeout: 8000 })
-        .toEqual([240, 192, 105, 255]);
+      await sweepUntil(move, () => hasBaseExperience(page));
     } finally {
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
@@ -159,11 +159,10 @@ test.describe("手機橫向", () => {
 
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [thumb] });
     try {
-      await touch.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ ...thumb, x: thumb.x - 26, y: thumb.y - 26 }],
-      });
-      await page.clock.runFor(diagonalWalkMs);
+      await walkHomeUntil(
+        stickMove(page, touch, thumb, await stickRadius(stick)),
+        visibleProbe(returnButton.or(page.getByRole("heading", { name: "風車鎮" }))),
+      );
       await expect(returnButton).toBeVisible();
     } finally {
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

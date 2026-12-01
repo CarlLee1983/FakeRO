@@ -100,17 +100,18 @@ test("傷害先取攻擊倍率的整數，再扣防禦，最低 1", () => {
   expect(damageFor(5, 1, 8)).toBe(1);
 });
 
-test("十二隻草鼠分布在兩個補生區，角色離開入口後會追擊", () => {
+test("八隻草鼠分布在四個補生區，激怒後不論距離都追擊，離開入口安全區前不追", () => {
   const monsters = createHunt(createCharacter()).monsters.filter(
     ({ kind }) => kind.id === "grass-rat",
   );
-  expect(monsters).toHaveLength(12);
-  expect(new Set(monsters.map(({ spawnZoneId }) => spawnZoneId)).size).toBe(2);
+  expect(monsters).toHaveLength(8);
+  expect(new Set(monsters.map(({ spawnZoneId }) => spawnZoneId)).size).toBe(4);
 
   const rat = monsters[0];
   if (!rat) {
     throw new Error("風車草原缺少草鼠");
   }
-  expect(monsterPursuit(rat, { x: 420, y: 600 }, { x: 200, y: 600 })).toEqual({ x: 0, y: 0 });
-  expect(monsterPursuit(rat, { x: 420, y: 600 }, { x: 360, y: 600 }).x).toBeLessThan(0);
+  const angry = { ...rat, provoked: true };
+  expect(monsterPursuit(angry, { x: 420, y: 600 }, { x: 200, y: 600 })).toEqual({ x: 0, y: 0 });
+  expect(monsterPursuit(angry, { x: 1000, y: 600 }, { x: 360, y: 600 })).toEqual({ x: -135, y: 0 });
 });
