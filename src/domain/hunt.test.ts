@@ -101,7 +101,9 @@ test("傷害先取攻擊倍率的整數，再扣防禦，最低 1", () => {
 });
 
 test("十二隻草鼠分布在兩個補生區，角色離開入口後會追擊", () => {
-  const { monsters } = createHunt(createCharacter());
+  const monsters = createHunt(createCharacter()).monsters.filter(
+    ({ kind }) => kind.id === "grass-rat",
+  );
   expect(monsters).toHaveLength(12);
   expect(new Set(monsters.map(({ spawnZoneId }) => spawnZoneId)).size).toBe(2);
 

@@ -35,6 +35,14 @@ export interface MonsterDefinition {
     readonly windupMs: number;
     readonly multiplier: number;
   };
+  readonly dash?: {
+    readonly triggerRange: number;
+    readonly windupMs: number;
+    readonly durationMs: number;
+    readonly speed: number;
+    readonly hitRadius: number;
+    readonly cooldownMs: number;
+  };
   readonly pursuit: {
     readonly noticeRadius: number;
     readonly stopDistance: number;
@@ -54,11 +62,30 @@ export const grassRat = {
   melee: { range: 40, intervalMs: 1500, windupMs: 500, multiplier: 1 },
 } as const satisfies MonsterDefinition;
 
+export const thornBee = {
+  id: "thorn-bee" as Id<"monster">,
+  name: "刺蜂",
+  health: 24,
+  attack: 8,
+  defense: 1,
+  reward: { baseExperience: 8, jobExperience: 3, money: 2 },
+  drops: [{ material: beeStinger, chance: 0.4 }],
+  pursuit: { noticeRadius: 320, stopDistance: 64, speed: 150 },
+  dash: {
+    triggerRange: 72,
+    windupMs: 600,
+    durationMs: 180,
+    speed: 400,
+    hitRadius: 28,
+    cooldownMs: 720,
+  },
+} as const satisfies MonsterDefinition;
+
 export const meadow = {
   id: "windmill-meadow" as Id<"hunting-ground">,
   name: "風車草原",
   entrance: { x: 80, y: 506, width: 240, height: 188 },
-  monsters: [grassRat, { id: "thorn-bee" as Id<"monster">, name: "刺蜂" }],
+  monsters: [grassRat, thornBee],
   materials: [ratTail, beeStinger],
   spawnZones: [
     {
@@ -78,6 +105,24 @@ export const meadow = {
       width: 160,
       height: 120,
       count: 6,
+    },
+    {
+      id: "north-bees" as Id<"spawn-zone">,
+      kind: thornBee,
+      x: 690,
+      y: 310,
+      width: 180,
+      height: 120,
+      count: 2,
+    },
+    {
+      id: "south-bees" as Id<"spawn-zone">,
+      kind: thornBee,
+      x: 650,
+      y: 775,
+      width: 180,
+      height: 120,
+      count: 2,
     },
   ],
 } as const;
