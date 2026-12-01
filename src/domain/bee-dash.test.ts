@@ -15,9 +15,9 @@ test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短�
     throw new Error("風車草原缺少刺蜂");
   }
 
-  const position = { x: 600, y: 400 };
-  const close = { x: 668, y: 400 };
-  const sidestep = { x: 668, y: 445 };
+  const position = { x: 1300, y: 400 };
+  const close = { x: 1368, y: 400 };
+  const sidestep = { x: 1368, y: 445 };
   const frame = (player: Point) => ({
     character,
     positions: { player, monsters: { [bee.id]: position } },
@@ -45,8 +45,8 @@ test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短�
 });
 
 test.each([
-  { player: { x: 668, y: 400 }, health: 94, damage: [{ type: "player-hurt", damage: 6 }] },
-  { player: { x: 650, y: 430 }, health: 100, damage: [] },
+  { player: { x: 1368, y: 400 }, health: 94, damage: [{ type: "player-hurt", damage: 6 }] },
+  { player: { x: 1350, y: 430 }, health: 100, damage: [] },
 ])("刺蜂只在短衝結束時判定命中（角色位於 $player）", ({ player, health, damage }) => {
   const initial = createHunt(character);
   const bee = initial.monsters.find(({ kind }) => kind.id === "thorn-bee");
@@ -55,7 +55,7 @@ test.each([
   }
   const encounter = {
     character,
-    positions: { player: { x: 668, y: 400 }, monsters: { [bee.id]: { x: 600, y: 400 } } },
+    positions: { player: { x: 1368, y: 400 }, monsters: { [bee.id]: { x: 1300, y: 400 } } },
     intent: {},
   };
   const warning = advanceHunt(initial, 0, encounter, rng);
@@ -65,7 +65,7 @@ test.each([
 
   const end = {
     ...encounter,
-    positions: { player, monsters: { [bee.id]: { x: 672, y: 400 } } },
+    positions: { player, monsters: { [bee.id]: { x: 1372, y: 400 } } },
   };
   const impact = advanceHunt(beforeImpact.state, 1, end, rng);
   expect(impact.state.health).toBe(health);
@@ -82,10 +82,10 @@ test.each([
   if (!bee) {
     throw new Error("風車草原缺少刺蜂");
   }
-  const landed = { x: 600, y: 400 };
+  const landed = { x: 1300, y: 400 };
   const strike = {
     character,
-    positions: { player: { x: 568, y: 400 }, monsters: { [bee.id]: landed } },
+    positions: { player: { x: 1268, y: 400 }, monsters: { [bee.id]: landed } },
     intent: { basicAttack: true },
   };
   const dropRng = { next: () => roll };

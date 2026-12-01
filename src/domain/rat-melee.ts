@@ -1,7 +1,7 @@
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
 import { isAtEntrance, type Point } from "./meadow";
-import { isUnprovoked } from "./wander";
+import { canWander } from "./wander";
 
 export type RatMelee =
   | { readonly phase: "windup"; readonly remainingMs: number; readonly facing: Point }
@@ -22,7 +22,7 @@ export function advanceRatMelee(
     if (monster.health <= 0) {
       return monster.melee ? { ...monster, melee: undefined } : monster;
     }
-    if (health === 0 || !rules || !position || isUnprovoked(monster)) {
+    if (health === 0 || !rules || !position || monster.returnTarget || canWander(monster)) {
       return monster;
     }
 

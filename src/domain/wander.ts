@@ -5,13 +5,17 @@ export type Wander =
   | { readonly phase: "walk"; readonly remainingMs: number; readonly direction: Point }
   | { readonly phase: "pause"; readonly remainingMs: number };
 
-/** 被動怪在被角色命中前（激怒前）的狀態。 */
-export function isUnprovoked(monster: HuntMonster): boolean {
-  return monster.kind.temperament === "passive" && !monster.provoked;
+export function canWander(monster: HuntMonster): boolean {
+  return (
+    monster.health > 0 &&
+    monster.kind.temperament === "passive" &&
+    !monster.provoked &&
+    !monster.returnTarget
+  );
 }
 
 export function confineWanderingMonster(monster: HuntMonster, position: Point): Point {
-  if (monster.health <= 0 || !isUnprovoked(monster)) {
+  if (!canWander(monster)) {
     return position;
   }
   const zone = meadow.spawnZones.find(({ id }) => id === monster.spawnZoneId);
@@ -80,7 +84,7 @@ export function advanceWander(
       return monster;
     }
     const position = positions.monsters[monster.id];
-    if (monster.health <= 0 || !isUnprovoked(monster)) {
+    if (!canWander(monster)) {
       return monster.wander ? { ...monster, wander: undefined } : monster;
     }
     if (!position) {

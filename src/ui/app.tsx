@@ -81,7 +81,7 @@ export function App({ session, touch, mountGame }: AppProps) {
             <div class="hunt-controls">
               <div class="hunt-label">
                 <strong>{meadowPreview.name}</strong>
-                <span>WASD 移動　空白鍵普攻　Q 迴旋斬　E 紅藥</span>
+                <span>WASD 移動　空白鍵普攻　Q 迴旋斬　E 紅藥　X 坐下／起身</span>
               </div>
               <div class="hunt-menu-buttons">
                 {atEntrance && (

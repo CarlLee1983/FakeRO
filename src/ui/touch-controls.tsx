@@ -85,6 +85,9 @@ export function TouchControls({ input }: { input: TouchControlInput }) {
             {label}
           </button>
         ))}
+        <button type="button" onClick={() => input.press("toggleSitting")}>
+          坐下
+        </button>
       </div>
     </div>
   );

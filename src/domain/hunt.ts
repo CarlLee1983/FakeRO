@@ -4,7 +4,7 @@ import { damageFor } from "./damage";
 import { type Id, isAtEntrance, type MonsterDefinition, meadow, type Point } from "./meadow";
 import { advancePotion } from "./potion";
 import { advanceRatMelee, type RatMelee } from "./rat-melee";
-import { advanceWander, isUnprovoked, type Wander, wanderVelocity } from "./wander";
+import { advanceWander, canWander, type Wander, wanderVelocity } from "./wander";
 
 export { damageFor } from "./damage";
 
@@ -29,6 +29,9 @@ export const energyRules = {
   recoveryPerSecond: 1,
 } as const;
 
+const healthRecovery = { standingMs: 6000, sittingMs: 3000, fraction: 0.02 };
+const noMovement: Point = { x: 0, y: 0 };
+
 export interface Rng {
   next(): number;
 }
@@ -47,6 +50,7 @@ export interface HuntMonster {
   readonly health: number;
   /** 被動怪被角色命中後為 true（激怒）；補生後回到未激怒。 */
   readonly provoked?: boolean;
+  readonly returnTarget?: Point;
   readonly wander?: Wander;
   readonly melee?: RatMelee;
   readonly dash?: BeeDash;
@@ -54,6 +58,8 @@ export interface HuntMonster {
 
 export interface HuntState {
   readonly health: number;
+  readonly sitting: boolean;
+  readonly healthRecoveryMs: number;
   readonly potions: number;
   readonly potionCooldownMs: number;
   readonly lastMovement: Point;
@@ -77,6 +83,7 @@ export interface HuntFrame {
     readonly basicAttack?: boolean;
     readonly spinAttack?: boolean;
     readonly potion?: boolean;
+    readonly toggleSitting?: boolean;
   };
 }
 
@@ -118,6 +125,8 @@ export function createHunt(character: Pick<Character, "maxHealth" | "potions">):
 
   return {
     health: character.maxHealth,
+    sitting: false,
+    healthRecoveryMs: 0,
     potions: character.potions,
     potionCooldownMs: 0,
     lastMovement: { x: 1, y: 0 },
@@ -129,12 +138,25 @@ export function createHunt(character: Pick<Character, "maxHealth" | "potions">):
   };
 }
 
-export function monsterPursuit(monster: HuntMonster, from: Point, player: Point): Point {
-  if (monster.health > 0 && monster.dash?.phase === "dashing" && monster.kind.dash) {
+export function monsterPursuit(
+  monster: HuntMonster,
+  from: Point,
+  player: Point,
+  returnWaypoint = monster.returnTarget,
+): Point {
+  if (monster.health <= 0) return noMovement;
+  if (returnWaypoint) {
+    const x = returnWaypoint.x - from.x;
+    const y = returnWaypoint.y - from.y;
+    const distance = Math.hypot(x, y);
+    const speed = monster.kind.pursuit.speed;
+    return distance > 0 ? { x: (x / distance) * speed, y: (y / distance) * speed } : noMovement;
+  }
+  if (monster.dash?.phase === "dashing" && monster.kind.dash) {
     const { facing } = monster.dash;
     return { x: facing.x * monster.kind.dash.speed, y: facing.y * monster.kind.dash.speed };
   }
-  if (monster.health > 0 && isUnprovoked(monster)) {
+  if (canWander(monster)) {
     return wanderVelocity(monster);
   }
   const { stopDistance, speed } = monster.kind.pursuit;
@@ -142,7 +164,6 @@ export function monsterPursuit(monster: HuntMonster, from: Point, player: Point)
   const y = player.y - from.y;
   const distance = Math.hypot(x, y);
   if (
-    monster.health <= 0 ||
     monster.melee?.phase === "windup" ||
     monster.dash?.phase === "windup" ||
     isAtEntrance(player) ||
@@ -157,6 +178,32 @@ export function monsterPursuit(monster: HuntMonster, from: Point, player: Point)
 
 function distanceSquared(from: Point, to: Point): number {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
+}
+
+function advanceMonsterReturn(monster: HuntMonster, position: Point | undefined): HuntMonster {
+  if (monster.health <= 0 || !position || canWander(monster)) return monster;
+  const zone = meadow.spawnZones.find(({ id }) => id === monster.spawnZoneId);
+  if (!zone) return monster;
+
+  if (monster.returnTarget) {
+    const isHome =
+      position.x >= zone.x &&
+      position.x <= zone.x + zone.width &&
+      position.y >= zone.y &&
+      position.y <= zone.y + zone.height;
+    return isHome ? { ...monster, returnTarget: undefined } : monster;
+  }
+
+  const center = { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 };
+  if (distanceSquared(position, center) <= meadow.pursuitLeashDistance ** 2) return monster;
+  return {
+    ...monster,
+    returnTarget: center,
+    provoked: undefined,
+    wander: undefined,
+    melee: undefined,
+    dash: undefined,
+  };
 }
 
 function nearestBasicTarget(monsters: readonly HuntMonster[], positions: HuntPositions) {
@@ -180,12 +227,28 @@ export function advanceHunt(
   dtMs: number,
   frame: HuntFrame,
   rng: Rng,
-): { state: HuntState; events: readonly HuntEvent[] } {
+): { state: HuntState; events: readonly HuntEvent[]; movement: Point } {
   if (previous.health <= 0) {
-    return { state: previous, events: [] };
+    return { state: previous, events: [], movement: noMovement };
   }
-  const potion = advancePotion(previous, dtMs, frame);
-  const attacks = advancePlayerAttacks(potion.state, dtMs, frame, rng);
+
+  const requestedMovement = frame.intent.movement ?? noMovement;
+  const wantsAction =
+    requestedMovement.x !== 0 ||
+    requestedMovement.y !== 0 ||
+    frame.intent.basicAttack ||
+    frame.intent.spinAttack ||
+    frame.intent.potion;
+  const sitting =
+    !wantsAction && (frame.intent.toggleSitting ? !previous.sitting : previous.sitting);
+  // Moving or attacking from a seated posture only stands the character up on this frame.
+  const movement = previous.sitting || sitting ? noMovement : requestedMovement;
+  const attackFrame = previous.sitting || sitting ? { ...frame, intent: {} } : frame;
+  const monstersAfterLeash = previous.monsters.map((monster) =>
+    advanceMonsterReturn(monster, frame.positions.monsters[monster.id]),
+  );
+  const potion = advancePotion({ ...previous, monsters: monstersAfterLeash }, dtMs, frame);
+  const attacks = advancePlayerAttacks(potion.state, dtMs, attackFrame, rng);
   const melee = advanceRatMelee(attacks.state, dtMs, frame);
   const dash = advanceBeeDash(melee.state, dtMs, frame);
   const wandering = advanceWander(dash.state, dtMs, frame, rng);
@@ -193,7 +256,24 @@ export function advanceHunt(
   const monsters = wandering.monsters.map((monster) =>
     advanceRespawn(monster, dtMs, frame.positions.player, events),
   );
-  return { state: { ...wandering, monsters }, events };
+  const nextSitting = sitting && dash.state.health === attacks.state.health;
+  const { maxHealth } = frame.character;
+  const intervalMs = previous.sitting ? healthRecovery.sittingMs : healthRecovery.standingMs;
+  const elapsedMs =
+    potion.state.health < maxHealth && wandering.health > 0 ? previous.healthRecoveryMs + dtMs : 0;
+  const ticks = Math.floor(elapsedMs / intervalMs);
+  const recoveryPerTick = Math.max(1, maxHealth * healthRecovery.fraction);
+  const health = Math.min(
+    maxHealth,
+    Math.round((wandering.health + ticks * recoveryPerTick) * 100) / 100,
+  );
+  const healthRecoveryMs =
+    nextSitting === previous.sitting && health < maxHealth ? elapsedMs % intervalMs : 0;
+  return {
+    state: { ...wandering, monsters, health, sitting: nextSitting, healthRecoveryMs },
+    events,
+    movement,
+  };
 }
 
 function advancePlayerAttacks(
@@ -242,7 +322,7 @@ function advancePlayerAttacks(
         drops,
       });
     }
-    const provoked = health > 0 && monster.kind.temperament === "passive";
+    const provoked = health > 0 && !monster.returnTarget && monster.kind.temperament === "passive";
     return provoked ? { ...monster, health, provoked, wander: undefined } : { ...monster, health };
   }
 
