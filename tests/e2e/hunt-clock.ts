@@ -1,4 +1,4 @@
-import type { CDPSession, Locator, Page } from "@playwright/test";
+import { type CDPSession, expect, type Locator, type Page } from "@playwright/test";
 import { grassRat, meadow, type Point } from "../../src/domain/meadow";
 
 export interface Leg {
@@ -173,6 +173,7 @@ export function stickMove(
   radius: number,
   held: readonly { x: number; y: number; id: number }[] = [],
 ): Move {
+  const knob = page.getByRole("button", { name: "移動搖桿" }).locator("span");
   // 搖桿超過半徑即滿速，斜向每軸取 0.75 倍半徑讓合成長度 ≥ 1，與鍵盤滿速相同。
   return async ({ x, y, ms }) => {
     const reach = x !== 0 && y !== 0 ? radius * 0.75 : radius;
@@ -182,6 +183,19 @@ export function stickMove(
       type: "touchMove",
       touchPoints: [{ ...thumb, x: thumb.x + x * reach + drift, y: thumb.y + y * reach }, ...held],
     });
+    // Chromium 有時在 CDP 回覆後才派送 pointermove。先等畫面上的搖桿跟上，再推進遊戲時間。
+    await expect
+      .poll(() =>
+        knob.evaluate((element) => {
+          const [horizontal = 0, vertical = 0] = (element as HTMLElement).style.translate
+            .split(" ")
+            .map(Number.parseFloat);
+          // 忽略座標取整帶來的微量偏差。
+          const direction = (offset: number) => (Math.abs(offset) < 5 ? 0 : Math.sign(offset));
+          return { x: direction(horizontal), y: direction(vertical) };
+        }),
+      )
+      .toEqual({ x, y });
     await page.clock.runFor(ms);
   };
 }
