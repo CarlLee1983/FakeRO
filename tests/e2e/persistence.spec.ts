@@ -1,5 +1,6 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { hudPixel } from "./hud-sampler";
+import { combatMs, diagonalWalkMs, pauseHuntClock } from "./hunt-clock";
 
 async function delayAutosave(page: Page) {
   await page.addInitScript(() => {
@@ -100,9 +101,11 @@ test.describe("手機橫向", () => {
   test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
 
   test("觸控擊殺後，暫停選單開啟時切到背景也會儲存", async ({ context, page }) => {
-    await delayAutosave(page);
+    await pauseHuntClock(page);
     await page.goto("./");
+    await page.clock.runFor(100);
     await page.getByRole("button", { name: "出發前往風車草原" }).tap();
+    await page.clock.runFor(100);
     const returnButton = page.getByRole("button", { name: "返回城鎮" });
     await expect(returnButton).toBeVisible();
     const stick = page.getByRole("button", { name: "移動搖桿" });
@@ -122,11 +125,13 @@ test.describe("手機橫向", () => {
         type: "touchMove",
         touchPoints: [{ ...thumb, x: thumb.x + 26, y: thumb.y + 26 }, sword],
       });
+      await page.clock.runFor(diagonalWalkMs);
       await expect(returnButton).toBeHidden();
       await touch.send("Input.dispatchTouchEvent", {
         type: "touchMove",
         touchPoints: [thumb, sword],
       });
+      await page.clock.runFor(combatMs);
       await expect
         .poll(() => baseExperiencePixel(page), { timeout: 8000 })
         .toEqual([240, 192, 105, 255]);
@@ -158,6 +163,7 @@ test.describe("手機橫向", () => {
         type: "touchMove",
         touchPoints: [{ ...thumb, x: thumb.x - 26, y: thumb.y - 26 }],
       });
+      await page.clock.runFor(diagonalWalkMs);
       await expect(returnButton).toBeVisible();
     } finally {
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

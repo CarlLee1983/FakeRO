@@ -1,5 +1,6 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { hudPixel } from "./hud-sampler";
+import { combatMs, diagonalWalkMs, pauseHuntClock } from "./hunt-clock";
 
 function townStat(page: Page, name: string) {
   return page
@@ -42,6 +43,7 @@ async function expectRatReward(page: Page, kills: number) {
 }
 
 async function startFromTown(page: Page, phone: boolean) {
+  await pauseHuntClock(page);
   // Vary the browser's random values for Phaser, keeping each below the rat-tail drop threshold.
   await page.addInitScript(() => {
     let seed = 1;
@@ -60,7 +62,11 @@ async function startFromTown(page: Page, phone: boolean) {
   const depart = page.getByRole("button", { name: "出發前往風車草原" });
   const returnButton = page.getByRole("button", { name: "返回城鎮" });
   const activate = (button: Locator) => (phone ? button.tap() : button.click());
-  const departFromTown = () => activate(depart);
+  const departFromTown = async () => {
+    await page.clock.runFor(100);
+    await activate(depart);
+    await page.clock.runFor(100);
+  };
   const returnToTown = () => activate(returnButton);
   return { departFromTown, returnButton, returnToTown };
 }
@@ -88,8 +94,7 @@ async function earnLevelTwo(
   fight: (kills: number) => Promise<void>,
   walkHome: () => Promise<void>,
 ) {
-  // Return through the safety zone as soon as another kill is visible. If a
-  // second rat fell before the capture, the town totals carry that kill forward.
+  // Count all rat rewards received by the time the player returns through the safety zone.
   let ratKills = 0;
   for (let trip = 1; trip <= 6 && ratKills < 6; trip += 1) {
     await test.step(`第 ${trip} 趟出發、擊殺並拾取鼠尾`, async () => {
@@ -116,11 +121,11 @@ test.describe("桌面", () => {
     const { returnButton } = hunt;
     const town = page.getByRole("heading", { name: "風車鎮" });
 
-    async function walk(keyX: string, keyY: string, until: () => Promise<void>) {
+    async function walk(keyX: string, keyY: string) {
       await page.keyboard.down(keyX);
       await page.keyboard.down(keyY);
       try {
-        await until();
+        await page.clock.runFor(diagonalWalkMs);
       } finally {
         await page.keyboard.up(keyX);
         await page.keyboard.up(keyY);
@@ -133,13 +138,18 @@ test.describe("桌面", () => {
       async (kills) => {
         await page.keyboard.down("Space");
         try {
-          await walk("d", "s", () => expect(returnButton).toBeHidden());
+          await walk("d", "s");
+          await expect(returnButton).toBeHidden();
+          await page.clock.runFor(combatMs);
           await expectRatReward(page, kills);
         } finally {
           await page.keyboard.up("Space");
         }
       },
-      () => walk("a", "w", () => expect(returnButton.or(town)).toBeVisible()),
+      async () => {
+        await walk("a", "w");
+        await expect(returnButton.or(town)).toBeVisible();
+      },
     );
   });
 });
@@ -172,11 +182,13 @@ test.describe("手機橫向", () => {
             type: "touchMove",
             touchPoints: [{ ...thumb, x: thumb.x + 26, y: thumb.y + 26 }, sword],
           });
+          await page.clock.runFor(diagonalWalkMs);
           await expect(returnButton).toBeHidden();
           await touch.send("Input.dispatchTouchEvent", {
             type: "touchMove",
             touchPoints: [thumb, sword],
           });
+          await page.clock.runFor(combatMs);
           await expectRatReward(page, kills);
         } finally {
           await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -191,6 +203,7 @@ test.describe("手機橫向", () => {
             type: "touchMove",
             touchPoints: [{ ...thumb, x: thumb.x - 26, y: thumb.y - 26 }],
           });
+          await page.clock.runFor(diagonalWalkMs);
           await expect(returnButton.or(town)).toBeVisible();
         } finally {
           await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
