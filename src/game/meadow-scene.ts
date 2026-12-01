@@ -9,10 +9,11 @@ import {
   type Rng,
   spinAttack,
 } from "../domain/hunt";
-import { isAtEntrance, meadow, type Point } from "../domain/meadow";
+import { isAtEntrance, meadow, type Point, thornBee } from "../domain/meadow";
 import type { GameSession } from "../session/game-session";
 import { HuntHud } from "./hunt-hud";
 import { SpinHud } from "./spin-hud";
+import type { TouchInput } from "./touch-input";
 
 const world = { width: 1600, height: 1200 };
 const { entrance } = meadow;
@@ -35,7 +36,7 @@ export class MeadowScene extends Phaser.Scene {
   >();
   private monsterHealth!: Phaser.GameObjects.Graphics;
   private drops!: Phaser.GameObjects.Graphics;
-  private ratTelegraphs!: Phaser.GameObjects.Graphics;
+  private monsterTelegraphs!: Phaser.GameObjects.Graphics;
   private swing!: Phaser.GameObjects.Graphics;
   private spin!: Phaser.GameObjects.Graphics;
   private hunt!: HuntState;
@@ -52,6 +53,7 @@ export class MeadowScene extends Phaser.Scene {
   constructor(
     private readonly session: GameSession,
     private readonly setAtEntrance: (value: boolean) => void,
+    private readonly touch: TouchInput,
   ) {
     super(meadowSceneKey);
   }
@@ -73,10 +75,11 @@ export class MeadowScene extends Phaser.Scene {
     const monsters = this.physics.add.group({ collideWorldBounds: true });
     this.monsterBodies.clear();
     for (const monster of this.hunt.monsters) {
+      const bee = monster.kind.id === thornBee.id;
       const body = this.physics.add
         .image(monster.spawnPosition.x, monster.spawnPosition.y, "__WHITE")
-        .setDisplaySize(22, 18)
-        .setTint(0xb4594b)
+        .setDisplaySize(bee ? 26 : 22, 18)
+        .setTint(bee ? 0xf0c451 : 0xb4594b)
         .setDepth(1);
       this.monsterBodies.set(monster.id, body);
       monsters.add(body);
@@ -89,8 +92,8 @@ export class MeadowScene extends Phaser.Scene {
       this.physics.add.collider(monsters, wall);
     }
 
-    this.spinPressed = false;
-    this.potionPressed = false;
+    this.clearControls();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.clearControls());
     const keyboard = this.input.keyboard;
     const { W, A, S, D, SPACE, Q, E } = Phaser.Input.Keyboard.KeyCodes;
     if (keyboard) {
@@ -110,7 +113,7 @@ export class MeadowScene extends Phaser.Scene {
     }
 
     this.drops = this.add.graphics();
-    this.ratTelegraphs = this.add.graphics();
+    this.monsterTelegraphs = this.add.graphics().setDepth(1);
     this.monsterHealth = this.add.graphics().setDepth(2);
     this.swing = this.add.graphics().setDepth(2);
     this.spin = this.add.graphics().setDepth(2);
@@ -123,17 +126,21 @@ export class MeadowScene extends Phaser.Scene {
   }
 
   update(_time: number, dt: number): void {
-    let attackHeld = false;
-    const spinPressed = this.spinPressed;
-    const drinkPotion = this.potionPressed;
+    let attackHeld = this.touch.consume("basicAttack") || this.touch.basicAttackHeld;
+    const spinPressed = this.touch.consume("spinAttack") || this.spinPressed;
+    const drinkPotion = this.touch.consume("potion") || this.potionPressed;
     this.spinPressed = false;
     this.potionPressed = false;
+    this.direction.copy(this.touch.movement);
     if (this.keyboard) {
       const { up, left, down, right, basicAttack } = this.keyboard;
       this.direction
-        .set(Number(right.isDown) - Number(left.isDown), Number(down.isDown) - Number(up.isDown))
-        .normalize();
-      attackHeld = Phaser.Input.Keyboard.JustDown(basicAttack) || basicAttack.isDown;
+        .set(
+          this.direction.x + Number(right.isDown) - Number(left.isDown),
+          this.direction.y + Number(down.isDown) - Number(up.isDown),
+        )
+        .limit(1);
+      attackHeld = Phaser.Input.Keyboard.JustDown(basicAttack) || basicAttack.isDown || attackHeld;
     }
     this.player.setVelocity(this.direction.x * movementSpeed, this.direction.y * movementSpeed);
 
@@ -174,7 +181,7 @@ export class MeadowScene extends Phaser.Scene {
       return;
     }
 
-    this.ratTelegraphs.clear();
+    this.monsterTelegraphs.clear();
     this.drops.clear().fillStyle(0xffd165).lineStyle(2, 0x493920);
     for (const {
       position: { x, y },
@@ -191,6 +198,16 @@ export class MeadowScene extends Phaser.Scene {
         if (monster.melee?.phase === "windup" && monster.kind.melee) {
           this.drawRatTelegraph(body, monster.melee.facing, monster.kind.melee.range);
         }
+        if (monster.kind.dash && monster.dash && monster.dash.phase !== "cooldown") {
+          const { speed, durationMs, windupMs } = monster.kind.dash;
+          const { phase, facing, remainingMs } = monster.dash;
+          this.drawBeeTelegraph(
+            body,
+            facing,
+            phase === "windup" ? (speed * durationMs) / 1000 : (speed * remainingMs) / 1000,
+            phase === "windup" ? 1 - remainingMs / windupMs : undefined,
+          );
+        }
         this.monsterHealth.fillStyle(0x354b39).fillRect(body.x - 13, body.y - 17, 26, 4);
         this.monsterHealth
           .fillStyle(0xf29b78)
@@ -199,6 +216,13 @@ export class MeadowScene extends Phaser.Scene {
     }
     this.hud.update(this.hunt, this.session.getSnapshot().character);
     this.spinHud.update(this.hunt);
+  }
+
+  clearControls(): void {
+    this.spinPressed = false;
+    this.potionPressed = false;
+    this.touch.reset();
+    this.player.body?.stop();
   }
 
   private showHuntEvent(event: HuntEvent): void {
@@ -273,7 +297,7 @@ export class MeadowScene extends Phaser.Scene {
 
   private drawRatTelegraph({ x, y }: Point, facing: Point, range: number): void {
     const angle = Math.atan2(facing.y, facing.x);
-    this.ratTelegraphs
+    this.monsterTelegraphs
       .fillStyle(0xff994d, 0.3)
       .fillCircle(x, y, range)
       .lineStyle(2, 0xffa353)
@@ -287,6 +311,38 @@ export class MeadowScene extends Phaser.Scene {
         x + Math.cos(angle + 0.4) * (range - 14),
         y + Math.sin(angle + 0.4) * (range - 14),
       );
+  }
+
+  private drawBeeTelegraph(
+    { x, y }: Point,
+    facing: Point,
+    distance: number,
+    windupProgress: number | undefined,
+  ): void {
+    const windingUp = windupProgress !== undefined;
+    const color = windingUp ? 0xffc64b : 0xfff2bc;
+    const tipX = x + facing.x * (distance + 14);
+    const tipY = y + facing.y * (distance + 14);
+    const neckX = tipX - facing.x * 12;
+    const neckY = tipY - facing.y * 12;
+    const sideX = -facing.y * 6;
+    const sideY = facing.x * 6;
+    const graphics = this.monsterTelegraphs;
+
+    graphics
+      .lineStyle(windingUp ? 3 : 5, color)
+      .lineBetween(x, y, neckX, neckY)
+      .fillStyle(color)
+      .fillTriangle(tipX, tipY, neckX + sideX, neckY + sideY, neckX - sideX, neckY - sideY);
+    if (windingUp) {
+      graphics
+        .lineStyle(2, color, 0.5)
+        .strokeCircle(x, y, 19)
+        .lineStyle(4, color)
+        .beginPath()
+        .arc(x, y, 19, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * windupProgress)
+        .strokePath();
+    }
   }
 
   private showDamage({ x, y }: Point, damage: number, color: string): void {

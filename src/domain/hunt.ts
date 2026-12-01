@@ -1,3 +1,4 @@
+import { advanceBeeDash, type BeeDash } from "./bee-dash";
 import type { Character } from "./character";
 import { damageFor } from "./damage";
 import { type Id, isAtEntrance, type MonsterDefinition, meadow, type Point } from "./meadow";
@@ -44,6 +45,7 @@ export interface HuntMonster {
   readonly respawnRemainingMs?: number;
   readonly health: number;
   readonly melee?: RatMelee;
+  readonly dash?: BeeDash;
 }
 
 export interface HuntState {
@@ -124,6 +126,10 @@ export function createHunt(character: Pick<Character, "maxHealth" | "potions">):
 }
 
 export function monsterPursuit(monster: HuntMonster, from: Point, player: Point): Point {
+  if (monster.health > 0 && monster.dash?.phase === "dashing" && monster.kind.dash) {
+    const { facing } = monster.dash;
+    return { x: facing.x * monster.kind.dash.speed, y: facing.y * monster.kind.dash.speed };
+  }
   const { noticeRadius, stopDistance, speed } = monster.kind.pursuit;
   const x = player.x - from.x;
   const y = player.y - from.y;
@@ -131,6 +137,7 @@ export function monsterPursuit(monster: HuntMonster, from: Point, player: Point)
   if (
     monster.health <= 0 ||
     monster.melee?.phase === "windup" ||
+    monster.dash?.phase === "windup" ||
     isAtEntrance(player) ||
     distance > noticeRadius ||
     distance <= stopDistance
@@ -173,11 +180,12 @@ export function advanceHunt(
   const potion = advancePotion(previous, dtMs, frame);
   const attacks = advancePlayerAttacks(potion.state, dtMs, frame, rng);
   const melee = advanceRatMelee(attacks.state, dtMs, frame);
-  const events = [...potion.events, ...attacks.events, ...melee.events];
-  const monsters = melee.state.monsters.map((monster) =>
+  const dash = advanceBeeDash(melee.state, dtMs, frame);
+  const events = [...potion.events, ...attacks.events, ...melee.events, ...dash.events];
+  const monsters = dash.state.monsters.map((monster) =>
     advanceRespawn(monster, dtMs, frame.positions.player, events),
   );
-  return { state: { ...melee.state, monsters }, events };
+  return { state: { ...dash.state, monsters }, events };
 }
 
 function advancePlayerAttacks(
