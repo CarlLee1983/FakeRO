@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+
+test("新角色出發後可在風車草原走動，並從入口回城", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto("./");
+
+  await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Base 經驗" })).toHaveAttribute("max", "30");
+  await expect(page.getByRole("progressbar", { name: "Job 經驗" })).toHaveAttribute("max", "20");
+  await expect(page.getByText("草鼠、刺蜂")).toBeVisible();
+  await expect(page.getByText("鼠尾、蜂針")).toBeVisible();
+
+  await page.getByRole("button", { name: "出發前往風車草原" }).click();
+  const canvas = page.locator("canvas");
+  await expect(canvas).toBeVisible();
+  await expect(canvas).toHaveAttribute("width", "960");
+  await expect(canvas).toHaveAttribute("height", "540");
+  await expect.poll(() => canvas.boundingBox()).toMatchObject({ width: 1200, height: 675 });
+
+  const returnButton = page.getByRole("button", { name: "返回城鎮" });
+  await expect(returnButton).toBeVisible();
+  await page.keyboard.down("d");
+  try {
+    await expect(returnButton).toBeHidden();
+  } finally {
+    await page.keyboard.up("d");
+  }
+
+  await page.keyboard.down("a");
+  try {
+    await expect(returnButton).toBeVisible();
+  } finally {
+    await page.keyboard.up("a");
+  }
+  await returnButton.click();
+  await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
+});
