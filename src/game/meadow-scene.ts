@@ -6,10 +6,12 @@ import {
   type HuntEvent,
   type HuntState,
   monsterPursuit,
+  spinAttack,
 } from "../domain/hunt";
 import { isAtEntrance, meadow, type Point } from "../domain/meadow";
 import type { GameSession } from "../session/game-session";
 import { HuntHud } from "./hunt-hud";
+import { SpinHud } from "./spin-hud";
 
 const world = { width: 1600, height: 1200 };
 const { entrance } = meadow;
@@ -32,8 +34,11 @@ export class MeadowScene extends Phaser.Scene {
   private monsterHealth!: Phaser.GameObjects.Graphics;
   private ratTelegraphs!: Phaser.GameObjects.Graphics;
   private swing!: Phaser.GameObjects.Graphics;
+  private spin!: Phaser.GameObjects.Graphics;
   private hunt!: HuntState;
   private hud!: HuntHud;
+  private spinHud!: SpinHud;
+  private spinPressed = false;
   private potionPressed = false;
   private keyboard?: Record<
     "up" | "left" | "down" | "right" | "basicAttack",
@@ -81,9 +86,10 @@ export class MeadowScene extends Phaser.Scene {
       this.physics.add.collider(monsters, wall);
     }
 
+    this.spinPressed = false;
     this.potionPressed = false;
     const keyboard = this.input.keyboard;
-    const { W, A, S, D, SPACE, E } = Phaser.Input.Keyboard.KeyCodes;
+    const { W, A, S, D, SPACE, Q, E } = Phaser.Input.Keyboard.KeyCodes;
     if (keyboard) {
       this.keyboard = {
         up: keyboard.addKey(W),
@@ -95,12 +101,18 @@ export class MeadowScene extends Phaser.Scene {
       keyboard.addKey(E).on("down", () => {
         this.potionPressed = true;
       });
+      keyboard.addKey(Q).on("down", () => {
+        this.spinPressed = true;
+      });
     }
 
     this.ratTelegraphs = this.add.graphics();
     this.monsterHealth = this.add.graphics().setDepth(2);
     this.swing = this.add.graphics().setDepth(2);
+    this.spin = this.add.graphics().setDepth(2);
     this.hud = new HuntHud(this);
+    this.spinHud = new SpinHud(this);
+    this.spinHud.update(this.hunt);
     this.hud.update(this.hunt, character);
     this.cameras.main.startFollow(this.player);
     this.setAtEntrance(true);
@@ -108,7 +120,9 @@ export class MeadowScene extends Phaser.Scene {
 
   update(_time: number, dt: number): void {
     let attackHeld = false;
+    const spinPressed = this.spinPressed;
     const drinkPotion = this.potionPressed;
+    this.spinPressed = false;
     this.potionPressed = false;
     if (this.keyboard) {
       const { up, left, down, right, basicAttack } = this.keyboard;
@@ -135,6 +149,7 @@ export class MeadowScene extends Phaser.Scene {
       intent: {
         movement: { x: this.direction.x, y: this.direction.y },
         basicAttack: attackHeld,
+        spinAttack: spinPressed,
         potion: drinkPotion,
       },
     });
@@ -167,6 +182,7 @@ export class MeadowScene extends Phaser.Scene {
       }
     }
     this.hud.update(this.hunt, this.session.getSnapshot().character);
+    this.spinHud.update(this.hunt);
   }
 
   private showHuntEvent(event: HuntEvent): void {
@@ -182,6 +198,16 @@ export class MeadowScene extends Phaser.Scene {
           .arc(0, 0, basicAttack.range - 3, angle - 0.65, angle + 0.65)
           .strokePath();
         this.tweens.add({ targets: this.swing, alpha: 0, duration: 160 });
+        break;
+      }
+      case "spin": {
+        this.spin
+          .clear()
+          .setPosition(this.player.x, this.player.y)
+          .setAlpha(1)
+          .lineStyle(5, 0x8dcfff)
+          .strokeCircle(0, 0, spinAttack.radius);
+        this.tweens.add({ targets: this.spin, alpha: 0, duration: 260 });
         break;
       }
       case "hit": {
