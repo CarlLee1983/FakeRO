@@ -1,5 +1,17 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 
+async function delayAutosave(page: Page) {
+  await page.addInitScript(() => {
+    // Leave rendering and input clocks running while isolating the 2-second autosave timer.
+    const schedule = window.setTimeout.bind(window);
+    Object.defineProperty(window, "setTimeout", {
+      configurable: true,
+      value: (handler: TimerHandler, delay?: number, ...args: unknown[]) =>
+        schedule(handler, delay === 2000 ? 60_000 : delay, ...args),
+    });
+  });
+}
+
 async function hasHuntExperience(page: Page) {
   const frame = await page.locator("canvas").screenshot({
     scale: "css",
@@ -23,6 +35,7 @@ async function hasHuntExperience(page: Page) {
 }
 
 test("狩獵擊殺後立即重新整理，經驗與錢仍在城鎮", async ({ page }) => {
+  await delayAutosave(page);
   await page.goto("./");
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   const returnButton = page.getByRole("button", { name: "返回城鎮" });
@@ -78,6 +91,7 @@ test.describe("手機橫向", () => {
   test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
 
   test("觸控擊殺後，暫停選單開啟時切到背景也會儲存", async ({ context, page }) => {
+    await delayAutosave(page);
     await page.goto("./");
     await page.getByRole("button", { name: "出發前往風車草原" }).tap();
     const returnButton = page.getByRole("button", { name: "返回城鎮" });
@@ -125,6 +139,7 @@ test.describe("手機橫向", () => {
     expect(saves.after).not.toBeNull();
     await expect(menu).toBeVisible();
     await page.getByRole("button", { name: "繼續狩獵" }).tap();
+    await expect(stick).toBeVisible();
 
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [thumb] });
     try {
