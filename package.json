@@ -5,6 +5,7 @@
   "packageManager": "bun@1.4.4",
   "scripts": {
     "dev": "vite",
+    "prototype:town": "vite --open '/FakeRO/?variant=B'",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
