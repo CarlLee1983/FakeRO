@@ -1,0 +1,303 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #f7efda;
+  background: #151c18;
+  color-scheme: dark;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+#game-shell {
+  position: relative;
+  isolation: isolate;
+  inline-size: min(
+    100vw -
+    env(safe-area-inset-left) -
+    env(safe-area-inset-right),
+    (100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) *
+    16 / 9
+  );
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #24372a;
+}
+
+.game-canvas,
+.town {
+  position: absolute;
+  inset: 0;
+}
+
+.town {
+  overflow: auto;
+  display: grid;
+  align-content: safe center;
+  gap: clamp(0.9rem, 2vw, 1.6rem);
+  padding: clamp(0.85rem, 4vw, 3.25rem);
+  background: linear-gradient(155deg, #243a2b, #17291f);
+}
+
+.town-header p {
+  margin: 0;
+  color: #d6c395;
+}
+
+h1,
+h2,
+dl,
+dd {
+  margin: 0;
+}
+
+h1 {
+  font-size: clamp(1.65rem, 4vw, 3.55rem);
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.125rem;
+}
+
+.town-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(0.7rem, 2vw, 1.25rem);
+}
+
+.town-panel {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+  border: 1px solid #66775c;
+  background: #18271eee;
+}
+
+.experience-label {
+  display: flex;
+  justify-content: space-between;
+  column-gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+progress {
+  display: block;
+  inline-size: 100%;
+  accent-color: #c8cf91;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1rem;
+}
+
+dt {
+  color: #d6c395;
+  font-size: 0.8rem;
+}
+
+dd {
+  font-weight: 650;
+}
+
+.hunting-ground dl {
+  display: grid;
+  gap: 0.5rem;
+}
+
+button {
+  padding: 0.6rem 1rem;
+  border: 1px solid #f6dda6;
+  border-radius: 0.25rem;
+  background: #ebd4a0;
+  color: #242919;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #ffedbd;
+}
+
+button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+
+.hunt-controls {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: clamp(0.45rem, 2vw, 1rem);
+  pointer-events: none;
+}
+
+.hunt-controls button {
+  pointer-events: auto;
+}
+
+.hunt-label {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.5rem 0.75rem;
+  background: #16251ddd;
+}
+
+.hunt-label span {
+  color: #e4d2a8;
+  font-size: 0.8rem;
+}
+
+.save-recovery {
+  justify-items: start;
+}
+
+.save-recovery p {
+  margin: 0;
+}
+
+.save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.save-alert {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.save-alert p {
+  margin: 0 0 0.45rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #f1ba9d;
+  border-radius: 0.25rem;
+  background: #432622;
+  color: #ffebdb;
+}
+
+@media (max-width: 35rem) {
+  .town-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hunt-menu-buttons,
+.touch-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.touch-controls {
+  display: none;
+}
+
+.pause-menu {
+  max-inline-size: calc(100% - 2rem);
+  padding: 1.5rem;
+  border: 1px solid #66775c;
+  background: #18271e;
+  color: inherit;
+  text-align: center;
+}
+
+.pause-menu button {
+  margin-block-start: 1rem;
+}
+
+.pause-menu::backdrop {
+  background: #111a16aa;
+}
+
+.rotate-notice {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: #18271e;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+@media (any-pointer: coarse) and (orientation: portrait) {
+  .pause-menu {
+    display: none;
+  }
+}
+
+@media (any-pointer: coarse) and (orientation: landscape) {
+  .hunt-label span {
+    display: none;
+  }
+
+  .hunt-menu-buttons button,
+  .pause-menu button {
+    min-block-size: 44px;
+  }
+
+  .touch-controls {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    padding: 0.65rem;
+    pointer-events: none;
+  }
+
+  .touch-controls button {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .touch-stick {
+    display: grid;
+    place-items: center;
+    inline-size: 4.5rem;
+    aspect-ratio: 1;
+    padding: 0;
+    border-radius: 50%;
+    background: #16251ddd;
+  }
+
+  .touch-stick:hover {
+    background: #16251ddd;
+  }
+
+  .touch-stick span {
+    inline-size: 50%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #ebd4a0;
+  }
+
+  .touch-actions button {
+    padding-inline: 0.6rem;
+  }
+}

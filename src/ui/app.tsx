@@ -1,0 +1,134 @@
+import { useSyncExternalStore } from "preact/compat";
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { GameSession } from "../session/game-session";
+import type { TouchControlInput } from "../session/touch-controls";
+import { meadowPreview, townDetails } from "../session/town-details";
+
+import { SaveRecovery } from "./save-recovery";
+import { TouchControls } from "./touch-controls";
+import { Town } from "./town";
+
+const touchPortrait = "(any-pointer: coarse) and (orientation: portrait)";
+
+interface AppProps {
+  session: GameSession;
+  touch: TouchControlInput;
+  mountGame: (
+    host: HTMLDivElement,
+    setAtEntrance: (value: boolean) => void,
+  ) => { setPaused(value: boolean): void; destroy(): void };
+}
+
+export function App({ session, touch, mountGame }: AppProps) {
+  const { map, character, saveFailed, loadProblem, unsavedPlay } = useSyncExternalStore(
+    session.subscribe,
+    session.getSnapshot,
+  );
+  const [atEntrance, setAtEntrance] = useState(false);
+  const canvasHost = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDialogElement>(null);
+  const [portrait, setPortrait] = useState(() => matchMedia(touchPortrait).matches);
+  const [paused, setPaused] = useState(false);
+  const syncPause = useRef(() => {});
+
+  useEffect(() => {
+    if (!canvasHost.current) return;
+    const game = mountGame(canvasHost.current, setAtEntrance);
+    const orientation = matchMedia(touchPortrait);
+    const sync = () => {
+      const blocked = document.hidden || orientation.matches || Boolean(menu.current?.open);
+      game.setPaused(blocked);
+      setPortrait(orientation.matches);
+      setPaused(blocked);
+    };
+    syncPause.current = sync;
+    document.addEventListener("visibilitychange", sync);
+    orientation.addEventListener("change", sync);
+    sync();
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      orientation.removeEventListener("change", sync);
+      game.destroy();
+    };
+  }, [mountGame]);
+
+  useEffect(() => {
+    if (map === "town" && menu.current?.open) {
+      menu.current.close();
+      syncPause.current();
+    }
+  }, [map]);
+
+  const saveWarning = unsavedPlay
+    ? "目前不存檔，離開網頁後此次進度會消失。"
+    : saveFailed
+      ? "存檔寫入失敗，最新進度尚未儲存。"
+      : null;
+
+  return (
+    <>
+      <div ref={canvasHost} class="game-canvas" aria-hidden="true" />
+      <div hidden={portrait}>
+        {loadProblem ? (
+          <SaveRecovery problem={loadProblem} session={session} />
+        ) : map === "town" ? (
+          <Town
+            details={townDetails(character)}
+            depart={() => session.dispatch({ type: "depart" })}
+          />
+        ) : (
+          <>
+            <div class="hunt-controls">
+              <div class="hunt-label">
+                <strong>{meadowPreview.name}</strong>
+                <span>WASD 移動　空白鍵普攻　Q 迴旋斬　E 紅藥</span>
+              </div>
+              <div class="hunt-menu-buttons">
+                {atEntrance && (
+                  <button
+                    type="button"
+                    onClick={() => session.dispatch({ type: "return-to-town" })}
+                  >
+                    返回城鎮
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    menu.current?.showModal();
+                    syncPause.current();
+                  }}
+                >
+                  暫停
+                </button>
+              </div>
+            </div>
+            {!paused && <TouchControls input={touch} />}
+          </>
+        )}
+        <div role="alert" class="save-alert">
+          {saveWarning && <p>{saveWarning}</p>}
+        </div>
+      </div>
+      <dialog
+        ref={menu}
+        class="pause-menu"
+        aria-labelledby="pause-title"
+        onClose={() => syncPause.current()}
+      >
+        <h2 id="pause-title">遊戲暫停</h2>
+        <div role="alert">{saveWarning && <p>{saveWarning}</p>}</div>
+        <button
+          type="button"
+          onClick={() => {
+            menu.current?.close();
+            syncPause.current();
+          }}
+        >
+          繼續狩獵
+        </button>
+      </dialog>
+      {portrait && <p class="rotate-notice">請轉為橫向</p>}
+    </>
+  );
+}

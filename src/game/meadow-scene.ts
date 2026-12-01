@@ -1,0 +1,415 @@
+import Phaser from "phaser";
+import {
+  advanceHunt,
+  basicAttack,
+  createHunt,
+  type HuntEvent,
+  type HuntState,
+  monsterPursuit,
+  type Rng,
+  spinAttack,
+} from "../domain/hunt";
+import { isAtEntrance, meadow, type Point, thornBee } from "../domain/meadow";
+import type { GameSession } from "../session/game-session";
+import { HuntHud } from "./hunt-hud";
+import { SpinHud } from "./spin-hud";
+import type { TouchInput } from "./touch-input";
+
+const world = { width: 1600, height: 1200 };
+const { entrance } = meadow;
+const movementSpeed = 220;
+const rng: Rng = { next: Math.random };
+const { W, A, S, D, SPACE, Q, E } = Phaser.Input.Keyboard.KeyCodes;
+const heldKeys = new Set([W, A, S, D, SPACE]);
+
+const walls = [
+  { x: 576, y: 460, width: 448, height: 280 },
+  { x: 1248, y: 786, width: 112, height: 88 },
+  { x: 1088, y: 280, width: 108, height: 96 },
+];
+
+export const meadowSceneKey = "meadow";
+
+export class MeadowScene extends Phaser.Scene {
+  private player!: Phaser.Types.Physics.Arcade.ImageWithDynamicBody;
+  private readonly monsterBodies = new Map<
+    number,
+    Phaser.Types.Physics.Arcade.ImageWithDynamicBody
+  >();
+  private monsterHealth!: Phaser.GameObjects.Graphics;
+  private drops!: Phaser.GameObjects.Graphics;
+  private monsterTelegraphs!: Phaser.GameObjects.Graphics;
+  private swing!: Phaser.GameObjects.Graphics;
+  private spin!: Phaser.GameObjects.Graphics;
+  private hunt: HuntState | null = null;
+  private hud!: HuntHud;
+  private spinHud!: SpinHud;
+  private basicPressed = false;
+  private spinPressed = false;
+  private potionPressed = false;
+  private readonly keysDown = new Set<number>();
+  private readonly direction = new Phaser.Math.Vector2();
+
+  constructor(
+    private readonly session: GameSession,
+    private readonly setAtEntrance: (value: boolean) => void,
+    private readonly touch: TouchInput,
+  ) {
+    super(meadowSceneKey);
+  }
+
+  create(): void {
+    this.physics.world.setBounds(0, 0, world.width, world.height);
+    this.cameras.main.setBounds(0, 0, world.width, world.height);
+    this.drawMeadow();
+
+    this.player = this.physics.add
+      .image(entrance.x + entrance.width / 2, entrance.y + entrance.height / 2, "__WHITE")
+      .setDisplaySize(26, 26)
+      .setTint(0xffedb0)
+      .setDepth(1)
+      .setCollideWorldBounds(true);
+
+    const character = this.session.getSnapshot().character;
+    this.hunt = createHunt(character);
+    const monsters = this.physics.add.group({ collideWorldBounds: true });
+    this.monsterBodies.clear();
+    for (const monster of this.hunt.monsters) {
+      const bee = monster.kind.id === thornBee.id;
+      const body = this.physics.add
+        .image(monster.spawnPosition.x, monster.spawnPosition.y, "__WHITE")
+        .setDisplaySize(bee ? 26 : 22, 18)
+        .setTint(bee ? 0xf0c451 : 0xb4594b)
+        .setDepth(1);
+      this.monsterBodies.set(monster.id, body);
+      monsters.add(body);
+    }
+    this.physics.add.collider(monsters, monsters);
+
+    for (const { x, y, width, height } of walls) {
+      const wall = this.physics.add.staticBody(x, y, width, height);
+      this.physics.add.collider(this.player, wall);
+      this.physics.add.collider(monsters, wall);
+    }
+
+    this.clearControls();
+    const keyboard = new AbortController();
+    const stopListening = () => keyboard.abort();
+    this.game.events.on(Phaser.Core.Events.BLUR, this.clearControls, this);
+    this.events.once(Phaser.Scenes.Events.DESTROY, stopListening);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.DESTROY, stopListening);
+      stopListening();
+      this.game.events.off(Phaser.Core.Events.BLUR, this.clearControls, this);
+      this.clearControls();
+      this.hunt = null;
+      this.monsterBodies.clear();
+    });
+    // Accept input when the native event arrives. Phaser's queue can replay
+    // events received while paused when the first key is released on resume.
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (!this.sys.isActive() || event.defaultPrevented) return;
+        const { keyCode, repeat } = event;
+        if (keyCode === SPACE) event.preventDefault();
+        // OS repeats can arrive even when the original press happened during pause.
+        if (repeat) return;
+        if (heldKeys.has(keyCode)) this.keysDown.add(keyCode);
+        if (keyCode === SPACE) this.basicPressed = true;
+        if (keyCode === Q) this.spinPressed = true;
+        if (keyCode === E) this.potionPressed = true;
+      },
+      { signal: keyboard.signal },
+    );
+    window.addEventListener("keyup", ({ keyCode }) => this.keysDown.delete(keyCode), {
+      signal: keyboard.signal,
+    });
+
+    this.drops = this.add.graphics();
+    this.monsterTelegraphs = this.add.graphics().setDepth(1);
+    this.monsterHealth = this.add.graphics().setDepth(2);
+    this.swing = this.add.graphics().setDepth(2);
+    this.spin = this.add.graphics().setDepth(2);
+    this.hud = new HuntHud(this);
+    this.spinHud = new SpinHud(this);
+    this.spinHud.update(this.hunt);
+    this.hud.update(this.hunt, character);
+    this.cameras.main.startFollow(this.player);
+    this.setAtEntrance(true);
+  }
+
+  update(_time: number, dt: number): void {
+    if (!this.hunt) return;
+    const basicAttackPressed =
+      this.touch.consume("basicAttack") ||
+      this.touch.basicAttackHeld ||
+      this.basicPressed ||
+      this.keysDown.has(SPACE);
+    const spinPressed = this.touch.consume("spinAttack") || this.spinPressed;
+    const drinkPotion = this.touch.consume("potion") || this.potionPressed;
+    this.basicPressed = false;
+    this.spinPressed = false;
+    this.potionPressed = false;
+    this.direction
+      .set(
+        this.touch.movement.x + Number(this.keysDown.has(D)) - Number(this.keysDown.has(A)),
+        this.touch.movement.y + Number(this.keysDown.has(S)) - Number(this.keysDown.has(W)),
+      )
+      .limit(1);
+    this.player.setVelocity(this.direction.x * movementSpeed, this.direction.y * movementSpeed);
+
+    const { x, y } = this.player;
+    const player = { x, y };
+    this.setAtEntrance(isAtEntrance(player));
+    const monsters: Record<number, Point> = {};
+    for (const [id, body] of this.monsterBodies) {
+      if (body.active) {
+        monsters[id] = { x: body.x, y: body.y };
+      }
+    }
+
+    const result = advanceHunt(
+      this.hunt,
+      dt,
+      {
+        character: this.session.getSnapshot().character,
+        positions: { player, monsters },
+        intent: {
+          movement: { x: this.direction.x, y: this.direction.y },
+          basicAttack: basicAttackPressed,
+          spinAttack: spinPressed,
+          potion: drinkPotion,
+        },
+      },
+      rng,
+    );
+    const hunt = result.state;
+    this.hunt = hunt;
+    for (const event of result.events) {
+      this.showHuntEvent(event);
+    }
+    if (result.events.length > 0) {
+      this.session.dispatch({ type: "hunt-events", events: result.events });
+    }
+
+    if (hunt.health <= 0) {
+      return;
+    }
+
+    this.monsterTelegraphs.clear();
+    this.drops.clear().fillStyle(0xffd165).lineStyle(2, 0x493920);
+    for (const {
+      position: { x, y },
+    } of hunt.groundDrops) {
+      this.drops.fillCircle(x, y, 6).strokeCircle(x, y, 6);
+    }
+
+    this.monsterHealth.clear();
+    for (const monster of hunt.monsters) {
+      const body = this.monsterBodies.get(monster.id);
+      if (body?.active) {
+        const velocity = monsterPursuit(monster, body, player);
+        body.setVelocity(velocity.x, velocity.y);
+        if (monster.melee?.phase === "windup" && monster.kind.melee) {
+          this.drawRatTelegraph(body, monster.melee.facing, monster.kind.melee.range);
+        }
+        if (monster.kind.dash && monster.dash && monster.dash.phase !== "cooldown") {
+          const { speed, durationMs, windupMs } = monster.kind.dash;
+          const { phase, facing, remainingMs } = monster.dash;
+          this.drawBeeTelegraph(
+            body,
+            facing,
+            phase === "windup" ? (speed * durationMs) / 1000 : (speed * remainingMs) / 1000,
+            phase === "windup" ? 1 - remainingMs / windupMs : undefined,
+          );
+        }
+        this.monsterHealth.fillStyle(0x354b39).fillRect(body.x - 13, body.y - 17, 26, 4);
+        this.monsterHealth
+          .fillStyle(0xf29b78)
+          .fillRect(body.x - 13, body.y - 17, 26 * (monster.health / monster.kind.health), 4);
+      }
+    }
+    this.hud.update(hunt, this.session.getSnapshot().character);
+    this.spinHud.update(hunt);
+  }
+
+  clearControls(): void {
+    this.basicPressed = false;
+    this.spinPressed = false;
+    this.potionPressed = false;
+    this.keysDown.clear();
+    this.touch.reset();
+    this.player.body?.stop();
+  }
+
+  private showHuntEvent(event: HuntEvent): void {
+    switch (event.type) {
+      case "swing": {
+        const angle = Math.atan2(event.facing.y, event.facing.x);
+        this.swing
+          .clear()
+          .setPosition(this.player.x, this.player.y)
+          .setAlpha(1)
+          .lineStyle(5, 0xffedb0)
+          .beginPath()
+          .arc(0, 0, basicAttack.range - 3, angle - 0.65, angle + 0.65)
+          .strokePath();
+        this.tweens.add({ targets: this.swing, alpha: 0, duration: 160 });
+        break;
+      }
+      case "spin": {
+        this.spin
+          .clear()
+          .setPosition(this.player.x, this.player.y)
+          .setAlpha(1)
+          .lineStyle(5, 0x8dcfff)
+          .strokeCircle(0, 0, spinAttack.radius);
+        this.tweens.add({ targets: this.spin, alpha: 0, duration: 260 });
+        break;
+      }
+      case "hit": {
+        const body = this.monsterBodies.get(event.target);
+        if (body) {
+          this.showDamage(body, event.damage, "#fff4bd");
+        }
+        break;
+      }
+      case "player-hurt":
+        this.showDamage(this.player, event.damage, "#ffc0af");
+        break;
+      case "kill":
+        this.monsterBodies.get(event.target)?.disableBody(true, true);
+        break;
+      case "respawn":
+        this.monsterBodies
+          .get(event.target)
+          ?.enableBody(true, event.position.x, event.position.y, true, true);
+        break;
+      case "pickup": {
+        const material = meadow.materials.find(({ id }) => id === event.material);
+        if (material) {
+          const notice = this.add
+            .text(event.position.x, event.position.y - 24, `拾取 ${material.name}`, {
+              color: "#ffdf7a",
+              stroke: "#493920",
+              strokeThickness: 4,
+              fontFamily: "system-ui",
+              fontStyle: "bold",
+              fontSize: "19px",
+            })
+            .setOrigin(0.5)
+            .setDepth(3);
+          this.tweens.add({
+            targets: notice,
+            y: notice.y - 24,
+            alpha: 0,
+            duration: 1000,
+            onComplete: () => notice.destroy(),
+          });
+        }
+        break;
+      }
+    }
+  }
+
+  private drawRatTelegraph({ x, y }: Point, facing: Point, range: number): void {
+    const angle = Math.atan2(facing.y, facing.x);
+    this.monsterTelegraphs
+      .fillStyle(0xff994d, 0.3)
+      .fillCircle(x, y, range)
+      .lineStyle(2, 0xffa353)
+      .strokeCircle(x, y, range)
+      .fillStyle(0xffd685)
+      .fillTriangle(
+        x + Math.cos(angle) * range,
+        y + Math.sin(angle) * range,
+        x + Math.cos(angle - 0.4) * (range - 14),
+        y + Math.sin(angle - 0.4) * (range - 14),
+        x + Math.cos(angle + 0.4) * (range - 14),
+        y + Math.sin(angle + 0.4) * (range - 14),
+      );
+  }
+
+  private drawBeeTelegraph(
+    { x, y }: Point,
+    facing: Point,
+    distance: number,
+    windupProgress: number | undefined,
+  ): void {
+    const windingUp = windupProgress !== undefined;
+    const color = windingUp ? 0xffc64b : 0xfff2bc;
+    const tipX = x + facing.x * (distance + 14);
+    const tipY = y + facing.y * (distance + 14);
+    const neckX = tipX - facing.x * 12;
+    const neckY = tipY - facing.y * 12;
+    const sideX = -facing.y * 6;
+    const sideY = facing.x * 6;
+    const graphics = this.monsterTelegraphs;
+
+    graphics
+      .lineStyle(windingUp ? 3 : 5, color)
+      .lineBetween(x, y, neckX, neckY)
+      .fillStyle(color)
+      .fillTriangle(tipX, tipY, neckX + sideX, neckY + sideY, neckX - sideX, neckY - sideY);
+    if (windingUp) {
+      graphics
+        .lineStyle(2, color, 0.5)
+        .strokeCircle(x, y, 19)
+        .lineStyle(4, color)
+        .beginPath()
+        .arc(x, y, 19, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * windupProgress)
+        .strokePath();
+    }
+  }
+
+  private showDamage({ x, y }: Point, damage: number, color: string): void {
+    const number = this.add
+      .text(x, y - 20, String(damage), {
+        color,
+        stroke: "#462b23",
+        strokeThickness: 4,
+        fontFamily: "system-ui",
+        fontStyle: "bold",
+        fontSize: "22px",
+      })
+      .setOrigin(0.5)
+      .setDepth(3);
+    this.tweens.add({
+      targets: number,
+      y: number.y - 30,
+      alpha: 0,
+      duration: 500,
+      onComplete: () => number.destroy(),
+    });
+  }
+
+  private drawMeadow(): void {
+    this.add.rectangle(0, 0, world.width, world.height, 0x5d7954).setOrigin(0);
+
+    const terrain = this.add.graphics();
+    terrain.fillStyle(0xa68e65).fillRoundedRect(112, 120, 1376, 960, 180);
+    terrain.fillStyle(0x718e5f).fillRoundedRect(288, 252, 1024, 696, 112);
+    terrain.fillStyle(0x8a9e68).fillRoundedRect(344, 292, 676, 144, 56);
+    terrain.fillRoundedRect(552, 766, 648, 144, 56);
+    terrain
+      .fillStyle(0x31574a)
+      .fillRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);
+    terrain
+      .lineStyle(3, 0xffedb0)
+      .strokeRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);
+
+    for (const { x, y, width, height } of walls) {
+      terrain.fillStyle(0x354b39).fillRect(x, y, width, height);
+      terrain.fillStyle(0x456047).fillRect(x + 8, y + 8, width - 16, height - 16);
+    }
+
+    this.add
+      .text(entrance.x + entrance.width / 2, entrance.y + 34, "入口安全區", {
+        color: "#ffedb0",
+        fontFamily: "system-ui",
+        fontSize: "22px",
+      })
+      .setOrigin(0.5);
+  }
+}

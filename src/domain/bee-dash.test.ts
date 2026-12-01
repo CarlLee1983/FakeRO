@@ -1,0 +1,111 @@
+import { expect, test } from "vitest";
+import { createCharacter } from "./character";
+import { advanceHunt, createHunt, monsterPursuit } from "./hunt";
+import type { Point } from "./meadow";
+
+const character = createCharacter();
+const rng = { next: () => 0.5 };
+
+test("四隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短衝", () => {
+  const initial = createHunt(character);
+  const bees = initial.monsters.filter(({ kind }) => kind.id === "thorn-bee");
+  expect(bees).toHaveLength(4);
+  const [bee] = bees;
+  if (!bee) {
+    throw new Error("風車草原缺少刺蜂");
+  }
+
+  const position = { x: 600, y: 400 };
+  const close = { x: 668, y: 400 };
+  const sidestep = { x: 668, y: 445 };
+  const frame = (player: Point) => ({
+    character,
+    positions: { player, monsters: { [bee.id]: position } },
+    intent: {},
+  });
+
+  const warning = advanceHunt(initial, 0, frame(close), rng);
+  const early = advanceHunt(warning.state, 599, frame(sidestep), rng);
+  const waitingBee = early.state.monsters[bee.id];
+  if (!waitingBee) {
+    throw new Error("前搖中的刺蜂消失");
+  }
+  expect(monsterPursuit(waitingBee, position, sidestep)).toEqual({ x: 0, y: 0 });
+  expect(early.events).toEqual([]);
+
+  const dash = advanceHunt(early.state, 1, frame(sidestep), rng);
+  const dashingBee = dash.state.monsters[bee.id];
+  if (!dashingBee) {
+    throw new Error("短衝中的刺蜂消失");
+  }
+  const velocity = monsterPursuit(dashingBee, position, sidestep);
+  expect(velocity.x).toBeGreaterThan(220);
+  expect(velocity.y).toBe(0);
+  expect(dash.events).toEqual([]);
+});
+
+test.each([
+  { player: { x: 668, y: 400 }, health: 94, damage: [{ type: "player-hurt", damage: 6 }] },
+  { player: { x: 650, y: 430 }, health: 100, damage: [] },
+])("刺蜂只在短衝結束時判定命中（角色位於 $player）", ({ player, health, damage }) => {
+  const initial = createHunt(character);
+  const bee = initial.monsters.find(({ kind }) => kind.id === "thorn-bee");
+  if (!bee) {
+    throw new Error("風車草原缺少刺蜂");
+  }
+  const encounter = {
+    character,
+    positions: { player: { x: 668, y: 400 }, monsters: { [bee.id]: { x: 600, y: 400 } } },
+    intent: {},
+  };
+  const warning = advanceHunt(initial, 0, encounter, rng);
+  const dash = advanceHunt(warning.state, 600, encounter, rng);
+  const beforeImpact = advanceHunt(dash.state, 179, encounter, rng);
+  expect(beforeImpact.events).toEqual([]);
+
+  const end = {
+    ...encounter,
+    positions: { player, monsters: { [bee.id]: { x: 672, y: 400 } } },
+  };
+  const impact = advanceHunt(beforeImpact.state, 1, end, rng);
+  expect(impact.state.health).toBe(health);
+  expect(impact.events).toEqual(damage);
+  expect(advanceHunt(impact.state, 16, end, rng).events).toEqual([]);
+});
+
+test.each([
+  { roll: 0.3999, drops: ["bee-stinger"] },
+  { roll: 0.4, drops: [] },
+])("刺蜂承受三次普攻後結算經驗和錢，蜂針依 40% 掉率掉落（亂數 $roll）", ({ roll, drops }) => {
+  const initial = createHunt(character);
+  const bee = initial.monsters.find(({ kind }) => kind.id === "thorn-bee");
+  if (!bee) {
+    throw new Error("風車草原缺少刺蜂");
+  }
+  const landed = { x: 600, y: 400 };
+  const strike = {
+    character,
+    positions: { player: { x: 568, y: 400 }, monsters: { [bee.id]: landed } },
+    intent: { basicAttack: true },
+  };
+  const dropRng = { next: () => roll };
+  const first = advanceHunt(initial, 0, strike, dropRng);
+  expect(first.state.monsters[bee.id]?.health).toBe(15);
+  expect(first.events).toContainEqual({ type: "hit", target: bee.id, damage: 9 });
+  const second = advanceHunt(first.state, 550, strike, dropRng);
+  expect(second.state.monsters[bee.id]?.health).toBe(6);
+  const third = advanceHunt(second.state, 550, strike, dropRng);
+  expect(third.events).toContainEqual({
+    type: "kill",
+    target: bee.id,
+    kind: "thorn-bee",
+    position: landed,
+    reward: { baseExperience: 8, jobExperience: 3, money: 2 },
+    drops,
+  });
+  const next = advanceHunt(third.state, 550, strike, dropRng);
+  expect(next.events.filter(({ type }) => type === "pickup")).toEqual(
+    drops.map((material) => ({ type: "pickup", material, position: landed })),
+  );
+  expect(next.events.filter(({ type }) => type === "kill")).toEqual([]);
+});

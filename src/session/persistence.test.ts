@@ -1,0 +1,344 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { grassRat, ratTail } from "../domain/meadow";
+import { createCharacterSave } from "../storage/character-save";
+import { GameSession } from "./game-session";
+
+const primary = "fakero:save";
+const backup = "fakero:save-backup";
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+  };
+}
+
+function killRat(session: GameSession) {
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "kill",
+        target: 0,
+        kind: grassRat.id,
+        position: { x: 0, y: 0 },
+        reward: grassRat.reward,
+        drops: [],
+      },
+    ],
+  });
+}
+
+afterEach(() => vi.useRealTimers());
+
+test("狩獵進度從首次變動起等兩秒，合併期間的擊殺", () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  const session = new GameSession(createCharacterSave(() => storage));
+
+  session.dispatch({ type: "depart" });
+  killRat(session);
+  vi.advanceTimersByTime(1000);
+  killRat(session);
+  vi.advanceTimersByTime(999);
+  expect(storage.getItem(primary)).toBeNull();
+
+  vi.advanceTimersByTime(1);
+  expect(JSON.parse(storage.getItem(primary) ?? "null")).toEqual({
+    schemaVersion: 1,
+    baseLevel: 1,
+    baseExperience: 10,
+    jobLevel: 1,
+    jobExperience: 4,
+    money: 2,
+    materials: {},
+    potions: 3,
+  });
+  expect(storage.getItem(backup)).toBeNull();
+});
+
+test.each(["return-to-town", "death", "hidden"] as const)(
+  "%s 立即儲存，取消舊的批次而且保留上一次存檔",
+  (reason) => {
+    vi.useFakeTimers();
+    const storage = memoryStorage();
+    const saves = createCharacterSave(() => storage);
+    const session = new GameSession(saves);
+    session.dispatch({ type: "depart" });
+    killRat(session);
+    vi.advanceTimersByTime(2000);
+    const previous = storage.getItem(primary);
+    killRat(session);
+    vi.advanceTimersByTime(100);
+
+    if (reason === "return-to-town") {
+      session.dispatch({ type: "return-to-town" });
+    } else if (reason === "death") {
+      session.dispatch({
+        type: "hunt-events",
+        events: [
+          { type: "player-death" },
+          { type: "potion-used" },
+          { type: "pickup", material: ratTail.id, position: { x: 0, y: 0 } },
+        ],
+      });
+    } else {
+      session.dispatch({ type: "visibility-changed", hidden: true });
+    }
+
+    const reloaded = new GameSession(saves).getSnapshot();
+    expect(reloaded.map).toBe("town");
+    expect(reloaded.character).toMatchObject({
+      baseExperience: 10,
+      jobExperience: 4,
+      money: 2,
+      potions: reason === "death" ? 2 : 3,
+      materials: reason === "death" ? { "rat-tail": 1 } : {},
+    });
+    expect(storage.getItem(backup)).toBe(previous);
+
+    session.dispatch({ type: "visibility-changed", hidden: true });
+    vi.advanceTimersByTime(2000);
+    expect(storage.getItem(backup)).toBe(previous);
+  },
+);
+
+test.each([backup, primary])("寫入 %s 失敗時通知玩家，重試保存最新進度", (failedKey) => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  let fail = false;
+  const saves = createCharacterSave(() => ({
+    ...storage,
+    setItem(key, value) {
+      if (fail && key === failedKey) {
+        throw new Error("QuotaExceededError");
+      }
+      storage.setItem(key, value);
+    },
+  }));
+  const session = new GameSession(saves);
+  const notices: boolean[] = [];
+  session.subscribe(() => notices.push(session.getSnapshot().saveFailed));
+  session.dispatch({ type: "depart" });
+  killRat(session);
+  vi.advanceTimersByTime(2000);
+  const previous = storage.getItem(primary);
+
+  fail = true;
+  killRat(session);
+  vi.advanceTimersByTime(2000);
+  expect(session.getSnapshot().saveFailed).toBe(true);
+  expect(notices.at(-1)).toBe(true);
+  expect(storage.getItem(primary)).toBe(previous);
+  expect(storage.getItem(backup)).toBe(failedKey === primary ? previous : null);
+
+  fail = false;
+  killRat(session);
+  vi.advanceTimersByTime(2000);
+  expect(session.getSnapshot().saveFailed).toBe(false);
+  expect(notices.at(-1)).toBe(false);
+  expect(new GameSession(saves).getSnapshot().character.money).toBe(3);
+  expect(storage.getItem(backup)).toBe(previous);
+});
+
+test("切到背景時寫入失敗，回到前景後恢復儲存", () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  let fail = true;
+  const saves = createCharacterSave(() => ({
+    ...storage,
+    setItem(key, value) {
+      if (fail) {
+        throw new Error("QuotaExceededError");
+      }
+      storage.setItem(key, value);
+    },
+  }));
+  const session = new GameSession(saves);
+
+  session.dispatch({ type: "depart" });
+  killRat(session);
+  session.dispatch({ type: "visibility-changed", hidden: true });
+  expect(session.getSnapshot().saveFailed).toBe(true);
+
+  fail = false;
+  vi.advanceTimersByTime(4000);
+  expect(storage.getItem(primary)).toBeNull();
+  session.dispatch({ type: "visibility-changed", hidden: false });
+  vi.advanceTimersByTime(2000);
+  expect(session.getSnapshot().saveFailed).toBe(false);
+  expect(new GameSession(saves).getSnapshot().character.money).toBe(1);
+});
+
+const savedProgress = {
+  schemaVersion: 1,
+  baseLevel: 2,
+  baseExperience: 16,
+  jobLevel: 2,
+  jobExperience: 4,
+  money: 9,
+  potions: 1,
+  materials: { "rat-tail": 2, "bee-stinger": 1 },
+};
+const validBackup = JSON.stringify(savedProgress);
+
+test.each([
+  ["毀損 JSON", "{"],
+  ["未支援版本", JSON.stringify({ ...savedProgress, schemaVersion: 2 })],
+  ["不合法欄位", JSON.stringify({ ...savedProgress, materials: { "rat-tail": -1 } })],
+  ["未知素材", JSON.stringify({ ...savedProgress, materials: { "unknown-material": 1 } })],
+  ["保留的素材鍵 __proto__", JSON.stringify({ ...savedProgress, materials: { ["__proto__"]: 1 } })],
+  ["保留的素材鍵 constructor", JSON.stringify({ ...savedProgress, materials: { constructor: 1 } })],
+  ["超出新角色紅藥數量", JSON.stringify({ ...savedProgress, potions: 4 })],
+  ["主存檔遺失", null],
+])("%s 需要玩家選擇，才能從備份還原", (_case, previous) => {
+  vi.useFakeTimers();
+  const storage = memoryStorage(
+    previous === null ? { [backup]: validBackup } : { [primary]: previous, [backup]: validBackup },
+  );
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+
+  expect(session.getSnapshot().loadProblem).toMatchObject({
+    status: "recovery",
+    backup: { money: 9 },
+  });
+  session.dispatch({ type: "depart" });
+  killRat(session);
+  session.dispatch({ type: "visibility-changed", hidden: true });
+  vi.advanceTimersByTime(2000);
+  expect(session.getSnapshot().map).toBe("town");
+  expect(storage.getItem(primary)).toBe(previous);
+
+  session.dispatch({ type: "restore-backup" });
+  expect(session.getSnapshot().loadProblem).toBeNull();
+  expect(new GameSession(saves).getSnapshot().character).toMatchObject({
+    baseLevel: 2,
+    baseExperience: 16,
+    jobLevel: 2,
+    jobExperience: 4,
+    maxHealth: 108,
+    attack: 11,
+    defense: 2,
+    money: 9,
+    potions: 1,
+    materials: { "rat-tail": 2, "bee-stinger": 1 },
+  });
+  expect(storage.getItem(backup)).toBe(validBackup);
+});
+
+test.each([null, "{", validBackup])("玩家可以明確選擇開新角色（備份 %s）", (previousBackup) => {
+  const storage = memoryStorage(
+    previousBackup === null ? { [primary]: "{" } : { [primary]: "{", [backup]: previousBackup },
+  );
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+
+  const problem = session.getSnapshot().loadProblem;
+  expect(problem?.status).toBe("recovery");
+  if (previousBackup !== validBackup) {
+    expect(problem).toMatchObject({ backup: null });
+    session.dispatch({ type: "restore-backup" });
+    expect(storage.getItem(primary)).toBe("{");
+  }
+
+  session.dispatch({ type: "start-new-character" });
+  expect(session.getSnapshot().loadProblem).toBeNull();
+  expect(new GameSession(saves).getSnapshot().character.money).toBe(0);
+  expect(storage.getItem(backup)).toBe(previousBackup);
+});
+
+test("還原寫入失敗會保留原檔與復原選項，成功重試後才繼續", () => {
+  const storage = memoryStorage({ [primary]: "{", [backup]: validBackup });
+  let fail = true;
+  const saves = createCharacterSave(() => ({
+    ...storage,
+    setItem(key, value) {
+      if (fail) {
+        throw new Error("QuotaExceededError");
+      }
+      storage.setItem(key, value);
+    },
+  }));
+  const session = new GameSession(saves);
+
+  session.dispatch({ type: "restore-backup" });
+  expect(session.getSnapshot()).toMatchObject({
+    loadProblem: { status: "recovery" },
+    saveFailed: true,
+  });
+  expect(storage.getItem(primary)).toBe("{");
+  expect(storage.getItem(backup)).toBe(validBackup);
+
+  fail = false;
+  session.dispatch({ type: "restore-backup" });
+  expect(session.getSnapshot()).toMatchObject({ loadProblem: null, saveFailed: false });
+  expect(new GameSession(saves).getSnapshot().character.money).toBe(9);
+});
+
+test.each(["access", "read"])("存檔 %s 失敗會顯示重試，並保留既有進度", (operation) => {
+  const storage = memoryStorage({ [primary]: validBackup });
+  let fail = true;
+  const saves = createCharacterSave(() => {
+    if (fail && operation === "access") {
+      throw new Error("SecurityError");
+    }
+    return {
+      ...storage,
+      getItem(key) {
+        if (fail && operation === "read") {
+          throw new Error("SecurityError");
+        }
+        return storage.getItem(key);
+      },
+    };
+  });
+  const session = new GameSession(saves);
+
+  expect(session.getSnapshot().loadProblem).toEqual({ status: "read-failed" });
+  session.dispatch({ type: "start-new-character" });
+  expect(storage.getItem(primary)).toBe(validBackup);
+
+  fail = false;
+  session.dispatch({ type: "retry-load" });
+  expect(session.getSnapshot().loadProblem).toBeNull();
+  expect(session.getSnapshot().character.money).toBe(9);
+});
+
+test("明確選擇不存檔後可狩獵，瀏覽器恢復存取也保留原檔", () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage({ [primary]: validBackup, [backup]: validBackup });
+  let canRead = false;
+  const saves = createCharacterSave(() => {
+    if (!canRead) {
+      throw new Error("SecurityError");
+    }
+    return storage;
+  });
+  const session = new GameSession(saves);
+  session.dispatch({ type: "play-without-saving" });
+  expect(session.getSnapshot()).toMatchObject({
+    map: "town",
+    loadProblem: null,
+    unsavedPlay: true,
+    character: { money: 0, potions: 3 },
+  });
+
+  session.dispatch({ type: "depart" });
+  expect(session.getSnapshot().map).toBe("meadow");
+  killRat(session);
+  canRead = true;
+  vi.advanceTimersByTime(2000);
+  session.dispatch({ type: "visibility-changed", hidden: true });
+  session.dispatch({ type: "return-to-town" });
+  expect(session.getSnapshot()).toMatchObject({
+    map: "town",
+    unsavedPlay: true,
+    character: { money: 1 },
+  });
+  expect(storage.getItem(primary)).toBe(validBackup);
+  expect(storage.getItem(backup)).toBe(validBackup);
+});

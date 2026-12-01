@@ -1,0 +1,31 @@
+{
+  "name": "fakero",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome ci .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check": "bun run typecheck && bun run lint && bun run test && bun run build",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "phaser": "4.2.1",
+    "preact": "^10.28.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@playwright/test": "1.65.1",
+    "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "4.1.12",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.0",
+    "vitest": "^4.0.0"
+  }
+}

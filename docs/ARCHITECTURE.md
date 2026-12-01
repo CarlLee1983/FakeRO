@@ -1,0 +1,19 @@
+# 架構
+
+《風車鎮獵記》是 Phaser 4 + TypeScript + Vite 的靜態網頁遊戲。規則都在純 TypeScript 的 domain 層；Phaser 與瀏覽器 API 只在外圍（見 [ADR 0001](adr/0001-rules-in-pure-domain.md)）。
+
+## 模組邊界
+
+- `src/domain/`：純規則，不得 import `phaser`、DOM 或 `localStorage`。指令接收舊狀態、回傳新狀態，不修改輸入；需要亂數時接收 `Rng` 介面。
+- `src/game/`：Phaser 場景、輸入、繪圖、Arcade Physics。只透過 domain 的指令改變遊戲狀態。
+- `src/ui/`：Preact 選單畫面（城鎮、背包、角色、圖鑑、商店、鐵匠），疊在 Phaser canvas 上（見 [ADR 0002](adr/0002-dom-overlay-menus.md)）。只讀狀態快照、送出指令。
+- `src/session/`：`GameSession`，持有角色存檔狀態的唯一寫入者。接收指令、呼叫 domain、換上新狀態、通知訂閱者，並依存檔時機呼叫 storage。戰況只存在於獵場場景期間，不進存檔。
+- `src/storage/`：存檔讀寫的介面與 `localStorage` 實作，在邊界用 zod 驗證存檔內容。
+
+依賴方向：`game`、`ui` → `session` → `domain`、`storage`；`storage` → `domain`；`domain` 不依賴任何一方。`game` 推進戰況時可直接呼叫 domain 的純函式，但改變存檔狀態一律經過 `session`。
+
+## 不變式
+
+- 資料表（怪物、獵場、補生區、掉落、技能、裝備種類、卡片種類、精煉表）是帶品牌 ID 的 TypeScript 常數，交叉引用錯誤在編譯期失敗。
+- 精煉、插卡、拔卡、買賣各是一次狀態轉換：成功時整體生效，失敗時狀態不變。
+- 存檔 `schemaVersion` 為 1，不含遷移程式；讀不出的存檔提示從備份還原或開新角色。

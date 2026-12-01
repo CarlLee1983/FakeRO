@@ -1,0 +1,171 @@
+import { type Character, createCharacter, gainHuntReward, gainMaterial } from "../domain/character";
+import type { HuntEvent } from "../domain/hunt";
+import { consumePotion } from "../domain/potion";
+import type { CharacterSave, SaveLoadResult } from "../storage/character-save";
+
+export interface SessionSnapshot {
+  readonly map: "town" | "meadow";
+  readonly character: Character;
+  readonly saveFailed: boolean;
+  readonly unsavedPlay: boolean;
+  readonly loadProblem: Exclude<SaveLoadResult, { status: "loaded" | "empty" }> | null;
+}
+
+export type SessionCommand =
+  | { type: "depart" }
+  | { type: "return-to-town" }
+  | { type: "hunt-events"; events: readonly HuntEvent[] }
+  | { type: "visibility-changed"; hidden: boolean }
+  | { type: "retry-load" }
+  | { type: "play-without-saving" }
+  | { type: "restore-backup" }
+  | { type: "start-new-character" };
+
+const saveIntervalMs = 2000;
+
+function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
+  return {
+    map: "town",
+    character: loaded?.status === "loaded" ? loaded.character : createCharacter(),
+    saveFailed: false,
+    unsavedPlay: false,
+    loadProblem: loaded?.status === "recovery" || loaded?.status === "read-failed" ? loaded : null,
+  };
+}
+
+export class GameSession {
+  private state: SessionSnapshot;
+  private readonly listeners = new Set<() => void>();
+  private dirty = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private hidden = false;
+
+  constructor(private readonly saves?: CharacterSave) {
+    this.state = townSnapshot(saves?.load());
+  }
+
+  readonly getSnapshot = (): SessionSnapshot => this.state;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  private scheduleSave(): void {
+    if (this.saves && this.dirty && this.timer === undefined && !this.hidden) {
+      this.timer = setTimeout(() => {
+        const saveFailed = this.flushSave(this.state.character);
+        if (saveFailed !== this.state.saveFailed) {
+          this.publish({ ...this.state, saveFailed });
+        }
+      }, saveIntervalMs);
+    }
+  }
+
+  private flushSave(character: Character): boolean {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    if (this.dirty && this.saves) {
+      this.dirty = !this.saves.write(character);
+      this.scheduleSave();
+      return this.dirty;
+    }
+    return this.state.saveFailed;
+  }
+
+  private publish(next: SessionSnapshot): void {
+    this.state = next;
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  private resolveLoadProblem(command: SessionCommand): void {
+    const { loadProblem } = this.state;
+    if (!this.saves || !loadProblem) {
+      return;
+    }
+    if (loadProblem.status === "read-failed") {
+      if (command.type === "retry-load") {
+        this.publish(townSnapshot(this.saves.load()));
+      } else if (command.type === "play-without-saving") {
+        this.publish({ ...townSnapshot(), unsavedPlay: true });
+      }
+      return;
+    }
+
+    const character =
+      command.type === "start-new-character"
+        ? createCharacter()
+        : command.type === "restore-backup"
+          ? loadProblem.backup
+          : null;
+    if (character) {
+      if (this.saves.write(character)) {
+        this.publish(townSnapshot({ status: "loaded", character }));
+      } else if (!this.state.saveFailed) {
+        this.publish({ ...this.state, saveFailed: true });
+      }
+    }
+  }
+
+  dispatch(command: SessionCommand): void {
+    if (command.type === "visibility-changed") {
+      this.hidden = command.hidden;
+    }
+    if (this.state.loadProblem) {
+      this.resolveLoadProblem(command);
+      return;
+    }
+
+    let { map, character, saveFailed } = this.state;
+    let forceSave = false;
+    switch (command.type) {
+      case "depart":
+        map = "meadow";
+        break;
+      case "return-to-town":
+        map = "town";
+        forceSave = true;
+        break;
+      case "visibility-changed":
+        forceSave = command.hidden;
+        break;
+      case "hunt-events":
+        if (map === "meadow") {
+          for (const event of command.events) {
+            if (event.type === "kill") {
+              character = gainHuntReward(character, event.reward);
+            } else if (event.type === "pickup") {
+              character = gainMaterial(character, event.material);
+            } else if (event.type === "potion-used") {
+              character = consumePotion(character);
+            } else if (event.type === "player-death") {
+              map = "town";
+              forceSave = true;
+            }
+          }
+        }
+        break;
+      default:
+        return;
+    }
+
+    if (!this.state.unsavedPlay && character !== this.state.character) {
+      this.dirty = true;
+    }
+    if (forceSave) {
+      saveFailed = this.flushSave(character);
+    } else {
+      this.scheduleSave();
+    }
+
+    if (
+      map !== this.state.map ||
+      character !== this.state.character ||
+      saveFailed !== this.state.saveFailed
+    ) {
+      this.publish({ ...this.state, map, character, saveFailed });
+    }
+  }
+}
