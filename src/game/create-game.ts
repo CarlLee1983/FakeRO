@@ -3,7 +3,7 @@ import type { AssetLoadStatus } from "../asset-load-status";
 import type { LootRng } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
-import { damageNumberLifetimeMs, drawHeroDamage, type HeroDamage } from "./hit-feedback";
+import type { DeathHitFeedback } from "./hit-feedback";
 import { deathCelCount, deathCelMs, drawHeroDeath, type HeroDeath } from "./hunt-actor";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
 import { AssetLoadingScene } from "./load-assets";
@@ -32,7 +32,7 @@ export function createGame(
   });
 
   let clearDeathOverlay: (() => void) | undefined;
-  function showHeroDeath(death: HeroDeath, damage?: HeroDamage) {
+  function showHeroDeath(death: HeroDeath, feedback: DeathHitFeedback) {
     clearDeathOverlay?.();
     const overlay = document.createElement("canvas");
     overlay.className = "hero-death-overlay";
@@ -41,18 +41,19 @@ export function createGame(
     const context = overlay.getContext("2d");
     if (!context) return;
 
-    // HuntScene shuts down when the session returns to town. Preserve the last pose and hit.
+    // Returning to town shuts down HuntScene. Finish rendering the last hits here.
     parent.append(overlay);
-    const draw = (age: number, index: number) => {
+    const draw = (age: number) => {
+      context.clearRect(0, 0, overlay.width, overlay.height);
+      feedback.drawFlashes(context, age);
+      const index = Math.floor(age / deathCelMs);
       if (index < deathCelCount) drawHeroDeath(context, death, index);
-      else context.clearRect(0, 0, overlay.width, overlay.height);
-      if (damage) drawHeroDamage(context, damage, death.anchor, age);
+      feedback.drawNumbers(context, age);
     };
-    draw(0, 0);
+    draw(0);
     const beganAt = performance.now();
-    const duration = damage ? damageNumberLifetimeMs : deathCelMs * deathCelCount;
+    const duration = Math.max(deathCelMs * deathCelCount, feedback.durationMs);
     let request: number;
-    let displayed = 0;
     const clear = () => {
       cancelAnimationFrame(request);
       overlay.remove();
@@ -64,11 +65,7 @@ export function createGame(
         clear();
         return;
       }
-      const index = Math.floor(age / deathCelMs);
-      if (damage || index !== displayed) {
-        draw(age, index);
-        displayed = index;
-      }
+      draw(age);
       request = requestAnimationFrame(animate);
     };
     request = requestAnimationFrame(animate);

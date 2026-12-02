@@ -221,7 +221,6 @@ export function drawHeroDeath(
   const image = frame?.source.image;
   if (!frame || !image) return;
 
-  context.clearRect(0, 0, context.canvas.width, context.canvas.height);
   context.save();
   context.imageSmoothingEnabled = false;
   context.translate(anchor.x, anchor.y);
