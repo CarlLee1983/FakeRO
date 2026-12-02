@@ -1,6 +1,7 @@
 import { advanceBeeDash, type BeeDash } from "./bee-dash";
 import type { Character } from "./character";
 import { damageFor } from "./damage";
+import { countPotion } from "./inventory";
 import { type Id, isAtEntrance, type MonsterDefinition, meadow, type Point } from "./meadow";
 import { advancePotion } from "./potion";
 import { advanceRatMelee, type RatMelee } from "./rat-melee";
@@ -105,7 +106,7 @@ export type HuntEvent =
       readonly drops: readonly Id<"material">[];
     };
 
-export function createHunt(character: Pick<Character, "maxHealth" | "potions">): HuntState {
+export function createHunt(character: Pick<Character, "maxHealth" | "inventory">): HuntState {
   const monsters: HuntMonster[] = [];
   for (const zone of meadow.spawnZones) {
     // Space the initial positions within each zone so the monsters have room to move.
@@ -127,7 +128,7 @@ export function createHunt(character: Pick<Character, "maxHealth" | "potions">):
     health: character.maxHealth,
     sitting: false,
     healthRecoveryMs: 0,
-    potions: character.potions,
+    potions: countPotion(character.inventory),
     potionCooldownMs: 0,
     lastMovement: { x: 1, y: 0 },
     basicCooldownMs: 0,

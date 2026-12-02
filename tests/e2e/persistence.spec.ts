@@ -1,4 +1,6 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { oldBlade, redPotion } from "../../src/domain/items";
+import type { CharacterSaveV2 } from "../../src/domain/save-format";
 import { hudPixel } from "./hud-sampler";
 import {
   keyboardMove,
@@ -179,22 +181,26 @@ test.describe("手機橫向", () => {
 
 test("主存檔毀損時可從備份還原，寫入失敗後可以重試", async ({ page }) => {
   await page.goto("./");
-  await page.evaluate(() => {
+  const backup = {
+    schemaVersion: 2,
+    baseLevel: 1,
+    baseExperience: 5,
+    jobLevel: 1,
+    jobExperience: 2,
+    money: 1,
+    inventory: {
+      materials: {},
+      consumables: { [redPotion.id]: 3 },
+      cards: {},
+      equipment: [{ id: 1, kindId: oldBlade.id, refine: 0, sockets: [] }],
+    },
+    equipped: { weapon: 1, armor: null },
+    nextEquipmentId: 2,
+  } satisfies CharacterSaveV2;
+  await page.evaluate((stored) => {
     localStorage.setItem("fakero:save", "{");
-    localStorage.setItem(
-      "fakero:save-backup",
-      JSON.stringify({
-        schemaVersion: 1,
-        baseLevel: 1,
-        baseExperience: 5,
-        jobLevel: 1,
-        jobExperience: 2,
-        money: 1,
-        materials: {},
-        potions: 3,
-      }),
-    );
-  });
+    localStorage.setItem("fakero:save-backup", stored);
+  }, JSON.stringify(backup));
   await page.addInitScript(() => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -215,4 +221,31 @@ test("主存檔毀損時可從備份還原，寫入失敗後可以重試", async
   await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
   await expect(page.getByRole("alert")).toBeEmpty();
   await expect(page.getByRole("progressbar", { name: "Base 經驗" })).toHaveAttribute("value", "5");
+});
+
+test("舊版主備檔進入復原，開新角色後可從工作桌確認初始配裝", async ({ page }) => {
+  const legacy = JSON.stringify({
+    schemaVersion: 1,
+    baseLevel: 1,
+    baseExperience: 5,
+    jobLevel: 1,
+    jobExperience: 2,
+    money: 1,
+    materials: {},
+    potions: 3,
+  });
+  await page.addInitScript((stored) => {
+    localStorage.setItem("fakero:save", stored);
+    localStorage.setItem("fakero:save-backup", stored);
+  }, legacy);
+  await page.goto("./");
+
+  await expect(page.getByRole("heading", { name: "存檔需要復原" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "從備份還原" })).toHaveCount(0);
+  await page.getByRole("button", { name: "開新角色" }).click();
+  await page.getByRole("button", { name: "裝備工作桌" }).click();
+  await page.getByRole("button", { name: "背包", exact: true }).click();
+  const bag = page.getByRole("region", { name: "背包" });
+  await expect(bag.getByRole("list", { name: "裝備" })).toHaveText("+0 舊刀 #1 穿戴中");
+  await expect(bag.getByRole("region", { name: "消耗品" }).getByRole("definition")).toHaveText("3");
 });

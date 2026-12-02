@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { grassRat, ratTail } from "../domain/meadow";
+import { oldBlade, ratTail, redPotion } from "../domain/items";
+import { grassRat } from "../domain/meadow";
 import { GameSession } from "./game-session";
 import { townDetails } from "./town-details";
 
@@ -28,8 +29,14 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
       attack: 10,
       defense: 2,
       money: 0,
-      potions: 3,
-      materials: {},
+      inventory: {
+        materials: {},
+        consumables: { [redPotion.id]: 3 },
+        cards: {},
+        equipment: [{ id: 1, kindId: oldBlade.id, refine: 0, sockets: [] }],
+      },
+      equipped: { weapon: 1, armor: null },
+      nextEquipmentId: 2,
     },
   });
 });
@@ -154,12 +161,12 @@ test("掉落的素材要等拾取才入帳，同種素材累加並保留回城",
       },
     ],
   });
-  expect(session.getSnapshot().character.materials).toEqual({});
+  expect(session.getSnapshot().character.inventory.materials).toEqual({});
 
   const pickup = { type: "pickup", material: ratTail.id, position } as const;
   session.dispatch({ type: "hunt-events", events: [pickup] });
   session.dispatch({ type: "hunt-events", events: [pickup] });
   session.dispatch({ type: "return-to-town" });
 
-  expect(session.getSnapshot().character.materials).toEqual({ "rat-tail": 2 });
+  expect(session.getSnapshot().character.inventory.materials).toEqual({ "rat-tail": 2 });
 });

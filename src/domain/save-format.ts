@@ -1,8 +1,8 @@
-import { type Character, characterStatsAt, experienceRequired, levelCurves } from "./character";
+import { type Character, experienceRequired, levelCurves, withCharacterStats } from "./character";
 
-export const saveVersion = 1;
+export const saveVersion = 2;
 
-export interface CharacterSaveV1
+export interface CharacterSaveV2
   extends Pick<
     Character,
     | "baseLevel"
@@ -10,15 +10,24 @@ export interface CharacterSaveV1
     | "jobLevel"
     | "jobExperience"
     | "money"
-    | "materials"
-    | "potions"
+    | "inventory"
+    | "equipped"
+    | "nextEquipmentId"
   > {
   readonly schemaVersion: typeof saveVersion;
 }
 
-export function saveCharacter(character: Character): CharacterSaveV1 {
-  const { baseLevel, baseExperience, jobLevel, jobExperience, money, materials, potions } =
-    character;
+export function saveCharacter(character: Character): CharacterSaveV2 {
+  const {
+    baseLevel,
+    baseExperience,
+    jobLevel,
+    jobExperience,
+    money,
+    inventory,
+    equipped,
+    nextEquipmentId,
+  } = character;
   return {
     schemaVersion: saveVersion,
     baseLevel,
@@ -26,17 +35,18 @@ export function saveCharacter(character: Character): CharacterSaveV1 {
     jobLevel,
     jobExperience,
     money,
-    materials,
-    potions,
+    inventory,
+    equipped,
+    nextEquipmentId,
   };
 }
 
-export function restoreCharacter(save: CharacterSaveV1): Character {
+export function restoreCharacter(save: CharacterSaveV2): Character {
   const { schemaVersion: _, ...progress } = save;
-  return { ...progress, ...characterStatsAt(progress.baseLevel) };
+  return withCharacterStats(progress);
 }
 
-export function hasValidSavedExperience(save: CharacterSaveV1): boolean {
+export function hasValidSavedExperience(save: CharacterSaveV2): boolean {
   return (
     save.baseExperience < (experienceRequired(levelCurves.base, save.baseLevel) || 1) &&
     save.jobExperience < (experienceRequired(levelCurves.job, save.jobLevel) || 1)

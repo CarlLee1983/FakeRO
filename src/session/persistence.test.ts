@@ -1,5 +1,17 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { grassRat, ratTail } from "../domain/meadow";
+import {
+  beeStinger,
+  grassRatCard,
+  leatherArmor,
+  mineBlade,
+  oldBlade,
+  ore,
+  oreBeetleCard,
+  ratTail,
+  redPotion,
+} from "../domain/items";
+import { grassRat } from "../domain/meadow";
+import type { CharacterSaveV2 } from "../domain/save-format";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
 
@@ -32,6 +44,15 @@ function killRat(session: GameSession) {
   });
 }
 
+const startingEquipment = { id: 1, kindId: oldBlade.id, refine: 0, sockets: [] } as const;
+const startingInventory = {
+  materials: {},
+  consumables: { [redPotion.id]: 3 },
+  cards: {},
+  equipment: [startingEquipment],
+};
+const startingReferences = { equipped: { weapon: 1, armor: null }, nextEquipmentId: 2 };
+
 afterEach(() => vi.useRealTimers());
 
 test("狩獵進度從首次變動起等兩秒，合併期間的擊殺", () => {
@@ -48,14 +69,14 @@ test("狩獵進度從首次變動起等兩秒，合併期間的擊殺", () => {
 
   vi.advanceTimersByTime(1);
   expect(JSON.parse(storage.getItem(primary) ?? "null")).toEqual({
-    schemaVersion: 1,
+    schemaVersion: 2,
     baseLevel: 1,
     baseExperience: 10,
     jobLevel: 1,
     jobExperience: 4,
     money: 2,
-    materials: {},
-    potions: 3,
+    inventory: startingInventory,
+    ...startingReferences,
   });
   expect(storage.getItem(backup)).toBeNull();
 });
@@ -95,8 +116,10 @@ test.each(["return-to-town", "death", "hidden"] as const)(
       baseExperience: 10,
       jobExperience: 4,
       money: 2,
-      potions: reason === "death" ? 2 : 3,
-      materials: reason === "death" ? { "rat-tail": 1 } : {},
+      inventory: {
+        consumables: { [redPotion.id]: reason === "death" ? 2 : 3 },
+        materials: reason === "death" ? { [ratTail.id]: 1 } : {},
+      },
     });
     expect(storage.getItem(backup)).toBe(previous);
 
@@ -173,64 +196,128 @@ test("切到背景時寫入失敗，回到前景後恢復儲存", () => {
   expect(new GameSession(saves).getSnapshot().character.money).toBe(1);
 });
 
-const savedProgress = {
+const legacySave = JSON.stringify({
   schemaVersion: 1,
+  baseLevel: 1,
+  baseExperience: 0,
+  jobLevel: 1,
+  jobExperience: 0,
+  money: 0,
+  materials: {},
+  potions: 3,
+});
+const savedProgress = {
+  schemaVersion: 2,
   baseLevel: 2,
   baseExperience: 16,
   jobLevel: 2,
   jobExperience: 4,
   money: 9,
-  potions: 1,
-  materials: { "rat-tail": 2, "bee-stinger": 1 },
-};
+  inventory: {
+    ...startingInventory,
+    materials: { [ratTail.id]: 2, [beeStinger.id]: 1 },
+    consumables: { [redPotion.id]: 1 },
+    cards: { [grassRatCard.id]: 2 },
+    equipment: [
+      startingEquipment,
+      { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] },
+    ],
+  },
+  equipped: { weapon: 1, armor: null },
+  nextEquipmentId: 3,
+} satisfies CharacterSaveV2;
 const validBackup = JSON.stringify(savedProgress);
+const forgedInventory = (changes: Record<string, unknown>) =>
+  JSON.stringify({ ...savedProgress, inventory: { ...savedProgress.inventory, ...changes } });
+const forgedEquipment = (changes: Record<string, unknown>) =>
+  forgedInventory({
+    equipment: [
+      startingEquipment,
+      { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id], ...changes },
+    ],
+  });
 
-test.each([
+const invalidSaves = [
   ["毀損 JSON", "{"],
-  ["未支援版本", JSON.stringify({ ...savedProgress, schemaVersion: 2 })],
-  ["不合法欄位", JSON.stringify({ ...savedProgress, materials: { "rat-tail": -1 } })],
-  ["未知素材", JSON.stringify({ ...savedProgress, materials: { "unknown-material": 1 } })],
-  ["保留的素材鍵 __proto__", JSON.stringify({ ...savedProgress, materials: { ["__proto__"]: 1 } })],
-  ["保留的素材鍵 constructor", JSON.stringify({ ...savedProgress, materials: { constructor: 1 } })],
-  ["超出新角色紅藥數量", JSON.stringify({ ...savedProgress, potions: 4 })],
-  ["主存檔遺失", null],
-])("%s 需要玩家選擇，才能從備份還原", (_case, previous) => {
-  vi.useFakeTimers();
-  const storage = memoryStorage(
-    previous === null ? { [backup]: validBackup } : { [primary]: previous, [backup]: validBackup },
-  );
-  const saves = createCharacterSave(() => storage);
-  const session = new GameSession(saves);
+  ["v1", legacySave],
+  ["超出等級經驗", JSON.stringify({ ...savedProgress, baseExperience: 60 })],
+  ["負數素材", forgedInventory({ materials: { [ratTail.id]: -1 } })],
+  ["歸零素材", forgedInventory({ materials: { [ratTail.id]: 0 } })],
+  ["小數紅藥", forgedInventory({ consumables: { [redPotion.id]: 1.5 } })],
+  [
+    "超出安全整數的卡片數",
+    forgedInventory({ cards: { [grassRatCard.id]: Number.MAX_SAFE_INTEGER + 1 } }),
+  ],
+  ["未知素材", forgedInventory({ materials: { "unknown-material": 1 } })],
+  ["未知消耗品", forgedInventory({ consumables: { "unknown-consumable": 1 } })],
+  ["未知未插卡片", forgedInventory({ cards: { "unknown-card": 1 } })],
+  ["保留的素材鍵 __proto__", forgedInventory({ materials: { ["__proto__"]: 1 } })],
+  ["保留的素材鍵 constructor", forgedInventory({ materials: { constructor: 1 } })],
+  ["素材為陣列", forgedInventory({ materials: [] })],
+  ["未知裝備", forgedEquipment({ kindId: "unknown-equipment" })],
+  ["實例編號不是正整數", forgedEquipment({ id: 0 })],
+  ["實例編號重複", forgedEquipment({ id: 1 })],
+  ["實例編號大於下一號", forgedEquipment({ id: 4 })],
+  ["下一號未大於實例編號", JSON.stringify({ ...savedProgress, nextEquipmentId: 2 })],
+  [
+    "下一號超出安全整數",
+    JSON.stringify({ ...savedProgress, nextEquipmentId: Number.MAX_SAFE_INTEGER + 1 }),
+  ],
+  [
+    "武器欄指向不存在的實例",
+    JSON.stringify({ ...savedProgress, equipped: { weapon: 3, armor: null } }),
+  ],
+  ["防具欄指向武器", JSON.stringify({ ...savedProgress, equipped: { weapon: null, armor: 1 } })],
+  ["精煉超過上限", forgedEquipment({ refine: 4 })],
+  ["精煉為小數", forgedEquipment({ refine: 1.5 })],
+  ["裝備洞數錯誤", forgedEquipment({ sockets: [] })],
+  ["裝備洞內卡片種類未知", forgedEquipment({ sockets: ["unknown-card"] })],
+  ["防具洞內插入武器卡", forgedEquipment({ kindId: leatherArmor.id })],
+] as const;
 
-  expect(session.getSnapshot().loadProblem).toMatchObject({
-    status: "recovery",
-    backup: { money: 9 },
-  });
-  session.dispatch({ type: "depart" });
-  killRat(session);
-  session.dispatch({ type: "visibility-changed", hidden: true });
-  vi.advanceTimersByTime(2000);
-  expect(session.getSnapshot().map).toBe("town");
-  expect(storage.getItem(primary)).toBe(previous);
+test.each([...invalidSaves, ["主存檔遺失", null] as const])(
+  "%s 需要玩家選擇，才能從備份還原",
+  (_case, previous) => {
+    vi.useFakeTimers();
+    const storage = memoryStorage(
+      previous === null
+        ? { [backup]: validBackup }
+        : { [primary]: previous, [backup]: validBackup },
+    );
+    const saves = createCharacterSave(() => storage);
+    const session = new GameSession(saves);
 
-  session.dispatch({ type: "restore-backup" });
-  expect(session.getSnapshot().loadProblem).toBeNull();
-  expect(new GameSession(saves).getSnapshot().character).toMatchObject({
-    baseLevel: 2,
-    baseExperience: 16,
-    jobLevel: 2,
-    jobExperience: 4,
-    maxHealth: 108,
-    attack: 11,
-    defense: 2,
-    money: 9,
-    potions: 1,
-    materials: { "rat-tail": 2, "bee-stinger": 1 },
-  });
-  expect(storage.getItem(backup)).toBe(validBackup);
-});
+    expect(session.getSnapshot().loadProblem).toMatchObject({
+      status: "recovery",
+      backup: { money: 9 },
+    });
+    session.dispatch({ type: "depart" });
+    killRat(session);
+    session.dispatch({ type: "visibility-changed", hidden: true });
+    vi.advanceTimersByTime(2000);
+    expect(session.getSnapshot().map).toBe("town");
+    expect(storage.getItem(primary)).toBe(previous);
 
-test.each([null, "{", validBackup])("玩家可以明確選擇開新角色（備份 %s）", (previousBackup) => {
+    session.dispatch({ type: "restore-backup" });
+    expect(session.getSnapshot().loadProblem).toBeNull();
+    expect(new GameSession(saves).getSnapshot().character).toMatchObject({
+      baseLevel: 2,
+      baseExperience: 16,
+      jobLevel: 2,
+      jobExperience: 4,
+      maxHealth: 108,
+      attack: 11,
+      defense: 2,
+      money: 9,
+      inventory: savedProgress.inventory,
+      equipped: savedProgress.equipped,
+      nextEquipmentId: savedProgress.nextEquipmentId,
+    });
+    expect(storage.getItem(backup)).toBe(validBackup);
+  },
+);
+
+test.each([null, validBackup])("玩家可以明確選擇開新角色（備份 %s）", (previousBackup) => {
   const storage = memoryStorage(
     previousBackup === null ? { [primary]: "{" } : { [primary]: "{", [backup]: previousBackup },
   );
@@ -324,7 +411,7 @@ test("明確選擇不存檔後可狩獵，瀏覽器恢復存取也保留原檔",
     map: "town",
     loadProblem: null,
     unsavedPlay: true,
-    character: { money: 0, potions: 3 },
+    character: { money: 0, inventory: startingInventory },
   });
 
   session.dispatch({ type: "depart" });
@@ -341,4 +428,119 @@ test("明確選擇不存檔後可狩獵，瀏覽器恢復存取也保留原檔",
   });
   expect(storage.getItem(primary)).toBe(validBackup);
   expect(storage.getItem(backup)).toBe(validBackup);
+});
+
+test("有效 v2 主檔可直接載入，備份為 v1 時仍保留穿戴、堆疊與個別裝備", () => {
+  const storage = memoryStorage({
+    [primary]: JSON.stringify({
+      schemaVersion: 2,
+      baseLevel: 2,
+      baseExperience: 16,
+      jobLevel: 2,
+      jobExperience: 4,
+      money: 9,
+      inventory: {
+        materials: { [ratTail.id]: 2, [ore.id]: 1 },
+        consumables: { [redPotion.id]: 4 },
+        cards: { [grassRatCard.id]: 2 },
+        equipment: [
+          { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] },
+          { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] },
+          { id: 4, kindId: leatherArmor.id, refine: 1, sockets: [oreBeetleCard.id] },
+        ],
+      },
+      equipped: { weapon: 2, armor: 4 },
+      nextEquipmentId: 5,
+    }),
+    [backup]: legacySave,
+  });
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+
+  expect(session.getSnapshot().loadProblem).toBeNull();
+  expect(session.getSnapshot().character).toMatchObject({
+    baseLevel: 2,
+    baseExperience: 16,
+    jobLevel: 2,
+    jobExperience: 4,
+    money: 9,
+    attack: 17,
+    defense: 6,
+    maxHealth: 108,
+    equipped: { weapon: 2, armor: 4 },
+    inventory: {
+      consumables: { [redPotion.id]: 4 },
+      equipment: [
+        { id: 2, refine: 2, sockets: [grassRatCard.id] },
+        { id: 3, refine: 0, sockets: [null] },
+        { id: 4, refine: 1, sockets: [oreBeetleCard.id] },
+      ],
+    },
+    nextEquipmentId: 5,
+  });
+
+  session.dispatch({ type: "depart" });
+  killRat(session);
+  session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }] });
+  expect(new GameSession(saves).getSnapshot().character).toEqual(session.getSnapshot().character);
+  expect(JSON.parse(storage.getItem(primary) ?? "null")).not.toHaveProperty("attack");
+});
+
+test.each(invalidSaves)("%s 備份無法還原，可開新角色", (_case, previousBackup) => {
+  const storage = memoryStorage({ [backup]: previousBackup });
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+
+  expect(session.getSnapshot().loadProblem).toEqual({ status: "recovery", backup: null });
+  session.dispatch({ type: "restore-backup" });
+  expect(storage.getItem(primary)).toBeNull();
+
+  session.dispatch({ type: "start-new-character" });
+  expect(session.getSnapshot().loadProblem).toBeNull();
+  expect(new GameSession(saves).getSnapshot().character).toMatchObject({
+    inventory: startingInventory,
+    ...startingReferences,
+  });
+  expect(storage.getItem(backup)).toBe(previousBackup);
+});
+
+test("用完最後一瓶紅藥會移除堆疊，重開後仍為零", () => {
+  const storage = memoryStorage({ [primary]: validBackup });
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+
+  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "hunt-events", events: [{ type: "potion-used" }] });
+  session.dispatch({ type: "return-to-town" });
+
+  expect(JSON.parse(storage.getItem(primary) ?? "null").inventory.consumables).toEqual({});
+  expect(new GameSession(saves).getSnapshot().character.inventory.consumables).toEqual({});
+});
+
+test("下一號用到安全整數上限，仍可保存及重開", () => {
+  const stored = JSON.stringify({ ...savedProgress, nextEquipmentId: Number.MAX_SAFE_INTEGER });
+  const storage = memoryStorage({ [primary]: stored });
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+
+  expect(session.getSnapshot().loadProblem).toBeNull();
+  session.dispatch({ type: "depart" });
+  killRat(session);
+  session.dispatch({ type: "return-to-town" });
+
+  expect(new GameSession(saves).getSnapshot().character).toMatchObject({
+    nextEquipmentId: Number.MAX_SAFE_INTEGER,
+    money: 10,
+  });
+  expect(storage.getItem(backup)).toBe(stored);
+});
+
+test("要寫入的角色資料驗證失敗時，保留現有主檔和備份", () => {
+  const storage = memoryStorage({ [primary]: validBackup, [backup]: legacySave });
+  const saves = createCharacterSave(() => storage);
+  const { character } = new GameSession(saves).getSnapshot();
+
+  expect(saves.write({ ...character, nextEquipmentId: 1 })).toBe(false);
+  expect(storage.getItem(primary)).toBe(validBackup);
+  expect(storage.getItem(backup)).toBe(legacySave);
 });

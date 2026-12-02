@@ -1,3 +1,7 @@
+import { beeStinger, type MaterialDefinition, ratTail } from "./items";
+
+export { beeStinger, ratTail } from "./items";
+
 declare const idBrand: unique symbol;
 export type Id<Kind extends string> = string & { readonly [idBrand]: Kind };
 
@@ -5,15 +9,6 @@ export interface Point {
   readonly x: number;
   readonly y: number;
 }
-
-export interface MaterialDefinition {
-  readonly id: Id<"material">;
-  readonly name: string;
-}
-
-export const ratTail = { id: "rat-tail" as Id<"material">, name: "鼠尾" } as const;
-export const beeStinger = { id: "bee-stinger" as Id<"material">, name: "蜂針" } as const;
-export const materialCatalog = [ratTail, beeStinger] as const;
 
 interface DropTable {
   readonly id: Id<"drop-table">;
@@ -129,7 +124,7 @@ export const meadow = {
   pursuitLeashDistance: 480,
   respawn: { delayMs: 10_000, clearance: 200 },
   monsters: [grassRat, thornBee],
-  materials: materialCatalog,
+  materials: [ratTail, beeStinger],
   spawnZones: [
     {
       id: "northwest-rats" as Id<"spawn-zone">,

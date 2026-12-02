@@ -1,6 +1,11 @@
-import { type Character, createCharacter, gainHuntReward, gainMaterial } from "../domain/character";
+import {
+  type Character,
+  createCharacter,
+  gainHuntReward,
+  gainMaterial,
+  useRedPotion,
+} from "../domain/character";
 import type { HuntEvent } from "../domain/hunt";
-import { consumePotion } from "../domain/potion";
 import type { CharacterSave, SaveLoadResult } from "../storage/character-save";
 
 export interface SessionSnapshot {
@@ -139,7 +144,7 @@ export class GameSession {
             } else if (event.type === "pickup") {
               character = gainMaterial(character, event.material);
             } else if (event.type === "potion-used") {
-              character = consumePotion(character);
+              character = useRedPotion(character);
             } else if (event.type === "player-death") {
               map = "town";
               forceSave = true;

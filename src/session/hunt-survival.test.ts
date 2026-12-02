@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { advanceHunt, createHunt } from "../domain/hunt";
+import { redPotion } from "../domain/items";
 import { grassRat } from "../domain/meadow";
 import { GameSession } from "./game-session";
 
@@ -39,7 +40,12 @@ test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生�
 
   expect(session.getSnapshot()).toMatchObject({
     map: "town",
-    character: { baseExperience: 5, jobExperience: 2, money: 1, potions: 2 },
+    character: {
+      baseExperience: 5,
+      jobExperience: 2,
+      money: 1,
+      inventory: { consumables: { [redPotion.id]: 2 } },
+    },
   });
 
   session.dispatch({ type: "depart" });

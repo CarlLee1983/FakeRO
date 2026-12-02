@@ -301,3 +301,65 @@ button:focus-visible {
     padding-inline: 0.6rem;
   }
 }
+
+.workbench {
+  container: workbench / inline-size;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.workbench-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 0.75rem;
+}
+
+.workbench h3,
+.workbench p,
+.equipment-list {
+  margin: 0;
+}
+
+.equipment-list {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.equipment-list button {
+  inline-size: 100%;
+  text-align: start;
+}
+
+.equipment-list button[aria-pressed="true"] {
+  border-color: #fff6dc;
+  background: #fff0be;
+}
+
+.equipment-worn {
+  font-size: 0.8em;
+  font-weight: 650;
+}
+
+@container workbench (max-width: 29rem) {
+  .workbench-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .workbench-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workbench button {
+    min-block-size: 44px;
+  }
+}

@@ -1,8 +1,15 @@
 import { z } from "zod";
 import { type Character, levelCurves } from "../domain/character";
-import { materialCatalog } from "../domain/meadow";
-import { redPotion } from "../domain/potion";
+import { maxRefine } from "../domain/inventory";
 import {
+  cardCatalog,
+  consumableCatalog,
+  type EquipmentSlot,
+  equipmentCatalog,
+  materialCatalog,
+} from "../domain/items";
+import {
+  type CharacterSaveV2,
   hasValidSavedExperience,
   restoreCharacter,
   saveCharacter,
@@ -12,30 +19,80 @@ import {
 const primaryKey = "fakero:save";
 const backupKey = "fakero:save-backup";
 const count = z.int().nonnegative();
-const materialIds = materialCatalog.map(({ id }) => id);
-const allowedMaterialKeys = new Set<string>(materialIds);
-const materials = z
-  .unknown()
-  // Check the JSON keys before Zod's record parser can drop reserved keys.
-  .refine(
-    (value) =>
-      typeof value === "object" &&
-      value !== null &&
-      Object.keys(value).every((key) => allowedMaterialKeys.has(key)),
-  )
-  .pipe(z.partialRecord(z.enum(materialIds), count));
+const positiveCount = z.int().positive();
+const equipmentId = positiveCount;
+const equipmentKind = z.enum(equipmentCatalog.map(({ id }) => id));
+const cardKind = z.enum(cardCatalog.map(({ id }) => id));
+
+function stackCounts<KindId extends string>(catalog: readonly { id: KindId }[]) {
+  const ids = catalog.map(({ id }) => id);
+  const allowedKeys = new Set<string>(ids);
+  return (
+    z
+      .unknown()
+      // Check the JSON keys before Zod's record parser can drop reserved keys.
+      .refine(
+        (value) =>
+          typeof value === "object" &&
+          value !== null &&
+          !Array.isArray(value) &&
+          Object.keys(value).every((key) => allowedKeys.has(key)),
+      )
+      .pipe(z.partialRecord(z.enum(ids), positiveCount))
+  );
+}
+
+const equipmentInstance = z.strictObject({
+  id: equipmentId,
+  kindId: equipmentKind,
+  refine: count.max(maxRefine),
+  sockets: z.array(cardKind.nullable()),
+});
+
+function hasValidSavedEquipment({ inventory, equipped, nextEquipmentId }: CharacterSaveV2) {
+  const slots = new Map<number, EquipmentSlot>();
+  for (const item of inventory.equipment) {
+    const kind = equipmentCatalog.find(({ id }) => id === item.kindId);
+    if (
+      !kind ||
+      slots.has(item.id) ||
+      item.id >= nextEquipmentId ||
+      item.sockets.length !== kind.socketCount ||
+      item.sockets.some(
+        (cardId) =>
+          cardId !== null && cardCatalog.find(({ id }) => id === cardId)?.slot !== kind.slot,
+      )
+    ) {
+      return false;
+    }
+    slots.set(item.id, kind.slot);
+  }
+
+  return (
+    (equipped.weapon === null || slots.get(equipped.weapon) === "weapon") &&
+    (equipped.armor === null || slots.get(equipped.armor) === "armor")
+  );
+}
+
 const saveSchema = z
-  .object({
+  .strictObject({
     schemaVersion: z.literal(saveVersion),
     baseLevel: z.int().min(1).max(levelCurves.base.maxLevel),
     baseExperience: count,
     jobLevel: z.int().min(1).max(levelCurves.job.maxLevel),
     jobExperience: count,
     money: count,
-    materials,
-    potions: count.max(redPotion.initialCount),
+    inventory: z.strictObject({
+      materials: stackCounts(materialCatalog),
+      consumables: stackCounts(consumableCatalog),
+      cards: stackCounts(cardCatalog),
+      equipment: z.array(equipmentInstance),
+    }),
+    equipped: z.strictObject({ weapon: equipmentId.nullable(), armor: equipmentId.nullable() }),
+    nextEquipmentId: equipmentId,
   })
-  .refine(hasValidSavedExperience);
+  .refine(hasValidSavedExperience)
+  .refine(hasValidSavedEquipment);
 
 function readSave(raw: string | null) {
   if (raw === null) {
@@ -84,13 +141,17 @@ export function createCharacterSave(
     },
     write(character) {
       try {
+        const next = saveCharacter(character);
+        if (!saveSchema.safeParse(next).success) {
+          return false;
+        }
         const storage = getStorage();
         const previous = storage.getItem(primaryKey);
         if (previous !== null && readSave(previous)) {
           storage.setItem(backupKey, previous);
         }
 
-        storage.setItem(primaryKey, JSON.stringify(saveCharacter(character)));
+        storage.setItem(primaryKey, JSON.stringify(next));
         return true;
       } catch {
         return false;
