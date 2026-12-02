@@ -46,6 +46,101 @@ test("repeats the same fixed-seed distributions and ranks tied first times and l
   });
 });
 
+test("includes time spent in town before the first hunt with no return visits", () => {
+  const result = simulateGrowth(
+    {
+      playtest: playtest({
+        playTimeMs: 1_800_000,
+        firsts: { ...playtest().firsts, firstBaseLevelUp: 1_800_000 },
+        groundPlayTimeMs: { [meadow.id]: 600_000 },
+      }),
+    },
+    42,
+  );
+
+  expect(result.runs).toBe(2_000);
+  expect(result.firsts.firstBaseLevelUp).toMatchObject({
+    reachedRate: 1,
+    p10: 1_800_000,
+    p50: 1_800_000,
+    p90: 1_800_000,
+    observed: { status: "ranked", value: 1_800_000, percentile: 50 },
+  });
+});
+
+test("keeps the last kill and Job cap when normalizing a delayed export with no returns", () => {
+  const result = simulateGrowth(
+    {
+      playtest: playtest({
+        playTimeMs: 1_805_400,
+        baseLevel: 5,
+        jobLevel: 5,
+        firsts: { ...playtest().firsts, firstBaseLevelUp: 1_800_094 },
+        kills: { [templeGatekeeper.id]: 7 },
+        groundPlayTimeMs: { [sunkenTemple.id]: 7 },
+      }),
+      observedStopMs: 1_800_000,
+      observedJobCapMs: 1_800_100,
+      runs: 2,
+    },
+    42,
+  );
+
+  expect(result.jobCap).toMatchObject({
+    reachedRate: 1,
+    p50: 1_800_000,
+    observed: { status: "ranked", value: 1_800_100, percentile: 50 },
+  });
+  expect(result.firsts.firstRefine.reachedRate).toBe(0);
+});
+
+test.each([
+  [1_440_099, 0],
+  [1_440_100, 50],
+  [1_440_101, 100],
+])("ranks the observed Base time of %i ms at percentile %i after normalization", (time, rank) => {
+  const result = simulateGrowth(
+    {
+      playtest: playtest({
+        playTimeMs: 1_805_400,
+        jobLevel: 5,
+        firsts: { ...playtest().firsts, firstBaseLevelUp: time },
+        kills: { [templeGatekeeper.id]: 7 },
+        groundPlayTimeMs: { [sunkenTemple.id]: 420_000 },
+      }),
+      observedStopMs: 1_800_000,
+      observedJobCapMs: 1_800_100,
+      runs: 2,
+    },
+    42,
+  );
+
+  expect(result.firsts.firstBaseLevelUp.observed).toEqual({
+    status: "ranked",
+    value: time,
+    percentile: rank,
+  });
+});
+
+test("waits in town and keeps the kill interval when the horizon is shorter than the export", () => {
+  const record = playtest({
+    playTimeMs: 400,
+    firsts: { ...playtest().firsts, firstBaseLevelUp: 225 },
+    kills: { [templeGatekeeper.id]: 8 },
+    groundPlayTimeMs: { [sunkenTemple.id]: 200 },
+  });
+
+  for (const durationMs of [199, 200, 224]) {
+    const result = simulateGrowth({ playtest: record, durationMs, runs: 2 }, 42);
+    expect(result.endBaseLevel.counts).toEqual({ 1: 2 });
+  }
+  const result = simulateGrowth({ playtest: record, durationMs: 225, runs: 2 }, 42);
+  expect(result.firsts.firstBaseLevelUp).toMatchObject({
+    p50: 225,
+    observed: { status: "ranked", value: 225, percentile: 50 },
+  });
+});
+
 test("keeps time on a ground with no kills and refines on return after a guaranteed drop", () => {
   const result = simulateGrowth(
     {
