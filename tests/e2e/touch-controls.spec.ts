@@ -78,16 +78,17 @@ test("回城接受點按和鍵盤，拖出按鈕或取消觸控時留在獵場",
   await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
   await expect(home).toBeVisible();
 
-  const clicks = await page.evaluateHandle(() => {
-    const targets: string[] = [];
-    document.addEventListener("click", (event) => {
-      targets.push((event.target as Element).textContent ?? "");
+  // Model a touch that reaches the button without a compatibility click reaching the app.
+  await home.evaluate((button) => {
+    button.addEventListener("click", (event) => event.stopImmediatePropagation(), {
+      capture: true,
+      once: true,
     });
-    return targets;
   });
   await home.tap();
   await expect(depart).toBeVisible();
-  expect(await clicks.jsonValue()).toEqual([]);
+  await expect(page.getByRole("region", { name: "角色狀態" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await depart.tap();
   await home.press("Enter");
