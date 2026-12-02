@@ -378,7 +378,12 @@ export class HuntScene extends Phaser.Scene {
       const windup = monsterWindup(monster);
       if (windup) {
         actor?.windUp(windup.facing);
-      } else if (before && monsterWindup(before)) {
+      } else if (
+        before &&
+        (monsterWindup(before) || before.dash?.phase === "dashing") &&
+        monster.dash?.phase !== "dashing"
+      ) {
+        // A dash or charge may settle only after traveling, or on the first step of a charge.
         if (monster.returnTarget) actor?.cancelWindup();
         else actor?.release(this.presentationTimeMs);
       }

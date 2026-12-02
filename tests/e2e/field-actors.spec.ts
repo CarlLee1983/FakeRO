@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { meadow, thornBee } from "../../src/domain/meadow";
 import { abandonedMine, caveBat, mineBeetle } from "../../src/domain/mine";
-import { clickWorldPoint } from "./hunt-canvas";
-import { pauseHuntClock, stickMove, stickRadius } from "./hunt-clock";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { type Move, pauseHuntClock, stickMove, stickRadius } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
 import { expectMonsterPoses } from "./monster-poses";
@@ -11,6 +11,7 @@ const hunts = [
   {
     monster: thornBee,
     ground: meadow,
+    damage: 6,
     approach: { facing: "west", pattern: "dash" },
     route: [
       { x: 200, y: 405 },
@@ -20,10 +21,11 @@ const hunts = [
       { x: 1080, y: 405 },
     ],
   },
-  { monster: mineBeetle, ground: abandonedMine, route: [], approach: null },
+  { monster: mineBeetle, ground: abandonedMine, damage: 11, route: [], approach: null },
   {
     monster: caveBat,
     ground: abandonedMine,
+    damage: 7,
     approach: { facing: "south", pattern: "melee" },
     route: [
       { x: 580, y: 1080 },
@@ -46,7 +48,7 @@ for (const { name, viewport, hasTouch } of [
   test.describe(name, () => {
     test.use({ viewport, hasTouch });
 
-    for (const { monster, ground, route, approach } of hunts) {
+    for (const { monster, ground, damage, route, approach } of hunts) {
       test(`${monster.name}繪製四向行走與待機、出手、死亡各幀`, ({ page }) =>
         expectMonsterPoses(page, monster.id, hasTouch));
 
@@ -74,30 +76,36 @@ for (const { name, viewport, hasTouch } of [
           y: Math.round(box.y + box.height / 2),
           id: 1,
         };
-        const steer =
-          touch && thumb && route.length && stickMove(page, touch, thumb, await stickRadius(stick));
-        if (steer && touch && thumb) {
-          await touch.send("Input.dispatchTouchEvent", {
-            type: "touchStart",
-            touchPoints: [thumb],
-          });
-        }
-        for (const point of route) {
-          const { world } = (await readHuntProbe(page)).player;
-          const dx = point.x - world.x;
-          const dy = point.y - world.y;
-          const ms = Math.round((Math.hypot(dx, dy) * 1000) / ground.playerMovementSpeed);
-          if (steer) {
-            await steer({ x: direction(dx), y: direction(dy), ms });
-          } else {
-            await clickWorldPoint(page, ground, world, point);
-            await page.clock.runFor(ms + 34);
+        const withStick =
+          touch && thumb
+            ? async (use: (steer: Move) => Promise<void>) => {
+                const steer = stickMove(page, touch, thumb, await stickRadius(stick));
+                await touch.send("Input.dispatchTouchEvent", {
+                  type: "touchStart",
+                  touchPoints: [thumb],
+                });
+                await use(steer);
+                await steer({ x: 0, y: 0, ms: 33 });
+                await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+              }
+            : undefined;
+
+        const walkRoute = async (steer?: Move) => {
+          for (const point of route) {
+            const { world } = (await readHuntProbe(page)).player;
+            const dx = point.x - world.x;
+            const dy = point.y - world.y;
+            const ms = Math.round((Math.hypot(dx, dy) * 1000) / ground.playerMovementSpeed);
+            if (steer) {
+              await steer({ x: direction(dx), y: direction(dy), ms });
+            } else {
+              await clickWorldPoint(page, ground, world, point);
+              await page.clock.runFor(ms + 34);
+            }
           }
-        }
-        if (steer && touch) {
-          await steer({ x: 0, y: 0, ms: 33 });
-          await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        }
+        };
+        if (route.length && withStick) await withStick(walkRoute);
+        else await walkRoute();
 
         const { player, monsters } = await readHuntProbe(page);
         const candidates = monsters.filter(({ kind }) => kind === monster.id);
@@ -114,10 +122,8 @@ for (const { name, viewport, hasTouch } of [
         await page.screenshot({ path });
         await info.attach(monster.id, { path, contentType: "image/png" });
 
-        const sameMonster = async () => {
-          const observed = (await readHuntProbe(page)).monsters.find(
-            ({ id }) => id === visibleMonster.id,
-          );
+        const sameMonster = ({ monsters }: Awaited<ReturnType<typeof readHuntProbe>>) => {
+          const observed = monsters.find(({ id }) => id === visibleMonster.id);
           if (!observed) throw new Error(`探針無法追蹤${monster.name} #${visibleMonster.id}`);
           return observed;
         };
@@ -128,40 +134,106 @@ for (const { name, viewport, hasTouch } of [
             animation: { key: "idle", frame: 0 },
           });
           await page.clock.runFor(380);
-          const breathing = await sameMonster();
+          const breathing = sameMonster(await readHuntProbe(page));
           expect(breathing).toMatchObject({
             facing: "south",
             animation: { key: "idle", frame: 1 },
           });
           expect(breathing.world).toEqual(visibleMonster.world);
           await expectLiveMonster(page, breathing);
-          return;
+          if (withStick) {
+            await withStick(async (steer) => {
+              for (let tick = 0; tick < 30; tick += 1) {
+                const frame = await readHuntProbe(page);
+                const beetle = sameMonster(frame);
+                const dx = beetle.world.x - frame.player.world.x;
+                const dy = beetle.world.y - frame.player.world.y;
+                if (Math.hypot(dx, dy) < 34) break;
+                await steer({ x: direction(dx), y: direction(dy), ms: 65 });
+              }
+            });
+            await page.getByRole("button", { name: "普攻", exact: true }).tap();
+          } else {
+            await clickCanvas(page, breathing.canvas);
+          }
+        } else {
+          expect(visibleMonster).toMatchObject({
+            facing: approach.facing,
+            animation: { key: "move" },
+          });
         }
-
-        expect(visibleMonster).toMatchObject({
-          facing: approach.facing,
-          animation: { key: "move" },
-        });
         let current = visibleMonster;
         for (let tick = 0; tick < 75 && !current.windup; tick += 1) {
           await page.clock.runFor(25);
-          current = await sameMonster();
+          current = sameMonster(await readHuntProbe(page));
         }
         expect(current).toMatchObject({
-          facing: approach.facing,
           animation: { key: "attack", frame: 0 },
-          windup: { kind: approach.pattern },
+          windup: { kind: approach?.pattern ?? "charge" },
         });
 
-        for (let tick = 0; tick < 32 && current.windup; tick += 1) {
-          await page.clock.runFor(25);
-          current = await sameMonster();
+        if (approach) expect(current.facing).toBe(approach.facing);
+        const facing = current.facing;
+        const windup = await readHuntProbe(page);
+        if (!approach) {
+          const dx = windup.player.world.x - current.world.x;
+          const dy = windup.player.world.y - current.world.y;
+          const distance = Math.hypot(dx, dy);
+          if (withStick) {
+            await withStick((steer) => steer({ x: direction(dx), y: direction(dy), ms: 330 }));
+          } else {
+            const from = windup.player.world;
+            await clickWorldPoint(page, ground, from, {
+              x: from.x + (dx / distance) * 74,
+              y: from.y + (dy / distance) * 74,
+            });
+          }
         }
+
+        let frame = await readHuntProbe(page);
+        let before = current;
+        let windupEndedAt = windup.timeMs;
+        for (let tick = 0; tick < 88 && frame.healthRatio === windup.healthRatio; tick += 1) {
+          before = current;
+          await page.clock.runFor(16);
+          frame = await readHuntProbe(page);
+          current = sameMonster(frame);
+          if (before.windup && !current.windup) windupEndedAt = frame.timeMs;
+        }
+        expect(frame.healthRatio, JSON.stringify({ current, player: frame.player })).toBeLessThan(
+          windup.healthRatio,
+        );
+        expect(frame.damageNumbers).toContainEqual({
+          target: "player",
+          value: damage,
+          appearedAtMs: frame.timeMs,
+        });
         expect(current).toMatchObject({
-          facing: approach.facing,
+          facing,
           animation: { key: "attack", frame: 1 },
           windup: null,
         });
+        await info.attach("contact", {
+          body: await page.screenshot({ scale: "css" }),
+          contentType: "image/png",
+        });
+        if (approach?.pattern !== "melee") {
+          expect(before).toMatchObject({ windup: null, animation: { key: "attack", frame: 0 } });
+          if (monster.id === mineBeetle.id) {
+            const travelMs = frame.timeMs - windupEndedAt;
+            expect(travelMs).toBeGreaterThan(80);
+            expect(travelMs).toBeLessThan(mineBeetle.attackPattern.durationMs - 16);
+            await info.attach("charge-travel-ms", {
+              body: String(travelMs),
+              contentType: "text/plain",
+            });
+          }
+          // The damage number can cover the attack cel on contact. Sample the same cel
+          // once the number has risen, while separately asserting the contact timestamp.
+          await page.clock.runFor(64);
+          current = sameMonster(await readHuntProbe(page));
+          expect(current.animation).toEqual({ key: "attack", frame: 1 });
+        }
         await expectLiveMonster(page, current);
       });
     }
