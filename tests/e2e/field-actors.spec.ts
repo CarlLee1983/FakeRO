@@ -1,17 +1,17 @@
 import { expect, test } from "@playwright/test";
-import sharp from "sharp";
 import { meadow, thornBee } from "../../src/domain/meadow";
 import { abandonedMine, caveBat, mineBeetle } from "../../src/domain/mine";
-import { hudRegion } from "./hud-sampler";
 import { clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock, stickMove, stickRadius } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { expectLiveMonster } from "./live-monster";
 import { expectMonsterPoses } from "./monster-poses";
 
 const hunts = [
   {
     monster: thornBee,
     ground: meadow,
+    approach: { facing: "west", pattern: "dash" },
     route: [
       { x: 200, y: 405 },
       { x: 420, y: 405 },
@@ -20,10 +20,11 @@ const hunts = [
       { x: 1080, y: 405 },
     ],
   },
-  { monster: mineBeetle, ground: abandonedMine, route: [] },
+  { monster: mineBeetle, ground: abandonedMine, route: [], approach: null },
   {
     monster: caveBat,
     ground: abandonedMine,
+    approach: { facing: "south", pattern: "melee" },
     route: [
       { x: 580, y: 1080 },
       { x: 360, y: 1080 },
@@ -45,7 +46,7 @@ for (const { name, viewport, hasTouch } of [
   test.describe(name, () => {
     test.use({ viewport, hasTouch });
 
-    for (const { monster, ground, route } of hunts) {
+    for (const { monster, ground, route, approach } of hunts) {
       test(`${monster.name}繪製四向行走與待機、出手、死亡各幀`, ({ page }) =>
         expectMonsterPoses(page, monster.id, hasTouch));
 
@@ -108,21 +109,60 @@ for (const { name, viewport, hasTouch } of [
           throw new Error(`畫面上沒有${monster.name}：${JSON.stringify({ player, candidates })}`);
         }
 
-        const { x, y } = visibleMonster.canvas;
-        const pixels = await page.screenshot({
-          scale: "css",
-          clip: await hudRegion(page, x - 42, y - 48, 84, 56),
-        });
-        const rgb = await sharp(pixels).removeAlpha().raw().toBuffer();
-        let outlined = 0;
-        for (let offset = 0; offset < rgb.length; offset += 3) {
-          if (rgb[offset] === 34 && rgb[offset + 1] === 11 && rgb[offset + 2] === 32) outlined += 1;
-        }
-        // Both hunt floors use brighter colors, and the plain placeholder has no plum outline.
-        expect(outlined, `${monster.name}的輪廓像素`).toBeGreaterThan(20);
+        await expectLiveMonster(page, visibleMonster);
         const path = info.outputPath(`${monster.id}.png`);
         await page.screenshot({ path });
         await info.attach(monster.id, { path, contentType: "image/png" });
+
+        const sameMonster = async () => {
+          const observed = (await readHuntProbe(page)).monsters.find(
+            ({ id }) => id === visibleMonster.id,
+          );
+          if (!observed) throw new Error(`探針無法追蹤${monster.name} #${visibleMonster.id}`);
+          return observed;
+        };
+
+        if (!approach) {
+          expect(visibleMonster).toMatchObject({
+            facing: "south",
+            animation: { key: "idle", frame: 0 },
+          });
+          await page.clock.runFor(380);
+          const breathing = await sameMonster();
+          expect(breathing).toMatchObject({
+            facing: "south",
+            animation: { key: "idle", frame: 1 },
+          });
+          expect(breathing.world).toEqual(visibleMonster.world);
+          await expectLiveMonster(page, breathing);
+          return;
+        }
+
+        expect(visibleMonster).toMatchObject({
+          facing: approach.facing,
+          animation: { key: "move" },
+        });
+        let current = visibleMonster;
+        for (let tick = 0; tick < 75 && !current.windup; tick += 1) {
+          await page.clock.runFor(25);
+          current = await sameMonster();
+        }
+        expect(current).toMatchObject({
+          facing: approach.facing,
+          animation: { key: "attack", frame: 0 },
+          windup: { kind: approach.pattern },
+        });
+
+        for (let tick = 0; tick < 32 && current.windup; tick += 1) {
+          await page.clock.runFor(25);
+          current = await sameMonster();
+        }
+        expect(current).toMatchObject({
+          facing: approach.facing,
+          animation: { key: "attack", frame: 1 },
+          windup: null,
+        });
+        await expectLiveMonster(page, current);
       });
     }
   });
