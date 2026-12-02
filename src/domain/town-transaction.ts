@@ -1,7 +1,20 @@
-import type { Character } from "./character";
+import { type Character, withCharacterStats } from "./character";
+import type { Rng } from "./hunt";
 import { changeStackCount, type EquipmentInstanceId } from "./inventory";
-import { cardCatalog, equipmentCatalog, materialCatalog, redPotion } from "./items";
+import { cardCatalog, equipmentCatalog, materialCatalog, ore, redPotion } from "./items";
 import type { Id } from "./meadow";
+
+export const refinementSteps = [
+  { to: 1, ores: 1, money: 5, chance: 1 },
+  { to: 2, ores: 2, money: 10, chance: 0.8 },
+  { to: 3, ores: 3, money: 15, chance: 0.6 },
+] as const;
+
+export interface RefineTransaction {
+  readonly type: "refine";
+  readonly equipmentId: EquipmentInstanceId;
+  readonly from: number;
+}
 
 type InsertCard = {
   readonly type: "insert-card";
@@ -10,13 +23,28 @@ type InsertCard = {
   readonly cardId: Id<"card">;
 };
 
+type UnsocketCard = {
+  readonly type: "unsocket-card";
+  readonly equipmentId: EquipmentInstanceId;
+  readonly socketIndex: number;
+  readonly cardId: Id<"card">;
+};
+
+export const unsocketCardFee = 10;
+
 export type TownTransaction =
   | InsertCard
+  | UnsocketCard
   | { readonly type: "buy-red-potion" }
-  | { readonly type: "sell-item"; readonly itemId: string | number };
+  | { readonly type: "sell-item"; readonly itemId: string | number }
+  | RefineTransaction;
 
 export type TownTransactionOutcome =
   | { readonly type: "inserted-card" }
+  | { readonly type: "unsocketed-card" }
+  | { readonly type: "empty-socket" }
+  | { readonly type: "changed-socket" }
+  | { readonly type: "card-capacity" }
   | { readonly type: "missing-equipment" }
   | { readonly type: "missing-card" }
   | { readonly type: "incompatible-card" }
@@ -28,7 +56,11 @@ export type TownTransactionOutcome =
   | { readonly type: "sold-material" }
   | { readonly type: "not-for-sale" }
   | { readonly type: "missing-material" }
-  | { readonly type: "money-capacity" };
+  | { readonly type: "money-capacity" }
+  | { readonly type: "refined" | "refine-no-upgrade"; readonly refine: number }
+  | { readonly type: "refine-quote-changed" }
+  | { readonly type: "refine-cap" }
+  | { readonly type: "insufficient-ore"; readonly missing: number };
 
 interface Settlement {
   readonly character: Character;
@@ -38,10 +70,13 @@ interface Settlement {
 export function settleTownTransaction(
   character: Character,
   transaction: TownTransaction,
+  refineRng: Rng,
 ): Settlement {
   switch (transaction.type) {
     case "insert-card":
       return insertCard(character, transaction);
+    case "unsocket-card":
+      return unsocketCard(character, transaction);
     case "buy-red-potion": {
       const missing = redPotion.purchasePrice - character.money;
       if (missing > 0) {
@@ -78,6 +113,43 @@ export function settleTownTransaction(
       return {
         character: { ...character, money, inventory: { ...inventory, materials } },
         outcome: { type: "sold-material" },
+      };
+    }
+    case "refine": {
+      const { inventory } = character;
+      const item = inventory.equipment.find(({ id }) => id === transaction.equipmentId);
+      if (!item || item.refine !== transaction.from) {
+        return { character, outcome: { type: "refine-quote-changed" } };
+      }
+      const step = refinementSteps[item.refine];
+      if (!step) return { character, outcome: { type: "refine-cap" } };
+
+      const missingMoney = step.money - character.money;
+      if (missingMoney > 0) {
+        return { character, outcome: { type: "insufficient-money", missing: missingMoney } };
+      }
+      const missingOre = step.ores - (inventory.materials[ore.id] ?? 0);
+      if (missingOre > 0) {
+        return { character, outcome: { type: "insufficient-ore", missing: missingOre } };
+      }
+
+      const upgraded = refineRng.next() < step.chance;
+      const refine = upgraded ? step.to : item.refine;
+      return {
+        character: withCharacterStats({
+          ...character,
+          money: character.money - step.money,
+          inventory: {
+            ...inventory,
+            materials: changeStackCount(inventory.materials, ore.id, -step.ores),
+            equipment: upgraded
+              ? inventory.equipment.map((instance) =>
+                  instance.id === item.id ? { ...instance, refine } : instance,
+                )
+              : inventory.equipment,
+          },
+        }),
+        outcome: { type: upgraded ? "refined" : "refine-no-upgrade", refine },
       };
     }
   }
@@ -122,5 +194,53 @@ function insertCard(
       },
     },
     outcome: { type: "inserted-card" },
+  };
+}
+
+function unsocketCard(
+  character: Character,
+  { equipmentId, socketIndex, cardId }: UnsocketCard,
+): Settlement {
+  const { inventory } = character;
+  const item = inventory.equipment.find(({ id }) => id === equipmentId);
+  if (!item) {
+    return { character, outcome: { type: "missing-equipment" } };
+  }
+
+  const socket = item.sockets[socketIndex];
+  if (socket === undefined) {
+    return { character, outcome: { type: "missing-socket" } };
+  }
+
+  if (socket === null) {
+    return { character, outcome: { type: "empty-socket" } };
+  }
+  if (socket !== cardId) {
+    return { character, outcome: { type: "changed-socket" } };
+  }
+
+  const missing = unsocketCardFee - character.money;
+  if (missing > 0) {
+    return { character, outcome: { type: "insufficient-money", missing } };
+  }
+
+  const cards = changeStackCount(inventory.cards, socket, 1);
+  if (cards === inventory.cards) {
+    return { character, outcome: { type: "card-capacity" } };
+  }
+  const sockets = item.sockets.map((current, index) => (index === socketIndex ? null : current));
+  return {
+    character: {
+      ...character,
+      money: character.money - unsocketCardFee,
+      inventory: {
+        ...inventory,
+        cards,
+        equipment: inventory.equipment.map((entry) =>
+          entry.id === equipmentId ? { ...entry, sockets } : entry,
+        ),
+      },
+    },
+    outcome: { type: "unsocketed-card" },
   };
 }
