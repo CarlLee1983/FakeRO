@@ -122,6 +122,8 @@ function drawDamageNumber(
   const width = image.width * scale;
   const height = image.height * scale;
   context.save();
+  // Match the live hunt's pixel-art texture filtering during the handoff.
+  context.imageSmoothingEnabled = false;
   context.globalAlpha = alpha;
   context.drawImage(image, x - width / 2, y - height / 2, width, height);
   context.restore();
