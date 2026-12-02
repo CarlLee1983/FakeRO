@@ -130,6 +130,17 @@ async function playMineRoute(
     body: JSON.stringify(observation),
   });
   await activate(button("返回城鎮"));
+  if (
+    mobile &&
+    !(await stats.waitFor({ timeout: 1000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    // CI's Chromium has delivered this emulated tap to the button (touch and pointer events,
+    // none prevented) without synthesizing its click. Tap again only while still in the mine.
+    await button("返回城鎮").tap();
+  }
 
   if (!mobile) {
     // Preserve the return-save check before a town transaction can save the same loot.

@@ -22,7 +22,8 @@ function oneEntranceBeetle(): LootRng {
           return roll;
         }
       }
-      return Math.random();
+      // Only the chosen beetle drops; a spin that fells a second beetle must not add loot.
+      return 1;
     },
   };
 }
