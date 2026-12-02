@@ -1,0 +1,99 @@
+<!doctype html>
+<!-- 原型，用完即丟：「守門者的 HUD 呈現」(#50)。三種做法以 ?v=A|B|C 切換，不合併進 main。 -->
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>守門者 HUD 原型</title>
+<style>
+body{margin:0;background:#0d1411;color:#fff5db;font-family:system-ui;display:flex;flex-direction:column;align-items:center}
+#wrap{position:relative;margin-top:12px}
+canvas{display:block;background:#1d2b33;image-rendering:pixelated}
+#bar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:#fff;color:#111;padding:6px 12px;border-radius:999px;box-shadow:0 4px 16px #0008;font-size:14px;z-index:9}
+#bar button{border:0;background:#eee;border-radius:999px;padding:4px 10px;cursor:pointer}
+#state{font:12px ui-monospace,monospace;margin:8px;white-space:pre;color:#9bd8cb}
+</style></head><body>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="state"></div>
+<div id="bar">
+ <button id="prev">←</button><b id="label"></b><button id="next">→</button>
+ <button id="kill">立即擊倒</button><button id="ff">快轉 10 秒</button><button id="vp">切換手機 844×390</button>
+</div>
+<script>
+const P=new URLSearchParams(location.search);
+const V=['A','B','C'],NAMES={A:'頭頂大血條＋廳內倒數',B:'頂端首領條＋條內倒數',C:'同普通怪＋側欄一列'};
+let v=V.includes(P.get('v'))?P.get('v'):'A';
+let mobile=P.get('vp')==='mobile';
+const c=document.getElementById('c'),g=c.getContext('2d');
+function size(){c.width=mobile?844:960;c.height=mobile?390:540}
+size();
+const pillars=[[640,230,64,64],[960,230,64,64]];
+const walls=[[406,380,588,40],[1194,380,588,40]];
+const zone={x:800,y:230,w:200,h:120};
+const GK={hp:320,max:320,x:800,y:230,alive:true,respawnMs:0,next:'beam',wind:0,cd:0,dir:0,tele:null,flash:0};
+const pl={x:800,y:470,hp:148,max:148};
+let notices=[],keys={},atkCd=0,t=0;
+function blocked(x,y){return [...pillars,...walls].some(([cx,cy,w,h])=>Math.abs(x-cx)<w/2+12&&Math.abs(y-cy)<h/2+12)}
+function los(ax,ay,bx,by){for(let i=0;i<=40;i++){const x=ax+(bx-ax)*i/40,y=ay+(by-ay)*i/40;if(pillars.some(([cx,cy,w,h])=>Math.abs(x-cx)<w/2&&Math.abs(y-cy)<h/2))return false}return true}
+function hurt(n){pl.hp=Math.max(1,pl.hp-n)}
+function kill(){GK.alive=false;GK.hp=0;GK.respawnMs=60000;GK.tele=null;GK.wind=0;
+ notices.push({x:GK.x,y:GK.y-30,text:'擊倒守門者！',life:2200,big:true});
+ notices.push({x:GK.x,y:GK.y,text:'潮紋刀',life:2200,rare:true});}
+function step(dt){
+ t+=dt;atkCd=Math.max(0,atkCd-dt);
+ const sp=0.16*dt;let dx=(keys.d|0)-(keys.a|0),dy=(keys.s|0)-(keys.w|0);
+ if(dx||dy){const l=Math.hypot(dx,dy),nx=pl.x+dx/l*sp,ny=pl.y+dy/l*sp;if(!blocked(nx,pl.y))pl.x=Math.min(1580,Math.max(20,nx));if(!blocked(pl.x,ny))pl.y=Math.min(700,Math.max(40,ny))}
+ notices=notices.filter(n=>(n.life-=dt)>0);
+ if(!GK.alive){GK.respawnMs-=dt;if(GK.respawnMs<=0){Object.assign(GK,{alive:true,hp:GK.max,x:zone.x,y:zone.y,cd:2000,next:'beam'});notices.push({x:zone.x,y:zone.y-40,text:'守門者回來了',life:2000,big:true})}return}
+ GK.flash=Math.max(0,GK.flash-dt);GK.cd=Math.max(0,GK.cd-dt);
+ const d=Math.hypot(pl.x-GK.x,pl.y-GK.y);
+ if(GK.wind>0){GK.wind-=dt;if(GK.wind<=0)resolve();return}
+ if(d<200&&Math.hypot(GK.x-zone.x,GK.y-zone.y)<240){
+  if(GK.cd===0){const canBeam=GK.next!=='beam'||los(GK.x,GK.y,pl.x,pl.y);
+   if(canBeam&&(GK.next==='beam'||d<170)){GK.dir=Math.atan2(pl.y-GK.y,pl.x-GK.x);GK.tele=GK.next;GK.wind=1000;GK.cd=2000;return}}
+  if(d>60){const nx=GK.x+(pl.x-GK.x)/d*0.08*dt,ny=GK.y+(pl.y-GK.y)/d*0.08*dt;if(!blocked(nx,ny)){GK.x=nx;GK.y=ny}}
+ }
+}
+function resolve(){const k=GK.tele;GK.tele=null;GK.next=k==='beam'?'fan':'beam';
+ const dx=pl.x-GK.x,dy=pl.y-GK.y,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+ if(k==='beam'){const along=dx*Math.cos(GK.dir)+dy*Math.sin(GK.dir),perp=Math.abs(-dx*Math.sin(GK.dir)+dy*Math.cos(GK.dir));if(along>0&&along<520&&perp<14+12&&los(GK.x,GK.y,pl.x,pl.y))hurt(17)}
+ else{let da=Math.abs(((a-GK.dir+Math.PI*3)%(Math.PI*2))-Math.PI);if(d<150&&da<Math.PI/4)hurt(17)}}
+function attack(){if(atkCd>0||!GK.alive)return;atkCd=550;if(Math.hypot(pl.x-GK.x,pl.y-GK.y)<56){GK.hp-=16;GK.flash=120;if(GK.hp<=0)kill()}}
+// ---------- 繪圖 ----------
+function rr(x,y,w,h,r,f){g.fillStyle=f;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function txt(s,x,y,sz=15,col='#fff5db',al='left'){g.font=sz+'px system-ui';g.fillStyle=col;g.textAlign=al;g.fillText(s,x,y)}
+function draw(){
+ const W=c.width,H=c.height,cx=Math.min(1600-W,Math.max(0,pl.x-W/2)),cy=Math.min(760-H,Math.max(0,pl.y-H/2));
+ g.clearRect(0,0,W,H);g.save();g.translate(-cx,-cy);
+ g.fillStyle='#22343c';g.fillRect(0,0,1600,760);
+ g.strokeStyle='#ffffff22';g.strokeRect(zone.x-zone.w/2,zone.y-zone.h/2,zone.w,zone.h);
+ for(const [x,y,w,h] of [...pillars,...walls]){g.fillStyle='#5b6b73';g.fillRect(x-w/2,y-h/2,w,h)}
+ // 前搖提示
+ if(GK.tele==='beam'){g.save();g.translate(GK.x,GK.y);g.rotate(GK.dir);g.fillStyle='rgba(255,90,90,.35)';g.fillRect(0,-14,520,28);g.restore()}
+ if(GK.tele==='fan'){g.fillStyle='rgba(255,170,60,.35)';g.beginPath();g.moveTo(GK.x,GK.y);g.arc(GK.x,GK.y,150,GK.dir-Math.PI/4,GK.dir+Math.PI/4);g.closePath();g.fill()}
+ if(GK.alive){g.fillStyle=GK.flash?'#fff':'#6fa7c9';g.beginPath();g.arc(GK.x,GK.y,22,0,7);g.fill();
+  if(v==='C'){g.fillStyle='#354b39';g.fillRect(GK.x-13,GK.y-30,26,4);g.fillStyle='#e67970';g.fillRect(GK.x-13,GK.y-30,26*GK.hp/GK.max,4)}
+  if(v==='A'){txt('守門者',GK.x,GK.y-44,13,'#ffd98a','center');g.fillStyle='#1a1a1a';g.fillRect(GK.x-36,GK.y-38,72,8);g.fillStyle='#e05a4e';g.fillRect(GK.x-35,GK.y-37,70*GK.hp/GK.max,6)}
+ }else if(v==='A'){g.strokeStyle='#ffd98a88';g.setLineDash([6,6]);g.strokeRect(zone.x-zone.w/2,zone.y-zone.h/2,zone.w,zone.h);g.setLineDash([]);
+  txt('守門者 '+Math.ceil(GK.respawnMs/1000)+' 秒後回來',zone.x,zone.y+6,18,'#ffd98a','center')}
+ g.fillStyle='#f3e3b5';g.beginPath();g.arc(pl.x,pl.y,14,0,7);g.fill();
+ for(const n of notices)txt(n.text,n.x,n.y-(2200-n.life)/90,n.big?22:16,n.rare?'#ffcf4d':'#fff5db','center');
+ g.restore();
+ // 左上 HUD（照 hunt-hud.ts 尺寸）
+ rr(16,90,222,142,8,'rgba(22,37,29,.94)');txt('生命 '+pl.hp+' / '+pl.max,30,114);g.fillStyle='#42514a';g.fillRect(30,121,194,5);g.fillStyle='#e67970';g.fillRect(30,121,194*pl.hp/pl.max,5);
+ txt('Base 5　0 / 150',30,150);txt('Job 4　0 / 80',30,186);txt('錢 20',30,222);
+ if(v==='C'){rr(16,240,222,36,8,'rgba(22,37,29,.94)');txt(GK.alive?'守門者　'+Math.max(0,GK.hp)+' / '+GK.max:'守門者　'+Math.ceil(GK.respawnMs/1000)+' 秒後重生',30,263,15,GK.alive?'#fff5db':'#ffd98a')}
+ if(!mobile){rr(16,310,222,64,8,'rgba(22,37,29,.94)');txt('能量 30 / 30',30,334);txt('迴旋斬 Q　就緒',30,366)}
+ // B：頂端首領條
+ if(v==='B'&&Math.hypot(pl.x-zone.x,pl.y-zone.y)<420){const bw=Math.min(420,W-280),bx=(W-bw)/2;rr(bx-10,10,bw+20,46,8,'rgba(22,37,29,.94)');
+  if(GK.alive){txt('守門者',W/2,30,15,'#ffd98a','center');g.fillStyle='#42514a';g.fillRect(bx,38,bw,8);g.fillStyle='#e05a4e';g.fillRect(bx,38,bw*GK.hp/GK.max,8)}
+  else{txt('守門者重生　'+Math.ceil(GK.respawnMs/1000)+' 秒',W/2,30,15,'#ffd98a','center');g.fillStyle='#42514a';g.fillRect(bx,38,bw,8);g.fillStyle='#9bd8cb';g.fillRect(bx,38,bw*(1-GK.respawnMs/60000),8)}}
+ // 手機觸控元件位置示意
+ if(mobile){g.fillStyle='#ffffff22';g.beginPath();g.arc(110,H-90,60,0,7);g.fill();g.beginPath();g.arc(W-90,H-90,44,0,7);g.fill();txt('普攻',W-90,H-85,14,'#fff','center');g.fillStyle='#ffffff22';g.beginPath();g.arc(W-180,H-60,30,0,7);g.fill();txt('迴旋',W-180,H-55,12,'#fff','center')}
+ document.getElementById('label').textContent=v+'（'+NAMES[v]+'）';
+ document.getElementById('state').textContent=JSON.stringify({variant:v,viewport:mobile?'844×390':'960×540',gatekeeper:{alive:GK.alive,hp:GK.hp,respawnSec:+(GK.respawnMs/1000).toFixed(1),telegraph:GK.tele,next:GK.next},player:{x:Math.round(pl.x),y:Math.round(pl.y),hp:pl.hp}},null,1);
+}
+let last=performance.now();function loop(now){step(Math.min(50,now-last));last=now;draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+function go(d){v=V[(V.indexOf(v)+d+3)%3];P.set('v',v);history.replaceState(null,'','?'+P)}
+document.getElementById('prev').onclick=()=>go(-1);document.getElementById('next').onclick=()=>go(1);
+document.getElementById('kill').onclick=kill;document.getElementById('ff').onclick=()=>{if(!GK.alive)GK.respawnMs=Math.max(1,GK.respawnMs-10000)};
+document.getElementById('vp').onclick=()=>{mobile=!mobile;size();P.set('vp',mobile?'mobile':'desktop');history.replaceState(null,'','?'+P)};
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='arrowleft')go(-1);else if(k==='arrowright')go(1);else if(k===' '){e.preventDefault();attack()}else keys[k]=1});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
+</script></body></html>
