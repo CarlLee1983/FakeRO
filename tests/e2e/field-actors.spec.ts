@@ -143,6 +143,13 @@ for (const { name, viewport, hasTouch } of [
           await expectLiveMonster(page, breathing);
           if (withStick) {
             await withStick(async (steer) => {
+              // Approach from the west so the hero and damage number sit beside
+              // the beetle's cel when the charge connects.
+              const { world: player } = (await readHuntProbe(page)).player;
+              const travelMs = (distance: number) =>
+                Math.round((distance / ground.playerMovementSpeed) * 1000);
+              await steer({ x: -1, y: 0, ms: travelMs(player.x - breathing.world.x + 48) });
+              await steer({ x: 0, y: -1, ms: travelMs(player.y - breathing.world.y) });
               for (let tick = 0; tick < 30; tick += 1) {
                 const frame = await readHuntProbe(page);
                 const beetle = sameMonster(frame);
