@@ -21,6 +21,7 @@ export interface CardDefinition {
   readonly id: Id<"card">;
   readonly name: string;
   readonly slot: EquipmentSlot;
+  readonly scenario: string;
   readonly effect:
     | { readonly type: "kill-energy"; readonly amount: number }
     | { readonly type: "melee-damage"; readonly multiplier: number }
@@ -122,6 +123,7 @@ export const grassRatCard = {
   id: "grass-rat-card" as Id<"card">,
   name: "草鼠卡",
   slot: "weapon",
+  scenario: "續航：連續擊殺時補迴旋斬的能量",
   effect: { type: "kill-energy", amount: 2 },
 } as const satisfies CardDefinition;
 
@@ -129,6 +131,7 @@ export const oreBeetleCard = {
   id: "ore-beetle-card" as Id<"card">,
   name: "甲蟲卡",
   slot: "armor",
+  scenario: "近戰怪多的獵場",
   effect: { type: "melee-damage", multiplier: 0.8 },
 } as const satisfies CardDefinition;
 
@@ -136,6 +139,7 @@ export const tidePriestCard = {
   id: "tide-priest-card" as Id<"card">,
   name: "潮祭卡",
   slot: "weapon",
+  scenario: "範圍：怪物聚在身邊時，迴旋斬多打到外圈",
   effect: { type: "spin-radius", amount: 20 },
 } as const satisfies CardDefinition;
 

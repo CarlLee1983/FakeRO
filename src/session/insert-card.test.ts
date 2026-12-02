@@ -7,6 +7,8 @@ import {
   leatherArmor,
   mineBlade,
   oreBeetleCard,
+  tideBlade,
+  tidePriestCard,
 } from "../domain/items";
 import { meadow } from "../domain/meadow";
 import { sunkenTemple } from "../domain/temple";
@@ -208,4 +210,89 @@ test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v
   expect(reload().inventory.cards).toEqual({});
   expect(reload().inventory.equipment.find(({ id }) => id === 2)?.sockets).toEqual([drop.id]);
   expect(JSON.parse(stored.get("fakero:save") ?? "null").schemaVersion).toBe(2);
+});
+
+test("工作桌快照提供換穿兩側與插卡確認的卡片效果和適用情境", () => {
+  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBlade), tideBlade);
+  const { session } = startWorkbench({
+    ...fresh,
+    equipped: { weapon: 2, armor: null },
+    inventory: {
+      ...fresh.inventory,
+      cards: { [grassRatCard.id]: 1, [tidePriestCard.id]: 1 },
+    },
+  });
+  session.confirmTransaction(Symbol(), {
+    type: "insert-card",
+    equipmentId: 2,
+    socketIndex: 0,
+    cardId: grassRatCard.id,
+  });
+
+  const workbench = () => townDetails(session.getSnapshot().character).workbench;
+  const currentCard = {
+    name: "草鼠卡",
+    effectLabel: "每次擊殺回復 2 能量，上限 30",
+    scenario: "續航：連續擊殺時補迴旋斬的能量",
+  };
+  const candidateCard = {
+    name: "潮祭卡",
+    effectLabel: "迴旋半徑 +20 px",
+    scenario: "範圍：怪物聚在身邊時，迴旋斬多打到外圈",
+  };
+  const preview = workbench();
+  expect(
+    preview.equipment.find(({ id }) => id === preview.equipped.weapon)?.sockets[0]?.card,
+  ).toMatchObject(currentCard);
+  expect(preview.equipment.find(({ id }) => id === 3)?.sockets[0]?.options).toContainEqual(
+    expect.objectContaining(candidateCard),
+  );
+
+  session.confirmTransaction(Symbol(), {
+    type: "insert-card",
+    equipmentId: 3,
+    socketIndex: 0,
+    cardId: tidePriestCard.id,
+  });
+  expect(workbench().equipment.find(({ id }) => id === 3)?.sockets[0]?.card).toMatchObject(
+    candidateCard,
+  );
+});
+
+test("已占用的洞提示現有卡片、拔卡費和正確的替代裝備部位", () => {
+  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBlade), leatherArmor);
+  const { session } = startWorkbench({
+    ...fresh,
+    inventory: {
+      ...fresh.inventory,
+      cards: { [grassRatCard.id]: 1, [oreBeetleCard.id]: 2, [tidePriestCard.id]: 1 },
+    },
+  });
+  session.confirmTransaction(Symbol(), {
+    type: "insert-card",
+    equipmentId: 2,
+    socketIndex: 0,
+    cardId: grassRatCard.id,
+  });
+  session.confirmTransaction(Symbol(), {
+    type: "insert-card",
+    equipmentId: 3,
+    socketIndex: 0,
+    cardId: oreBeetleCard.id,
+  });
+
+  const { equipment } = townDetails(session.getSnapshot().character).workbench;
+  const optionsFor = (id: number) => equipment.find((item) => item.id === id)?.sockets[0]?.options;
+  expect(optionsFor(2)).toContainEqual(
+    expect.objectContaining({
+      name: "潮祭卡",
+      reason: "這個洞已有草鼠卡。拔卡需 10 金，或改插另一件有空洞的武器。",
+    }),
+  );
+  expect(optionsFor(3)).toContainEqual(
+    expect.objectContaining({
+      name: "甲蟲卡",
+      reason: "這個洞已有甲蟲卡。拔卡需 10 金，或改插另一件有空洞的防具。",
+    }),
+  );
 });

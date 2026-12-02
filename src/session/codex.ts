@@ -11,6 +11,7 @@ import {
   redPotion,
 } from "../domain/items";
 import type { Id, MonsterDefinition } from "../domain/meadow";
+import { cardDetails } from "./card-details";
 
 type ItemCategory = DropItem["category"];
 export type CodexItemKey = `${ItemCategory}:${string}`;
@@ -79,9 +80,14 @@ function describeMonstersAndDrops() {
 
 const { monsters, sources } = describeMonstersAndDrops();
 
-const items: readonly DropItem[] = [
+const items = [
   ...materialCatalog.map(({ id, name }) => ({ category: "material" as const, id, name })),
-  ...cardCatalog.map(({ id, name }) => ({ category: "card" as const, id, name })),
+  ...cardCatalog.map((definition) => ({
+    category: "card" as const,
+    id: definition.id,
+    name: definition.name,
+    card: cardDetails(definition),
+  })),
   ...equipmentCatalog.map(({ id, name }) => ({ category: "equipment" as const, id, name })),
   ...consumableCatalog.map(({ id, name }) => ({ category: "consumable" as const, id, name })),
 ];
@@ -112,6 +118,7 @@ export function codexDetails(inventory: Inventory) {
         name: item.name,
         category: item.category,
         owned: ownsItem(inventory, item),
+        card: item.category === "card" ? item.card : undefined,
         drops: sources.get(key) ?? [],
         soldInShop: item.id === redPotion.id,
         starting: item.id === startingEquipment.id,

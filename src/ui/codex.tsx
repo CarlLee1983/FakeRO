@@ -75,6 +75,12 @@ function ItemDetails({ item, select }: { item: Item; select: (entry: Entry) => v
       <p>
         {itemCategories[item.category]} · {item.owned ? "已擁有" : "尚未擁有"}
       </p>
+      {item.card && (
+        <>
+          <p>{item.card.effectLabel}</p>
+          <p>{item.card.scenario}</p>
+        </>
+      )}
       <h3>取得來源</h3>
       <ul class="codex-list">
         {item.drops.map(({ monsterId, monsterName, groundName, chance }, index) => (

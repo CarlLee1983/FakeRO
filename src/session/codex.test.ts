@@ -130,3 +130,30 @@ test("神殿定義在城鎮圖鑑自動提供潮衛與潮紋刀的雙向來源",
     ]),
   });
 });
+
+test("圖鑑在開局提供每張卡片的效果和適用情境", () => {
+  const { codex } = townDetails(createCharacter());
+  expect(codex.items.filter(({ category }) => category === "card")).toMatchObject([
+    {
+      name: "草鼠卡",
+      card: {
+        effectLabel: "每次擊殺回復 2 能量，上限 30",
+        scenario: "續航：連續擊殺時補迴旋斬的能量",
+      },
+    },
+    {
+      name: "甲蟲卡",
+      card: {
+        effectLabel: "受到近戰傷害時，傷害乘 0.8，向下取整，最低 1",
+        scenario: "近戰怪多的獵場",
+      },
+    },
+    {
+      name: "潮祭卡",
+      card: {
+        effectLabel: "迴旋半徑 +20 px",
+        scenario: "範圍：怪物聚在身邊時，迴旋斬多打到外圈",
+      },
+    },
+  ]);
+});
