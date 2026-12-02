@@ -14,7 +14,7 @@ import {
   oldBlade,
   redPotion,
 } from "./items";
-import type { Id } from "./meadow";
+import type { DropItem, Id } from "./meadow";
 
 export interface Character {
   readonly baseLevel: number;
@@ -168,11 +168,32 @@ export function gainHuntReward(
   });
 }
 
-export function gainMaterial(character: Character, material: Id<"material">): Character {
-  const materials = changeStackCount(character.inventory.materials, material, 1);
-  return materials === character.inventory.materials
-    ? character
-    : { ...character, inventory: { ...character.inventory, materials } };
+export function gainLoot(character: Character, item: DropItem): Character {
+  const { inventory } = character;
+  switch (item.category) {
+    case "material": {
+      const materials = changeStackCount(inventory.materials, item.id, 1);
+      return materials === inventory.materials
+        ? character
+        : { ...character, inventory: { ...inventory, materials } };
+    }
+    case "consumable": {
+      const consumables = changeStackCount(inventory.consumables, item.id, 1);
+      return consumables === inventory.consumables
+        ? character
+        : { ...character, inventory: { ...inventory, consumables } };
+    }
+    case "card": {
+      const cards = changeStackCount(inventory.cards, item.id, 1);
+      return cards === inventory.cards
+        ? character
+        : { ...character, inventory: { ...inventory, cards } };
+    }
+    case "equipment": {
+      const kind = equipmentCatalog.find(({ id }) => id === item.id);
+      return kind ? gainEquipment(character, kind) : character;
+    }
+  }
 }
 
 export function useRedPotion(character: Character): Character {

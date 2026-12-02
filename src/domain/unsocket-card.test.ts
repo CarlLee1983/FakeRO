@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { createCharacter } from "./character";
+import { type Character, createCharacter } from "./character";
 import { createEquipment } from "./inventory";
 import { grassRatCard, mineBlade, oldBlade, oreBeetleCard } from "./items";
-import { settleTownTransaction } from "./town-transaction";
+import { settleTownTransaction, type TownTransaction } from "./town-transaction";
 
 const unsocket = {
   type: "unsocket-card",
@@ -10,6 +10,14 @@ const unsocket = {
   socketIndex: 0,
   cardId: grassRatCard.id,
 } as const;
+
+function settle(character: Character, transaction: TownTransaction) {
+  return settleTownTransaction(character, transaction, {
+    next: () => {
+      throw new Error("Card transactions should never roll refinement RNG");
+    },
+  });
+}
 
 function equippedBlades(money = 10) {
   const fresh = createCharacter();
@@ -31,7 +39,7 @@ function equippedBlades(money = 10) {
 
 test("付 10 金清空指定裝備的洞，完整返還一張卡且保留穿戴與精煉", () => {
   const previous = equippedBlades();
-  const result = settleTownTransaction(previous, unsocket);
+  const result = settle(previous, unsocket);
 
   expect(result.outcome).toEqual({ type: "unsocketed-card" });
   expect(result.character).toMatchObject({
@@ -59,7 +67,7 @@ test.each([
   ["預覽卡片已變更", { ...unsocket, cardId: oreBeetleCard.id }, 10, { type: "changed-socket" }],
 ] as const)("%s 時保留交易前狀態", (_reason, transaction, money, outcome) => {
   const previous = equippedBlades(money);
-  expect(settleTownTransaction(previous, transaction)).toEqual({ character: previous, outcome });
+  expect(settle(previous, transaction)).toEqual({ character: previous, outcome });
 });
 
 test("卡片堆疊達存檔整數上限時保留原洞與金錢", () => {
@@ -68,7 +76,7 @@ test("卡片堆疊達存檔整數上限時保留原洞與金錢", () => {
     ...fresh,
     inventory: { ...fresh.inventory, cards: { [grassRatCard.id]: Number.MAX_SAFE_INTEGER } },
   };
-  expect(settleTownTransaction(previous, unsocket)).toEqual({
+  expect(settle(previous, unsocket)).toEqual({
     character: previous,
     outcome: { type: "card-capacity" },
   });
@@ -86,8 +94,8 @@ test.each(["empty", "full"] as const)("拔回一張卡後轉插到 %s 的同款�
       ),
     },
   };
-  const removed = settleTownTransaction(previous, unsocket).character;
-  const transfer = settleTownTransaction(removed, {
+  const removed = settle(previous, unsocket).character;
+  const transfer = settle(removed, {
     ...unsocket,
     type: "insert-card",
     equipmentId: 3,

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import type { LootRng } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
@@ -9,6 +10,7 @@ export function createGame(
   session: GameSession,
   setAtEntrance: (value: boolean) => void,
   touch: TouchInput,
+  lootRng?: LootRng,
 ) {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -21,7 +23,7 @@ export function createGame(
     input: { keyboard: false },
   });
 
-  const huntScene = new HuntScene(session, setAtEntrance, touch);
+  const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng);
   let paused = false;
   function syncPause() {
     if (paused && game.scene.isActive(huntSceneKey)) {

@@ -179,6 +179,26 @@ button:focus-visible {
   gap: 0.6rem;
 }
 
+.hunt-pickup {
+  position: absolute;
+  inset: 4.25rem 0 auto;
+  display: flex;
+  justify-content: center;
+  padding-inline: 0.75rem;
+  pointer-events: none;
+}
+
+.hunt-pickup p {
+  margin: 0;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #e9bdff;
+  border-radius: 0.35rem;
+  background: #2c183b;
+  color: #f4dcff;
+  font-weight: 700;
+  text-align: center;
+}
+
 .save-alert {
   position: absolute;
   inset: auto 0 0;

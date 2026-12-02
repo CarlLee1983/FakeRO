@@ -3,14 +3,15 @@ import {
   advanceHunt,
   basicAttack,
   createHunt,
+  type GroundDrop,
   type HuntEvent,
   type HuntState,
+  type LootRng,
   type Rng,
   spinAttack,
 } from "../domain/hunt";
 import { type HuntGround, isInside } from "../domain/hunting-ground";
-import { materialCatalog } from "../domain/items";
-import { meadow, type Point, thornBee } from "../domain/meadow";
+import { isRareDrop, meadow, type Point, thornBee } from "../domain/meadow";
 import { abandonedMine, mineBeetle } from "../domain/mine";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
@@ -34,6 +35,7 @@ export class HuntScene extends Phaser.Scene {
   >();
   private monsterHealth!: Phaser.GameObjects.Graphics;
   private drops!: Phaser.GameObjects.Graphics;
+  private readonly dropLabels = new Map<GroundDrop, Phaser.GameObjects.Text>();
   private monsterTelegraphs!: Phaser.GameObjects.Graphics;
   private swing!: Phaser.GameObjects.Graphics;
   private spin!: Phaser.GameObjects.Graphics;
@@ -51,6 +53,7 @@ export class HuntScene extends Phaser.Scene {
     private readonly session: GameSession,
     private readonly setAtEntrance: (value: boolean) => void,
     private readonly touch: TouchInput,
+    private readonly lootRng?: LootRng,
   ) {
     super(huntSceneKey);
   }
@@ -111,6 +114,7 @@ export class HuntScene extends Phaser.Scene {
       this.clearControls();
       this.hunt = null;
       this.monsterBodies.clear();
+      this.dropLabels.clear();
     });
     // Accept input when the native event arrives. Phaser's queue can replay
     // events received while paused when the first key is released on resume.
@@ -193,6 +197,7 @@ export class HuntScene extends Phaser.Scene {
         },
       },
       rng,
+      this.lootRng,
     );
     const hunt = result.state;
     this.hunt = hunt;
@@ -216,12 +221,7 @@ export class HuntScene extends Phaser.Scene {
     }
 
     this.monsterTelegraphs.clear();
-    this.drops.clear().fillStyle(0xffd165).lineStyle(2, 0x493920);
-    for (const {
-      position: { x, y },
-    } of hunt.groundDrops) {
-      this.drops.fillCircle(x, y, 6).strokeCircle(x, y, 6);
-    }
+    this.drawDrops(hunt.groundDrops);
 
     this.monsterHealth.clear();
     for (const monster of hunt.monsters) {
@@ -341,10 +341,9 @@ export class HuntScene extends Phaser.Scene {
           ?.enableBody(true, event.position.x, event.position.y, true, true);
         break;
       case "pickup": {
-        const material = materialCatalog.find(({ id }) => id === event.material);
-        if (material) {
+        if (!isRareDrop(event.item)) {
           const notice = this.add
-            .text(event.position.x, event.position.y - 24, `拾取 ${material.name}`, {
+            .text(event.position.x, event.position.y - 24, `拾取 ${event.item.name}`, {
               color: "#ffdf7a",
               stroke: "#493920",
               strokeThickness: 4,
@@ -363,6 +362,51 @@ export class HuntScene extends Phaser.Scene {
           });
         }
         break;
+      }
+    }
+  }
+
+  private drawDrops(drops: readonly GroundDrop[]): void {
+    for (const [drop, label] of this.dropLabels) {
+      if (!drops.includes(drop)) {
+        label.destroy();
+        this.dropLabels.delete(drop);
+      }
+    }
+
+    const labelCount = new Map<string, number>();
+    this.drops.clear().lineStyle(2, 0x493920);
+    for (const drop of drops) {
+      const {
+        item,
+        position: { x, y },
+      } = drop;
+      const rare = isRareDrop(item);
+      const size = rare ? 9 : 6;
+      this.drops
+        .fillStyle(rare ? 0xe9bdff : 0xffd165)
+        .fillCircle(x, y, size)
+        .strokeCircle(x, y, size);
+      if (!rare) continue;
+
+      const spot = `${x},${y}`;
+      const index = labelCount.get(spot) ?? 0;
+      labelCount.set(spot, index + 1);
+      if (!this.dropLabels.has(drop)) {
+        this.dropLabels.set(
+          drop,
+          this.add
+            .text(x, y - 16 - index * 23, item.name, {
+              color: "#f4dcff",
+              stroke: "#2c183b",
+              strokeThickness: 5,
+              fontFamily: "system-ui",
+              fontStyle: "bold",
+              fontSize: "18px",
+            })
+            .setOrigin(0.5, 1)
+            .setDepth(3),
+        );
       }
     }
   }

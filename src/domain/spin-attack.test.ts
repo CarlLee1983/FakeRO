@@ -119,7 +119,10 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
   expect(bothHit.events.filter(({ type }) => type === "hit")).toHaveLength(2);
   expect(bothHit.events.filter(({ type }) => type === "kill")).toHaveLength(1);
 
-  expect(bothHit.state.groundDrops).toEqual([{ material: "rat-tail", position: { x: 30, y: 0 } }]);
+  expect(bothHit.state.groundDrops).toMatchObject([
+    { item: { id: "rat-tail" }, position: { x: 30, y: 0 } },
+    { item: { id: "grass-rat-card" }, position: { x: 30, y: 0 } },
+  ]);
 
   const wounded = advanceHunt(
     createHunt(character, meadow),

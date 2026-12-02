@@ -115,6 +115,10 @@ test("草鼠閒晃一百分鐘的模擬步進也不離開自己的補生區", ()
   if (!monster || !zone) throw new Error("缺少草鼠或補生區");
   let position = monster.spawnPosition;
   let moved = 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
   for (let step = 0; step < 60_000; step += 1) {
     const result = advanceHunt(state, 100, frameOf({ x: 900, y: 600 }, { 0: position }), rng);
     state = result.state;
@@ -126,11 +130,15 @@ test("草鼠閒晃一百分鐘的模擬步進也不離開自己的補生區", ()
     );
     position = { x: position.x + velocity.x * 0.1, y: position.y + velocity.y * 0.1 };
     moved += Math.hypot(velocity.x, velocity.y) > 0 ? 1 : 0;
-    expect(position.x).toBeGreaterThanOrEqual(zone.x);
-    expect(position.x).toBeLessThanOrEqual(zone.x + zone.width);
-    expect(position.y).toBeGreaterThanOrEqual(zone.y);
-    expect(position.y).toBeLessThanOrEqual(zone.y + zone.height);
+    minX = Math.min(minX, position.x);
+    maxX = Math.max(maxX, position.x);
+    minY = Math.min(minY, position.y);
+    maxY = Math.max(maxY, position.y);
   }
+  expect(minX).toBeGreaterThanOrEqual(zone.x);
+  expect(maxX).toBeLessThanOrEqual(zone.x + zone.width);
+  expect(minY).toBeGreaterThanOrEqual(zone.y);
+  expect(maxY).toBeLessThanOrEqual(zone.y + zone.height);
   expect(moved).toBeGreaterThan(1000);
 });
 

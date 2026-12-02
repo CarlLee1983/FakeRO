@@ -6,6 +6,7 @@ import type { EquipmentInstanceId } from "../domain/inventory";
 import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
 import { InsertCard } from "./insert-card";
+import { RefineAction } from "./refine-action";
 import { TransactionDialog } from "./transaction-dialog";
 import { UnsocketCard } from "./unsocket-card";
 
@@ -280,6 +281,7 @@ export function Workbench({
                   >
                     {verb} {equipmentLabel(selected)}
                   </button>
+                  <RefineAction item={selected} session={session} saveWarning={saveWarning} />
                 </div>
                 <InsertCard
                   key={selected.id}
