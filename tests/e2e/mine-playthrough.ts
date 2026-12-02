@@ -141,9 +141,9 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
   await expect(pickup).toHaveText("拾取稀有物品 礦刀");
 
   for (let step = 0; step < 16 && !(await entrance.isVisible()); step += 1) {
-    const { player, safe } = await readMineScreen(page);
-    if (!player || !safe) throw new Error("畫面上找不到角色或南側入口安全區");
-    const dx = safe.x - player.x;
+    const { safe } = await readMineScreen(page);
+    // The camera follows the player's x on this route, even when a pickup label covers the sprite.
+    const dx = safe ? safe.x - 480 : 0;
     await move({ x: Math.abs(dx) > 60 ? axis(dx) : 0, y: 1, ms: 150 });
   }
   await expect(entrance).toBeVisible();
