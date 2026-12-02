@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createCharacter, gainEquipment, gainHuntReward, withCharacterStats } from "./character";
+import { changeEquipment, createCharacter, gainEquipment, gainHuntReward } from "./character";
 import { leatherArmor, mineBlade, oldBlade, redPotion } from "./items";
 import { restoreCharacter, saveCharacter } from "./save-format";
 
@@ -20,12 +20,12 @@ test("新角色持有並穿戴舊刀 #1，且防具欄為空", () => {
 
 test("卸下舊刀攻擊回到 6，升級按當前穿戴重算攻防", () => {
   const initial = createCharacter();
-  const bare = withCharacterStats({ ...initial, equipped: { weapon: null, armor: null } });
+  const bare = changeEquipment(initial, 1, "unequip");
   expect(bare.attack).toBe(6);
-  expect(withCharacterStats({ ...bare, equipped: initial.equipped }).attack).toBe(10);
+  expect(changeEquipment(bare, 1, "equip").attack).toBe(10);
 
   const withArmor = gainEquipment(initial, leatherArmor);
-  const wearing = withCharacterStats({ ...withArmor, equipped: { weapon: 1, armor: 2 } });
+  const wearing = changeEquipment(withArmor, 2, "equip");
   expect(gainHuntReward(wearing, { baseExperience: 30, jobExperience: 0, money: 0 })).toMatchObject(
     {
       baseLevel: 2,
