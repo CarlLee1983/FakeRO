@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import { meadow } from "../../src/domain/meadow";
 import { sunkenTemple } from "../../src/domain/temple";
+import { hudPixel } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
@@ -198,6 +199,19 @@ async function routeProbeFixture(
   );
 }
 
+const templeOverlayControls = `<style>
+  body { margin: 0; }
+  #game { width: 100vw; height: 100vh; }
+  #controls { position: absolute; z-index: 1; }
+</style>
+<div id="controls">
+  <button data-frames="18">前搖</button>
+  <button data-frames="45">直射</button>
+  <button data-frames="13">淡出</button>
+  <button data-frames="59">再推進</button>
+</div>
+<div id="game"></div>`;
+
 for (const { name, viewport, hasTouch } of [
   { name: "桌面", viewport: { width: 960, height: 540 }, hasTouch: false },
   { name: "橫向觸控", viewport: { width: 844, height: 390 }, hasTouch: true },
@@ -206,23 +220,7 @@ for (const { name, viewport, hasTouch } of [
     test.use({ viewport, hasTouch });
 
     test("前搖、扇掃範圍與直射確實畫在獵場", async ({ page }) => {
-      await routeProbeFixture(
-        page,
-        "temple-overlays",
-        "ts",
-        `<style>
-        body { margin: 0; }
-        #game { width: 100vw; height: 100vh; }
-        #controls { position: absolute; z-index: 1; }
-      </style>
-      <div id="controls">
-        <button data-frames="18">前搖</button>
-        <button data-frames="45">直射</button>
-        <button data-frames="13">淡出</button>
-        <button data-frames="59">再推進</button>
-      </div>
-      <div id="game"></div>`,
-      );
+      await routeProbeFixture(page, "temple-overlays", "ts", templeOverlayControls);
       await page.goto("./hunt-probe-fixture.html");
       await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
 
@@ -273,6 +271,36 @@ for (const { name, viewport, hasTouch } of [
         await advance("再推進");
         expect(await insideSweep()).toEqual(floor.insideSweep);
       });
+    });
+
+    test("守門者的前搖與直射穿過血量條時仍看得見", async ({ page }) => {
+      await routeProbeFixture(page, "temple-overlays", "ts", templeOverlayControls);
+      await page.goto("./hunt-probe-fixture.html?across-hud");
+      await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
+
+      // The boss aims north through the middle of the full health bar.
+      const advance = (name: string) => {
+        const control = page.getByRole("button", { name, exact: true });
+        return hasTouch ? control.tap() : control.click();
+      };
+      const center = () => hudPixel(page, 480, 42);
+      const besideBeam = () => hudPixel(page, 500, 42);
+      const health = [216, 87, 74, 255];
+      expect(await center()).toEqual(health);
+
+      await advance("前搖");
+      const windup = await center();
+      expect(windup).not.toEqual(health);
+      expect(await besideBeam()).toEqual(health);
+
+      await advance("直射");
+      const beam = await center();
+      expect(beam).not.toEqual(windup);
+      expect(beam).not.toEqual(health);
+      expect(await besideBeam()).toEqual(health);
+
+      await advance("淡出");
+      expect(await center()).toEqual(health);
     });
   });
 }

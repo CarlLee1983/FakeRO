@@ -8,9 +8,10 @@ import { GameSession } from "../../../src/session/game-session";
 
 const hall = sunkenTemple.spawnZones.find(({ kind }) => kind.id === templeGatekeeper.id);
 if (!hall) throw new Error("找不到守門者補生區");
+const acrossHud = new URLSearchParams(location.search).has("across-hud");
 const ground = {
   ...sunkenTemple,
-  arrival: { x: 875, y: 210 },
+  arrival: acrossHud ? { x: 750, y: 25 } : { x: 875, y: 210 },
   // Keep the caster in place so the same floor pixels can be read in every phase.
   spawnZones: [
     { ...hall, kind: { ...templeGatekeeper, pursuit: { ...templeGatekeeper.pursuit, speed: 0 } } },
