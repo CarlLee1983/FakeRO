@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "preact/compat";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { GameSession, PickupNotice } from "../session/game-session";
 import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
@@ -10,6 +10,12 @@ import { TouchControls } from "./touch-controls";
 import { Town } from "./town";
 
 const touchPortrait = "(any-pointer: coarse) and (orientation: portrait)";
+const pickupNoticeMs = 3000;
+
+interface DisplayedPickup {
+  readonly notice: PickupNotice;
+  readonly expiresAt: number;
+}
 
 interface AppProps {
   session: GameSession;
@@ -24,7 +30,8 @@ export function App({ session, touch, mountGame }: AppProps) {
   const { map, character, saveFailed, loadProblem, unsavedPlay, pickupNotices } =
     useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [atEntrance, setAtEntrance] = useState(false);
-  const [pickupNotice, setPickupNotice] = useState<readonly PickupNotice[]>([]);
+  const [displayedPickups, setDisplayedPickups] = useState<readonly DisplayedPickup[]>([]);
+  const deliveredPickups = useRef(new WeakSet<PickupNotice>());
   const canvasHost = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const [portrait, setPortrait] = useState(() => matchMedia(touchPortrait).matches);
@@ -59,26 +66,49 @@ export function App({ session, touch, mountGame }: AppProps) {
     }
   }, [map]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (map === "town") {
-      setPickupNotice([]);
-    } else if (pickupNotices.length > 0) {
-      setPickupNotice(pickupNotices);
-      session.acknowledgePickupNotices(pickupNotices);
+      deliveredPickups.current = new WeakSet();
+      setDisplayedPickups([]);
+      return;
     }
+    if (pickupNotices.length === 0) return;
+
+    const now = performance.now();
+    const arrivals: DisplayedPickup[] = [];
+    for (const notice of pickupNotices) {
+      // A newer snapshot can still include notices already shown on the previous paint.
+      if (deliveredPickups.current.has(notice)) continue;
+      deliveredPickups.current.add(notice);
+      arrivals.push({ notice, expiresAt: now + pickupNoticeMs });
+    }
+    if (arrivals.length > 0) {
+      setDisplayedPickups((current) => [
+        ...current.filter(({ expiresAt }) => expiresAt > now),
+        ...arrivals,
+      ]);
+    }
+    session.acknowledgePickupNotices(pickupNotices);
   }, [map, pickupNotices, session]);
 
+  const nextExpiry = displayedPickups[0]?.expiresAt;
   useEffect(() => {
-    if (pickupNotice.length === 0) return;
-    const timeout = setTimeout(() => setPickupNotice([]), 3000);
+    if (nextExpiry === undefined) return;
+    const timeout = setTimeout(
+      () => {
+        const now = performance.now();
+        setDisplayedPickups((current) => current.filter(({ expiresAt }) => expiresAt > now));
+      },
+      Math.max(0, Math.ceil(nextExpiry - performance.now())),
+    );
     return () => clearTimeout(timeout);
-  }, [pickupNotice]);
+  }, [nextExpiry]);
 
-  // Show unacknowledged arrivals on this paint, then retain them for the timed notice.
-  const visiblePickups = pickupNotices.length > 0 ? pickupNotices : pickupNotice;
-  const collected = visiblePickups.flatMap(({ type, name }) => (type === "rare" ? [name] : []));
+  const collected = displayedPickups.flatMap(({ notice }) =>
+    notice.type === "rare" ? [notice.name] : [],
+  );
   const blocked = new Set(
-    visiblePickups.flatMap((notice) => {
+    displayedPickups.flatMap(({ notice }) => {
       if (notice.type !== "blocked") return [];
       const reason = notice.reason === "equipment-id-exhausted" ? "裝備編號已達上限" : "堆疊已滿";
       return [`無法拾取 ${notice.name}（${reason}）`];

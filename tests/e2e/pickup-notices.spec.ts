@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import { pauseHuntClock } from "./hunt-clock";
 import { readHuntScreen } from "./hunt-screen";
 
 let fixtureBundle: Buffer | undefined;
@@ -66,3 +67,49 @@ for (const full of [false, true]) {
     },
   );
 }
+
+test("先拾取甲蟲卡再遇到裝備上限，提示各自到期且回城清空", async ({ page }) => {
+  await pauseHuntClock(page);
+
+  const notices = page.locator(".hunt-pickup");
+  const cardNotice = "拾取稀有物品 甲蟲卡";
+  const bladeNotice = "無法拾取 礦刀（裝備編號已達上限）";
+
+  async function collectInSeparateFrames() {
+    await page.goto("./pickup-fixture.html?mixed");
+    await page.clock.runFor(500);
+    await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
+    const step = page.getByRole("button", { name: "一個物理步" });
+    await page.keyboard.press("q");
+    await step.click();
+    await expect(notices).toBeEmpty();
+
+    await page.keyboard.down("d");
+    await step.click(); // Apply the movement input.
+    await step.click(); // Reach the card. The blade is still out of range.
+    await page.keyboard.up("d");
+    await page.clock.runFor(100);
+    await expect(notices).toHaveText(cardNotice);
+    await page.clock.runFor(1000);
+
+    await page.keyboard.down("d");
+    await step.click(); // Reach the blade on a separate render.
+    await page.keyboard.up("d");
+    await page.clock.runFor(100);
+    await expect(notices.getByText(cardNotice, { exact: true })).toBeVisible({ timeout: 1000 });
+    await expect(notices.getByText(bladeNotice, { exact: true })).toBeVisible();
+    await expect(notices.locator("p")).toHaveCount(2);
+  }
+
+  await collectInSeparateFrames();
+  await page.clock.runFor(2000);
+  await expect(notices).toHaveText(bladeNotice);
+  await page.clock.runFor(1100);
+  await expect(notices).toBeEmpty();
+
+  await collectInSeparateFrames();
+  await page.getByRole("button", { name: "返回城鎮" }).click();
+  await expect(notices).toBeEmpty();
+  await page.clock.runFor(3100);
+  await expect(notices).toBeEmpty();
+});

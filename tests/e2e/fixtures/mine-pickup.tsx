@@ -10,7 +10,9 @@ import { TouchInput } from "../../../src/game/touch-input";
 import { GameSession } from "../../../src/session/game-session";
 import { App } from "../../../src/ui/app";
 
-const full = new URLSearchParams(location.search).has("full");
+const fixture = new URLSearchParams(location.search);
+const full = fixture.has("full");
+const equipmentIdsExhausted = full || fixture.has("mixed");
 const fresh = createCharacter();
 const character = withCharacterStats({
   ...fresh,
@@ -25,7 +27,7 @@ const character = withCharacterStats({
     ],
   },
   equipped: { weapon: 2, armor: null },
-  nextEquipmentId: full ? Number.MAX_SAFE_INTEGER : 3,
+  nextEquipmentId: equipmentIdsExhausted ? Number.MAX_SAFE_INTEGER : 3,
 });
 const session = new GameSession({
   load: () => ({ status: "loaded", character }),
