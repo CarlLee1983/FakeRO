@@ -151,7 +151,16 @@ async function observePoses(page: Page, kind: MonsterDefinition, home: Point) {
       states.add(`death-${animation.frame}`);
       // The boss's defeat notice draws across its sprite while rising.
       const noticeCleared = kind !== templeGatekeeper || frame.timeMs - fallen.timeMs > 1800;
-      if (sample && animation.frame === 2 && noticeCleared && !states.has("fallen")) {
+      // Nearby priests can still be firing through the corpse as the killing hit resolves.
+      const hitFeedbackCleared =
+        kind !== templePriest || !frame.damageNumbers.some(({ target }) => target === monster.id);
+      if (
+        sample &&
+        animation.frame === 2 &&
+        noticeCleared &&
+        hitFeedbackCleared &&
+        !states.has("fallen")
+      ) {
         await expectLiveMonster(page, monster);
         states.add("fallen");
       }
@@ -207,6 +216,16 @@ for (const { viewport, mobile } of [
             await tick(Math.ceil((distance(player, point) / 220) * 1000) + 50);
           }
           if (kind === templePriest && index === 0) await tick(3800);
+        }
+
+        if (kind === templePriest) {
+          // Observe a cast from range so the hero and their damage number cannot cover the priest.
+          const { intervalMs, windupMs } = templePriest.attackPattern;
+          const castWindowMs = intervalMs + windupMs + 128;
+          for (let left = castWindowMs; left > 0 && !states.has("attack"); left -= 32) {
+            await tick(32);
+          }
+          expect(states.has("attack"), "祭司在角色近身之前出手").toBe(true);
         }
 
         let sidestepped = false;
