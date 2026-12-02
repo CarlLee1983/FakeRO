@@ -1,10 +1,15 @@
-import { advanceBeeDash, type BeeDash } from "./bee-dash";
-import type { Character } from "./character";
+import { type Character, equippedCardEffects, gainLoot, useRedPotion } from "./character";
+import type { BodyExtents, BodyMotion } from "./charge-sweep";
 import { damageFor } from "./damage";
-import { type Id, isAtEntrance, type MonsterDefinition, meadow, type Point } from "./meadow";
+import { advanceDash, type Dash } from "./dash";
+import { advanceMonsterReturn } from "./hunt-return";
+import { type HuntGround, isInside } from "./hunting-ground";
+import { countPotion } from "./inventory";
+import type { DropItem } from "./items";
+import type { Id, MonsterDefinition, Point } from "./meadow";
+import { advanceMelee, type Melee } from "./melee";
 import { advancePotion } from "./potion";
-import { advanceRatMelee, type RatMelee } from "./rat-melee";
-import { advanceWander, canWander, type Wander, wanderVelocity } from "./wander";
+import { advanceWander, canEngage, canWander, type Wander, wanderVelocity } from "./wander";
 
 export { damageFor } from "./damage";
 
@@ -36,8 +41,12 @@ export interface Rng {
   next(): number;
 }
 
-interface GroundDrop {
-  readonly material: Id<"material">;
+export interface LootRng {
+  roll(monster: HuntMonster, item: DropItem): number;
+}
+
+export interface GroundDrop {
+  readonly item: DropItem;
   readonly position: Point;
 }
 
@@ -50,13 +59,15 @@ export interface HuntMonster {
   readonly health: number;
   /** 被動怪被角色命中後為 true（激怒）；補生後回到未激怒。 */
   readonly provoked?: boolean;
+  readonly tracking?: true;
   readonly returnTarget?: Point;
   readonly wander?: Wander;
-  readonly melee?: RatMelee;
-  readonly dash?: BeeDash;
+  readonly melee?: Melee;
+  readonly dash?: Dash;
 }
 
 export interface HuntState {
+  readonly ground: HuntGround;
   readonly health: number;
   readonly sitting: boolean;
   readonly healthRecoveryMs: number;
@@ -68,6 +79,7 @@ export interface HuntState {
   readonly energy: number;
   readonly monsters: readonly HuntMonster[];
   readonly groundDrops: readonly GroundDrop[];
+  readonly blockedPickups: ReadonlySet<GroundDrop>;
 }
 
 export interface HuntPositions {
@@ -76,8 +88,15 @@ export interface HuntPositions {
 }
 
 export interface HuntFrame {
-  readonly character: Pick<Character, "attack" | "defense" | "jobLevel" | "maxHealth">;
+  readonly character: Character;
   readonly positions: HuntPositions;
+  /** Ground markers already presented when advancing several physics steps per render. */
+  readonly pickupCandidates?: ReadonlySet<GroundDrop>;
+  /** Collision-resolved player movement and body shapes for this physics step. */
+  readonly chargeGeometry?: {
+    readonly player: BodyMotion;
+    readonly monsters: Readonly<Partial<Record<number, BodyExtents>>>;
+  };
   readonly intent: {
     readonly movement?: Point;
     readonly basicAttack?: boolean;
@@ -89,7 +108,12 @@ export interface HuntFrame {
 
 export type HuntEvent =
   | { readonly type: "respawn"; readonly target: number; readonly position: Point }
-  | { readonly type: "pickup"; readonly material: Id<"material">; readonly position: Point }
+  | { readonly type: "pickup"; readonly drop: GroundDrop }
+  | {
+      readonly type: "pickup-blocked";
+      readonly drop: GroundDrop;
+      readonly reason: "equipment-id-exhausted" | "stack-full";
+    }
   | { readonly type: "player-hurt"; readonly damage: number }
   | { readonly type: "player-death" }
   | { readonly type: "potion-used" }
@@ -102,12 +126,15 @@ export type HuntEvent =
       readonly kind: Id<"monster">;
       readonly position: Point;
       readonly reward: MonsterDefinition["reward"];
-      readonly drops: readonly Id<"material">[];
+      readonly drops: readonly DropItem[];
     };
 
-export function createHunt(character: Pick<Character, "maxHealth" | "potions">): HuntState {
+export function createHunt(
+  character: Pick<Character, "maxHealth" | "inventory">,
+  ground: HuntGround,
+): HuntState {
   const monsters: HuntMonster[] = [];
-  for (const zone of meadow.spawnZones) {
+  for (const zone of ground.spawnZones) {
     // Space the initial positions within each zone so the monsters have room to move.
     for (let index = 0; index < zone.count; index += 1) {
       monsters.push({
@@ -124,10 +151,11 @@ export function createHunt(character: Pick<Character, "maxHealth" | "potions">):
   }
 
   return {
+    ground,
     health: character.maxHealth,
     sitting: false,
     healthRecoveryMs: 0,
-    potions: character.potions,
+    potions: countPotion(character.inventory),
     potionCooldownMs: 0,
     lastMovement: { x: 1, y: 0 },
     basicCooldownMs: 0,
@@ -135,6 +163,7 @@ export function createHunt(character: Pick<Character, "maxHealth" | "potions">):
     energy: energyRules.maximum,
     monsters,
     groundDrops: [],
+    blockedPickups: new Set(),
   };
 }
 
@@ -142,68 +171,72 @@ export function monsterPursuit(
   monster: HuntMonster,
   from: Point,
   player: Point,
-  returnWaypoint = monster.returnTarget,
+  ground: HuntGround,
+  waypoint = monster.returnTarget ?? player,
 ): Point {
   if (monster.health <= 0) return noMovement;
-  if (returnWaypoint) {
-    const x = returnWaypoint.x - from.x;
-    const y = returnWaypoint.y - from.y;
-    const distance = Math.hypot(x, y);
-    const speed = monster.kind.pursuit.speed;
-    return distance > 0 ? { x: (x / distance) * speed, y: (y / distance) * speed } : noMovement;
-  }
-  if (monster.dash?.phase === "dashing" && monster.kind.dash) {
-    const { facing } = monster.dash;
-    return { x: facing.x * monster.kind.dash.speed, y: facing.y * monster.kind.dash.speed };
+  const { stopDistance, speed } = monster.kind.pursuit;
+  if (monster.returnTarget) return velocityToward(from, waypoint, speed);
+  const { attackPattern } = monster.kind;
+  if (monster.dash?.phase === "dashing") {
+    if (attackPattern.type === "charge") return noMovement;
+    if (attackPattern.type === "dash") {
+      const { facing } = monster.dash;
+      return { x: facing.x * attackPattern.speed, y: facing.y * attackPattern.speed };
+    }
   }
   if (canWander(monster)) {
     return wanderVelocity(monster);
   }
-  const { stopDistance, speed } = monster.kind.pursuit;
-  const x = player.x - from.x;
-  const y = player.y - from.y;
-  const distance = Math.hypot(x, y);
+  const distance = Math.hypot(player.x - from.x, player.y - from.y);
   if (
     monster.melee?.phase === "windup" ||
     monster.dash?.phase === "windup" ||
-    isAtEntrance(player) ||
-    (monster.kind.temperament === "aggressive" && distance > monster.kind.pursuit.noticeRadius) ||
-    distance <= stopDistance
+    isInside(player, ground.entrance) ||
+    !canEngage(monster, distance) ||
+    // A detour remains useful in bite range when a pillar blocked the bite.
+    (distance <= stopDistance && waypoint === player)
   ) {
-    return { x: 0, y: 0 };
+    return noMovement;
   }
 
-  return { x: (x / distance) * speed, y: (y / distance) * speed };
+  return velocityToward(from, waypoint, speed);
+}
+
+function velocityToward(from: Point, to: Point, speed: number): Point {
+  const x = to.x - from.x;
+  const y = to.y - from.y;
+  const distance = Math.hypot(x, y);
+  return distance > 0 ? { x: (x / distance) * speed, y: (y / distance) * speed } : noMovement;
 }
 
 function distanceSquared(from: Point, to: Point): number {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
 }
 
-function advanceMonsterReturn(monster: HuntMonster, position: Point | undefined): HuntMonster {
-  if (monster.health <= 0 || !position || canWander(monster)) return monster;
-  const zone = meadow.spawnZones.find(({ id }) => id === monster.spawnZoneId);
-  if (!zone) return monster;
-
-  if (monster.returnTarget) {
-    const isHome =
-      position.x >= zone.x &&
-      position.x <= zone.x + zone.width &&
-      position.y >= zone.y &&
-      position.y <= zone.y + zone.height;
-    return isHome ? { ...monster, returnTarget: undefined } : monster;
+function advanceNotice(
+  monster: HuntMonster,
+  position: Point | undefined,
+  player: Point,
+  ground: HuntGround,
+): HuntMonster {
+  const { kind } = monster;
+  if (
+    kind.temperament !== "aggressive" ||
+    kind.attackPattern.type !== "melee" ||
+    !kind.attackPattern.requiresSight ||
+    monster.health <= 0 ||
+    !position ||
+    monster.returnTarget
+  ) {
+    return monster;
   }
-
-  const center = { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 };
-  if (distanceSquared(position, center) <= meadow.pursuitLeashDistance ** 2) return monster;
-  return {
-    ...monster,
-    returnTarget: center,
-    provoked: undefined,
-    wander: undefined,
-    melee: undefined,
-    dash: undefined,
-  };
+  // Notice range acquires the target; the entrance and leash end pursuit.
+  const canTrack =
+    !isInside(player, ground.entrance) &&
+    (monster.tracking || distanceSquared(position, player) <= kind.pursuit.noticeRadius ** 2);
+  const tracking = canTrack ? true : undefined;
+  return tracking === monster.tracking ? monster : { ...monster, tracking };
 }
 
 function nearestBasicTarget(monsters: readonly HuntMonster[], positions: HuntPositions) {
@@ -227,9 +260,15 @@ export function advanceHunt(
   dtMs: number,
   frame: HuntFrame,
   rng: Rng,
-): { state: HuntState; events: readonly HuntEvent[]; movement: Point } {
+  lootRng: LootRng = { roll: () => rng.next() },
+): {
+  state: HuntState;
+  events: readonly HuntEvent[];
+  movement: Point;
+  monsterMoves: ReadonlyMap<number, Point>;
+} {
   if (previous.health <= 0) {
-    return { state: previous, events: [], movement: noMovement };
+    return { state: previous, events: [], movement: noMovement, monsterMoves: new Map() };
   }
 
   const requestedMovement = frame.intent.movement ?? noMovement;
@@ -244,17 +283,26 @@ export function advanceHunt(
   // Moving or attacking from a seated posture only stands the character up on this frame.
   const movement = previous.sitting || sitting ? noMovement : requestedMovement;
   const attackFrame = previous.sitting || sitting ? { ...frame, intent: {} } : frame;
-  const monstersAfterLeash = previous.monsters.map((monster) =>
-    advanceMonsterReturn(monster, frame.positions.monsters[monster.id]),
-  );
+  const monstersAfterLeash = previous.monsters.map((monster) => {
+    const position = frame.positions.monsters[monster.id];
+    const afterLeash = advanceMonsterReturn(monster, position, previous.ground);
+    return advanceNotice(afterLeash, position, frame.positions.player, previous.ground);
+  });
   const potion = advancePotion({ ...previous, monsters: monstersAfterLeash }, dtMs, frame);
-  const attacks = advancePlayerAttacks(potion.state, dtMs, attackFrame, rng);
-  const melee = advanceRatMelee(attacks.state, dtMs, frame);
-  const dash = advanceBeeDash(melee.state, dtMs, frame);
+  const attacks = advancePlayerAttacks(
+    potion.state,
+    dtMs,
+    potion.events.length
+      ? { ...attackFrame, character: useRedPotion(frame.character) }
+      : attackFrame,
+    lootRng,
+  );
+  const melee = advanceMelee(attacks.state, dtMs, frame);
+  const dash = advanceDash(melee.state, dtMs, frame);
   const wandering = advanceWander(dash.state, dtMs, frame, rng);
   const events = [...potion.events, ...attacks.events, ...melee.events, ...dash.events];
   const monsters = wandering.monsters.map((monster) =>
-    advanceRespawn(monster, dtMs, frame.positions.player, events),
+    advanceRespawn(monster, dtMs, frame.positions.player, previous.ground, events),
   );
   const nextSitting = sitting && dash.state.health === attacks.state.health;
   const { maxHealth } = frame.character;
@@ -273,14 +321,15 @@ export function advanceHunt(
     state: { ...wandering, monsters, health, sitting: nextSitting, healthRecoveryMs },
     events,
     movement,
+    monsterMoves: dash.monsterMoves,
   };
 }
 
 function advancePlayerAttacks(
   previous: HuntState,
   dtMs: number,
-  { character, positions, intent }: HuntFrame,
-  rng: Rng,
+  { character, positions, intent, pickupCandidates }: HuntFrame,
+  lootRng: LootRng,
 ): { state: HuntState; events: readonly HuntEvent[] } {
   const movement = intent.movement;
   const lastMovement =
@@ -293,25 +342,54 @@ function advancePlayerAttacks(
   );
   const events: HuntEvent[] = [];
   const groundDrops: GroundDrop[] = [];
+  const blockedPickups = new Set<GroundDrop>();
+  let recipient = character;
   for (const drop of previous.groundDrops) {
-    if (distanceSquared(drop.position, positions.player) <= meadow.pickupRadius ** 2) {
-      events.push({ type: "pickup", ...drop });
-    } else {
+    if (
+      (pickupCandidates && !pickupCandidates.has(drop)) ||
+      distanceSquared(drop.position, positions.player) > previous.ground.pickupRadius ** 2
+    ) {
       groundDrops.push(drop);
+      continue;
+    }
+
+    // Earlier pickups in this step may already have taken the last available capacity.
+    const next = gainLoot(recipient, drop.item);
+    if (next !== recipient) {
+      recipient = next;
+      events.push({ type: "pickup", drop });
+      continue;
+    }
+
+    groundDrops.push(drop);
+    blockedPickups.add(drop);
+    if (!previous.blockedPickups.has(drop)) {
+      const reason = drop.item.category === "equipment" ? "equipment-id-exhausted" : "stack-full";
+      events.push({ type: "pickup-blocked", drop, reason });
     }
   }
-  let state = { ...previous, lastMovement, basicCooldownMs, spinCooldownMs, energy, groundDrops };
+  let state = {
+    ...previous,
+    lastMovement,
+    basicCooldownMs,
+    spinCooldownMs,
+    energy,
+    groundDrops,
+    blockedPickups,
+  };
+  let kills = 0;
 
   function hit(monster: HuntMonster, position: Point, multiplier: number): HuntMonster {
     const damage = damageFor(character.attack, multiplier, monster.kind.defense);
     const health = Math.max(0, monster.health - damage);
     events.push({ type: "hit", target: monster.id, damage });
     if (health === 0) {
-      const drops = monster.kind.drops.entries
-        .filter(({ chance }) => rng.next() < chance)
-        .map(({ material }) => material.id);
-      for (const material of drops) {
-        groundDrops.push({ material, position });
+      kills += 1;
+      const drops = monster.kind.drops.entries.flatMap(({ item, chance }) =>
+        lootRng.roll(monster, item) < chance ? [item] : [],
+      );
+      for (const item of drops) {
+        groundDrops.push({ item, position });
       }
       events.push({
         type: "kill",
@@ -361,15 +439,27 @@ function advancePlayerAttacks(
     });
   }
 
+  if (kills > 0) {
+    const recoveryPerKill = equippedCardEffects(character, "weapon").reduce(
+      (total, effect) => total + (effect.type === "kill-energy" ? effect.amount : 0),
+      0,
+    );
+    state.energy = Math.min(energyRules.maximum, state.energy + kills * recoveryPerKill);
+  }
+
   return { state, events };
 }
 
-function respawnPosition(monster: HuntMonster, player: Point): Point | undefined {
-  if (distanceSquared(monster.spawnPosition, player) > meadow.respawn.clearance ** 2) {
+function respawnPosition(
+  monster: HuntMonster,
+  player: Point,
+  ground: HuntGround,
+): Point | undefined {
+  if (distanceSquared(monster.spawnPosition, player) > ground.respawn.clearance ** 2) {
     return monster.spawnPosition;
   }
 
-  const zone = meadow.spawnZones.find(({ id }) => id === monster.spawnZoneId);
+  const zone = ground.spawnZones.find(({ id }) => id === monster.spawnZoneId);
   if (!zone) {
     return undefined;
   }
@@ -379,13 +469,14 @@ function respawnPosition(monster: HuntMonster, player: Point): Point | undefined
     x: player.x < zone.x + zone.width / 2 ? zone.x + zone.width : zone.x,
     y: player.y < zone.y + zone.height / 2 ? zone.y + zone.height : zone.y,
   };
-  return distanceSquared(corner, player) > meadow.respawn.clearance ** 2 ? corner : undefined;
+  return distanceSquared(corner, player) > ground.respawn.clearance ** 2 ? corner : undefined;
 }
 
 function advanceRespawn(
   monster: HuntMonster,
   dtMs: number,
   player: Point,
+  ground: HuntGround,
   events: HuntEvent[],
 ): HuntMonster {
   if (monster.health > 0) {
@@ -394,11 +485,11 @@ function advanceRespawn(
 
   const { respawnRemainingMs, id, kind, spawnPosition, spawnZoneId } = monster;
   if (respawnRemainingMs === undefined) {
-    return { ...monster, respawnRemainingMs: meadow.respawn.delayMs };
+    return { ...monster, respawnRemainingMs: ground.respawn.delayMs };
   }
 
   const remaining = Math.max(0, respawnRemainingMs - dtMs);
-  const position = remaining === 0 ? respawnPosition(monster, player) : undefined;
+  const position = remaining === 0 ? respawnPosition(monster, player, ground) : undefined;
   if (!position) {
     return { ...monster, respawnRemainingMs: remaining };
   }

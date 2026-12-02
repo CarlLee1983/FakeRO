@@ -1,0 +1,119 @@
+import { expect, test } from "vitest";
+import { type Character, createCharacter } from "./character";
+import { createEquipment } from "./inventory";
+import { grassRatCard, mineBlade, oldBlade, oreBeetleCard } from "./items";
+import { settleTownTransaction, type TownTransaction } from "./town-transaction";
+
+const unsocket = {
+  type: "unsocket-card",
+  equipmentId: 2,
+  socketIndex: 0,
+  cardId: grassRatCard.id,
+} as const;
+
+function settle(character: Character, transaction: TownTransaction) {
+  return settleTownTransaction(character, transaction, {
+    next: () => {
+      throw new Error("Card transactions should never roll refinement RNG");
+    },
+  });
+}
+
+function equippedBlades(money = 10): Character {
+  const fresh = createCharacter();
+  return {
+    ...fresh,
+    money,
+    equipped: { weapon: 2, armor: null },
+    nextEquipmentId: 4,
+    inventory: {
+      ...fresh.inventory,
+      equipment: [
+        createEquipment(1, oldBlade),
+        { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] },
+        createEquipment(3, mineBlade),
+      ],
+    },
+  };
+}
+
+test("付 10 金清空指定裝備的洞，完整返還一張卡且保留穿戴與精煉", () => {
+  const previous = equippedBlades();
+  const result = settle(previous, unsocket);
+
+  expect(result.outcome).toEqual({ type: "unsocketed-card" });
+  expect(result.character).toMatchObject({
+    money: 0,
+    equipped: { weapon: 2, armor: null },
+    inventory: {
+      cards: { [grassRatCard.id]: 1 },
+      equipment: [
+        { id: 1, sockets: [] },
+        { id: 2, refine: 2, sockets: [null] },
+        { id: 3, refine: 0, sockets: [null] },
+      ],
+    },
+  });
+  expect(previous.money).toBe(10);
+  expect(previous.inventory.equipment[1]?.sockets).toEqual([grassRatCard.id]);
+  expect(previous.inventory.cards).toEqual({});
+});
+
+test.each([
+  ["錢不夠", { ...unsocket }, 9, { type: "insufficient-money", missing: 1 }],
+  ["指定裝備不存在", { ...unsocket, equipmentId: 4 }, 10, { type: "missing-equipment" }],
+  ["無洞", { ...unsocket, equipmentId: 1 }, 10, { type: "missing-socket" }],
+  ["空洞", { ...unsocket, equipmentId: 3 }, 10, { type: "empty-socket" }],
+  ["預覽卡片已變更", { ...unsocket, cardId: oreBeetleCard.id }, 10, { type: "changed-socket" }],
+] as const)("%s 時保留交易前狀態", (_reason, transaction, money, outcome) => {
+  const previous = equippedBlades(money);
+  expect(settle(previous, transaction)).toEqual({ character: previous, outcome });
+});
+
+test("卡片堆疊達存檔整數上限時保留原洞與金錢", () => {
+  const fresh = equippedBlades();
+  const previous = {
+    ...fresh,
+    inventory: { ...fresh.inventory, cards: { [grassRatCard.id]: Number.MAX_SAFE_INTEGER } },
+  };
+  expect(settle(previous, unsocket)).toEqual({
+    character: previous,
+    outcome: { type: "card-capacity" },
+  });
+});
+
+test.each(["empty", "full"] as const)("拔回一張卡後轉插到 %s 的同款礦刀", (target) => {
+  const fresh = equippedBlades();
+  const originalSocket = target === "full" ? grassRatCard.id : null;
+  const previous = {
+    ...fresh,
+    inventory: {
+      ...fresh.inventory,
+      equipment: fresh.inventory.equipment.map((item) =>
+        item.id === 3 ? { ...item, sockets: [originalSocket] } : item,
+      ),
+    },
+  };
+  const removed = settle(previous, unsocket).character;
+  const transfer = settle(removed, {
+    ...unsocket,
+    type: "insert-card",
+    equipmentId: 3,
+  });
+  expect(transfer.character).toMatchObject({
+    money: 0,
+    equipped: { weapon: 2, armor: null },
+    inventory: {
+      equipment: [
+        { id: 1, sockets: [] },
+        { id: 2, refine: 2, sockets: [null] },
+        { id: 3, refine: 0, sockets: [grassRatCard.id] },
+      ],
+    },
+  });
+  expect(transfer.character.inventory.cards).toEqual(
+    target === "full" ? { [grassRatCard.id]: 1 } : {},
+  );
+  expect(transfer.outcome.type).toBe(target === "full" ? "occupied-socket" : "inserted-card");
+  if (target === "full") expect(transfer.character).toBe(removed);
+});

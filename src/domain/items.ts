@@ -1,0 +1,125 @@
+import type { Id } from "./meadow";
+
+export type EquipmentSlot = "weapon" | "armor";
+
+export interface MaterialDefinition {
+  readonly id: Id<"material">;
+  readonly name: string;
+  readonly salePrice: number;
+}
+
+export interface EquipmentDefinition {
+  readonly id: Id<"equipment">;
+  readonly name: string;
+  readonly slot: EquipmentSlot;
+  readonly attack: number;
+  readonly defense: number;
+  readonly socketCount: number;
+}
+
+export interface CardDefinition {
+  readonly id: Id<"card">;
+  readonly name: string;
+  readonly slot: EquipmentSlot;
+  readonly effect:
+    | { readonly type: "kill-energy"; readonly amount: number }
+    | { readonly type: "melee-damage"; readonly multiplier: number };
+}
+
+type DropCategory = "material" | "consumable" | "card" | "equipment";
+
+export type DropItem = {
+  [Category in DropCategory]: {
+    readonly category: Category;
+    readonly id: Id<Category>;
+    readonly name: string;
+  };
+}[DropCategory];
+
+export function isRareDrop(item: DropItem): boolean {
+  return item.category === "card" || item.category === "equipment";
+}
+
+export function cardFitsEquipment(
+  card: CardDefinition | undefined,
+  equipment: EquipmentDefinition,
+) {
+  return card?.slot === equipment.slot;
+}
+
+export const ratTail = { id: "rat-tail" as Id<"material">, name: "鼠尾", salePrice: 1 } as const;
+export const beeStinger = {
+  id: "bee-stinger" as Id<"material">,
+  name: "蜂針",
+  salePrice: 2,
+} as const;
+export const ore = { id: "ore" as Id<"material">, name: "礦石", salePrice: 5 } as const;
+export const materialCatalog = [
+  ratTail,
+  beeStinger,
+  ore,
+] as const satisfies readonly MaterialDefinition[];
+
+export const redPotion = {
+  id: "red-potion" as Id<"consumable">,
+  name: "紅藥",
+  initialCount: 3,
+  healing: 40,
+  cooldownMs: 4000,
+  purchasePrice: 5,
+} as const;
+export const consumableCatalog = [redPotion] as const;
+
+export const oldBlade = {
+  id: "old-blade" as Id<"equipment">,
+  name: "舊刀",
+  slot: "weapon",
+  attack: 4,
+  defense: 0,
+  socketCount: 0,
+} as const satisfies EquipmentDefinition;
+
+export const shortBlade = {
+  id: "short-blade" as Id<"equipment">,
+  name: "短刀",
+  slot: "weapon",
+  attack: 6,
+  defense: 0,
+  socketCount: 0,
+} as const satisfies EquipmentDefinition;
+
+export const mineBlade = {
+  id: "mine-blade" as Id<"equipment">,
+  name: "礦刀",
+  slot: "weapon",
+  attack: 8,
+  defense: 0,
+  socketCount: 1,
+} as const satisfies EquipmentDefinition;
+
+export const leatherArmor = {
+  id: "leather-armor" as Id<"equipment">,
+  name: "皮甲",
+  slot: "armor",
+  attack: 0,
+  defense: 3,
+  socketCount: 1,
+} as const satisfies EquipmentDefinition;
+
+export const equipmentCatalog = [oldBlade, shortBlade, mineBlade, leatherArmor] as const;
+
+export const grassRatCard = {
+  id: "grass-rat-card" as Id<"card">,
+  name: "草鼠卡",
+  slot: "weapon",
+  effect: { type: "kill-energy", amount: 2 },
+} as const satisfies CardDefinition;
+
+export const oreBeetleCard = {
+  id: "ore-beetle-card" as Id<"card">,
+  name: "甲蟲卡",
+  slot: "armor",
+  effect: { type: "melee-damage", multiplier: 0.8 },
+} as const satisfies CardDefinition;
+
+export const cardCatalog = [grassRatCard, oreBeetleCard] as const;

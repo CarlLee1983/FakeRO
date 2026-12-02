@@ -1,13 +1,14 @@
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
-import { isAtEntrance, type Point } from "./meadow";
-import { canWander } from "./wander";
+import { crossesInterior, isInside } from "./hunting-ground";
+import type { Point } from "./meadow";
+import { canEngage } from "./wander";
 
-export type RatMelee =
+export type Melee =
   | { readonly phase: "windup"; readonly remainingMs: number; readonly facing: Point }
   | { readonly phase: "cooldown"; readonly remainingMs: number };
 
-export function advanceRatMelee(
+export function advanceMelee(
   state: HuntState,
   dtMs: number,
   { character, positions }: HuntFrame,
@@ -15,28 +16,33 @@ export function advanceRatMelee(
   const events: HuntEvent[] = [];
   let health = state.health;
   const player = positions.player;
-  const atEntrance = isAtEntrance(player);
+  const atEntrance = isInside(player, state.ground.entrance);
   const monsters = state.monsters.map((monster) => {
-    const rules = monster.kind.melee;
+    const rules = monster.kind.attackPattern;
     const position = positions.monsters[monster.id];
     if (monster.health <= 0) {
       return monster.melee ? { ...monster, melee: undefined } : monster;
     }
-    if (health === 0 || !rules || !position || monster.returnTarget || canWander(monster)) {
+    if (health === 0 || rules.type !== "melee" || !position || monster.returnTarget) {
       return monster;
     }
 
     const facing = { x: player.x - position.x, y: player.y - position.y };
-    const inRange = !atEntrance && Math.hypot(facing.x, facing.y) <= rules.range;
+    const distance = Math.hypot(facing.x, facing.y);
+    const inRange = !atEntrance && distance <= rules.range;
     const melee = monster.melee;
     const remainingMs = (melee?.remainingMs ?? 0) - dtMs;
     if (melee && remainingMs > 0) {
       return { ...monster, melee: { ...melee, remainingMs } };
     }
     if (melee?.phase === "windup") {
-      if (inRange) {
+      if (
+        inRange &&
+        (!rules.requiresSight ||
+          !state.ground.obstacles.some((obstacle) => crossesInterior(position, player, obstacle)))
+      ) {
         const damage = damageFor(monster.kind.attack, rules.multiplier, character.defense);
-        const hit = hurtPlayer(health, damage);
+        const hit = hurtPlayer(health, character, { type: "melee", damage });
         health = hit.health;
         events.push(...hit.events);
       }
@@ -48,7 +54,7 @@ export function advanceRatMelee(
         },
       };
     }
-    if (inRange) {
+    if (inRange && canEngage(monster, distance)) {
       return {
         ...monster,
         melee: { phase: "windup" as const, remainingMs: rules.windupMs, facing },

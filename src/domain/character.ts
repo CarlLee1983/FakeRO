@@ -1,7 +1,21 @@
+import {
+  changeStackCount,
+  createEquipment,
+  type EquipmentInstanceId,
+  type Equipped,
+  equipmentStats,
+  type Inventory,
+} from "./inventory";
+import {
+  cardCatalog,
+  type DropItem,
+  type EquipmentDefinition,
+  type EquipmentSlot,
+  equipmentCatalog,
+  oldBlade,
+  redPotion,
+} from "./items";
 import type { Id } from "./meadow";
-import { redPotion } from "./potion";
-
-export type MaterialCounts = Readonly<Partial<Record<Id<"material">, number>>>;
 
 export interface Character {
   readonly baseLevel: number;
@@ -12,14 +26,15 @@ export interface Character {
   readonly attack: number;
   readonly defense: number;
   readonly money: number;
-  readonly materials: MaterialCounts;
-  readonly potions: number;
+  readonly inventory: Inventory;
+  readonly equipped: Equipped;
+  readonly nextEquipmentId: number;
 }
 
 const characterRules = {
   id: "starting-character" as Id<"character-rules">,
   initialMaxHealth: 100,
-  initialAttack: 10,
+  initialAttack: 6,
   initialDefense: 2,
 } as const;
 
@@ -43,17 +58,70 @@ export function characterStatsAt(baseLevel: number) {
   };
 }
 
+type CharacterProgress = Omit<Character, "maxHealth" | "attack" | "defense">;
+
+export function withCharacterStats(character: CharacterProgress): Character {
+  const stats = characterStatsAt(character.baseLevel);
+  for (const id of [character.equipped.weapon, character.equipped.armor]) {
+    const item = character.inventory.equipment.find((instance) => instance.id === id);
+    const kind = equipmentCatalog.find((definition) => definition.id === item?.kindId);
+    if (item && kind) {
+      const bonus = equipmentStats(item, kind);
+      stats.attack += bonus.attack;
+      stats.defense += bonus.defense;
+    }
+  }
+  return { ...character, ...stats };
+}
+
+export function equippedCardEffects(
+  character: Pick<Character, "inventory" | "equipped">,
+  slot: EquipmentSlot,
+) {
+  const equippedId = character.equipped[slot];
+  const item = character.inventory.equipment.find(({ id }) => id === equippedId);
+  return (item?.sockets ?? []).flatMap((cardId) => {
+    const card = cardCatalog.find(({ id }) => id === cardId);
+    return card ? [card.effect] : [];
+  });
+}
+
+export type EquipmentAction = "equip" | "unequip";
+
+export function changeEquipment(
+  character: Character,
+  equipmentId: EquipmentInstanceId,
+  action: EquipmentAction,
+): Character {
+  const item = character.inventory.equipment.find(({ id }) => id === equipmentId);
+  const kind = equipmentCatalog.find(({ id }) => id === item?.kindId);
+  if (!kind) return character;
+
+  const worn = character.equipped[kind.slot] === equipmentId;
+  if (worn === (action === "equip")) return character;
+
+  return withCharacterStats({
+    ...character,
+    equipped: { ...character.equipped, [kind.slot]: action === "equip" ? equipmentId : null },
+  });
+}
+
 export function createCharacter(): Character {
-  return {
+  return withCharacterStats({
     baseLevel: 1,
     baseExperience: 0,
     jobLevel: 1,
     jobExperience: 0,
-    ...characterStatsAt(1),
     money: 0,
-    materials: {},
-    potions: redPotion.initialCount,
-  };
+    inventory: {
+      materials: {},
+      consumables: { [redPotion.id]: redPotion.initialCount },
+      cards: {},
+      equipment: [createEquipment(1, oldBlade)],
+    },
+    equipped: { weapon: 1, armor: null },
+    nextEquipmentId: 2,
+  });
 }
 
 type LevelCurve = (typeof levelCurves)[keyof typeof levelCurves];
@@ -91,24 +159,62 @@ export function gainHuntReward(
     character.jobLevel,
     character.jobExperience + reward.jobExperience,
   );
-  const stats = characterStatsAt(base.level);
-  const previousStats = characterStatsAt(character.baseLevel);
-
-  return {
+  return withCharacterStats({
     ...character,
     baseLevel: base.level,
     baseExperience: base.experience,
     jobLevel: job.level,
     jobExperience: job.experience,
-    maxHealth: character.maxHealth + stats.maxHealth - previousStats.maxHealth,
-    attack: character.attack + stats.attack - previousStats.attack,
-    money: character.money + reward.money,
-  };
+    money: Math.min(Number.MAX_SAFE_INTEGER, character.money + reward.money),
+  });
 }
 
-export function gainMaterial(character: Character, material: Id<"material">): Character {
+export function gainLoot(character: Character, item: DropItem): Character {
+  const { inventory } = character;
+  switch (item.category) {
+    case "material": {
+      const materials = changeStackCount(inventory.materials, item.id, 1);
+      return materials === inventory.materials
+        ? character
+        : { ...character, inventory: { ...inventory, materials } };
+    }
+    case "consumable": {
+      const consumables = changeStackCount(inventory.consumables, item.id, 1);
+      return consumables === inventory.consumables
+        ? character
+        : { ...character, inventory: { ...inventory, consumables } };
+    }
+    case "card": {
+      const cards = changeStackCount(inventory.cards, item.id, 1);
+      return cards === inventory.cards
+        ? character
+        : { ...character, inventory: { ...inventory, cards } };
+    }
+    case "equipment": {
+      const kind = equipmentCatalog.find(({ id }) => id === item.id);
+      return kind ? gainEquipment(character, kind) : character;
+    }
+  }
+}
+
+export function useRedPotion(character: Character): Character {
+  const consumables = changeStackCount(character.inventory.consumables, redPotion.id, -1);
+  return consumables === character.inventory.consumables
+    ? character
+    : { ...character, inventory: { ...character.inventory, consumables } };
+}
+
+export function gainEquipment(character: Character, kind: EquipmentDefinition): Character {
+  const id = character.nextEquipmentId;
+  if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(id + 1)) {
+    return character;
+  }
   return {
     ...character,
-    materials: { ...character.materials, [material]: (character.materials[material] ?? 0) + 1 },
+    inventory: {
+      ...character.inventory,
+      equipment: [...character.inventory.equipment, createEquipment(id, kind)],
+    },
+    nextEquipmentId: id + 1,
   };
 }

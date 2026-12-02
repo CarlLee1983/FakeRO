@@ -179,6 +179,26 @@ button:focus-visible {
   gap: 0.6rem;
 }
 
+.hunt-pickup {
+  position: absolute;
+  inset: 4.25rem 0 auto;
+  display: flex;
+  justify-content: center;
+  padding-inline: 0.75rem;
+  pointer-events: none;
+}
+
+.hunt-pickup p {
+  margin: 0;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #e9bdff;
+  border-radius: 0.35rem;
+  background: #2c183b;
+  color: #f4dcff;
+  font-weight: 700;
+  text-align: center;
+}
+
 .save-alert {
   position: absolute;
   inset: auto 0 0;
@@ -227,6 +247,38 @@ button:focus-visible {
 
 .pause-menu::backdrop {
   background: #111a16aa;
+}
+
+.transaction-dialog:modal {
+  inline-size: min(27rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem;
+  border: 1px solid #66775c;
+  background: #18271e;
+  color: inherit;
+}
+
+.transaction-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: #111a16bb;
+}
+
+.transaction-dialog h1 {
+  font-size: 1.25rem;
+}
+
+.transaction-preview {
+  margin-block: 0.85rem;
+}
+
+.transaction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 1rem;
 }
 
 .rotate-notice {
@@ -300,4 +352,113 @@ button:focus-visible {
   .touch-actions button {
     padding-inline: 0.6rem;
   }
+}
+
+.workbench {
+  container: workbench / inline-size;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.workbench-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 0.75rem;
+}
+
+.workbench h3,
+.workbench p,
+.equipment-list {
+  margin: 0;
+}
+
+.equipment-list {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.equipment-list button {
+  inline-size: 100%;
+  text-align: start;
+}
+
+.equipment-list button[aria-pressed="true"] {
+  border-color: #fff6dc;
+  background: #fff0be;
+}
+
+.equipment-worn {
+  font-size: 0.8em;
+  font-weight: 650;
+}
+
+.equipment-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.equipment-comparison section {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  padding: 0.6rem;
+  border: 1px solid #66775c;
+  overflow-wrap: anywhere;
+}
+
+.equipment-comparison h4 {
+  margin: 0;
+  color: #d6c395;
+  font-size: 0.875rem;
+}
+
+.equipment-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.equipment-details > :nth-child(n + 5) {
+  grid-column: 1 / -1;
+}
+
+@container workbench (max-width: 29rem) {
+  .workbench-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .workbench-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workbench button {
+    min-block-size: 44px;
+  }
+}
+
+.shop-list {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.shop-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }

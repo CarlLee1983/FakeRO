@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt } from "./hunt";
+import { meadow } from "./meadow";
 
 const noDrop = { next: () => 0.5 };
 
@@ -21,7 +22,7 @@ test.each([
     const inRange = encounter(368);
     // 普攻命中草鼠才會激怒，之後的幀不再出手。
     const provoke = { ...inRange, intent: { basicAttack: true } };
-    const warning = advanceHunt(createHunt(inRange.character), 0, provoke, noDrop);
+    const warning = advanceHunt(createHunt(inRange.character, meadow), 0, provoke, noDrop);
     expect(warning.state.monsters[0]?.melee).toMatchObject({
       facing: { x: -32, y: 0 },
       remainingMs: 500,
@@ -38,7 +39,12 @@ test.each([
 test("草鼠每隔 1500ms 出手，致死後只發出一次死亡事件", () => {
   const close = encounter(368);
   const provoke = { ...close, intent: { basicAttack: true } };
-  const warning = advanceHunt({ ...createHunt(close.character), health: 4 }, 0, provoke, noDrop);
+  const warning = advanceHunt(
+    { ...createHunt(close.character, meadow), health: 4 },
+    0,
+    provoke,
+    noDrop,
+  );
   const first = advanceHunt(warning.state, 500, close, noDrop);
   expect(first.state.health).toBe(1);
   const nextWarning = advanceHunt(first.state, 1000, close, noDrop);
@@ -52,7 +58,7 @@ test("草鼠每隔 1500ms 出手，致死後只發出一次死亡事件", () => 
 
 test("紅藥回復 40 生命，冷卻四秒，滿血時不消耗", () => {
   const frame = { ...encounter(600), intent: { potion: true } };
-  const initial = createHunt(frame.character);
+  const initial = createHunt(frame.character, meadow);
   const full = advanceHunt(initial, 0, frame, noDrop);
   expect(full.state.potions).toBe(3);
   expect(full.state.potionCooldownMs).toBe(0);

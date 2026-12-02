@@ -3,29 +3,36 @@ import {
   advanceHunt,
   basicAttack,
   createHunt,
+  type GroundDrop,
   type HuntEvent,
   type HuntState,
+  type LootRng,
   type Rng,
   spinAttack,
 } from "../domain/hunt";
-import { isAtEntrance, meadow, type Point, thornBee } from "../domain/meadow";
+import { type HuntGround, isInside } from "../domain/hunting-ground";
+import { isRareDrop } from "../domain/items";
+import { meadow, type Point, thornBee } from "../domain/meadow";
+import { abandonedMine, caveBat, mineBeetle } from "../domain/mine";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import { HuntHud } from "./hunt-hud";
-import { meadowMonsterVelocity, meadowPositions } from "./meadow-motion";
-import { meadowWalls } from "./meadow-navigation";
+import { huntMonsterVelocity, huntPositions } from "./hunt-motion";
 import { SpinHud } from "./spin-hud";
 import type { TouchInput } from "./touch-input";
 
-const world = { width: 1600, height: 1200 };
-const { entrance } = meadow;
 const rng: Rng = { next: Math.random };
+const monsterTints = new Map([
+  [thornBee.id, 0xf0c451],
+  [mineBeetle.id, 0x8857ab],
+  [caveBat.id, 0x66bdb5],
+]);
 const { W, A, S, D, SPACE, Q, E, X } = Phaser.Input.Keyboard.KeyCodes;
 const heldKeys = new Set([W, A, S, D, SPACE]);
 
-export const meadowSceneKey = "meadow";
+export const huntSceneKey = "hunt";
 
-export class MeadowScene extends Phaser.Scene {
+export class HuntScene extends Phaser.Scene {
   private player!: Phaser.Types.Physics.Arcade.ImageWithDynamicBody;
   private readonly monsterBodies = new Map<
     number,
@@ -33,6 +40,8 @@ export class MeadowScene extends Phaser.Scene {
   >();
   private monsterHealth!: Phaser.GameObjects.Graphics;
   private drops!: Phaser.GameObjects.Graphics;
+  private pickupCandidates = new Set<GroundDrop>();
+  private readonly dropLabels = new Map<GroundDrop, Phaser.GameObjects.Text>();
   private monsterTelegraphs!: Phaser.GameObjects.Graphics;
   private swing!: Phaser.GameObjects.Graphics;
   private spin!: Phaser.GameObjects.Graphics;
@@ -50,24 +59,26 @@ export class MeadowScene extends Phaser.Scene {
     private readonly session: GameSession,
     private readonly setAtEntrance: (value: boolean) => void,
     private readonly touch: TouchInput,
+    private readonly lootRng?: LootRng,
   ) {
-    super(meadowSceneKey);
+    super(huntSceneKey);
   }
 
-  create(): void {
+  create(ground: HuntGround): void {
+    const { world, arrival } = ground;
     this.physics.world.setBounds(0, 0, world.width, world.height);
     this.cameras.main.setBounds(0, 0, world.width, world.height);
-    this.drawMeadow();
+    this.drawGround(ground);
 
     this.player = this.physics.add
-      .image(entrance.x + entrance.width / 2, entrance.y + entrance.height / 2, "__WHITE")
+      .image(arrival.x, arrival.y, "__WHITE")
       .setDisplaySize(26, 26)
       .setTint(0xffedb0)
       .setDepth(1)
       .setCollideWorldBounds(true);
 
     const character = this.session.getSnapshot().character;
-    this.hunt = createHunt(character);
+    this.hunt = createHunt(character, ground);
     const monsters = this.physics.add.group({ collideWorldBounds: true });
     this.monsterBodies.clear();
     for (const monster of this.hunt.monsters) {
@@ -75,21 +86,21 @@ export class MeadowScene extends Phaser.Scene {
       const body = this.physics.add
         .image(monster.spawnPosition.x, monster.spawnPosition.y, "__WHITE")
         .setDisplaySize(bee ? 26 : 22, 18)
-        .setTint(bee ? 0xf0c451 : 0xb4594b)
+        .setTint(monsterTints.get(monster.kind.id) ?? 0xb4594b)
         .setDepth(1);
       this.monsterBodies.set(monster.id, body);
       monsters.add(body);
     }
     this.physics.add.collider(monsters, monsters);
 
-    for (const { x, y, width, height } of meadowWalls) {
+    for (const { x, y, width, height } of ground.obstacles) {
       const wall = this.physics.add.staticBody(x, y, width, height);
       this.physics.add.collider(this.player, wall);
       this.physics.add.collider(monsters, wall);
     }
 
     const arcadeWorld = this.physics.world;
-    arcadeWorld.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.keepWanderingMonstersInZone, this);
+    arcadeWorld.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.advancePhysics, this);
 
     this.clearControls();
     const keyboard = new AbortController();
@@ -97,17 +108,15 @@ export class MeadowScene extends Phaser.Scene {
     this.game.events.on(Phaser.Core.Events.BLUR, this.clearControls, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, stopListening);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      arcadeWorld.off(
-        Phaser.Physics.Arcade.Events.WORLD_STEP,
-        this.keepWanderingMonstersInZone,
-        this,
-      );
+      arcadeWorld.off(Phaser.Physics.Arcade.Events.WORLD_STEP, this.advancePhysics, this);
       this.events.off(Phaser.Scenes.Events.DESTROY, stopListening);
       stopListening();
       this.game.events.off(Phaser.Core.Events.BLUR, this.clearControls, this);
       this.clearControls();
       this.hunt = null;
       this.monsterBodies.clear();
+      this.dropLabels.clear();
+      this.pickupCandidates.clear();
     });
     // Accept input when the native event arrives. Phaser's queue can replay
     // events received while paused when the first key is released on resume.
@@ -141,11 +150,13 @@ export class MeadowScene extends Phaser.Scene {
     this.spinHud.update(this.hunt);
     this.hud.update(this.hunt, character);
     this.cameras.main.startFollow(this.player);
-    this.setAtEntrance(true);
+    this.setAtEntrance(isInside(arrival, ground.entrance));
   }
 
-  update(_time: number, dt: number): void {
-    if (!this.hunt) return;
+  private advancePhysics(dtSeconds: number): void {
+    if (!this.hunt || this.hunt.health <= 0) return;
+    // WORLD_STEP gives the player path for precisely the same elapsed time as this charge step.
+    this.keepWanderingMonstersInZone();
     const basicAttackPressed =
       this.touch.consume("basicAttack") ||
       this.touch.basicAttackHeld ||
@@ -164,16 +175,35 @@ export class MeadowScene extends Phaser.Scene {
         this.touch.movement.y + Number(this.keysDown.has(S)) - Number(this.keysDown.has(W)),
       )
       .limit(1);
-    const positions = meadowPositions(this.player, this.monsterBodies);
+    const { ground } = this.hunt;
+    const positions = huntPositions(this.player, this.monsterBodies);
     const { player } = positions;
-    this.setAtEntrance(isAtEntrance(player));
+    const { prev, halfWidth, halfHeight, newVelocity } = this.player.body;
+    this.setAtEntrance(isInside(player, ground.entrance));
 
     const result = advanceHunt(
       this.hunt,
-      dt,
+      dtSeconds * 1000,
       {
         character: this.session.getSnapshot().character,
         positions,
+        pickupCandidates: this.pickupCandidates,
+        chargeGeometry: {
+          player: {
+            from: {
+              x: prev.x + halfWidth,
+              y: prev.y + halfHeight,
+            },
+            to: player,
+            // Arcade keeps this displacement from before wall/world-bound separation.
+            unclippedDelta: { x: newVelocity.x, y: newVelocity.y },
+            halfWidth,
+            halfHeight,
+          },
+          monsters: Object.fromEntries(
+            Array.from(this.monsterBodies, ([id, { body }]) => [id, body]),
+          ),
+        },
         intent: {
           movement: { x: this.direction.x, y: this.direction.y },
           basicAttack: basicAttackPressed,
@@ -183,13 +213,18 @@ export class MeadowScene extends Phaser.Scene {
         },
       },
       rng,
+      this.lootRng,
     );
     const hunt = result.state;
     this.hunt = hunt;
     this.player.setVelocity(
-      result.movement.x * meadow.playerMovementSpeed,
-      result.movement.y * meadow.playerMovementSpeed,
+      result.movement.x * ground.playerMovementSpeed,
+      result.movement.y * ground.playerMovementSpeed,
     );
+    for (const [target, stop] of result.monsterMoves) {
+      // Reset also stops velocity and synchronizes the sprite and Arcade body.
+      this.monsterBodies.get(target)?.body.reset(stop.x, stop.y);
+    }
     for (const event of result.events) {
       this.showHuntEvent(event);
     }
@@ -197,36 +232,59 @@ export class MeadowScene extends Phaser.Scene {
       this.session.dispatch({ type: "hunt-events", events: result.events });
     }
 
-    if (hunt.health <= 0) {
+    for (const monster of hunt.monsters) {
+      const body = this.monsterBodies.get(monster.id);
+      if (body?.active && !result.monsterMoves.has(monster.id)) {
+        const velocity = huntMonsterVelocity(ground, monster, body, player);
+        body.setVelocity(velocity.x, velocity.y);
+      }
+    }
+  }
+
+  update(): void {
+    const hunt = this.hunt;
+    if (!hunt || hunt.health <= 0) {
       return;
     }
 
     this.monsterTelegraphs.clear();
-    this.drops.clear().fillStyle(0xffd165).lineStyle(2, 0x493920);
-    for (const {
-      position: { x, y },
-    } of hunt.groundDrops) {
-      this.drops.fillCircle(x, y, 6).strokeCircle(x, y, 6);
-    }
+    this.drawDrops(hunt.groundDrops);
+    // A slow render may cover several physics steps. Show each new drop before
+    // a later step can collect it, even if the killing blow was inside the pickup radius.
+    this.pickupCandidates = new Set(hunt.groundDrops);
 
     this.monsterHealth.clear();
     for (const monster of hunt.monsters) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active) {
-        const velocity = meadowMonsterVelocity(monster, body, player);
-        body.setVelocity(velocity.x, velocity.y);
-        if (monster.melee?.phase === "windup" && monster.kind.melee) {
-          this.drawRatTelegraph(body, monster.melee.facing, monster.kind.melee.range);
+        const { attackPattern } = monster.kind;
+        const curling = attackPattern.type === "charge" && monster.dash?.phase === "windup";
+        if (attackPattern.type === "charge") body.setAlpha(curling ? 0 : 1);
+        if (attackPattern.type === "melee" && monster.melee?.phase === "windup") {
+          this.drawMeleeTelegraph(body, monster.melee.facing, attackPattern.range);
         }
-        if (monster.kind.dash && monster.dash && monster.dash.phase !== "cooldown") {
-          const { speed, durationMs, windupMs } = monster.kind.dash;
+        if (
+          (attackPattern.type === "dash" || attackPattern.type === "charge") &&
+          monster.dash &&
+          monster.dash.phase !== "cooldown"
+        ) {
+          const { speed, durationMs, windupMs } = attackPattern;
           const { phase, facing, remainingMs } = monster.dash;
-          this.drawBeeTelegraph(
+          const fullDistance = (speed * durationMs) / 1000;
+          const distance =
+            attackPattern.type === "charge"
+              ? Math.min(fullDistance, attackPattern.maxDistance)
+              : fullDistance;
+          this.drawDashTelegraph(
             body,
             facing,
-            phase === "windup" ? (speed * durationMs) / 1000 : (speed * remainingMs) / 1000,
+            phase === "windup" ? distance : (speed * remainingMs) / 1000,
             phase === "windup" ? 1 - remainingMs / windupMs : undefined,
           );
+          if (curling) {
+            this.monsterTelegraphs.fillStyle(0x563667).fillEllipse(body.x, body.y, 18, 14);
+            this.monsterTelegraphs.lineStyle(2, 0xc7a1dd).strokeEllipse(body.x, body.y, 17, 13);
+          }
         }
         this.monsterHealth.fillStyle(0x354b39).fillRect(body.x - 13, body.y - 17, 26, 4);
         this.monsterHealth
@@ -255,7 +313,7 @@ export class MeadowScene extends Phaser.Scene {
       if (!body?.enable) continue;
 
       const { x, y } = body.center;
-      const confined = confineWanderingMonster(monster, body.center);
+      const confined = confineWanderingMonster(monster, body.center, this.hunt.ground);
       if (confined.x === x && confined.y === y) continue;
 
       // The step has resolved collisions. postUpdate applies this body delta to the sprite.
@@ -309,33 +367,78 @@ export class MeadowScene extends Phaser.Scene {
           ?.enableBody(true, event.position.x, event.position.y, true, true);
         break;
       case "pickup": {
-        const material = meadow.materials.find(({ id }) => id === event.material);
-        if (material) {
-          const notice = this.add
-            .text(event.position.x, event.position.y - 24, `拾取 ${material.name}`, {
-              color: "#ffdf7a",
-              stroke: "#493920",
-              strokeThickness: 4,
-              fontFamily: "system-ui",
-              fontStyle: "bold",
-              fontSize: "19px",
-            })
-            .setOrigin(0.5)
-            .setDepth(3);
-          this.tweens.add({
-            targets: notice,
-            y: notice.y - 24,
-            alpha: 0,
-            duration: 1000,
-            onComplete: () => notice.destroy(),
-          });
-        }
+        const { item, position } = event.drop;
+        if (isRareDrop(item)) break;
+
+        const notice = this.add
+          .text(position.x, position.y - 24, `拾取 ${item.name}`, {
+            color: "#ffdf7a",
+            stroke: "#493920",
+            strokeThickness: 4,
+            fontFamily: "system-ui",
+            fontStyle: "bold",
+            fontSize: "19px",
+          })
+          .setOrigin(0.5)
+          .setDepth(3);
+        this.tweens.add({
+          targets: notice,
+          y: notice.y - 24,
+          alpha: 0,
+          duration: 1000,
+          onComplete: () => notice.destroy(),
+        });
         break;
       }
     }
   }
 
-  private drawRatTelegraph({ x, y }: Point, facing: Point, range: number): void {
+  private drawDrops(drops: readonly GroundDrop[]): void {
+    for (const [drop, label] of this.dropLabels) {
+      if (!drops.includes(drop)) {
+        label.destroy();
+        this.dropLabels.delete(drop);
+      }
+    }
+
+    const labelCount = new Map<string, number>();
+    this.drops.clear().lineStyle(2, 0x493920);
+    for (const drop of drops) {
+      const {
+        item,
+        position: { x, y },
+      } = drop;
+      const rare = isRareDrop(item);
+      const size = rare ? 9 : 6;
+      this.drops
+        .fillStyle(rare ? 0xe9bdff : 0xffd165)
+        .fillCircle(x, y, size)
+        .strokeCircle(x, y, size);
+      if (!rare) continue;
+
+      const spot = `${x},${y}`;
+      const index = labelCount.get(spot) ?? 0;
+      labelCount.set(spot, index + 1);
+      if (!this.dropLabels.has(drop)) {
+        this.dropLabels.set(
+          drop,
+          this.add
+            .text(x, y - 16 - index * 23, item.name, {
+              color: "#f4dcff",
+              stroke: "#2c183b",
+              strokeThickness: 5,
+              fontFamily: "system-ui",
+              fontStyle: "bold",
+              fontSize: "18px",
+            })
+            .setOrigin(0.5, 1)
+            .setDepth(3),
+        );
+      }
+    }
+  }
+
+  private drawMeleeTelegraph({ x, y }: Point, facing: Point, range: number): void {
     const angle = Math.atan2(facing.y, facing.x);
     this.monsterTelegraphs
       .fillStyle(0xff994d, 0.3)
@@ -353,7 +456,7 @@ export class MeadowScene extends Phaser.Scene {
       );
   }
 
-  private drawBeeTelegraph(
+  private drawDashTelegraph(
     { x, y }: Point,
     facing: Point,
     distance: number,
@@ -406,14 +509,19 @@ export class MeadowScene extends Phaser.Scene {
     });
   }
 
-  private drawMeadow(): void {
-    this.add.rectangle(0, 0, world.width, world.height, 0x5d7954).setOrigin(0);
+  private drawGround(ground: HuntGround): void {
+    const { world, entrance } = ground;
+    const mine = ground.id === abandonedMine.id;
+    const floorColor = mine ? 0x443a42 : 0x5d7954;
+    this.add.rectangle(0, 0, world.width, world.height, floorColor).setOrigin(0);
 
     const terrain = this.add.graphics();
-    terrain.fillStyle(0xa68e65).fillRoundedRect(112, 120, 1376, 960, 180);
-    terrain.fillStyle(0x718e5f).fillRoundedRect(288, 252, 1024, 696, 112);
-    terrain.fillStyle(0x8a9e68);
-    for (const { x, y, width, height } of meadow.spawnZones) {
+    if (ground.id === meadow.id) {
+      terrain.fillStyle(0xa68e65).fillRoundedRect(112, 120, 1376, 960, 180);
+      terrain.fillStyle(0x718e5f).fillRoundedRect(288, 252, 1024, 696, 112);
+    }
+    terrain.fillStyle(mine ? 0x574953 : 0x8a9e68);
+    for (const { x, y, width, height } of ground.spawnZones) {
       terrain.fillRoundedRect(x, y, width, height, 40);
     }
     terrain
@@ -423,9 +531,9 @@ export class MeadowScene extends Phaser.Scene {
       .lineStyle(3, 0xffedb0)
       .strokeRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);
 
-    for (const { x, y, width, height } of meadowWalls) {
-      terrain.fillStyle(0x354b39).fillRect(x, y, width, height);
-      terrain.fillStyle(0x456047).fillRect(x + 8, y + 8, width - 16, height - 16);
+    for (const { x, y, width, height } of ground.obstacles) {
+      terrain.fillStyle(mine ? 0x302631 : 0x354b39).fillRect(x, y, width, height);
+      terrain.fillStyle(mine ? 0x655063 : 0x456047).fillRect(x + 8, y + 8, width - 16, height - 16);
     }
 
     this.add

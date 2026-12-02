@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { grassRat, ratTail } from "../domain/meadow";
+import { mineBlade, oldBlade, oreBeetleCard, ratTail, redPotion } from "../domain/items";
+import { grassRat, meadow } from "../domain/meadow";
 import { GameSession } from "./game-session";
 import { townDetails } from "./town-details";
 
@@ -9,14 +10,15 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
   const unsubscribe = session.subscribe(() => observedMaps.push(session.getSnapshot().map));
 
   expect(session.getSnapshot().map).toBe("town");
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({ type: "return-to-town" });
   unsubscribe();
 
-  expect(observedMaps).toEqual(["meadow", "town"]);
+  expect(observedMaps).toEqual([meadow.id, "town"]);
   expect(session.getSnapshot()).toEqual({
     map: "town",
     saveFailed: false,
+    pickupNotices: [],
     unsavedPlay: false,
     loadProblem: null,
     character: {
@@ -28,15 +30,21 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
       attack: 10,
       defense: 2,
       money: 0,
-      potions: 3,
-      materials: {},
+      inventory: {
+        materials: {},
+        consumables: { [redPotion.id]: 3 },
+        cards: {},
+        equipment: [{ id: 1, kindId: oldBlade.id, refine: 0, sockets: [] }],
+      },
+      equipped: { weapon: 1, armor: null },
+      nextEquipmentId: 2,
     },
   });
 });
 
 test("狩獵六隻草鼠後升到 Base 2 並保留進度回城", () => {
   const session = new GameSession();
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   for (let target = 0; target < 6; target += 1) {
     session.dispatch({
       type: "hunt-events",
@@ -68,7 +76,7 @@ test("狩獵六隻草鼠後升到 Base 2 並保留進度回城", () => {
 
 test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留溢出的經驗", () => {
   const session = new GameSession();
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
     type: "hunt-events",
     events: [
@@ -95,7 +103,7 @@ test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留�
 
 test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () => {
   const session = new GameSession();
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
     type: "hunt-events",
     events: [
@@ -140,7 +148,7 @@ test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () 
 test("掉落的素材要等拾取才入帳，同種素材累加並保留回城", () => {
   const session = new GameSession();
   const position = { x: 440, y: 365 };
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
     type: "hunt-events",
     events: [
@@ -150,16 +158,63 @@ test("掉落的素材要等拾取才入帳，同種素材累加並保留回城",
         kind: grassRat.id,
         position,
         reward: grassRat.reward,
-        drops: [ratTail.id],
+        drops: [{ category: "material", ...ratTail }],
       },
     ],
   });
-  expect(session.getSnapshot().character.materials).toEqual({});
+  expect(session.getSnapshot().character.inventory.materials).toEqual({});
 
-  const pickup = { type: "pickup", material: ratTail.id, position } as const;
-  session.dispatch({ type: "hunt-events", events: [pickup] });
-  session.dispatch({ type: "hunt-events", events: [pickup] });
+  const drop = { item: { category: "material", ...ratTail }, position } as const;
+  session.dispatch({ type: "hunt-events", events: [{ type: "pickup", drop }] });
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      { type: "pickup", drop },
+      { type: "pickup", drop: { ...drop } },
+    ],
+  });
   session.dispatch({ type: "return-to-town" });
 
-  expect(session.getSnapshot().character.materials).toEqual({ "rat-tail": 2 });
+  expect(session.getSnapshot().character.inventory.materials).toEqual({ "rat-tail": 2 });
+});
+
+test("較早畫面的拾取確認不會清掉後續步驟尚未顯示的通知", () => {
+  const session = new GameSession();
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "pickup",
+        drop: { item: { category: "card", ...oreBeetleCard }, position: { x: 862, y: 875 } },
+      },
+    ],
+  });
+  const firstPaint = session.getSnapshot().pickupNotices;
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "pickup",
+        drop: { item: { category: "equipment", ...mineBlade }, position: { x: 870, y: 850 } },
+      },
+    ],
+  });
+
+  session.acknowledgePickupNotices(firstPaint);
+  const current = session.getSnapshot();
+  expect(current.pickupNotices).toEqual([
+    { type: "rare", name: oreBeetleCard.name },
+    { type: "rare", name: mineBlade.name },
+  ]);
+  expect(current.character.inventory.cards[oreBeetleCard.id]).toBe(1);
+  expect(current.character.inventory.equipment).toContainEqual({
+    id: 2,
+    kindId: mineBlade.id,
+    refine: 0,
+    sockets: [null],
+  });
+  session.acknowledgePickupNotices(current.pickupNotices);
+  expect(session.getSnapshot().pickupNotices).toEqual([]);
+  expect(session.getSnapshot().character).toBe(current.character);
 });

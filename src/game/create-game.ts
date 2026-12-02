@@ -1,6 +1,8 @@
 import Phaser from "phaser";
+import type { LootRng } from "../domain/hunt";
+import { findHuntGround } from "../domain/hunting-grounds";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
-import { MeadowScene, meadowSceneKey } from "./meadow-scene";
+import { HuntScene, huntSceneKey } from "./hunt-scene";
 import type { TouchInput } from "./touch-input";
 
 export function createGame(
@@ -8,6 +10,7 @@ export function createGame(
   session: GameSession,
   setAtEntrance: (value: boolean) => void,
   touch: TouchInput,
+  lootRng?: LootRng,
 ) {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -20,21 +23,21 @@ export function createGame(
     input: { keyboard: false },
   });
 
-  const meadowScene = new MeadowScene(session, setAtEntrance, touch);
+  const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng);
   let paused = false;
   function syncPause() {
-    if (paused && game.scene.isActive(meadowSceneKey)) {
-      meadowScene.clearControls();
-      game.scene.pause(meadowSceneKey);
-    } else if (!paused && game.scene.isPaused(meadowSceneKey)) {
-      meadowScene.clearControls();
-      game.scene.resume(meadowSceneKey);
+    if (paused && game.scene.isActive(huntSceneKey)) {
+      huntScene.clearControls();
+      game.scene.pause(huntSceneKey);
+    } else if (!paused && game.scene.isPaused(huntSceneKey)) {
+      huntScene.clearControls();
+      game.scene.resume(huntSceneKey);
     }
   }
 
   let unsubscribe: (() => void) | undefined;
   game.events.once(Phaser.Core.Events.READY, () => {
-    game.scene.add(meadowSceneKey, meadowScene);
+    game.scene.add(huntSceneKey, huntScene);
     let activeMap: SessionSnapshot["map"] | undefined;
     const syncScene = () => {
       const { map } = session.getSnapshot();
@@ -42,12 +45,13 @@ export function createGame(
         return;
       }
       activeMap = map;
-      if (map === "meadow") {
-        game.scene.start(meadowSceneKey);
+      const ground = map === "town" ? undefined : findHuntGround(map);
+      if (ground) {
+        game.scene.start(huntSceneKey, ground);
         syncPause();
       } else {
         setAtEntrance(false);
-        game.scene.stop(meadowSceneKey);
+        game.scene.stop(huntSceneKey);
       }
     };
     unsubscribe = session.subscribe(syncScene);

@@ -1,9 +1,17 @@
 import type { HuntFrame, HuntMonster, HuntState, Rng } from "./hunt";
-import { meadow, type Point } from "./meadow";
+import type { HuntGround } from "./hunting-ground";
+import type { Point } from "./meadow";
 
 export type Wander =
   | { readonly phase: "walk"; readonly remainingMs: number; readonly direction: Point }
   | { readonly phase: "pause"; readonly remainingMs: number };
+
+export function canEngage(monster: HuntMonster, distance: number): boolean {
+  const { kind } = monster;
+  return kind.temperament === "passive"
+    ? monster.provoked === true
+    : monster.tracking === true || distance <= kind.pursuit.noticeRadius;
+}
 
 export function canWander(monster: HuntMonster): boolean {
   return (
@@ -14,11 +22,15 @@ export function canWander(monster: HuntMonster): boolean {
   );
 }
 
-export function confineWanderingMonster(monster: HuntMonster, position: Point): Point {
+export function confineWanderingMonster(
+  monster: HuntMonster,
+  position: Point,
+  ground: HuntGround,
+): Point {
   if (!canWander(monster)) {
     return position;
   }
-  const zone = meadow.spawnZones.find(({ id }) => id === monster.spawnZoneId);
+  const zone = ground.spawnZones.find(({ id }) => id === monster.spawnZoneId);
   if (!zone) {
     return position;
   }
@@ -46,8 +58,13 @@ function startPause(monster: HuntMonster, rng: Rng): HuntMonster {
   return { ...monster, wander: { phase: "pause", remainingMs } };
 }
 
-function startWalk(monster: HuntMonster, position: Point, rng: Rng): HuntMonster {
-  const zone = meadow.spawnZones.find(({ id }) => id === monster.spawnZoneId);
+function startWalk(
+  monster: HuntMonster,
+  position: Point,
+  rng: Rng,
+  ground: HuntGround,
+): HuntMonster {
+  const zone = ground.spawnZones.find(({ id }) => id === monster.spawnZoneId);
   if (monster.kind.temperament !== "passive" || !zone) {
     return monster;
   }
@@ -96,7 +113,9 @@ export function advanceWander(
     if (wander && remainingMs > 0) {
       return { ...monster, wander: { ...wander, remainingMs } };
     }
-    return wander?.phase === "pause" ? startWalk(monster, position, rng) : startPause(monster, rng);
+    return wander?.phase === "pause"
+      ? startWalk(monster, position, rng, state.ground)
+      : startPause(monster, rng);
   });
   return { ...state, monsters };
 }

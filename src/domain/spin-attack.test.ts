@@ -1,13 +1,14 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt } from "./hunt";
+import { meadow } from "./meadow";
 
 const noDrop = { next: () => 0.5 };
 
 test("迴旋斬同時命中半徑 80px 內的所有活怪", () => {
   const character = createCharacter();
   const result = advanceHunt(
-    createHunt(character),
+    createHunt(character, meadow),
     0,
     {
       character,
@@ -34,7 +35,7 @@ test("能量從 30 開始，迴旋斬扣 8 並冷卻 3 秒，能量每秒回 1",
     positions: { player: { x: 0, y: 0 }, monsters: {} },
     intent: { spinAttack: true },
   };
-  const initial = createHunt(character);
+  const initial = createHunt(character, meadow);
   expect(initial.energy).toBe(30);
 
   const first = advanceHunt(initial, 0, frame, noDrop);
@@ -59,7 +60,7 @@ test("能量不足時無法施放，能量回復至 8 時可以再施放，能�
     positions: { player: { x: 0, y: 0 }, monsters: {} },
     intent: { spinAttack: true },
   };
-  let state = advanceHunt(createHunt(character), 0, frame, noDrop).state;
+  let state = advanceHunt(createHunt(character, meadow), 0, frame, noDrop).state;
   for (let cast = 0; cast < 4; cast += 1) {
     state = advanceHunt(state, 3000, frame, noDrop).state;
   }
@@ -87,7 +88,7 @@ test.each([
 ])("Job %i 的迴旋斬對草鼠造成 %i 傷害", (jobLevel, damage) => {
   const character = { ...createCharacter(), jobLevel };
   const result = advanceHunt(
-    createHunt(character),
+    createHunt(character, meadow),
     0,
     {
       character,
@@ -107,7 +108,7 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
     positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 30, y: 0 } } },
   };
   const bothHit = advanceHunt(
-    createHunt(character),
+    createHunt(character, meadow),
     0,
     {
       ...frame,
@@ -118,10 +119,13 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
   expect(bothHit.events.filter(({ type }) => type === "hit")).toHaveLength(2);
   expect(bothHit.events.filter(({ type }) => type === "kill")).toHaveLength(1);
 
-  expect(bothHit.state.groundDrops).toEqual([{ material: "rat-tail", position: { x: 30, y: 0 } }]);
+  expect(bothHit.state.groundDrops).toMatchObject([
+    { item: { id: "rat-tail" }, position: { x: 30, y: 0 } },
+    { item: { id: "grass-rat-card" }, position: { x: 30, y: 0 } },
+  ]);
 
   const wounded = advanceHunt(
-    createHunt(character),
+    createHunt(character, meadow),
     0,
     {
       ...frame,
