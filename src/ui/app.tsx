@@ -6,6 +6,7 @@ import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
 
 import { SaveRecovery } from "./save-recovery";
+import { Shop } from "./shop";
 import { TouchControls } from "./touch-controls";
 import { Town } from "./town";
 
@@ -83,6 +84,7 @@ export function App({ session, touch, mountGame }: AppProps) {
           <Town
             details={townDetails(character)}
             grounds={huntingGroundPreviews}
+            shop={<Shop character={character} session={session} saveWarning={saveWarning} />}
             depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />
         ) : (

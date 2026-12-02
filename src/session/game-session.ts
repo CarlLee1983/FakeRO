@@ -8,6 +8,11 @@ import {
 import type { HuntEvent } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
 import { type Id, isRareDrop } from "../domain/meadow";
+import {
+  settleTownTransaction,
+  type TownTransaction,
+  type TownTransactionOutcome,
+} from "../domain/town-transaction";
 import type { CharacterSave, SaveLoadResult } from "../storage/character-save";
 
 export interface SessionSnapshot {
@@ -29,6 +34,8 @@ export type SessionCommand =
   | { type: "restore-backup" }
   | { type: "start-new-character" };
 
+export type ConfirmationOutcome = TownTransactionOutcome | { readonly type: "town-unavailable" };
+
 const saveIntervalMs = 2000;
 
 function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
@@ -45,6 +52,7 @@ function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
 export class GameSession {
   private state: SessionSnapshot;
   private readonly listeners = new Set<() => void>();
+  private readonly receipts = new Map<symbol, ConfirmationOutcome>();
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private hidden = false;
@@ -116,6 +124,29 @@ export class GameSession {
         this.publish({ ...this.state, saveFailed: true });
       }
     }
+  }
+
+  confirmTransaction(confirmationId: symbol, transaction: TownTransaction): ConfirmationOutcome {
+    const receipt = this.receipts.get(confirmationId);
+    if (receipt) return receipt;
+
+    const previous = this.state;
+    const { character, outcome } =
+      previous.map === "town" && !previous.loadProblem
+        ? settleTownTransaction(previous.character, transaction)
+        : { character: previous.character, outcome: { type: "town-unavailable" } as const };
+
+    // A storage callback or subscriber can submit the same confirmation synchronously.
+    this.receipts.set(confirmationId, outcome);
+    if (character !== previous.character) {
+      let { saveFailed } = previous;
+      if (!previous.unsavedPlay) {
+        this.dirty = true;
+        saveFailed = this.flushSave(character);
+      }
+      this.publish({ ...this.state, character, saveFailed });
+    }
+    return outcome;
   }
 
   dispatch(command: SessionCommand): void {

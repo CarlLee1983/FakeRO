@@ -249,6 +249,38 @@ button:focus-visible {
   background: #111a16aa;
 }
 
+.transaction-dialog:modal {
+  inline-size: min(27rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem;
+  border: 1px solid #66775c;
+  background: #18271e;
+  color: inherit;
+}
+
+.transaction-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: #111a16bb;
+}
+
+.transaction-dialog h1 {
+  font-size: 1.25rem;
+}
+
+.transaction-preview {
+  margin-block: 0.85rem;
+}
+
+.transaction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 1rem;
+}
+
 .rotate-notice {
   position: fixed;
   inset: 0;
@@ -382,4 +414,20 @@ button:focus-visible {
   .workbench button {
     min-block-size: 44px;
   }
+}
+
+.shop-list {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.shop-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
