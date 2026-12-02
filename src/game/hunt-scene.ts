@@ -424,8 +424,8 @@ export class HuntScene extends Phaser.Scene {
       actor?.update(this.presentationTimeMs, displacement, monster.dash?.phase === "dashing");
       if (body?.active) {
         const { attackPattern } = monster.kind;
-        const curling =
-          !actor?.sprite && attackPattern.type === "charge" && monster.dash?.phase === "windup";
+        const curling = attackPattern.type === "charge" && monster.dash?.phase === "windup";
+        // Pointer resolution uses the curled footprint even when an atlas supplies the pose.
         if (attackPattern.type === "charge") body.setAlpha(curling ? 0 : 1);
         const { aimedAttack } = monster;
         if (attackPattern.type === "beam" && aimedAttack?.phase === "windup") {
@@ -462,7 +462,7 @@ export class HuntScene extends Phaser.Scene {
             phase === "windup" ? distance : (speed * remainingMs) / 1000,
             phase === "windup" ? 1 - remainingMs / windupMs : undefined,
           );
-          if (curling) {
+          if (curling && !actor?.sprite) {
             this.monsterTelegraphs
               .fillStyle(0x563667)
               .fillEllipse(body.x, body.y, curledMonsterShape.width, curledMonsterShape.height)
