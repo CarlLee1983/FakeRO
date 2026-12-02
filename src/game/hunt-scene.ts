@@ -11,7 +11,7 @@ import {
   playerDestination,
   type Rng,
 } from "../domain/hunt";
-import { type HuntGround, isInside } from "../domain/hunting-ground";
+import { type HuntGround, isInside, type Rectangle } from "../domain/hunting-ground";
 import { isRareDrop } from "../domain/items";
 import { meadow, type Point, thornBee } from "../domain/meadow";
 import { abandonedMine, caveBat, mineBeetle } from "../domain/mine";
@@ -28,6 +28,7 @@ import {
   groundDropStrokeWidth,
   resolveHuntPointer,
 } from "./hunt-pointer";
+import { type HuntProbe, type HuntSceneSnapshot, monsterWindup } from "./hunt-probe";
 import type { TouchInput } from "./touch-input";
 
 const dragThreshold = 6;
@@ -78,6 +79,7 @@ export class HuntScene extends Phaser.Scene {
     private readonly setAtEntrance: (value: boolean) => void,
     private readonly touch: TouchInput,
     private readonly lootRng?: LootRng,
+    private readonly probe?: HuntProbe,
   ) {
     super(huntSceneKey);
   }
@@ -133,6 +135,7 @@ export class HuntScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.BLUR, this.clearControls, this);
       this.clearControls();
       this.hunt = null;
+      this.probe?.clear();
       this.monsterBodies.clear();
       this.dropLabels.clear();
       this.pickupCandidates.clear();
@@ -142,8 +145,8 @@ export class HuntScene extends Phaser.Scene {
     this.drops = this.add.graphics();
     this.monsterTelegraphs = this.add.graphics().setDepth(1);
     this.monsterHealth = this.add.graphics().setDepth(2);
-    this.swing = this.add.graphics().setDepth(2);
-    this.spin = this.add.graphics().setDepth(2);
+    this.swing = this.add.graphics().setDepth(2).setAlpha(0);
+    this.spin = this.add.graphics().setDepth(2).setAlpha(0);
     this.destinationMarker = this.add.graphics().setDepth(0.75).setAlpha(0);
     this.lockRing = this.add.graphics().setDepth(0.75);
     this.hud = new HuntHud(this);
@@ -156,6 +159,85 @@ export class HuntScene extends Phaser.Scene {
     this.updateHud(this.hunt);
     this.cameras.main.startFollow(this.player);
     this.setAtEntrance(isInside(arrival, ground.entrance));
+  }
+
+  readProbeSnapshot(): HuntSceneSnapshot | null {
+    const { hunt, probe } = this;
+    if (!hunt || !probe) return null;
+
+    const { width, height, scrollX, scrollY } = this.cameras.main;
+    const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
+    const toRectangle = ({ x, y, width: w, height: h }: Rectangle) => ({
+      ...toCanvas({ x: x + w / 2, y: y + h / 2 }),
+      w,
+      h,
+    });
+    const overlapsCanvas = ({ x, y }: Point, w: number, h: number) =>
+      x + w / 2 > 0 && x - w / 2 < width && y + h / 2 > 0 && y - h / 2 < height;
+
+    const actor = (
+      id: "player" | number,
+      { x, y, body, displayWidth, displayHeight }: typeof this.player,
+      dead: boolean,
+      attacking: boolean,
+      windup: ReturnType<typeof monsterWindup> = null,
+    ): HuntSceneSnapshot["player"] => {
+      const canvas = toCanvas({ x, y });
+      return {
+        world: { x, y },
+        canvas,
+        onScreen: overlapsCanvas(canvas, displayWidth, displayHeight),
+        facing: probe.facing(id),
+        animation: {
+          key: dead
+            ? "death"
+            : attacking
+              ? "attack"
+              : body.velocity.lengthSq() > 0
+                ? "move"
+                : "idle",
+          // Gray-box actors have a single frame and no white hit flash.
+          frame: 0,
+        },
+        windup,
+        flashing: false,
+      };
+    };
+
+    const monsters = hunt.monsters.flatMap((monster) => {
+      const { id, kind, health, dash } = monster;
+      const body = this.monsterBodies.get(id);
+      if (!body) return [];
+      const windup = monsterWindup(monster);
+      return [
+        {
+          id,
+          kind: kind.id,
+          injured: health < kind.health,
+          ...actor(id, body, health <= 0, windup !== null || dash?.phase === "dashing", windup),
+        },
+      ];
+    });
+    return {
+      timeMs: this.time.now,
+      player: actor(
+        "player",
+        this.player,
+        hunt.health <= 0,
+        this.swing.alpha > 0 || this.spin.alpha > 0,
+      ),
+      monsters,
+      entrance: toRectangle(hunt.ground.entrance),
+      obstacles: hunt.ground.obstacles.map(toRectangle),
+      drops: Array.from(this.pickupCandidates)
+        .filter(({ item, position }) => {
+          const diameter = groundDropRadius(item) * 2;
+          return overlapsCanvas(toCanvas(position), diameter, diameter);
+        })
+        .map(({ item, position }) => ({ ...toCanvas(position), rare: isRareDrop(item) })),
+      healthRatio: this.hud.healthRatio,
+      damageNumbers: probe.readDamageNumbers(),
+    };
   }
 
   private advancePhysics(dtSeconds: number): void {
@@ -246,6 +328,7 @@ export class HuntScene extends Phaser.Scene {
           dtSeconds,
         );
     this.player.setVelocity(velocity.x, velocity.y);
+    if (this.swing.alpha === 0 && this.spin.alpha === 0) this.probe?.face("player", velocity);
     for (const event of result.events) {
       this.showHuntEvent(event);
     }
@@ -258,6 +341,7 @@ export class HuntScene extends Phaser.Scene {
       if (body?.active && !result.monsterMoves.has(monster.id)) {
         const velocity = huntMonsterVelocity(ground, monster, body, player, dtSeconds);
         body.setVelocity(velocity.x, velocity.y);
+        this.probe?.face(monster.id, monsterWindup(monster)?.facing ?? velocity);
       }
     }
   }
@@ -580,6 +664,7 @@ export class HuntScene extends Phaser.Scene {
   private showHuntEvent(event: HuntEvent): void {
     switch (event.type) {
       case "swing": {
+        this.probe?.face("player", event.facing);
         const angle = Math.atan2(event.facing.y, event.facing.x);
         this.swing
           .clear()
@@ -605,7 +690,7 @@ export class HuntScene extends Phaser.Scene {
       case "hit": {
         const body = this.monsterBodies.get(event.target);
         if (body) {
-          this.showDamage(body, event.damage, "#fff4bd");
+          this.showDamage(body, event.damage, "#fff4bd", event.target);
         }
         break;
       }
@@ -622,7 +707,7 @@ export class HuntScene extends Phaser.Scene {
         break;
       }
       case "player-hurt":
-        this.showDamage(this.player, event.damage, "#ffc0af");
+        this.showDamage(this.player, event.damage, "#ffc0af", "player");
         break;
       case "kill":
         this.monsterBodies.get(event.target)?.disableBody(true, true);
@@ -809,7 +894,12 @@ export class HuntScene extends Phaser.Scene {
     }
   }
 
-  private showDamage({ x, y }: Point, damage: number, color: string): void {
+  private showDamage(
+    { x, y }: Point,
+    damage: number,
+    color: string,
+    target: "player" | number,
+  ): void {
     const number = this.add
       .text(x, y - 20, String(damage), {
         color,
@@ -821,12 +911,16 @@ export class HuntScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setDepth(3);
+    const forgetDamage = this.probe?.showDamage(target, damage, this.time.now);
     this.tweens.add({
       targets: number,
       y: number.y - 30,
       alpha: 0,
       duration: 500,
-      onComplete: () => number.destroy(),
+      onComplete: () => {
+        number.destroy();
+        forgetDamage?.();
+      },
     });
   }
 

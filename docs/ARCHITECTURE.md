@@ -6,6 +6,7 @@
 
 - `src/domain/`：純規則，不得 import `phaser`、DOM 或 `localStorage`。指令接收舊狀態、回傳新狀態，不修改輸入；需要亂數時接收 `Rng` 介面。
 - `src/game/`：Phaser 場景、輸入、繪圖、Arcade Physics。只透過 domain 的指令改變遊戲狀態。
+- `src/game/hunt-probe.ts`：正式建置以 `?e2e` 選用的唯讀場景探針。只回傳獵場呈現狀態的獨立快照，不經 session 寫入、不暴露存檔（見 [ADR 0004](adr/0004-read-only-hunt-scene-probe.md)）。
 - `src/ui/`：Preact 選單畫面（城鎮、背包、角色、圖鑑、商店、鐵匠），疊在 Phaser canvas 上（見 [ADR 0002](adr/0002-dom-overlay-menus.md)）。只讀狀態快照、送出指令。
 - `src/session/`：`GameSession`，持有角色存檔狀態的唯一寫入者。接收指令、呼叫 domain、換上新狀態、通知訂閱者，並依存檔時機呼叫 storage。戰況只存在於獵場場景期間，不進存檔。
 - `src/storage/`：存檔讀寫的介面與 `localStorage` 實作，在邊界用 zod 驗證存檔內容。
