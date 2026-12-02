@@ -1,6 +1,8 @@
 import { useId, useState } from "preact/hooks";
+import { codexItemKey } from "../session/codex";
 import type { ConfirmationOutcome, GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
+import { ItemSource, type ShowItemSource } from "./codex";
 import { TransactionDialog } from "./transaction-dialog";
 
 type WorkbenchDetails = TownDetails["workbench"];
@@ -28,11 +30,13 @@ function describeInsertion(outcome: ConfirmationOutcome, cardName: string): stri
 
 export function InsertCard({
   item,
+  onLookup,
   equipmentLabel,
   session,
   saveWarning,
 }: {
   item: Equipment;
+  onLookup: ShowItemSource;
   equipmentLabel: string;
   session: GameSession;
   saveWarning: string | null;
@@ -72,6 +76,11 @@ export function InsertCard({
                 插入{card.name}
                 {item.sockets.length > 1 && `至第 ${socketIndex + 1} 洞`}
               </button>
+              <ItemSource
+                name={card.name}
+                itemKey={codexItemKey("card", card.id)}
+                onLookup={onLookup}
+              />
               {reason && <span id={reasonId}>{reason}</span>}
             </div>
           );

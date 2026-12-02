@@ -1,3 +1,4 @@
+import type { AttackType } from "./damage";
 import { type HuntGround, standardHuntRules } from "./hunting-ground";
 import { beeStinger, type DropItem, grassRatCard, ratTail, shortBlade } from "./items";
 
@@ -47,6 +48,7 @@ interface MonsterBase {
     readonly money: number;
   };
   readonly drops: DropTable;
+  readonly attackTypes: readonly [AttackType, ...AttackType[]];
   readonly attackPattern:
     | {
         readonly type: "melee";
@@ -112,6 +114,7 @@ export const grassRat = {
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { stopDistance: 32, speed: 135 },
+  attackTypes: ["melee"],
   attackPattern: { type: "melee", range: 40, intervalMs: 1500, windupMs: 500, multiplier: 1 },
 } as const satisfies MonsterDefinition;
 
@@ -125,6 +128,7 @@ export const thornBee = {
   drops: beeDrops,
   temperament: "aggressive",
   pursuit: { noticeRadius: 320, stopDistance: 64, speed: 150 },
+  attackTypes: ["melee"],
   attackPattern: {
     type: "dash",
     triggerRange: 72,
@@ -142,6 +146,7 @@ export const eastBeesZoneId = "east-bees" as Id<"spawn-zone">;
 export const meadow = {
   id: "windmill-meadow" as Id<"hunting-ground">,
   name: "風車草原",
+  recommendedLevel: 1,
   world: { width: 1600, height: 1200 },
   arrival: { x: 200, y: 600 },
   obstacles: [

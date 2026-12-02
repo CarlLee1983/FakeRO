@@ -1,0 +1,121 @@
+import { startingEquipment } from "../domain/character";
+import { type HuntGround, huntGroundMonsters } from "../domain/hunting-ground";
+import { huntingGrounds } from "../domain/hunting-grounds";
+import type { Inventory } from "../domain/inventory";
+import {
+  cardCatalog,
+  consumableCatalog,
+  type DropItem,
+  equipmentCatalog,
+  materialCatalog,
+  redPotion,
+} from "../domain/items";
+import type { Id, MonsterDefinition } from "../domain/meadow";
+
+type ItemCategory = DropItem["category"];
+export type CodexItemKey = `${ItemCategory}:${string}`;
+
+export function codexItemKey<Category extends ItemCategory>(
+  category: Category,
+  id: Id<Category>,
+): CodexItemKey {
+  return `${category}:${id}`;
+}
+
+interface DropSource {
+  readonly monsterId: Id<"monster">;
+  readonly monsterName: string;
+  readonly groundName: string;
+  readonly chance: number;
+}
+
+interface CodexMonster {
+  readonly id: Id<"monster">;
+  readonly name: string;
+  readonly temperament: MonsterDefinition["temperament"];
+  readonly attackTypes: MonsterDefinition["attackTypes"];
+  readonly grounds: Pick<HuntGround, "id" | "name" | "recommendedLevel">[];
+  readonly drops: readonly { key: CodexItemKey; name: string; chance: number }[];
+}
+
+function describeMonstersAndDrops() {
+  const monsters = new Map<Id<"monster">, CodexMonster>();
+  const sources = new Map<CodexItemKey, DropSource[]>();
+
+  for (const ground of huntingGrounds) {
+    for (const { id, name, temperament, attackTypes, drops } of huntGroundMonsters(ground)) {
+      let monster = monsters.get(id);
+      if (!monster) {
+        monster = {
+          id,
+          name,
+          temperament,
+          attackTypes,
+          grounds: [],
+          drops: drops.entries.map(({ item, chance }) => ({
+            key: codexItemKey(item.category, item.id),
+            name: item.name,
+            chance,
+          })),
+        };
+        monsters.set(id, monster);
+      }
+      monster.grounds.push({
+        id: ground.id,
+        name: ground.name,
+        recommendedLevel: ground.recommendedLevel,
+      });
+
+      for (const { key, chance } of monster.drops) {
+        const source = { monsterId: id, monsterName: name, groundName: ground.name, chance };
+        const itemSources = sources.get(key);
+        if (itemSources) itemSources.push(source);
+        else sources.set(key, [source]);
+      }
+    }
+  }
+  return { monsters: [...monsters.values()], sources };
+}
+
+const { monsters, sources } = describeMonstersAndDrops();
+
+const items: readonly DropItem[] = [
+  ...materialCatalog.map(({ id, name }) => ({ category: "material" as const, id, name })),
+  ...cardCatalog.map(({ id, name }) => ({ category: "card" as const, id, name })),
+  ...equipmentCatalog.map(({ id, name }) => ({ category: "equipment" as const, id, name })),
+  ...consumableCatalog.map(({ id, name }) => ({ category: "consumable" as const, id, name })),
+];
+
+function ownsItem(inventory: Inventory, item: DropItem) {
+  switch (item.category) {
+    case "material":
+      return (inventory.materials[item.id] ?? 0) > 0;
+    case "consumable":
+      return (inventory.consumables[item.id] ?? 0) > 0;
+    case "card":
+      return (
+        (inventory.cards[item.id] ?? 0) > 0 ||
+        inventory.equipment.some(({ sockets }) => sockets.includes(item.id))
+      );
+    case "equipment":
+      return inventory.equipment.some(({ kindId }) => kindId === item.id);
+  }
+}
+
+export function codexDetails(inventory: Inventory) {
+  return {
+    monsters,
+    items: items.map((item) => {
+      const key = codexItemKey(item.category, item.id);
+      return {
+        key,
+        name: item.name,
+        category: item.category,
+        owned: ownsItem(inventory, item),
+        drops: sources.get(key) ?? [],
+        soldInShop: item.id === redPotion.id,
+        starting: item.id === startingEquipment.id,
+      };
+    }),
+  };
+}

@@ -1,0 +1,115 @@
+import { expect, test } from "vitest";
+import { createCharacter, gainEquipment } from "../domain/character";
+import { grassRatCard, leatherArmor, mineBlade, oreBeetleCard } from "../domain/items";
+import { createCharacterSave } from "../storage/character-save";
+import { GameSession } from "./game-session";
+import { townDetails } from "./town-details";
+
+test("城鎮圖鑑從獵場與物品定義產生雙向來源，開局可看未取得的物品", () => {
+  const session = new GameSession(
+    createCharacterSave(() => ({
+      getItem: () => null,
+      setItem: () => {},
+    })),
+  );
+  const { codex } = townDetails(session.getSnapshot().character);
+  const rat = codex.monsters.find(({ name }) => name === "草鼠");
+  const bat = codex.monsters.find(({ name }) => name === "穴蝠");
+  expect(rat).toEqual({
+    id: "grass-rat",
+    name: "草鼠",
+    temperament: "passive",
+    attackTypes: ["melee"],
+    grounds: [{ id: "windmill-meadow", name: "風車草原", recommendedLevel: 1 }],
+    drops: [
+      { key: "material:rat-tail", name: "鼠尾", chance: 0.5 },
+      { key: "card:grass-rat-card", name: "草鼠卡", chance: 0.02 },
+    ],
+  });
+  expect(bat).toMatchObject({
+    temperament: "aggressive",
+    attackTypes: ["melee"],
+    grounds: [
+      {
+        name: "廢棄礦坑",
+        recommendedLevel: session.huntingGroundPreviews.find(({ name }) => name === "廢棄礦坑")
+          ?.recommendedLevel,
+      },
+    ],
+  });
+  expect(codex.items.find(({ name }) => name === "草鼠卡")).toMatchObject({
+    category: "card",
+    owned: false,
+    drops: [
+      {
+        monsterId: "grass-rat",
+        monsterName: "草鼠",
+        groundName: "風車草原",
+        chance: 0.02,
+      },
+    ],
+  });
+  expect(codex.items.find(({ name }) => name === "礦石")).toMatchObject({
+    category: "material",
+    owned: false,
+    drops: expect.arrayContaining([
+      { monsterId: "mine-beetle", monsterName: "礦甲蟲", groundName: "廢棄礦坑", chance: 0.4 },
+      { monsterId: "cave-bat", monsterName: "穴蝠", groundName: "廢棄礦坑", chance: 0.2 },
+    ]),
+  });
+  expect(codex.items.find(({ name }) => name === "舊刀")).toMatchObject({
+    category: "equipment",
+    starting: true,
+    owned: true,
+    drops: [],
+  });
+  expect(codex.items.find(({ name }) => name === "紅藥")).toMatchObject({
+    category: "consumable",
+    soldInShop: true,
+    owned: true,
+  });
+});
+
+test("城鎮圖鑑即時辨認持有的未插卡片、穿戴裝備和背包裝備內的卡片", () => {
+  const stored = new Map<string, string>();
+  const saves = createCharacterSave(() => ({
+    getItem: (key) => stored.get(key) ?? null,
+    setItem: (key, value) => void stored.set(key, value),
+  }));
+  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBlade), leatherArmor);
+  saves.write({
+    ...fresh,
+    equipped: { weapon: 2, armor: null },
+    inventory: {
+      ...fresh.inventory,
+      cards: { [grassRatCard.id]: 1, [oreBeetleCard.id]: 1 },
+    },
+  });
+  const session = new GameSession(saves);
+  const owned = () =>
+    new Set(
+      townDetails(session.getSnapshot().character)
+        .codex.items.filter(({ owned }) => owned)
+        .map(({ name }) => name),
+    );
+  expect(owned()).toEqual(new Set(["草鼠卡", "甲蟲卡", "舊刀", "礦刀", "皮甲", "紅藥"]));
+
+  expect(
+    session.confirmTransaction(Symbol(), {
+      type: "insert-card",
+      equipmentId: 2,
+      socketIndex: 0,
+      cardId: grassRatCard.id,
+    }),
+  ).toEqual({ type: "inserted-card" });
+  expect(
+    session.confirmTransaction(Symbol(), {
+      type: "insert-card",
+      equipmentId: 3,
+      socketIndex: 0,
+      cardId: oreBeetleCard.id,
+    }),
+  ).toEqual({ type: "inserted-card" });
+  expect(session.getSnapshot().character.inventory.cards).toEqual({});
+  expect(owned()).toEqual(new Set(["草鼠卡", "甲蟲卡", "舊刀", "礦刀", "皮甲", "紅藥"]));
+});

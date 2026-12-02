@@ -246,6 +246,8 @@ test("舊版主備檔進入復原，開新角色後可從工作桌確認初始�
   await page.getByRole("button", { name: "裝備工作桌" }).click();
   await page.getByRole("button", { name: "背包", exact: true }).click();
   const bag = page.getByRole("region", { name: "背包" });
-  await expect(bag.getByRole("list", { name: "裝備" })).toHaveText("+0 舊刀 #1 穿戴中");
+  const equipment = bag.getByRole("list", { name: "裝備" }).getByRole("listitem");
+  await expect(equipment).toHaveCount(1);
+  await expect(equipment).toContainText("+0 舊刀 #1 穿戴中");
   await expect(bag.getByRole("region", { name: "消耗品" }).getByRole("definition")).toHaveText("3");
 });

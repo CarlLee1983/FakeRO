@@ -7,8 +7,10 @@ export function damageFor(attack: number, multiplier: number, defense: number): 
   return Math.max(minimumDamage, Math.floor(attack * multiplier) - defense);
 }
 
+export type AttackType = "melee" | "non-melee";
+
 interface IncomingHit {
-  readonly type: "melee" | "non-melee";
+  readonly type: AttackType;
   readonly damage: number;
 }
 

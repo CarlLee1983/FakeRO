@@ -85,11 +85,9 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     const picked = page.getByRole("region", { name: blades[0] });
     await expect(picked.getByRole("region", { name: "換穿後" }).getByText("無洞")).toBeVisible();
     await page.getByRole("button", { name: "背包", exact: true }).click();
-    await expect(page.getByRole("list", { name: "裝備" }).getByRole("listitem")).toHaveText([
-      "+2 礦刀 #2 穿戴中",
-      "+0 礦刀 #3",
-      ...blades,
-    ]);
+    const equipment = page.getByRole("list", { name: "裝備" }).getByRole("listitem");
+    await expect(equipment).toHaveCount(2 + blades.length);
+    await expect(equipment).toContainText(["+2 礦刀 #2 穿戴中", "+0 礦刀 #3", ...blades]);
   }
 
   await expectBag(["+0 短刀 #4"]);

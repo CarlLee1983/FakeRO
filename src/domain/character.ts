@@ -106,6 +106,8 @@ export function changeEquipment(
   });
 }
 
+export const startingEquipment = oldBlade;
+
 export function createCharacter(): Character {
   return withCharacterStats({
     baseLevel: 1,
@@ -117,7 +119,7 @@ export function createCharacter(): Character {
       materials: {},
       consumables: { [redPotion.id]: redPotion.initialCount },
       cards: {},
-      equipment: [createEquipment(1, oldBlade)],
+      equipment: [createEquipment(1, startingEquipment)],
     },
     equipped: { weapon: 1, armor: null },
     nextEquipmentId: 2,
