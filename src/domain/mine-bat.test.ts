@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { createCharacter, gainHuntReward } from "./character";
 import { advanceHunt, createHunt, type HuntState } from "./hunt";
+import type { HuntGround } from "./hunting-ground";
 import { huntingGroundPreviews } from "./hunting-grounds";
 import type { Point } from "./meadow";
 import { abandonedMine } from "./mine";
@@ -8,8 +9,8 @@ import { abandonedMine } from "./mine";
 const rng = { next: () => 0.5 };
 const character = createCharacter();
 
-function encounter() {
-  const initial = createHunt(character, abandonedMine);
+function encounter(ground: HuntGround = abandonedMine) {
+  const initial = createHunt(character, ground);
   const bat = initial.monsters.find(({ kind }) => kind.name === "穴蝠");
   if (!bat) throw new Error("礦坑沒有穴蝠");
   const { id } = bat;
@@ -36,11 +37,20 @@ test("穴蝠咬擊等滿 400 ms，使用結算當幀的距離與礦柱遮擋", (
   expect(step(waiting.state, 1, { x: 550, y: 572 }).events).toEqual([]);
 });
 
-test("入口保護與放棄追擊都可取消即將結算的咬擊", () => {
-  const { bat, initial, step, windup } = encounter();
-  const safe = step(windup, 400, { x: 800, y: 1005 }, { x: 800, y: 980 });
-  expect(safe.events).toEqual([]);
-  expect(step(initial, 0, { x: 800, y: 1005 }, { x: 800, y: 980 }).events).toEqual([]);
+test("角色進入安全區時不受咬擊，留在安全區也不會引發起手", () => {
+  // Move the entrance beside the bat so this scenario exercises safety within the leash.
+  const { bat, initial, step, windup } = encounter({
+    ...abandonedMine,
+    entrance: { x: 546, y: 606, width: 20, height: 30 },
+  });
+  expect(windup.monsters[bat.id]?.melee?.phase).toBe("windup");
+  const player = { x: 548, y: 612 };
+  expect(step(windup, 400, player).events).toEqual([]);
+  expect(step(initial, 0, player).state.monsters[bat.id]?.melee).toBeUndefined();
+});
+
+test("越過追擊上限可取消同一幀的咬擊", () => {
+  const { bat, step, windup } = encounter();
   const pastLeash = step(windup, 400, { x: 415, y: 857 }, { x: 400, y: 835 });
   expect(pastLeash.events).toEqual([]);
   expect(pastLeash.state.monsters[bat.id]?.returnTarget).toEqual({ x: 400, y: 350 });
