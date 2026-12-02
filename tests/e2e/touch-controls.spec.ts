@@ -57,6 +57,44 @@ test("手機橫向可同時推搖桿移動並施放迴旋斬", async ({ page, co
   }
 });
 
+test("回城接受點按和鍵盤，拖出按鈕或取消觸控時留在獵場", async ({ page, context }) => {
+  await page.goto("./");
+  const depart = page.getByRole("button", { name: "出發前往風車草原" });
+  const home = page.getByRole("button", { name: "返回城鎮", exact: true });
+  await depart.tap();
+  await expect(home).toBeVisible();
+  const point = await center(home);
+  const touch = await context.newCDPSession(page);
+
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: point.x - 150, y: point.y }],
+  });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(home).toBeVisible();
+
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await expect(home).toBeVisible();
+
+  // Model a touch that reaches the button without a compatibility click reaching the app.
+  await home.evaluate((button) => {
+    button.addEventListener("click", (event) => event.stopImmediatePropagation(), {
+      capture: true,
+      once: true,
+    });
+  });
+  await home.tap();
+  await expect(depart).toBeVisible();
+  await expect(page.getByRole("region", { name: "角色狀態" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await depart.tap();
+  await home.press("Enter");
+  await expect(depart).toBeVisible();
+});
+
 test("手機直向會提示轉為橫向，轉回橫向後可以出發", async ({ page }) => {
   await page.setViewportSize({ width: phone.viewport.height, height: phone.viewport.width });
   await page.goto("./");

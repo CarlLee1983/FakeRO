@@ -167,6 +167,7 @@ export function App({ session, touch, mountGame }: AppProps) {
   );
 
   const groundName = session.huntGroundName(map);
+  const returnToTown = () => session.dispatch({ type: "return-to-town" });
   const town = map === "town" ? townDetails(character) : undefined;
   const showPlaytest = session.getPlaytestExport() !== null;
   const saveWarning = unsavedPlay
@@ -234,7 +235,25 @@ export function App({ session, touch, mountGame }: AppProps) {
                 {atEntrance && (
                   <button
                     type="button"
-                    onClick={() => session.dispatch({ type: "return-to-town" })}
+                    onTouchEnd={(event) => {
+                      const released = event.changedTouches.item(0);
+                      if (
+                        !released ||
+                        !event.cancelable ||
+                        event.touches.length !== 0 ||
+                        event.changedTouches.length !== 1
+                      )
+                        return;
+                      const { clientX, clientY } = released;
+                      if (
+                        !event.currentTarget.contains(document.elementFromPoint(clientX, clientY))
+                      )
+                        return;
+                      // Accept the release directly and suppress the browser's follow-up click.
+                      event.preventDefault();
+                      returnToTown();
+                    }}
+                    onClick={returnToTown}
                   >
                     返回城鎮
                   </button>
