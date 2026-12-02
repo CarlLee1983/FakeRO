@@ -9,6 +9,8 @@ export interface SpawnZone extends Rectangle {
   readonly id: Id<"spawn-zone">;
   readonly kind: MonsterDefinition;
   readonly count: number;
+  readonly respawnDelayMs?: number;
+  readonly pursuitLeashDistance?: number;
 }
 
 export interface HuntGround {
