@@ -41,7 +41,8 @@ for (const { name, viewport, isMobile } of [
     test.use({ viewport, isMobile, hasTouch: isMobile });
 
     test("守門者條隨所在位置、血量和重生進度更新", async ({ page }, testInfo) => {
-      test.slow();
+      // Playwright renders the whole 60-second countdown, including under parallel CI load.
+      test.setTimeout(180_000);
       await pauseHuntClock(page);
       await page.addInitScript((character) => {
         localStorage.setItem("fakero:save", JSON.stringify(character));
