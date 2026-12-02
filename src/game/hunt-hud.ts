@@ -1,12 +1,57 @@
 import type Phaser from "phaser";
 import { type Character, experienceRequired, levelCurves } from "../domain/character";
-import type { HuntState } from "../domain/hunt";
+import type { HuntMonster, HuntState } from "../domain/hunt";
+import { gatekeeperHallSouthEdge } from "../domain/temple";
 
 const textStyle = {
   color: "#fff5db",
   fontFamily: "system-ui",
   fontSize: "15px",
 };
+
+const gatekeeperBarWidth = 156;
+
+export class GatekeeperHud {
+  private readonly panel: Phaser.GameObjects.Container;
+  private readonly bar: Phaser.GameObjects.Graphics;
+  private readonly label: Phaser.GameObjects.Text;
+
+  constructor(
+    scene: Phaser.Scene,
+    private readonly respawnDelayMs: number,
+  ) {
+    this.bar = scene.add.graphics();
+    this.label = scene.add.text(0, 3, "", { ...textStyle, fontSize: "18px", color: "#ffd98a" });
+    this.label.setOrigin(0.5, 0);
+    this.panel = scene.add
+      .container(scene.scale.gameSize.width / 2, 10, [this.bar, this.label])
+      .setScrollFactor(0)
+      // Keep attack cues legible if their world-space shapes reach the top of the screen.
+      .setDepth(0.5)
+      .setVisible(false);
+  }
+
+  update(monster: HuntMonster | undefined, playerY: number): void {
+    const visible = monster !== undefined && playerY < gatekeeperHallSouthEdge;
+    this.panel.setVisible(visible);
+    if (!visible) return;
+
+    const { health, kind, respawnRemainingMs } = monster;
+    const remaining = respawnRemainingMs ?? this.respawnDelayMs;
+    const alive = health > 0;
+    const progress = alive ? health / kind.health : 1 - remaining / this.respawnDelayMs;
+    this.label.setText(alive ? kind.name : `${kind.name}重生 ${Math.ceil(remaining / 1000)} 秒`);
+    const left = -gatekeeperBarWidth / 2;
+    this.bar
+      .clear()
+      .fillStyle(0x16251d, 0.94)
+      .fillRoundedRect(left - 10, 0, gatekeeperBarWidth + 20, 46, 8)
+      .fillStyle(0x42514a)
+      .fillRect(left, 28, gatekeeperBarWidth, 8)
+      .fillStyle(alive ? 0xe05a4e : 0x9bd8cb)
+      .fillRect(left, 28, gatekeeperBarWidth * progress, 8);
+  }
+}
 
 export class HuntHud {
   private readonly bars: Phaser.GameObjects.Graphics;

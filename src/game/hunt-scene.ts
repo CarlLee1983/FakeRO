@@ -17,7 +17,7 @@ import { abandonedMine, caveBat, mineBeetle } from "../domain/mine";
 import { templeGatekeeper, templePriest } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
-import { HuntHud } from "./hunt-hud";
+import { GatekeeperHud, HuntHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPositions } from "./hunt-motion";
 import { SpinHud } from "./spin-hud";
 import type { TouchInput } from "./touch-input";
@@ -50,6 +50,7 @@ export class HuntScene extends Phaser.Scene {
   private spin!: Phaser.GameObjects.Graphics;
   private hunt: HuntState | null = null;
   private hud!: HuntHud;
+  private gatekeeperHud?: GatekeeperHud;
   private spinHud!: SpinHud;
   private basicPressed = false;
   private spinPressed = false;
@@ -149,6 +150,10 @@ export class HuntScene extends Phaser.Scene {
     this.swing = this.add.graphics().setDepth(2);
     this.spin = this.add.graphics().setDepth(2);
     this.hud = new HuntHud(this);
+    const gatekeeperZone = ground.spawnZones.find(({ kind }) => kind.id === templeGatekeeper.id);
+    this.gatekeeperHud = gatekeeperZone
+      ? new GatekeeperHud(this, gatekeeperZone.respawnDelayMs ?? ground.respawn.delayMs)
+      : undefined;
     this.spinHud = new SpinHud(this);
     this.spinHud.update(this.hunt);
     this.hud.update(this.hunt, character);
@@ -304,12 +309,17 @@ export class HuntScene extends Phaser.Scene {
             this.monsterTelegraphs.lineStyle(2, 0xc7a1dd).strokeEllipse(body.x, body.y, 17, 13);
           }
         }
+        if (monster.kind.id === templeGatekeeper.id) continue;
         this.monsterHealth.fillStyle(0x354b39).fillRect(body.x - 13, body.y - 17, 26, 4);
         this.monsterHealth
           .fillStyle(0xf29b78)
           .fillRect(body.x - 13, body.y - 17, 26 * (monster.health / monster.kind.health), 4);
       }
     }
+    this.gatekeeperHud?.update(
+      hunt.monsters.find(({ kind }) => kind.id === templeGatekeeper.id),
+      this.player.body.center.y,
+    );
     this.hud.update(hunt, this.session.getSnapshot().character);
     this.spinHud.update(hunt);
   }
@@ -390,11 +400,21 @@ export class HuntScene extends Phaser.Scene {
         break;
       case "kill":
         this.monsterBodies.get(event.target)?.disableBody(true, true);
+        if (event.kind === templeGatekeeper.id) {
+          this.showGatekeeperNotice(event.position, "擊倒守門者！");
+        }
         break;
       case "respawn":
         this.monsterBodies
           .get(event.target)
           ?.enableBody(true, event.position.x, event.position.y, true, true);
+        if (
+          this.hunt?.monsters.some(
+            ({ id, kind }) => id === event.target && kind.id === templeGatekeeper.id,
+          )
+        ) {
+          this.showGatekeeperNotice(event.position, "守門者回來了");
+        }
         break;
       case "pickup": {
         const { item, position } = event.drop;
@@ -421,6 +441,29 @@ export class HuntScene extends Phaser.Scene {
         break;
       }
     }
+  }
+
+  private showGatekeeperNotice({ x, y }: Point, text: string): void {
+    // Leave room for the notice to rise without passing under the hunt controls.
+    const noticeY = Math.max(y - 50, this.cameras.main.worldView.y + 110);
+    const notice = this.add
+      .text(x, noticeY, text, {
+        color: "#ffd98a",
+        stroke: "#493920",
+        strokeThickness: 4,
+        fontFamily: "system-ui",
+        fontStyle: "bold",
+        fontSize: "22px",
+      })
+      .setOrigin(0.5)
+      .setDepth(3);
+    this.tweens.add({
+      targets: notice,
+      y: notice.y - 24,
+      alpha: 0,
+      duration: 1800,
+      onComplete: () => notice.destroy(),
+    });
   }
 
   private drawDrops(drops: readonly GroundDrop[]): void {

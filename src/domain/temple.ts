@@ -107,6 +107,9 @@ function priestZone(id: Id<"spawn-zone">, x: number, y: number): SpawnZone {
 }
 
 const arrival = { x: 800, y: 1080 } as const;
+const partitionY = 380;
+const partitionHeight = 40;
+export const gatekeeperHallSouthEdge = partitionY + partitionHeight / 2;
 
 export const sunkenTemple = {
   id: "sunken-temple" as Id<"hunting-ground">,
@@ -120,8 +123,8 @@ export const sunkenTemple = {
     centeredRectangle(1040, 560, 96, 96),
     centeredRectangle(560, 860, 96, 96),
     centeredRectangle(1040, 860, 96, 96),
-    centeredRectangle(406, 380, 588, 40),
-    centeredRectangle(1194, 380, 588, 40),
+    centeredRectangle(406, partitionY, 588, partitionHeight),
+    centeredRectangle(1194, partitionY, 588, partitionHeight),
     centeredRectangle(640, 230, 64, 64),
     centeredRectangle(960, 230, 64, 64),
   ],
