@@ -134,8 +134,17 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   expect(await hudPixel(page, 26, 457)).toEqual([201, 180, 138, 255]);
 
   await page.keyboard.press("F1");
-  await page.clock.runFor(625);
-  const injured = (await readHuntProbe(page)).healthRatio;
+  await page.clock.runFor(35);
+  let counterattack = await readHuntProbe(page);
+  expect(counterattack.monsters.some(({ kind, injured }) => kind === grassRat.id && injured)).toBe(
+    true,
+  );
+  // A provoked grass rat may have to walk into melee range before its windup.
+  for (let tick = 0; tick < 30 && counterattack.healthRatio === fullHealth; tick += 1) {
+    await page.clock.runFor(40);
+    counterattack = await readHuntProbe(page);
+  }
+  const injured = counterattack.healthRatio;
   expect(injured).toBeLessThan(fullHealth);
   const countRegion = await hudRegion(page, 324, 504, 18, 17);
   const potionCount = await page.screenshot({ clip: countRegion, scale: "css" });

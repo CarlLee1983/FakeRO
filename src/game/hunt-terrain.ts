@@ -1,4 +1,4 @@
-import type Phaser from "phaser";
+import Phaser from "phaser";
 import type { HuntGround } from "../domain/hunting-ground";
 import { meadow } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
@@ -28,16 +28,44 @@ function colorTexture(textures: Phaser.Textures.TextureManager, key: string, col
   return coloredKey;
 }
 
-export function drawHuntTerrain(
-  { add, textures }: Pick<Phaser.Scene, "add" | "textures">,
-  ground: HuntGround,
+type TerrainScene = Pick<Phaser.Scene, "add" | "renderer" | "textures">;
+
+function addFloor(
+  { add, renderer, textures }: TerrainScene,
+  { width, height }: HuntGround["world"],
+  key: string,
 ) {
+  const before = renderer.type === Phaser.CANVAS ? new Set(textures.getTextureKeys()) : undefined;
+  const floor = add.tileSprite(0, 0, width, height, key).setOrigin(0);
+  if (!before) return;
+
+  // Canvas TileSprite registers its display canvas under a new key. Its own
+  // teardown leaves that texture in the manager, so release it after destruction.
+  const displayKeys = textures.getTextureKeys().filter((candidate) => {
+    if (before.has(candidate)) return false;
+    const texture = textures.get(candidate);
+    return (
+      texture instanceof Phaser.Textures.CanvasTexture &&
+      texture.width === width &&
+      texture.height === height
+    );
+  });
+  const [displayKey] = displayKeys;
+  if (displayKey && displayKeys.length === 1) {
+    floor.once(Phaser.GameObjects.Events.DESTROY, () => {
+      if (textures.exists(displayKey)) textures.remove(displayKey);
+    });
+  }
+}
+
+export function drawHuntTerrain(scene: TerrainScene, ground: HuntGround) {
+  const { add, textures } = scene;
   const { id, world, entrance } = ground;
   const floorKey = `${id}/tile-0`;
   // The frozen asset palette has warm greens. Shift them as the texture enters the scene.
   const floorColor = id === meadow.id ? "#eaffec" : id === sunkenTemple.id ? "#96d0ff" : undefined;
   const floor = floorColor ? colorTexture(textures, floorKey, floorColor) : floorKey;
-  add.tileSprite(0, 0, world.width, world.height, floor).setOrigin(0);
+  addFloor(scene, world, floor);
 
   const terrain = add.graphics();
   terrain.fillStyle(id === abandonedMine.id ? 0x574953 : 0x8a9e68, 0.2);

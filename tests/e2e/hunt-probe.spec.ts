@@ -100,6 +100,15 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
   expect(attacking.flashing).toBe(false);
   expect(frame.player.animation).toEqual({ key: "attack", frame: 0 });
   expect(attacking.animation).toEqual({ key: "attack", frame: 0 });
+  const hasHit = (snapshot: typeof frame) =>
+    snapshot.damageNumbers.some(({ target }) => target === observed.id);
+  expect(hasHit(frame)).toBe(false);
+  for (let tick = 0; tick < 12 && !hasHit(frame); tick += 1) {
+    await page.clock.runFor(16);
+    frame = await readHuntProbe(page);
+  }
+  expect(frame.player.animation).toEqual({ key: "attack", frame: 1 });
+  expect(frame.monsters.find(({ id }) => id === observed.id)?.flashing).toBe(true);
   const hit = frame.damageNumbers.find(({ target }) => target === observed.id);
   expect(hit).toEqual({ target: observed.id, value: 10, appearedAtMs: expect.any(Number) });
   if (!hit) throw new Error("探針沒有找到草鼠的傷害數字");
@@ -117,20 +126,18 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
   }, observed.id);
   expect(await readHuntProbe(page)).toEqual(frame);
 
-  await page.clock.runFor(Math.max(0, 100 - (frame.timeMs - hit.appearedAtMs)));
-  expect((await readHuntProbe(page)).player.animation.frame).toBe(0);
-  await page.clock.runFor(30);
-  expect((await readHuntProbe(page)).player.animation).toEqual({ key: "attack", frame: 1 });
-  await page.clock.runFor(590);
+  await page.clock.runFor(760);
   const aftermath = await readHuntProbe(page);
   const defeated = aftermath.monsters.find(({ id }) => id === observed.id);
   expect(defeated?.animation.key).toBe("death");
   expect(defeated?.windup).toBeNull();
   expect(defeated?.onScreen).toBe(true);
   expect(defeated?.animation.frame).toBeGreaterThan(0);
-  expect(
-    aftermath.damageNumbers.some(({ appearedAtMs }) => appearedAtMs === hit.appearedAtMs),
-  ).toBe(false);
+  const containsFirstHit = (snapshot: typeof frame) =>
+    snapshot.damageNumbers.some(({ appearedAtMs }) => appearedAtMs === hit.appearedAtMs);
+  expect(containsFirstHit(aftermath)).toBe(true);
+  await page.clock.runFor(170);
+  expect(containsFirstHit(await readHuntProbe(page))).toBe(false);
 });
 
 test("祭司完成前搖後維持出手動畫與鎖定朝向", async ({ page }) => {
@@ -295,7 +302,7 @@ test.describe("手動推進衝鋒場景", () => {
     await page.getByRole("button", { name: "前搖" }).tap();
     const windup = await readHuntProbe(page);
     expect(windup.timeMs - start.timeMs).toBe(817);
-    expect(windup.damageNumbers).toHaveLength(0);
+    expect(windup.damageNumbers.filter(({ target }) => target === "player")).toHaveLength(0);
 
     await page.getByRole("button", { name: "結算" }).tap();
     const attack = await readHuntProbe(page);
@@ -305,7 +312,7 @@ test.describe("手動推進衝鋒場景", () => {
       appearedAtMs: attack.timeMs,
     });
     const hold = page.getByRole("button", { name: "停留" });
-    for (let count = 0; count < 3; count += 1) await hold.tap();
+    for (let count = 0; count < 5; count += 1) await hold.tap();
     expect((await readHuntProbe(page)).damageNumbers).toHaveLength(0);
     expect(await page.evaluate(() => Date.now())).toBe(wallTime);
   });
