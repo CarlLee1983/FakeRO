@@ -5,8 +5,8 @@ import type { Point } from "../domain/meadow";
 import { drawHudPanel, hudSecondaryTextColor, hudTextColor } from "./hunt-hud";
 
 const slots = [
-  { label: "迴旋斬", action: "spinAttack" },
-  { label: "紅藥", action: "potion" },
+  { label: "迴旋斬", action: "spinAttack", unavailable: "能量不足" },
+  { label: "紅藥", action: "potion", unavailable: "無紅藥" },
 ] as const;
 
 type HotbarAction = (typeof slots)[number]["action"];
@@ -29,14 +29,17 @@ const emptyFill = 0xcdbb92;
 
 export class HuntHotbar {
   private readonly x: number;
-  private readonly y: number;
+  private readonly bottomY: number;
+  private y: number;
   private readonly panel: Phaser.GameObjects.Container;
   private readonly graphics: Phaser.GameObjects.Graphics;
+  private readonly unavailableLabels: Phaser.GameObjects.Text[] = [];
   private potionCount?: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene) {
     this.x = (scene.scale.gameSize.width - barWidth) / 2;
-    this.y = scene.scale.gameSize.height - slotSize - bottomMargin;
+    this.bottomY = scene.scale.gameSize.height - slotSize - bottomMargin;
+    this.y = this.bottomY;
     this.graphics = scene.add.graphics();
     this.panel = scene.add
       .container(this.x, this.y, [this.graphics])
@@ -57,6 +60,16 @@ export class HuntHotbar {
         this.panel.add(
           scene.add.text(x + slotSize / 2, 18, slot.label, actionTextStyle).setOrigin(0.5, 0),
         );
+        const unavailableLabel = scene.add
+          .text(x + slotSize / 2, 41, slot.unavailable, {
+            ...textStyle,
+            color: "#fff6dc",
+            fontSize: "10px",
+          })
+          .setOrigin(0.5)
+          .setVisible(false);
+        this.unavailableLabels[index] = unavailableLabel;
+        this.panel.add(unavailableLabel);
       }
       if (slot?.action === "potion") {
         this.potionCount = scene.add
@@ -69,6 +82,20 @@ export class HuntHotbar {
 
   setVisible(visible: boolean): void {
     this.panel.setVisible(visible);
+  }
+
+  clearEntranceAvatar(avatar?: Phaser.Geom.Rectangle): void {
+    const overlapsBottomBar =
+      avatar &&
+      avatar.right > this.x - padding &&
+      avatar.left < this.x + barWidth + padding &&
+      avatar.bottom > this.bottomY - padding &&
+      avatar.top < this.bottomY + slotSize + padding;
+
+    this.y = overlapsBottomBar
+      ? this.bottomY - (slotSize + padding * 2 + Math.ceil(avatar.height) + 4)
+      : this.bottomY;
+    this.panel.setY(this.y);
   }
 
   contains({ x, y }: Point): boolean {
@@ -94,25 +121,31 @@ export class HuntHotbar {
     drawHudPanel(graphics, -padding, -padding, barWidth + padding * 2, slotSize + padding * 2);
     const actions = {
       spinAttack: {
-        color: energy >= spinAttack.energyCost ? 0xd9c595 : emptyFill,
+        available: energy >= spinAttack.energyCost,
+        color: 0xd9c595,
         remaining: spinCooldownMs / spinAttack.cooldownMs,
       },
       potion: {
-        color: potions > 0 ? 0xe2b5a0 : emptyFill,
+        available: potions > 0,
+        color: 0xe2b5a0,
         remaining: potionCooldownMs / redPotion.cooldownMs,
       },
     };
     for (let index = 0; index < slotCount; index += 1) {
       const x = index * (slotSize + gap);
       const action = hotbarAction(index);
-      const { color, remaining } = action ? actions[action] : { color: emptyFill, remaining: 0 };
+      const state = action ? actions[action] : undefined;
+      const color = state?.available ? state.color : emptyFill;
+      const unavailable = state !== undefined && !state.available && state.remaining === 0;
       graphics.fillStyle(color).fillRoundedRect(x, 0, slotSize, slotSize, 4);
-      if (remaining > 0) {
-        const height = Math.ceil(slotSize * remaining);
+      if (state && state.remaining > 0) {
+        const height = Math.ceil(slotSize * state.remaining);
         graphics.fillStyle(wood, 0.7).fillRect(x + 2, slotSize - height, slotSize - 4, height);
       }
+      if (unavailable) graphics.fillStyle(wood).fillRoundedRect(x + 3, 34, slotSize - 6, 14, 2);
+      this.unavailableLabels[index]?.setVisible(unavailable);
       graphics.lineStyle(1, wood).strokeRoundedRect(x, 0, slotSize, slotSize, 4);
     }
-    this.potionCount?.setText(String(potions));
+    this.potionCount?.setText(String(potions)).setVisible(potions > 0 || potionCooldownMs > 0);
   }
 }

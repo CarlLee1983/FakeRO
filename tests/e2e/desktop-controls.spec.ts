@@ -11,6 +11,7 @@ import {
   stickRadius,
 } from "./hunt-clock";
 import { clickCanvas, clickWorldPoint, pointOnCanvas, readHuntScreen } from "./hunt-screen";
+import { initialMineSave } from "./mine-playthrough";
 
 const fullEnergy = [79, 143, 216, 255];
 const energy = (page: Page) => hudPixel(page, 924, 518);
@@ -301,4 +302,40 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
     await page.clock.runFor(850);
     await expect(returnButton).toBeHidden();
   });
+});
+
+test("入口安全區下緣的角色仍完整可見，快捷列也能點選", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 540 });
+  await pauseHuntClock(page);
+  await page.addInitScript(
+    (save) => localStorage.setItem("fakero:save", JSON.stringify(save)),
+    initialMineSave,
+  );
+  await page.goto("./");
+  await page.clock.runFor(100);
+  await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
+  await page.clock.runFor(100);
+
+  for (const y of [460, 493]) {
+    await clickCanvas(page, { x: 480, y });
+    await page.clock.runFor(500);
+    await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
+    expect(await hudPixel(page, 480, y + 11)).toEqual([255, 237, 176, 255]);
+  }
+
+  // The lifted F1 slot follows its rendered position for mouse activation.
+  await clickCanvas(page, { x: 264, y: 406 });
+  await page.clock.runFor(100);
+  expect(await energy(page)).toEqual([201, 180, 138, 255]);
+});
+
+test("快捷列顯示能量不足，且與空格有不同標記", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 540 });
+  await enterMeadow(page);
+  for (let cast = 0; cast < 5; cast += 1) {
+    await page.keyboard.press("F1");
+    await page.clock.runFor(3050);
+  }
+  expect(await hudPixel(page, 243, 510)).toEqual([107, 74, 43, 255]);
+  expect(await hudPixel(page, 351, 510)).toEqual([205, 187, 146, 255]);
 });

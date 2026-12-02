@@ -368,7 +368,8 @@ button:focus-visible {
 .touch-stick {
   display: grid;
   place-items: center;
-  inline-size: 4.5rem;
+  /* Fit beneath the HUD in short landscape viewports while preserving the touch target. */
+  inline-size: clamp(44px, calc(min(25dvh, 14.0625vw) - 14px), 4.5rem);
   aspect-ratio: 1;
   padding: 0;
   border-radius: 50%;

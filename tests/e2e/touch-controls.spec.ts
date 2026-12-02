@@ -157,3 +157,23 @@ test("暫停期間按下 Q，恢復後同一幀放開也不會施放", async ({ 
   await page.keyboard.press("q");
   await expect.poll(() => energyPixel(page)).toEqual([201, 180, 138, 255]);
 });
+
+test("較矮的手機橫向畫面仍可讀取 Job 條和迴旋斬冷卻", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 240 });
+  await page.goto("./");
+  await page.getByRole("button", { name: "出發前往風車草原" }).tap();
+
+  const stick = await page.getByRole("button", { name: "移動搖桿" }).boundingBox();
+  const spin = page.getByRole("button", { name: "迴旋斬" });
+  const action = await spin.boundingBox();
+  if (!stick || !action) throw new Error("找不到觸控按鈕");
+  const job = await hudRegion(page, 20, 367, 194, 8);
+  expect(job.y + job.height).toBeLessThanOrEqual(stick.y);
+  expect(await hudPixel(page, 26, 371)).toEqual([201, 180, 138, 255]);
+
+  const cooldown = await hudRegion(page, 746, 387, 194, 20);
+  expect(cooldown.y + cooldown.height).toBeLessThanOrEqual(action.y);
+  expect(await hudPixel(page, 924, 381)).toEqual([79, 143, 216, 255]);
+  await spin.tap();
+  await expect.poll(() => hudPixel(page, 924, 381)).toEqual([201, 180, 138, 255]);
+});

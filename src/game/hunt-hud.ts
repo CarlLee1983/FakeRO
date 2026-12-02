@@ -200,9 +200,15 @@ export class EnergyHud {
       this.cooldownLabel.setText(`迴旋斬　${status}`);
     }
 
-    this.panel.setY(touchMode ? 381 : 485);
+    const panelHeight = touchMode ? 64 : 43;
+    const { displaySize, gameSize } = this.panel.scene.scale;
+    // The touch buttons reserve 44 CSS pixels plus the bottom padding.
+    const actionClearance = Math.ceil((55 * gameSize.height) / displaySize.height);
+    this.panel.setY(
+      touchMode ? Math.min(381, gameSize.height - panelHeight - actionClearance - 4) : 485,
+    );
     this.bar.clear();
-    drawHudPanel(this.bar, 0, 0, panelWidth, touchMode ? 64 : 43);
+    drawHudPanel(this.bar, 0, 0, panelWidth, panelHeight);
     this.bar.fillStyle(track).fillRect(14, 29, barWidth, barHeight);
     this.bar
       .fillStyle(0x4f8fd8)
