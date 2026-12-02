@@ -1,0 +1,42 @@
+{
+  "kind": "hero",
+  "height": 56,
+  "directions": {
+    "south": {
+      "sheet": "hero-south.png",
+      "row": 0,
+      "rows": 1
+    },
+    "south-east": {
+      "sheet": "hero-south-east.png",
+      "row": 0,
+      "rows": 1,
+      "cuts": {
+        "8": 1453
+      }
+    },
+    "east": {
+      "sheet": "hero-east.png",
+      "row": 0,
+      "rows": 1,
+      "cuts": {
+        "10": 1790,
+        "11": 1964
+      }
+    },
+    "north-east": {
+      "sheet": "hero-north-east.png",
+      "row": 0,
+      "rows": 1,
+      "cuts": {
+        "10": 1805,
+        "11": 1987
+      }
+    },
+    "north": {
+      "sheet": "hero-north.png",
+      "row": 0,
+      "rows": 1
+    }
+  }
+}
