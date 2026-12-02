@@ -48,3 +48,54 @@ for (const ground of huntingGrounds) {
     await test.info().attach(ground.id, { body: screenshot, contentType: "image/png" });
   });
 }
+
+for (const renderer of ["Canvas", "WebGL"]) {
+  test.describe(renderer, () => {
+    test("沉沒神殿啟動時的石板與立柱維持青綠色", async ({ page }) => {
+      if (renderer === "Canvas") {
+        await page.addInitScript(() => {
+          HTMLCanvasElement.prototype.getContext = new Proxy(
+            HTMLCanvasElement.prototype.getContext,
+            {
+              apply(getContext, canvas, args) {
+                if (["webgl", "webgl2", "experimental-webgl"].includes(args[0])) return null;
+                return Reflect.apply(getContext, canvas, args);
+              },
+            },
+          );
+        });
+      }
+      await pauseHuntClock(page);
+      await page.goto("./");
+      await page.clock.runFor(100);
+      await page.getByRole("button", { name: "出發前往沉沒神殿" }).click();
+      await page.clock.runFor(100);
+
+      const canvas = page.locator("canvas");
+      expect(
+        await canvas.evaluate((element: HTMLCanvasElement) => !!element.getContext("2d")),
+      ).toBe(renderer === "Canvas");
+      const screenshot = await canvas.screenshot({ scale: "css" });
+      await test.info().attach(`sunken-temple-${renderer.toLowerCase()}`, {
+        body: screenshot,
+        contentType: "image/png",
+      });
+      const { data, info } = await sharp(screenshot)
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      // An exposed floor slab and the lit cap of the left column.
+      for (const [x, y] of [
+        [345, 181],
+        [240, 172],
+      ] as const) {
+        const offset = (y * info.width + x) * info.channels;
+        const red = data.readUInt8(offset);
+        const green = data.readUInt8(offset + 1);
+        const blue = data.readUInt8(offset + 2);
+        expect(blue).toBeGreaterThan(red);
+        expect(green).toBeGreaterThan(blue);
+      }
+    });
+  });
+}

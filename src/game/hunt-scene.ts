@@ -105,7 +105,7 @@ export class HuntScene extends Phaser.Scene {
     const { world, arrival } = ground;
     this.physics.world.setBounds(0, 0, world.width, world.height);
     this.cameras.main.setBounds(0, 0, world.width, world.height);
-    drawHuntTerrain(this.add, ground);
+    drawHuntTerrain(this, ground);
 
     this.player = this.physics.add
       .image(arrival.x, arrival.y, "__WHITE")
