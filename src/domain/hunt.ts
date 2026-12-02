@@ -182,6 +182,7 @@ export function monsterPursuit(
   player: Point,
   ground: HuntGround,
   waypoint = monster.returnTarget ?? player,
+  stepSeconds = 0,
 ): Point {
   if (monster.health <= 0) return noMovement;
   if (monster.aimedAttack?.phase === "windup") return noMovement;
@@ -189,7 +190,7 @@ export function monsterPursuit(
   const { pursuit } = monster.kind;
   if (!("speed" in pursuit)) return noMovement;
   const { stopDistance, speed } = pursuit;
-  if (monster.returnTarget) return velocityToward(from, waypoint, speed);
+  if (monster.returnTarget) return velocityToward(from, waypoint, speed, stepSeconds);
   const { attackPattern } = monster.kind;
   if (monster.dash?.phase === "dashing") {
     if (attackPattern.type === "charge") return noMovement;
@@ -210,14 +211,17 @@ export function monsterPursuit(
     return noMovement;
   }
 
-  return velocityToward(from, waypoint, speed);
+  return velocityToward(from, waypoint, speed, stepSeconds);
 }
 
-function velocityToward(from: Point, to: Point, speed: number): Point {
+function velocityToward(from: Point, to: Point, speed: number, stepSeconds: number): Point {
   const x = to.x - from.x;
   const y = to.y - from.y;
   const distance = Math.hypot(x, y);
-  return distance > 0 ? { x: (x / distance) * speed, y: (y / distance) * speed } : noMovement;
+  if (distance === 0) return noMovement;
+  // Stop at the waypoint when it is closer than a full physics step.
+  const stepSpeed = distance < speed * stepSeconds ? distance / stepSeconds : speed;
+  return { x: (x / distance) * stepSpeed, y: (y / distance) * stepSpeed };
 }
 
 function distanceSquared(from: Point, to: Point): number {

@@ -243,7 +243,7 @@ export class HuntScene extends Phaser.Scene {
     for (const monster of hunt.monsters) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active && !result.monsterMoves.has(monster.id)) {
-        const velocity = huntMonsterVelocity(ground, monster, body, player);
+        const velocity = huntMonsterVelocity(ground, monster, body, player, dtSeconds);
         body.setVelocity(velocity.x, velocity.y);
       }
     }
@@ -277,9 +277,9 @@ export class HuntScene extends Phaser.Scene {
             const { range, halfAngle } = attackPattern.sweep;
             this.drawSweepWindup(origin, facing, range, halfAngle, progress);
           } else {
-            const { range, width } = attackPattern;
+            const { range } = attackPattern;
             const { end } = lockedBeamPath(origin, facing, range, hunt.ground.obstacles);
-            this.drawBeamWindup(origin, end, width, progress);
+            this.drawBeamWindup(origin, end, progress);
           }
         }
         if (attackPattern.type === "melee" && monster.melee?.phase === "windup") {
@@ -528,11 +528,9 @@ export class HuntScene extends Phaser.Scene {
       );
   }
 
-  private drawBeamWindup(origin: Point, end: Point, width: number, progress: number): void {
+  private drawBeamWindup(origin: Point, end: Point, progress: number): void {
     this.monsterTelegraphs
-      .lineStyle(width, 0xfbb066, 0.25 + 0.4 * progress)
-      .lineBetween(origin.x, origin.y, end.x, end.y)
-      .lineStyle(2, 0xffdc94)
+      .lineStyle(4, 0xffdc94, 0.45 + 0.55 * progress)
       .lineBetween(origin.x, origin.y, end.x, end.y);
   }
 

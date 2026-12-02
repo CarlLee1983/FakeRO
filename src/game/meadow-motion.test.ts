@@ -69,7 +69,13 @@ test("東側刺蜂放棄追擊後逐幀繞過牆，回到補生區", () => {
     abandoned ||= Boolean(monster.returnTarget);
     if (abandoned && !monster.returnTarget) break;
 
-    const velocity = huntMonsterVelocity(hunt.ground, monster, sprite, positions.player);
+    const velocity = huntMonsterVelocity(
+      hunt.ground,
+      monster,
+      sprite,
+      positions.player,
+      frameMs / 1000,
+    );
     lastCenter = center;
     center = {
       x: center.x + (velocity.x * frameMs) / 1000,

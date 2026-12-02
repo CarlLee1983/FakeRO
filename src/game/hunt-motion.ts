@@ -34,6 +34,7 @@ export function huntMonsterVelocity(
   monster: HuntMonster,
   sprite: HuntBody,
   player: Point,
+  stepSeconds: number,
 ) {
   const { center, halfWidth, halfHeight } = sprite.body;
   const { attackPattern } = monster.kind;
@@ -44,5 +45,5 @@ export function huntMonsterVelocity(
   const waypoint = needsRoute
     ? routeWaypoint(ground.obstacles, center, monster.returnTarget ?? player, halfWidth, halfHeight)
     : player;
-  return monsterPursuit(monster, center, player, ground, waypoint);
+  return monsterPursuit(monster, center, player, ground, waypoint, stepSeconds);
 }
