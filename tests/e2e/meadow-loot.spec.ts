@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { grassRatCard, mineBlade, redPotion } from "../../src/domain/items";
-import { meadow as meadowGround, type Point } from "../../src/domain/meadow";
+import { meadow as meadowGround, type Point, thornBee } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
 import { pauseHuntClock } from "./hunt-clock";
-import { clickCanvas, clickWorldPoint, readHuntScreen } from "./hunt-screen";
+import { readHuntProbe } from "./hunt-probe";
+import { clickCanvas, clickWorldPoint } from "./hunt-screen";
 
 const save = {
   schemaVersion: 2,
@@ -37,7 +38,7 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
       return ((seed >>> 0) / 2 ** 32) * 0.08;
     };
   });
-  await page.goto("./");
+  await page.goto("./?e2e");
   await page.evaluate((data) => localStorage.setItem("fakero:save", data), JSON.stringify(save));
   await page.reload();
 
@@ -60,12 +61,20 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     await walkMeadow(meadowGround.arrival, southBank, 1200);
     await walkMeadow(southBank, eastBank, 3200);
     await walkMeadow(eastBank, farBank, 1000);
-    const { bees, player } = await readHuntScreen(page);
-    if (!player) throw new Error("找不到風車草原上的角色");
-    const [bee] = bees.sort(
-      (a, b) =>
-        Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y),
-    );
+    const {
+      monsters,
+      player: { canvas: player },
+    } = await readHuntProbe(page);
+    const [bee] = monsters
+      .filter(
+        ({ kind, onScreen, animation }) =>
+          kind === thornBee.id && onScreen && animation.key !== "death",
+      )
+      .map(({ canvas }) => canvas)
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y),
+      );
     if (!bee) throw new Error("找不到刺蜂");
     await clickCanvas(page, bee);
     await page.clock.runFor(2600);
@@ -75,18 +84,15 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
   await expect(meadow.getByText("鼠尾、草鼠卡、蜂針、短刀")).toBeVisible();
   await huntBee();
   await test.step("回城後到礦坑，讓入口外的兩隻礦甲蟲擊倒角色", async () => {
-    const { player } = await readHuntScreen(page);
-    if (!player) throw new Error("找不到風車草原上的角色");
+    const { player } = await readHuntProbe(page);
     // Head west past the drop location, then go around the southwest corner of the pillar.
-    await clickCanvas(page, { x: 90, y: player.y });
+    await clickCanvas(page, { x: 90, y: player.canvas.y });
     await page.clock.runFor(2300);
-    const midBank = await readHuntScreen(page);
-    if (!midBank.player) throw new Error("找不到風車草原上的角色");
-    await clickCanvas(page, { x: 150, y: midBank.player.y - 55 });
+    const midBank = await readHuntProbe(page);
+    await clickCanvas(page, { x: 150, y: midBank.player.canvas.y - 55 });
     await page.clock.runFor(2100);
-    const { safe } = await readHuntScreen(page);
-    if (!safe) throw new Error("找不到風車草原入口");
-    await clickCanvas(page, { x: 270, y: safe.y });
+    const { entrance } = await readHuntProbe(page);
+    await clickCanvas(page, { x: 270, y: entrance.y });
     await page.clock.runFor(1400);
     await page.getByRole("button", { name: "返回城鎮" }).click();
     await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();

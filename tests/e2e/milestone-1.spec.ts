@@ -63,7 +63,7 @@ async function startFromTown(page: Page, phone: boolean) {
       return (seed >>> 0) / 2 ** 33;
     };
   });
-  await page.goto("./");
+  await page.goto("./?e2e");
   await expect(page.getByText("Base 等級 1", { exact: true })).toBeVisible();
   await expect(page.getByText("Job 等級 1", { exact: true })).toBeVisible();
   await expect(townStat(page, "鼠尾")).toHaveText("0");

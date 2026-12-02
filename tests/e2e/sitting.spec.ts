@@ -1,9 +1,11 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
+import { grassRat } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
 import { hudPixel } from "./hud-sampler";
 import { type Move, moveBesideRat, pauseHuntClock, stickMove } from "./hunt-clock";
-import { clickCanvas, readHuntScreen } from "./hunt-screen";
+import { readHuntProbe } from "./hunt-probe";
+import { clickCanvas } from "./hunt-screen";
 
 // This point is filled at 99/100 HP and empty at 97/100 HP.
 const recoveryPixel = (page: Page, touchMode = false) => hudPixel(page, 210, touchMode ? 317 : 421);
@@ -24,7 +26,7 @@ async function enterMeadow(
       return (seed >>> 0) / 2 ** 32;
     };
   });
-  await page.goto("./");
+  await page.goto("./?e2e");
   await page.clock.runFor(100);
   await activate(page.getByRole("button", { name: "出發前往風車草原" }));
   await page.clock.runFor(100);
@@ -84,7 +86,7 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
     localStorage.setItem("fakero:save", stored);
   }, JSON.stringify(unarmed));
   await enterMeadow(page, (button) => button.click());
-  const fullHealth = (await readHuntScreen(page)).healthBar;
+  const fullHealth = (await readHuntProbe(page)).healthRatio;
   await clickCanvas(page, await moveBesideRat(page));
   await page.clock.runFor(800);
   expect(await recoveryPixel(page)).toEqual(emptyBar);
@@ -97,11 +99,14 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
   await page.clock.runFor(1350);
   const samples: number[] = [];
   for (let step = 0; step < 36; step += 1) {
-    const { rats } = await readHuntScreen(page);
-    const rat = rats.find(({ injured }) => injured);
+    const { monsters } = await readHuntProbe(page);
+    const rat = monsters.find(
+      ({ kind, injured, onScreen, animation }) =>
+        kind === grassRat.id && injured && onScreen && animation.key !== "death",
+    );
     if (rat) {
-      samples.push(rat.x);
-      if (Math.max(...samples) - rat.x > 35) break;
+      samples.push(rat.world.x);
+      if (Math.max(...samples) - rat.world.x > 35) break;
     }
     await page.clock.runFor(175);
   }
@@ -111,10 +116,10 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
   if (first === undefined || last === undefined) throw new Error("找不到受傷但仍存活的草鼠");
   expect(peak - first, `活著的草鼠持續右移追擊 ${samples}`).toBeGreaterThan(35);
   expect(peak - last, `角色停住後草鼠轉向左方的補生區 ${samples}`).toBeGreaterThan(35);
-  const beforeSitting = (await readHuntScreen(page)).healthBar;
+  const beforeSitting = (await readHuntProbe(page)).healthRatio;
   expect(beforeSitting).toBeLessThan(fullHealth);
   await sitAndRecover(page, () => page.keyboard.press("Insert"));
-  expect((await readHuntScreen(page)).healthBar).toBeGreaterThan(beforeSitting);
+  expect((await readHuntProbe(page)).healthRatio).toBeGreaterThan(beforeSitting);
 });
 
 test.describe("手機橫向", () => {

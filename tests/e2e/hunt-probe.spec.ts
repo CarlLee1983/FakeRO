@@ -4,10 +4,10 @@ import { expect, type Page, test } from "@playwright/test";
 import { meadow, type Point } from "../../src/domain/meadow";
 import { sunkenTemple } from "../../src/domain/temple";
 import { hudPixel, hudRegion } from "./hud-sampler";
-import { nearestMeadowRat, pauseHuntClock } from "./hunt-clock";
+import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
-import { clickCanvas, clickWorldPoint } from "./hunt-screen";
+import { clickCanvas, clickWorldPoint, readHuntScreen } from "./hunt-screen";
 import { seedTempleWandering } from "./temple-playthrough";
 
 function expectNear(observed: Point, drawn: Point) {
@@ -106,7 +106,15 @@ test("灰盒探針與風車草原的角色、怪物及前搖畫面一致", async
   expect(Math.abs(moving.timeMs - start.timeMs - 200)).toBeLessThan(17);
   await page.clock.runFor(1100);
 
-  const { player, rat } = await nearestMeadowRat(page);
+  const { player, rats } = await readHuntScreen(page);
+  if (!player) throw new Error("灰盒畫面沒有找到角色");
+  const [rat] = rats
+    .filter(({ y }) => y > 236 && y < 460)
+    .sort(
+      (a, b) =>
+        Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y),
+    );
+  if (!rat) throw new Error("灰盒畫面沒有找到草鼠");
   const before = await readHuntProbe(page);
   expectNear(before.player.canvas, player);
   const observed = before.monsters.find(
