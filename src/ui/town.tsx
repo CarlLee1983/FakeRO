@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { HuntGroundPreview } from "../domain/hunting-ground";
 import type { Id } from "../domain/meadow";
@@ -31,6 +32,7 @@ function Experience({
 export function Town({
   details,
   grounds,
+  shop,
   depart,
   onEquipmentChange,
   saveWarning,
@@ -39,6 +41,7 @@ export function Town({
   grounds: readonly HuntGroundPreview[];
   onEquipmentChange: EquipmentChange;
   saveWarning: string | null;
+  shop: ComponentChildren;
   depart: (groundId: Id<"hunting-ground">) => void;
 }) {
   const [showWorkbench, setShowWorkbench] = useState(false);
@@ -62,6 +65,7 @@ export function Town({
           details={details.workbench}
           onEquipmentChange={onEquipmentChange}
           saveWarning={saveWarning}
+          shop={shop}
           onBack={() => {
             restoreEntryFocus.current = true;
             setShowWorkbench(false);

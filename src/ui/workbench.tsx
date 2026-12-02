@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { EquipmentAction } from "../domain/character";
 import { energyRules } from "../domain/hunt";
@@ -147,11 +148,13 @@ function EquipmentTotals({ attack, defense }: EquipmentPreview) {
 export function Workbench({
   details,
   onBack,
+  shop,
   onEquipmentChange,
   saveWarning,
 }: {
   details: WorkbenchDetails;
   onBack: () => void;
+  shop: ComponentChildren;
   onEquipmentChange: EquipmentChange;
   saveWarning: string | null;
 }) {
@@ -159,7 +162,7 @@ export function Workbench({
   const [selectedId, select] = useState(
     () => equipped.weapon ?? equipped.armor ?? equipment[0]?.id,
   );
-  const [showInventory, setShowInventory] = useState(false);
+  const [panel, setPanel] = useState<"equipment" | "inventory" | "shop">("equipment");
   const [confirmation, setConfirmation] = useState<{
     title: string;
     equipmentId: EquipmentInstanceId;
@@ -183,17 +186,27 @@ export function Workbench({
       <div class="workbench-actions">
         <button
           type="button"
-          aria-expanded={showInventory}
-          aria-controls={showInventory ? "workbench-inventory" : undefined}
-          onClick={() => setShowInventory(!showInventory)}
+          aria-expanded={panel === "inventory"}
+          aria-controls={panel === "inventory" ? "workbench-inventory" : undefined}
+          onClick={() => setPanel(panel === "inventory" ? "equipment" : "inventory")}
         >
           背包
+        </button>
+        <button
+          type="button"
+          aria-expanded={panel === "shop"}
+          aria-controls={panel === "shop" ? "workbench-shop" : undefined}
+          onClick={() => setPanel(panel === "shop" ? "equipment" : "shop")}
+        >
+          商店
         </button>
         <button type="button" onClick={onBack}>
           返回風車鎮
         </button>
       </div>
-      {showInventory ? (
+      {panel === "shop" ? (
+        shop
+      ) : panel === "inventory" ? (
         <Inventory details={details} />
       ) : (
         <div class="workbench-grid">

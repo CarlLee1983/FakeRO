@@ -1,0 +1,134 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { createCharacter } from "../domain/character";
+import { countPotion } from "../domain/inventory";
+import { ore, ratTail } from "../domain/items";
+import { meadow } from "../domain/meadow";
+import { createCharacterSave } from "../storage/character-save";
+import { GameSession } from "./game-session";
+
+const buy = { type: "buy-red-potion" } as const;
+const sellOre = { type: "sell-item", itemId: ore.id } as const;
+const primaryKey = "fakero:save";
+const backupKey = "fakero:save-backup";
+
+function startShop() {
+  const stored = new Map<string, string>();
+  let blockedKey: string | undefined;
+  const saves = createCharacterSave(() => ({
+    getItem: (key) => stored.get(key) ?? null,
+    setItem(key, value) {
+      if (key === blockedKey) throw new Error("QuotaExceededError");
+      stored.set(key, value);
+    },
+  }));
+  const fresh = createCharacter();
+  saves.write({
+    ...fresh,
+    money: 10,
+    inventory: { ...fresh.inventory, materials: { [ore.id]: 1 } },
+  });
+  return {
+    session: new GameSession(saves),
+    reload: () => new GameSession(saves).getSnapshot().character,
+    stored,
+    blockWritesTo: (key?: string) => {
+      blockedKey = key;
+    },
+  };
+}
+
+afterEach(() => vi.useRealTimers());
+
+test("買紅藥整筆立即存檔，重新開啟有第 4 瓶和扣完的金錢", () => {
+  const { session, reload } = startShop();
+
+  expect(session.confirmTransaction(Symbol(), buy)).toEqual({ type: "bought-red-potion" });
+
+  const persisted = reload();
+  expect(persisted.money).toBe(5);
+  expect(countPotion(persisted.inventory)).toBe(4);
+  expect(session.getSnapshot().character).toEqual(persisted);
+});
+
+test("訂閱通知期間重送 A 或成交 B 後再重送 A，仍取回 A 原收據", () => {
+  const { session, reload, stored } = startShop();
+  const a = Symbol();
+  const b = Symbol();
+  let replayed: ReturnType<GameSession["confirmTransaction"]> | undefined;
+  session.subscribe(() => {
+    replayed = session.confirmTransaction(a, buy);
+  });
+
+  const receiptA = session.confirmTransaction(a, buy);
+
+  expect(replayed).toBe(receiptA);
+  expect(session.confirmTransaction(b, sellOre)).toEqual({ type: "sold-material" });
+  const afterB = new Map(stored);
+  expect(session.confirmTransaction(a, buy)).toBe(receiptA);
+  expect(stored).toEqual(afterB);
+  const persisted = reload();
+  expect(persisted.money).toBe(10);
+  expect(countPotion(persisted.inventory)).toBe(4);
+  expect(persisted.inventory.materials).toEqual({});
+});
+
+test.each([backupKey, primaryKey])("買藥後 %s 寫入失敗，重送與重試皆不會扣第二次", (failedKey) => {
+  vi.useFakeTimers();
+  const { session, reload, stored, blockWritesTo } = startShop();
+  const id = Symbol();
+  const previous = reload();
+  blockWritesTo(failedKey);
+
+  const receipt = session.confirmTransaction(id, buy);
+
+  expect(receipt).toEqual({ type: "bought-red-potion" });
+  expect(session.getSnapshot().saveFailed).toBe(true);
+  expect(session.getSnapshot().character.money).toBe(5);
+  expect(countPotion(session.getSnapshot().character.inventory)).toBe(4);
+  const afterFailure = new Map(stored);
+  expect(session.confirmTransaction(id, buy)).toBe(receipt);
+  expect(stored).toEqual(afterFailure);
+
+  session.dispatch({ type: "visibility-changed", hidden: true });
+  expect(reload()).toEqual(previous);
+  session.dispatch({ type: "visibility-changed", hidden: false });
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  session.dispatch({
+    type: "hunt-events",
+    events: [{ type: "pickup", material: ore.id, position: { x: 0, y: 0 } }],
+  });
+  blockWritesTo();
+  vi.advanceTimersByTime(2000);
+
+  expect(session.getSnapshot().saveFailed).toBe(false);
+  const latest = reload();
+  expect(latest).toEqual(session.getSnapshot().character);
+  expect(latest.money).toBe(5);
+  expect(countPotion(latest.inventory)).toBe(4);
+  expect(latest.inventory.materials[ore.id]).toBe(2);
+  expect(session.confirmTransaction(id, buy)).toBe(receipt);
+});
+
+test("不成立的確認會保留原收據，之後照最新庫存開新確認才能賣出", () => {
+  const { session, stored } = startShop();
+  const previous = session.getSnapshot().character;
+  const initial = new Map(stored);
+  const id = Symbol();
+  const sellRatTail = { type: "sell-item", itemId: ratTail.id } as const;
+  const missing = session.confirmTransaction(id, sellRatTail);
+
+  expect(missing).toEqual({ type: "missing-material" });
+  expect(session.getSnapshot().character).toBe(previous);
+  expect(stored).toEqual(initial);
+
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  session.dispatch({
+    type: "hunt-events",
+    events: [{ type: "pickup", material: ratTail.id, position: { x: 0, y: 0 } }],
+  });
+  session.dispatch({ type: "return-to-town" });
+
+  expect(session.confirmTransaction(id, sellRatTail)).toBe(missing);
+  expect(session.confirmTransaction(Symbol(), sellRatTail)).toEqual({ type: "sold-material" });
+  expect(session.getSnapshot().character.money).toBe(11);
+});
