@@ -2,9 +2,9 @@ import { followsTargetAroundObstacles } from "../domain/attack-pattern";
 import { type HuntMonster, type HuntPositions, monsterPursuit } from "../domain/hunt";
 import type { HuntGround } from "../domain/hunting-ground";
 import type { Point } from "../domain/meadow";
-import { routeWaypoint } from "./hunt-navigation";
+import { routePlayerWaypoint, routeWaypoint } from "./hunt-navigation";
 
-interface HuntBody {
+export interface HuntBody {
   readonly active: boolean;
   readonly body: {
     readonly center: Point;
@@ -46,4 +46,23 @@ export function huntMonsterVelocity(
     ? routeWaypoint(ground.obstacles, center, monster.returnTarget ?? player, halfWidth, halfHeight)
     : player;
   return monsterPursuit(monster, center, player, ground, waypoint, stepSeconds);
+}
+
+export function huntPlayerVelocity(
+  ground: HuntGround,
+  player: HuntBody,
+  destination: Point | undefined,
+  stepSeconds: number,
+): Point {
+  if (!destination || stepSeconds <= 0) return { x: 0, y: 0 };
+
+  const { center, halfWidth, halfHeight } = player.body;
+  const waypoint = routePlayerWaypoint(ground, center, destination, halfWidth, halfHeight);
+  const x = waypoint.x - center.x;
+  const y = waypoint.y - center.y;
+  const distance = Math.hypot(x, y);
+  if (distance === 0) return { x: 0, y: 0 };
+
+  const scale = Math.min(ground.playerMovementSpeed / distance, 1 / stepSeconds);
+  return { x: x * scale, y: y * scale };
 }

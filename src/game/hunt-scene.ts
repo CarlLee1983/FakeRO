@@ -8,6 +8,7 @@ import {
   type HuntEvent,
   type HuntState,
   type LootRng,
+  playerDestination,
   type Rng,
 } from "../domain/hunt";
 import { type HuntGround, isInside } from "../domain/hunting-ground";
@@ -17,11 +18,19 @@ import { abandonedMine, caveBat, mineBeetle } from "../domain/mine";
 import { templeGatekeeper, templePriest } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
-import { GatekeeperHud, HuntHud } from "./hunt-hud";
-import { huntMonsterVelocity, huntPositions } from "./hunt-motion";
-import { SpinHud } from "./spin-hud";
+import type { TouchAction } from "../session/touch-controls";
+import { HuntHotbar, hotbarAction } from "./hunt-hotbar";
+import { EnergyHud, GatekeeperHud, HuntHud } from "./hunt-hud";
+import { huntMonsterVelocity, huntPlayerVelocity, huntPositions } from "./hunt-motion";
+import {
+  curledMonsterShape,
+  groundDropRadius,
+  groundDropStrokeWidth,
+  resolveHuntPointer,
+} from "./hunt-pointer";
 import type { TouchInput } from "./touch-input";
 
+const dragThreshold = 6;
 const rng: Rng = { next: Math.random };
 const monsterTints = new Map([
   [thornBee.id, 0xf0c451],
@@ -30,8 +39,9 @@ const monsterTints = new Map([
   [templePriest.id, 0xb19ddb],
   [templeGatekeeper.id, 0xcc844d],
 ]);
-const { W, A, S, D, SPACE, Q, E, X } = Phaser.Input.Keyboard.KeyCodes;
-const heldKeys = new Set([W, A, S, D, SPACE]);
+function hasModifier(event: KeyboardEvent | PointerEvent): boolean {
+  return event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+}
 
 export const huntSceneKey = "hunt";
 
@@ -51,13 +61,17 @@ export class HuntScene extends Phaser.Scene {
   private hunt: HuntState | null = null;
   private hud!: HuntHud;
   private gatekeeperHud?: GatekeeperHud;
-  private spinHud!: SpinHud;
-  private basicPressed = false;
-  private spinPressed = false;
-  private potionPressed = false;
-  private sitPressed = false;
-  private readonly keysDown = new Set<number>();
-  private readonly direction = new Phaser.Math.Vector2();
+  private energyHud!: EnergyHud;
+  private hotbar!: HuntHotbar;
+  private destinationMarker!: Phaser.GameObjects.Graphics;
+  private lockRing!: Phaser.GameObjects.Graphics;
+  private touchMode = matchMedia("(pointer: coarse)").matches;
+  private cancelMouseCommand = false;
+  private readonly shortcuts = new Set<TouchAction>();
+  private readonly touchDirection = new Phaser.Math.Vector2();
+  private pointer?: Point;
+  private mousePress?: { origin: Point; lockTarget?: number; dragged: boolean };
+  private pointerCommand?: ReturnType<typeof resolveHuntPointer>;
 
   constructor(
     private readonly session: GameSession,
@@ -106,9 +120,10 @@ export class HuntScene extends Phaser.Scene {
     const arcadeWorld = this.physics.world;
     arcadeWorld.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.advancePhysics, this);
 
+    this.cancelMouseCommand = false;
     this.clearControls();
-    const keyboard = new AbortController();
-    const stopListening = () => keyboard.abort();
+    const controls = new AbortController();
+    const stopListening = () => controls.abort();
     this.game.events.on(Phaser.Core.Events.BLUR, this.clearControls, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, stopListening);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -122,41 +137,23 @@ export class HuntScene extends Phaser.Scene {
       this.dropLabels.clear();
       this.pickupCandidates.clear();
     });
-    // Accept input when the native event arrives. Phaser's queue can replay
-    // events received while paused when the first key is released on resume.
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (!this.sys.isActive() || event.defaultPrevented) return;
-        const { keyCode, repeat } = event;
-        if (keyCode === SPACE) event.preventDefault();
-        // OS repeats can arrive even when the original press happened during pause.
-        if (repeat) return;
-        if (heldKeys.has(keyCode)) this.keysDown.add(keyCode);
-        if (keyCode === SPACE) this.basicPressed = true;
-        if (keyCode === Q) this.spinPressed = true;
-        if (keyCode === E) this.potionPressed = true;
-        if (keyCode === X) this.sitPressed = true;
-      },
-      { signal: keyboard.signal },
-    );
-    window.addEventListener("keyup", ({ keyCode }) => this.keysDown.delete(keyCode), {
-      signal: keyboard.signal,
-    });
+    this.bindControls(controls.signal);
 
     this.drops = this.add.graphics();
     this.monsterTelegraphs = this.add.graphics().setDepth(1);
     this.monsterHealth = this.add.graphics().setDepth(2);
     this.swing = this.add.graphics().setDepth(2);
     this.spin = this.add.graphics().setDepth(2);
+    this.destinationMarker = this.add.graphics().setDepth(0.75).setAlpha(0);
+    this.lockRing = this.add.graphics().setDepth(0.75);
     this.hud = new HuntHud(this);
     const gatekeeperZone = ground.spawnZones.find(({ kind }) => kind.id === templeGatekeeper.id);
     this.gatekeeperHud = gatekeeperZone
       ? new GatekeeperHud(this, gatekeeperZone.respawnDelayMs ?? ground.respawn.delayMs)
       : undefined;
-    this.spinHud = new SpinHud(this);
-    this.spinHud.update(this.hunt);
-    this.hud.update(this.hunt, character);
+    this.energyHud = new EnergyHud(this);
+    this.hotbar = new HuntHotbar(this);
+    this.updateHud(this.hunt);
     this.cameras.main.startFollow(this.player);
     this.setAtEntrance(isInside(arrival, ground.entrance));
   }
@@ -166,23 +163,26 @@ export class HuntScene extends Phaser.Scene {
     // WORLD_STEP gives the player path for precisely the same elapsed time as this charge step.
     this.keepWanderingMonstersInZone();
     const basicAttackPressed =
-      this.touch.consume("basicAttack") ||
-      this.touch.basicAttackHeld ||
-      this.basicPressed ||
-      this.keysDown.has(SPACE);
-    const spinPressed = this.touch.consume("spinAttack") || this.spinPressed;
-    const drinkPotion = this.touch.consume("potion") || this.potionPressed;
-    const toggleSitting = this.touch.consume("toggleSitting") || this.sitPressed;
-    this.basicPressed = false;
-    this.spinPressed = false;
-    this.potionPressed = false;
-    this.sitPressed = false;
-    this.direction
-      .set(
-        this.touch.movement.x + Number(this.keysDown.has(D)) - Number(this.keysDown.has(A)),
-        this.touch.movement.y + Number(this.keysDown.has(S)) - Number(this.keysDown.has(W)),
-      )
-      .limit(1);
+      this.touchMode && (this.touch.consume("basicAttack") || this.touch.basicAttackHeld);
+    const spinPressed = this.consumeShortcut("spinAttack");
+    const drinkPotion = this.consumeShortcut("potion");
+    const toggleSitting = this.consumeShortcut("toggleSitting");
+    this.shortcuts.clear();
+    const cancelMouseCommand = this.cancelMouseCommand;
+    this.cancelMouseCommand = false;
+    const command = this.pointerCommand;
+    this.pointerCommand = undefined;
+    if (command) {
+      if ("lockTarget" in command) this.destinationMarker.setAlpha(0);
+      else this.showDestination(command.moveTo);
+    }
+    const desktopIntent =
+      command ??
+      (this.isFollowingGround() && this.pointer && !this.hotbar.contains(this.pointer)
+        ? this.resolvePointer(this.pointer, "follow")
+        : undefined);
+    const { x, y } = this.touch.movement;
+    const direction = this.touchDirection.set(x, y).limit(1);
     const { ground } = this.hunt;
     const positions = huntPositions(this.player, this.monsterBodies);
     const { player } = positions;
@@ -213,7 +213,9 @@ export class HuntScene extends Phaser.Scene {
           ),
         },
         intent: {
-          movement: { x: this.direction.x, y: this.direction.y },
+          ...desktopIntent,
+          cancelMouseCommand,
+          movement: this.touchMode ? { x: direction.x, y: direction.y } : undefined,
           basicAttack: basicAttackPressed,
           spinAttack: spinPressed,
           potion: drinkPotion,
@@ -225,14 +227,25 @@ export class HuntScene extends Phaser.Scene {
     );
     const hunt = result.state;
     this.hunt = hunt;
-    this.player.setVelocity(
-      result.movement.x * ground.playerMovementSpeed,
-      result.movement.y * ground.playerMovementSpeed,
-    );
     for (const [target, stop] of result.monsterMoves) {
       // Reset also stops velocity and synchronizes the sprite and Arcade body.
       this.monsterBodies.get(target)?.body.reset(stop.x, stop.y);
     }
+    const velocity = this.touchMode
+      ? {
+          x: result.movement.x * ground.playerMovementSpeed,
+          y: result.movement.y * ground.playerMovementSpeed,
+        }
+      : huntPlayerVelocity(
+          ground,
+          this.player,
+          playerDestination(
+            hunt,
+            result.monsterMoves.size ? huntPositions(this.player, this.monsterBodies) : positions,
+          ),
+          dtSeconds,
+        );
+    this.player.setVelocity(velocity.x, velocity.y);
     for (const event of result.events) {
       this.showHuntEvent(event);
     }
@@ -304,8 +317,16 @@ export class HuntScene extends Phaser.Scene {
             phase === "windup" ? 1 - remainingMs / windupMs : undefined,
           );
           if (curling) {
-            this.monsterTelegraphs.fillStyle(0x563667).fillEllipse(body.x, body.y, 18, 14);
-            this.monsterTelegraphs.lineStyle(2, 0xc7a1dd).strokeEllipse(body.x, body.y, 17, 13);
+            this.monsterTelegraphs
+              .fillStyle(0x563667)
+              .fillEllipse(body.x, body.y, curledMonsterShape.width, curledMonsterShape.height)
+              .lineStyle(curledMonsterShape.strokeWidth, 0xc7a1dd)
+              .strokeEllipse(
+                body.x,
+                body.y,
+                curledMonsterShape.outlineWidth,
+                curledMonsterShape.outlineHeight,
+              );
           }
         }
         if (monster.kind.id === templeGatekeeper.id) continue;
@@ -315,22 +336,228 @@ export class HuntScene extends Phaser.Scene {
           .fillRect(body.x - 13, body.y - 17, 26 * (monster.health / monster.kind.health), 4);
       }
     }
+    this.drawPointerFeedback(hunt.lockTarget);
     this.gatekeeperHud?.update(
       hunt.monsters.find(({ kind }) => kind.id === templeGatekeeper.id),
       this.player.body.center.y,
     );
-    this.hud.update(hunt, this.session.getSnapshot().character);
-    this.spinHud.update(hunt);
+    this.updateHud(hunt);
+  }
+
+  private updateHud(hunt: HuntState): void {
+    this.hud.update(hunt, this.session.getSnapshot().character, this.touchMode);
+    this.energyHud.update(hunt, this.touchMode);
+    this.hotbar.setVisible(!this.touchMode);
+    if (!this.touchMode) this.hotbar.update(hunt);
+  }
+
+  setTouchMode(touchMode: boolean): void {
+    if (this.touchMode === touchMode) return;
+    this.touchMode = touchMode;
+    if (!this.hunt) return;
+    this.clearControls();
+    if (touchMode) {
+      this.cancelMouseCommand = true;
+      this.destinationMarker.setAlpha(0);
+      this.lockRing.clear();
+    }
+    this.updateHud(this.hunt);
   }
 
   clearControls(): void {
-    this.basicPressed = false;
-    this.spinPressed = false;
-    this.potionPressed = false;
-    this.sitPressed = false;
-    this.keysDown.clear();
+    this.pointerCommand = undefined;
+    this.clearPointer();
+    this.shortcuts.clear();
     this.touch.reset();
     this.player.body?.stop();
+  }
+
+  private consumeShortcut(action: TouchAction): boolean {
+    return (this.touchMode && this.touch.consume(action)) || this.shortcuts.has(action);
+  }
+
+  private bindControls(signal: AbortSignal): void {
+    // Check scene state as each native event arrives so paused input cannot replay on resume.
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (!this.sys.isActive() || event.defaultPrevented || hasModifier(event)) return;
+        if (this.touchMode) {
+          // Preserve the existing keyboard shortcut alongside the touch controls.
+          if (event.code === "KeyQ" && !event.repeat) this.shortcuts.add("spinAttack");
+          return;
+        }
+        const { key } = event;
+        if (key !== "Insert" && !/^F[1-9]$/.test(key)) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        const action = key === "Insert" ? "toggleSitting" : hotbarAction(Number(key.slice(1)) - 1);
+        if (action) this.shortcuts.add(action);
+      },
+      { signal },
+    );
+
+    const { canvas } = this.game;
+    canvas.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (
+          !this.sys.isActive() ||
+          this.touchMode ||
+          event.pointerType !== "mouse" ||
+          event.button !== 0 ||
+          event.defaultPrevented ||
+          hasModifier(event)
+        )
+          return;
+
+        const point = this.toCanvasPoint(event);
+        this.pointer = point;
+        if (this.hotbar.contains(point)) {
+          const action = this.hotbar.actionAt(point);
+          if (action) this.shortcuts.add(action);
+          return;
+        }
+        const intent = this.resolvePointer(point, "click");
+        if (!intent) return;
+        this.mousePress = {
+          lockTarget: "lockTarget" in intent ? intent.lockTarget : undefined,
+          origin: { x: event.clientX, y: event.clientY },
+          dragged: false,
+        };
+        if ("moveTo" in intent) this.pointerCommand = intent;
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      "pointermove",
+      (event) => {
+        if (!this.sys.isActive() || this.touchMode || event.pointerType !== "mouse") return;
+        this.pointer = this.toCanvasPoint(event);
+        if (!(event.buttons & 1) || hasModifier(event)) {
+          this.mousePress = undefined;
+        } else if (
+          this.mousePress &&
+          !this.mousePress.dragged &&
+          this.hasPointerDragged(event, this.mousePress)
+        ) {
+          if (this.mousePress.lockTarget !== undefined && !this.hotbar.contains(this.pointer)) {
+            this.pointerCommand = this.resolvePointer(this.pointer, "follow");
+          }
+          this.mousePress.dragged = true;
+        }
+      },
+      { signal },
+    );
+    canvas.addEventListener("pointerleave", () => this.clearPointer(), { signal });
+    window.addEventListener(
+      "pointerup",
+      (event) => {
+        if (event.button !== 0 || event.pointerType !== "mouse") return;
+        const press = this.mousePress;
+        this.mousePress = undefined;
+        if (
+          !press ||
+          !this.sys.isActive() ||
+          this.touchMode ||
+          event.target !== canvas ||
+          event.defaultPrevented ||
+          hasModifier(event)
+        )
+          return;
+
+        const point = this.toCanvasPoint(event);
+        if (this.hotbar.contains(point)) return;
+        if (press.dragged || this.hasPointerDragged(event, press)) {
+          this.pointerCommand = this.resolvePointer(point, "follow");
+        } else if (press.lockTarget !== undefined) {
+          this.pointerCommand = { lockTarget: press.lockTarget };
+        }
+      },
+      { signal },
+    );
+    window.addEventListener(
+      "pointercancel",
+      ({ pointerType }) => {
+        if (pointerType !== "mouse") return;
+        this.pointerCommand = undefined;
+        this.clearPointer();
+      },
+      { signal },
+    );
+  }
+
+  private hasPointerDragged(
+    { clientX, clientY }: PointerEvent,
+    press: { origin: Point; lockTarget?: number },
+  ): boolean {
+    const distance = Math.hypot(clientX - press.origin.x, clientY - press.origin.y);
+    return press.lockTarget === undefined ? distance > 0 : distance >= dragThreshold;
+  }
+
+  private isFollowingGround(): boolean {
+    const press = this.mousePress;
+    return press !== undefined && (press.lockTarget === undefined || press.dragged);
+  }
+
+  private toCanvasPoint({ pageX, pageY }: PointerEvent): Point {
+    return { x: this.scale.transformX(pageX), y: this.scale.transformY(pageY) };
+  }
+
+  private resolvePointer(point: Point, mode: "click" | "follow") {
+    if (!this.hunt) return undefined;
+    const worldPoint = this.cameras.main.getWorldPoint(point.x, point.y);
+    return resolveHuntPointer(
+      this.hunt.ground,
+      this.player,
+      this.monsterBodies,
+      worldPoint,
+      mode,
+      this.pickupCandidates,
+    );
+  }
+
+  private clearPointer(): void {
+    this.pointer = undefined;
+    this.mousePress = undefined;
+    this.game.canvas.style.cursor = "";
+  }
+
+  private showDestination({ x, y }: Point): void {
+    const marker = this.destinationMarker;
+    this.tweens.killTweensOf(marker);
+    marker
+      .clear()
+      .setPosition(x, y)
+      .setAlpha(1)
+      .lineStyle(2, 0xffedb0)
+      .strokeEllipse(0, 0, 19, 11)
+      .fillStyle(0xffedb0)
+      .fillCircle(0, 0, 2);
+    this.tweens.add({ targets: marker, alpha: 0, duration: 500 });
+  }
+
+  private drawPointerFeedback(lockTarget: number | undefined): void {
+    this.lockRing.clear();
+    const locked = lockTarget === undefined ? undefined : this.monsterBodies.get(lockTarget);
+    if (locked?.active) {
+      const { x, y, displayWidth, displayHeight } = locked;
+      this.lockRing
+        .lineStyle(3, 0x5d2428)
+        .strokeEllipse(x, y + displayHeight / 2, displayWidth + 13, 15)
+        .lineStyle(2, 0xffc080)
+        .strokeEllipse(x, y + displayHeight / 2, displayWidth + 9, 11);
+    }
+    if (!this.pointer) return;
+    const { pointer, hotbar } = this;
+    let cursor = "";
+    if (hotbar.contains(pointer)) {
+      if (hotbar.actionAt(pointer)) cursor = "pointer";
+    } else if (!this.isFollowingGround()) {
+      const hover = this.resolvePointer(pointer, "click");
+      if (hover && "lockTarget" in hover) cursor = "crosshair";
+    }
+    this.game.canvas.style.cursor = cursor;
   }
 
   private keepWanderingMonstersInZone(): void {
@@ -474,14 +701,14 @@ export class HuntScene extends Phaser.Scene {
     }
 
     const labelCount = new Map<string, number>();
-    this.drops.clear().lineStyle(2, 0x493920);
+    this.drops.clear().lineStyle(groundDropStrokeWidth, 0x493920);
     for (const drop of drops) {
       const {
         item,
         position: { x, y },
       } = drop;
       const rare = isRareDrop(item);
-      const size = rare ? 9 : 6;
+      const size = groundDropRadius(item);
       this.drops
         .fillStyle(rare ? 0xe9bdff : 0xffd165)
         .fillCircle(x, y, size)

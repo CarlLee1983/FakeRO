@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { keyboardMove, pauseHuntClock } from "./hunt-clock";
+import { pauseHuntClock } from "./hunt-clock";
+import { clickCanvas } from "./hunt-screen";
 
 test("新角色可從城鎮選廢棄礦坑，自南側安全區入場並原路回城", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
@@ -17,16 +18,19 @@ test("新角色可從城鎮選廢棄礦坑，自南側安全區入場並原路�
   const returnButton = page.getByRole("button", { name: "返回城鎮" });
   await expect(returnButton).toBeVisible();
 
-  const move = keyboardMove(page, (ms) => page.clock.runFor(ms));
-  await move({ x: 0, y: -1, ms: 550 });
+  await clickCanvas(page, { x: 480, y: 310 });
+  await page.clock.runFor(550);
   await expect(returnButton).toBeHidden();
-  await move({ x: 0, y: 1, ms: 550 });
+  await clickCanvas(page, { x: 480, y: 420 });
+  await page.clock.runFor(550);
   await expect(returnButton).toBeVisible();
   await returnButton.click();
   await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
 });
 
 test.describe("礦甲蟲的物理接觸", () => {
+  test.use({ hasTouch: true });
+
   test.beforeEach(async ({ page }) => {
     const entry = fileURLToPath(new URL("./fixtures/mine-charge.ts", import.meta.url));
     const bundle = execFileSync("bun", ["build", entry, "--target=browser"], {
@@ -54,8 +58,7 @@ test.describe("礦甲蟲的物理接觸", () => {
       await page.goto(`./mine-fixture.html${example.suffix}`);
       await expect(canvas).toHaveAttribute("data-beetle-x", "495");
       await expect(canvas).toHaveAttribute("data-beetle-y", "605");
-      await page.keyboard.press("Space");
-      await page.getByRole("button", { name: "前搖" }).click();
+      await page.getByRole("button", { name: "前搖" }).tap();
       await expect(canvas).toHaveAttribute("data-health", "生命 100 / 100");
       await expect(canvas).toHaveAttribute("data-beetle-x", "495");
 
@@ -79,8 +82,7 @@ test.describe("礦甲蟲的物理接觸", () => {
     ]) {
       await page.goto(`./mine-fixture.html?crossing=${example.crossing}`);
       await expect(canvas).toHaveAttribute("data-beetle-x", "800");
-      await page.keyboard.press("Space");
-      await page.getByRole("button", { name: "前搖" }).click();
+      await page.getByRole("button", { name: "前搖" }).tap();
       await expect(canvas).toHaveAttribute("data-beetle-x", "800");
       await page.getByRole("button", { name: "結算" }).click();
       await expect(canvas).toHaveAttribute("data-health", example.health);
@@ -96,8 +98,7 @@ test.describe("礦甲蟲的物理接觸", () => {
     ]) {
       await page.goto(`./mine-fixture.html?crossing=${example.crossing}`);
       await expect(canvas).toHaveAttribute("data-beetle-x", "780");
-      await page.keyboard.press("Space");
-      await page.getByRole("button", { name: "前搖" }).click();
+      await page.getByRole("button", { name: "前搖" }).tap();
       await expect(canvas).toHaveAttribute("data-beetle-x", "780");
       await page.getByRole("button", { name: "結算" }).click();
       await expect(canvas).toHaveAttribute("data-player-y", "733");

@@ -155,6 +155,7 @@ button:focus-visible {
 
 .hunt-label {
   display: grid;
+  max-inline-size: 39%;
   gap: 0.15rem;
   padding: 0.5rem 0.75rem;
   background: #16251ddd;
@@ -228,10 +229,6 @@ button:focus-visible {
   gap: 0.5rem;
 }
 
-.touch-controls {
-  display: none;
-}
-
 .pause-menu {
   max-inline-size: calc(100% - 2rem);
   padding: 1.5rem;
@@ -293,65 +290,53 @@ button:focus-visible {
   font-weight: 700;
 }
 
-@media (any-pointer: coarse) and (orientation: portrait) {
-  .pause-menu {
-    display: none;
-  }
+.hunt-controls:where([data-touch-mode]) button,
+.pause-menu:where([data-touch-mode]) button {
+  min-block-size: 44px;
 }
 
-@media (any-pointer: coarse) and (orientation: landscape) {
-  .hunt-label span {
-    display: none;
-  }
+.touch-controls {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  padding: 0.65rem;
+  pointer-events: none;
+}
 
-  .hunt-menu-buttons button,
-  .pause-menu button {
-    min-block-size: 44px;
-  }
+.touch-controls button {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 
-  .touch-controls {
-    position: absolute;
-    inset: auto 0 0;
-    display: flex;
-    align-items: end;
-    justify-content: space-between;
-    padding: 0.65rem;
-    pointer-events: none;
-  }
+.touch-stick {
+  display: grid;
+  place-items: center;
+  inline-size: 4.5rem;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  background: #16251ddd;
+}
 
-  .touch-controls button {
-    min-block-size: 44px;
-    min-inline-size: 44px;
-    pointer-events: auto;
-    touch-action: none;
-    -webkit-user-select: none;
-    user-select: none;
-  }
+.touch-stick:hover {
+  background: #16251ddd;
+}
 
-  .touch-stick {
-    display: grid;
-    place-items: center;
-    inline-size: 4.5rem;
-    aspect-ratio: 1;
-    padding: 0;
-    border-radius: 50%;
-    background: #16251ddd;
-  }
+.touch-stick span {
+  inline-size: 50%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ebd4a0;
+}
 
-  .touch-stick:hover {
-    background: #16251ddd;
-  }
-
-  .touch-stick span {
-    inline-size: 50%;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: #ebd4a0;
-  }
-
-  .touch-actions button {
-    padding-inline: 0.6rem;
-  }
+.touch-actions button {
+  padding-inline: 0.6rem;
 }
 
 .workbench {
@@ -576,8 +561,6 @@ button:focus-visible {
   }
 }
 
-@media (any-pointer: coarse) and (orientation: portrait) {
-  .codex:modal {
-    display: none;
-  }
+[hidden] .codex:modal {
+  display: none;
 }

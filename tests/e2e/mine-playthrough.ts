@@ -4,8 +4,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { grassRatCard, mineBlade, oldBlade, ore, redPotion } from "../../src/domain/items";
 import type { Point } from "../../src/domain/meadow";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
-import { keyboardMove, type Move, pauseHuntClock } from "./hunt-clock";
-import { readHuntScreen } from "./hunt-screen";
+import { type Move, pauseHuntClock } from "./hunt-clock";
+import { clickCanvas, readHuntScreen } from "./hunt-screen";
 
 export const initialMineSave = {
   schemaVersion: 2,
@@ -77,14 +77,82 @@ export interface MineControls {
   readonly attack: () => Promise<void>;
 }
 
-export function mineKeyboard(page: Page): MineControls {
+export async function huntMineBeetleWithMouse(page: Page) {
+  const advance = (ms: number) => page.clock.runFor(ms);
+  const entrance = page.getByRole("button", { name: "返回城鎮" });
+  const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀" });
+  const startedAt = await page.evaluate(() => performance.now());
+  await advance(100);
+  await expect(entrance).toBeVisible();
+  const initial = await readHuntScreen(page);
+  if (!initial.player) throw new Error("找不到入口角色");
+  const nearest = (player: Point, beetles: readonly Point[]) =>
+    [...beetles].sort((left, right) => distance(player, left) - distance(player, right))[0];
+  const target = nearest(initial.player, initial.beetles);
+  if (!target) throw new Error("找不到南側礦甲蟲");
+  await clickCanvas(page, target);
+
+  let windup = await readHuntScreen(page);
+  for (let tick = 0; tick < 24 && !windup.arrow; tick += 1) {
+    await advance(80);
+    windup = await readHuntScreen(page);
+  }
+  const curled = windup.beetles.find((beetle) => beetle.curled);
+  const player = windup.player;
+  if (!windup.arrow || !player || !curled) throw new Error("礦甲蟲尚未亮出前搖方向");
+
+  const gap = distance(player, curled);
+  const sideways = { x: ((player.y - curled.y) * 92) / gap, y: ((curled.x - player.x) * 92) / gap };
+  await clickCanvas(page, { x: player.x + sideways.x, y: player.y + sideways.y });
+  await advance(1250);
+  const aftermath = await readHuntScreen(page);
+  expect(windup.healthBar, "前搖時生命條可見").toBeGreaterThan(0);
+  expect(aftermath.healthBar, "點地面側移避開直衝").toBe(windup.healthBar);
+  // Only the beetle that charged toward the entrance has crossed south of its spawn zone.
+  const [charged] = [...aftermath.beetles].sort((a, b) => b.y - a.y);
+  if (!charged || charged.curled) {
+    throw new Error(`找不到衝鋒後的礦甲蟲 ${JSON.stringify(aftermath)}`);
+  }
+  await clickCanvas(page, charged);
+
+  // Watch the final hits one frame at a time so the automatic pickup cannot hide the drop.
+  await advance(2300);
+  let loot = await readHuntScreen(page);
+  for (let frame = 0; frame < 86 && !loot.drop; frame += 1) {
+    await advance(16);
+    loot = await readHuntScreen(page);
+  }
+  if (!loot.drop || !loot.player || !loot.safe) {
+    throw new Error(`找不到尚未拾取的礦刀 ${JSON.stringify(loot)}`);
+  }
+  await expect(pickup).toBeHidden();
+  await clickCanvas(page, loot.drop);
+  await advance(125);
+  const afterPickup = await readHuntScreen(page);
+  if (!afterPickup.safe) throw new Error("找不到拾取後的南側入口");
+  // The camera tracks x here, so the entrance shifting in the opposite direction shows movement.
+  const approachDistance = Math.max(
+    axis(loot.drop.x - loot.player.x) * (loot.safe.x - afterPickup.safe.x),
+    axis(loot.drop.y - loot.player.y) * (loot.safe.y - afterPickup.safe.y),
+  );
+  expect(approachDistance, "玩家朝地面礦刀移動").toBeGreaterThan(4);
+  await expect(pickup).toHaveText("拾取稀有物品 礦刀");
+  const pickedUpAt = await page.evaluate(() => performance.now());
+
+  await clickCanvas(page, afterPickup.safe);
+  await advance(1900);
+  await expect(entrance).toBeVisible();
+  const returnedAt = await page.evaluate(() => performance.now());
+  const { healthBar } = await readHuntScreen(page);
   return {
-    move: keyboardMove(page, (ms) => page.clock.runFor(ms)),
-    attack: () => page.keyboard.press("Space"),
+    approachDistance,
+    pickupMs: pickedUpAt - startedAt,
+    returnMs: returnedAt - startedAt,
+    remainingHealthPercent: Math.round((healthBar / initial.healthBar) * 100),
   };
 }
 
-export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) {
+export async function huntMineBeetle(page: Page, controls: MineControls) {
   const { move, attack } = controls;
   const advance = (ms: number) => page.clock.runFor(ms);
   const entrance = page.getByRole("button", { name: "返回城鎮" });

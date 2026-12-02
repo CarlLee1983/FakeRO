@@ -5,8 +5,11 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import type { Point } from "../../src/domain/meadow";
+import { sunkenTemple } from "../../src/domain/temple";
 import { hudPixel } from "./hud-sampler";
-import { keyboardMove, type Move, stickMove, stickRadius } from "./hunt-clock";
+import { type Move, stickMove, stickRadius } from "./hunt-clock";
+import { clickCanvas, clickWorldPoint, readHuntScreen } from "./hunt-screen";
 
 async function center(button: Locator, id: number) {
   const box = await button.boundingBox();
@@ -14,24 +17,8 @@ async function center(button: Locator, id: number) {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), id };
 }
 
-export async function templeControls(page: Page, context: BrowserContext, mobile: boolean) {
+export async function templeTouchControls(page: Page, context: BrowserContext) {
   const advance = (ms: number) => page.clock.runFor(ms);
-  if (!mobile) {
-    return {
-      move: keyboardMove(page, advance),
-      attack: async (ms: number) => {
-        await page.keyboard.down("Space");
-        try {
-          await advance(ms);
-        } finally {
-          await page.keyboard.up("Space");
-        }
-      },
-      spin: () => page.keyboard.press("q"),
-      potion: () => page.keyboard.press("e"),
-    };
-  }
-
   const touch = await context.newCDPSession(page);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const stick = button("移動搖桿");
@@ -56,9 +43,47 @@ export async function templeControls(page: Page, context: BrowserContext, mobile
   };
 }
 
-type Controls = Awaited<ReturnType<typeof templeControls>>;
+type TouchControls = Awaited<ReturnType<typeof templeTouchControls>>;
 
-async function readSouthwest(page: Page) {
+export async function seedTempleWandering(page: Page) {
+  await page.addInitScript(() => {
+    let seed = 1;
+    Math.random = () => {
+      seed = Math.imul(seed, 1664525) + 1013904223;
+      return (seed >>> 0) / 2 ** 32;
+    };
+  });
+}
+
+export function walkTempleFrom(page: Page, start: Point = sunkenTemple.arrival) {
+  let at = start;
+  return async (destination: Point) => {
+    const distance = Math.hypot(destination.x - at.x, destination.y - at.y);
+    await clickWorldPoint(page, sunkenTemple, at, destination);
+    await page.clock.runFor(Math.ceil((distance / sunkenTemple.playerMovementSpeed) * 1000) + 100);
+    at = destination;
+  };
+}
+
+export async function lockGatekeeper(page: Page) {
+  const { gatekeepers } = await readHuntScreen(page);
+  const [gatekeeper] = gatekeepers;
+  if (!gatekeeper) throw new Error("找不到守門者");
+  await clickCanvas(page, gatekeeper);
+}
+
+export async function walkInsideTempleHall(page: Page, destination: Point) {
+  const { partition } = await readTempleScreen(page);
+  if (!partition) throw new Error("找不到守門者廳門口");
+  // The west partition's visible inner corner is at world (692, 368).
+  await clickCanvas(page, {
+    x: partition.x + destination.x - 692,
+    y: partition.y + destination.y - 368,
+  });
+  await page.clock.runFor(1500);
+}
+
+async function readTempleScreen(page: Page) {
   const image = await page.locator("canvas").screenshot({ scale: "css" });
   return page.evaluate(async (png) => {
     const bitmap = await createImageBitmap(
@@ -72,6 +97,24 @@ async function readSouthwest(page: Page) {
     const { data } = context.getImageData(0, 0, width, height);
     const sx = width / 960;
     const sy = height / 540;
+
+    function isPillar(x: number, y: number) {
+      const offset = (y * width + x) * 4;
+      return data[offset] === 69 && data[offset + 1] === 96 && data[offset + 2] === 71;
+    }
+
+    // A long horizontal run distinguishes the west partition from the smaller pillars.
+    function westPartition() {
+      for (let y = Math.floor(220 * sy); y < Math.floor(390 * sy); y += 1) {
+        let run = 0;
+        for (let x = Math.floor(80 * sx); x < Math.floor(480 * sx); x += 1) {
+          if (isPillar(x, y)) run += 1;
+          else if (run < 100 * sx) run = 0;
+          else return { x: x / sx, y: y / sy };
+        }
+      }
+      return undefined;
+    }
 
     function sprite(
       matches: (red: number, green: number, blue: number) => boolean,
@@ -106,8 +149,7 @@ async function readSouthwest(page: Page) {
     // world (560, 860) gives a stationary reference for vertical camera motion.
     let pillarBottom = 0;
     for (let y = 0; y < height; y += 1) {
-      const offset = (y * width + Math.floor(560 * sx)) * 4;
-      if (data[offset] === 69 && data[offset + 1] === 96 && data[offset + 2] === 71) {
+      if (isPillar(Math.floor(560 * sx), y)) {
         pillarBottom = y / sy;
       }
     }
@@ -125,6 +167,7 @@ async function readSouthwest(page: Page) {
     return {
       player,
       priest,
+      partition: westPartition(),
       playerWorldY: player && pillarBottom ? player.y + 860 - pillarCenter : undefined,
     };
   }, image.toString("base64"));
@@ -134,7 +177,7 @@ function direction(delta: number): -1 | 0 | 1 {
   return delta < -7 ? -1 : delta > 7 ? 1 : 0;
 }
 
-export async function huntTemple(page: Page, controls: Controls, info: TestInfo) {
+async function huntTempleWithTouch(page: Page, controls: TouchControls, info: TestInfo) {
   const { move, attack, spin, potion } = controls;
   const advance = (ms: number) => page.clock.runFor(ms);
   const home = page.getByRole("button", { name: "返回城鎮", exact: true });
@@ -152,7 +195,7 @@ export async function huntTemple(page: Page, controls: Controls, info: TestInfo)
 
   const card = pickup("潮祭卡");
   for (let step = 0; step < 22 && !(await card.isVisible()); step += 1) {
-    const frame = await readSouthwest(page);
+    const frame = await readTempleScreen(page);
     if (!frame.priest || !frame.player) {
       // Move the southwest zone out from behind the HUD. Brief flashes can
       // obscure either sprite, so hold this position once the zone is visible.
@@ -180,7 +223,7 @@ export async function huntTemple(page: Page, controls: Controls, info: TestInfo)
 
   // Use the south wall to recover a known y before lining up with the gate from the west wing.
   await move({ x: 0, y: 1, ms: 1640 });
-  const { player } = await readSouthwest(page);
+  const { player } = await readTempleScreen(page);
   if (!player) throw new Error("找不到南牆旁的角色");
   await move({ x: 1, y: 0, ms: Math.round(((800 - player.x) / 220) * 1000) });
   await move({ x: 0, y: -1, ms: 3920 });
@@ -209,4 +252,80 @@ export async function huntTemple(page: Page, controls: Controls, info: TestInfo)
   // Return south through the central opening and down the main aisle.
   await move({ x: 0, y: 1, ms: 3850 });
   await expect(home).toBeVisible();
+}
+
+async function huntTempleWithMouse(page: Page, info: TestInfo) {
+  const advance = (ms: number) => page.clock.runFor(ms);
+  const home = page.getByRole("button", { name: "返回城鎮", exact: true });
+  const pickup = (item: string) =>
+    page.getByRole("status").getByText(`拾取稀有物品 ${item}`, { exact: true });
+  const capture = (state: string) =>
+    page.screenshot({ path: info.outputPath(`${state}.png`), scale: "css" });
+
+  await advance(100);
+  await expect(home).toBeVisible();
+  const walkFromEntrance = walkTempleFrom(page);
+  // Stay south of the lower pillar on the way to the southwest priest.
+  await walkFromEntrance({ x: 350, y: 1080 });
+  await walkFromEntrance({ x: 350, y: 945 });
+  await expect(home).toBeHidden();
+
+  const card = pickup("潮祭卡");
+  const { priest } = await readTempleScreen(page);
+  if (!priest) throw new Error("找不到西南祭司");
+  await clickCanvas(page, priest);
+  await advance(2500);
+  await expect(card).toBeVisible({ timeout: 1500 });
+  await capture("01-priest-pickup");
+
+  const { player, playerWorldY } = await readTempleScreen(page);
+  if (!player || playerWorldY === undefined) throw new Error("找不到祭司旁的角色");
+  const walk = walkTempleFrom(page, { x: player.x, y: playerWorldY });
+  // Keep to the south wall while crossing back to the main aisle.
+  await walk({ x: player.x, y: 1050 });
+  await walk({ x: 800, y: 1050 });
+  // Stop between the tide guard zones so the ground clicks stay clear of wandering guards.
+  await walk({ x: 800, y: 935 });
+  await walk({ x: 800, y: 745 });
+  await walk({ x: 800, y: 555 });
+  await walk({ x: 800, y: 330 });
+
+  // Break the first beam behind the west pillar before locking on.
+  expect(await hudPixel(page, 480, 42)).toEqual([224, 90, 78, 255]);
+  await walk({ x: 570, y: 330 });
+  await walk({ x: 570, y: 240 });
+  await capture("02-gatekeeper-hall");
+  await walk({ x: 570, y: 295 });
+  await walk({ x: 775, y: 295 });
+  await lockGatekeeper(page);
+
+  const blade = pickup("潮紋刀");
+  for (let round = 0; round < 6 && !(await blade.isVisible()); round += 1) {
+    await page.keyboard.press("F1");
+    await advance(1550);
+    if (await blade.isVisible()) break;
+    await page.keyboard.press("F2");
+    await advance(450);
+  }
+  await expect(blade).toBeVisible({ timeout: 1500 });
+  await capture("03-gatekeeper-pickup");
+
+  await walkInsideTempleHall(page, { x: 800, y: 384 });
+  const walkHome = walkTempleFrom(page, { x: 800, y: 384 });
+  // Keep the next point above the shortcuts while the camera follows south.
+  await walkHome({ x: 800, y: 555 });
+  await walkHome({ x: 800, y: 745 });
+  await walkHome({ x: 800, y: 935 });
+  await walkHome({ x: 800, y: 1060 });
+  await expect(home).toBeVisible();
+}
+
+export async function huntTemple(
+  page: Page,
+  context: BrowserContext,
+  mobile: boolean,
+  info: TestInfo,
+) {
+  if (mobile) await huntTempleWithTouch(page, await templeTouchControls(page, context), info);
+  else await huntTempleWithMouse(page, info);
 }

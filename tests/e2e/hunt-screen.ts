@@ -1,5 +1,34 @@
 import type { Page } from "@playwright/test";
+import type { HuntGround } from "../../src/domain/hunting-ground";
 import type { Point } from "../../src/domain/meadow";
+
+import { hudRegion } from "./hud-sampler";
+
+export async function pointOnCanvas(page: Page, { x, y }: Point): Promise<Point> {
+  const point = await hudRegion(page, x, y);
+  return { x: point.x, y: point.y };
+}
+
+export async function clickCanvas(page: Page, at: Point) {
+  const { x, y } = await pointOnCanvas(page, at);
+  await page.mouse.click(x, y);
+}
+
+export function clickWorldPoint(
+  page: Page,
+  { world }: Pick<HuntGround, "world">,
+  player: Point,
+  destination: Point,
+) {
+  // The camera follows the player until its view reaches the map bounds.
+  const left = Math.max(0, Math.min(player.x - 480, world.width - 960));
+  const top = Math.max(0, Math.min(player.y - 270, world.height - 540));
+  const point = { x: destination.x - left, y: destination.y - top };
+  if (point.x < 0 || point.x >= 960 || point.y < 0 || point.y >= 540) {
+    throw new Error(`目的地不在畫面內：${JSON.stringify({ player, destination, point })}`);
+  }
+  return clickCanvas(page, point);
+}
 
 export interface MonsterOnScreen extends Point {
   readonly curled: boolean;
@@ -20,7 +49,10 @@ export async function readHuntScreen(page: Page) {
       const { data } = context.getImageData(0, 0, width, height);
       const sx = width / 960;
       const sy = height / 540;
-      const tracks = [0xffedb0, 0x8857ab, 0x563667, 0x31574a, 0xe9bdff, 0xffc64b, 0xb4594b];
+      const tracks = [
+        0xffedb0, 0x8857ab, 0x563667, 0x31574a, 0xe9bdff, 0xffc64b, 0xb4594b, 0x66bdb5, 0xcc844d,
+        0xf0c451, 0x456047,
+      ];
       const masks = new Uint8Array(width * height);
 
       function color(pixel: number) {
@@ -118,6 +150,10 @@ export async function readHuntScreen(page: Page) {
         drops = [],
         arrows = [],
         rats = [],
+        bats = [],
+        gatekeepers = [],
+        bees = [],
+        pillars = [],
       ] = shapes;
       const player =
         characters.find(({ w, h }) => w > 23 && w < 30 && h > 23 && h < 30) ?? trackedPlayer();
@@ -154,6 +190,14 @@ export async function readHuntScreen(page: Page) {
         rats: rats
           .filter(({ w, h }) => w > 10 && w <= 24 && h > 10 && h <= 20)
           .map((point) => onScreen(point, false, 7)),
+        bats: bats
+          .filter(({ w, h }) => w > 10 && w <= 24 && h > 10 && h <= 20)
+          .map((point) => onScreen(point, false)),
+        gatekeepers: gatekeepers
+          .filter(({ w, h }) => w > 10 && w <= 24 && h > 10 && h <= 20)
+          .map((point) => onScreen(point, false)),
+        bees: bees.filter(({ w, h }) => w > 14 && w <= 28 && h > 10 && h <= 20),
+        pillar: pillars.find(({ w, h }) => w > 250 && h > 100),
         safe: safe.find(({ w, h }) => w > 140 && h > 30),
         drop: drops.find(({ w, h }) => w > 8 && h > 8),
         // A gold mark beyond the windup ring distinguishes the line from the ring itself.

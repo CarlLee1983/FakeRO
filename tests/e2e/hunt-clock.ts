@@ -1,5 +1,6 @@
 import { type CDPSession, expect, type Locator, type Page } from "@playwright/test";
 import { grassRat, meadow, type Point } from "../../src/domain/meadow";
+import { clickCanvas, clickWorldPoint, readHuntScreen } from "./hunt-screen";
 
 export interface Leg {
   readonly x: -1 | 0 | 1;
@@ -148,22 +149,43 @@ export function visibleProbe(button: Locator): Probe {
   };
 }
 
-function keysFor({ x, y }: Leg) {
-  return [x > 0 && "d", x < 0 && "a", y > 0 && "s", y < 0 && "w"].filter(
-    (key): key is string => key !== false,
-  );
+export async function approachMeadowRats(page: Page) {
+  const waypoint = { x: 415, y: 750 };
+  await clickWorldPoint(page, meadow, meadow.arrival, waypoint);
+  await page.clock.runFor(1300);
 }
 
-export function keyboardMove(page: Page, wait: (ms: number) => Promise<unknown>): Move {
-  return async (leg) => {
-    const keys = keysFor(leg);
-    for (const key of keys) await page.keyboard.down(key);
-    try {
-      await wait(leg.ms);
-    } finally {
-      for (const key of keys) await page.keyboard.up(key);
-    }
-  };
+export async function nearestMeadowRat(page: Page) {
+  const { player, rats } = await readHuntScreen(page);
+  if (!player) throw new Error("找不到風車草原上的角色");
+  // Pick the closest visible rat within the playable area beside the southwest spawn zone.
+  const [rat] = rats
+    .filter(({ y }) => y > 236 && y < 460)
+    .sort(
+      (a, b) =>
+        Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y),
+    );
+  if (!rat) throw new Error(`找不到風車草原上的草鼠：${JSON.stringify({ player, rats })}`);
+  return { player, rat };
+}
+
+export async function moveBesideRat(page: Page) {
+  await approachMeadowRats(page);
+  const { player, rat } = await nearestMeadowRat(page);
+  const offset = player.x < rat.x ? -28 : 28;
+  await clickCanvas(page, { x: rat.x + offset, y: rat.y });
+  await page.clock.runFor(680);
+  return (await nearestMeadowRat(page)).rat;
+}
+
+export async function returnFromMeadowRats(page: Page) {
+  // Move northwest from the southwest spawn zone so the entrance comes back into view.
+  await clickCanvas(page, { x: 200, y: 180 });
+  await page.clock.runFor(1900);
+  const { safe } = await readHuntScreen(page);
+  if (!safe) throw new Error("找不到風車草原入口");
+  await clickCanvas(page, { x: 270, y: safe.y });
+  await page.clock.runFor(1200);
 }
 
 export function stickMove(

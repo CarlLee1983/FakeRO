@@ -8,7 +8,14 @@ import {
 } from "../../src/domain/items";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
 import { hudPixel } from "./hud-sampler";
-import { keyboardMove, pauseHuntClock } from "./hunt-clock";
+import { pauseHuntClock } from "./hunt-clock";
+import {
+  lockGatekeeper,
+  seedTempleWandering,
+  templeTouchControls,
+  walkInsideTempleHall,
+  walkTempleFrom,
+} from "./temple-playthrough";
 
 const save = {
   schemaVersion: 2,
@@ -40,16 +47,19 @@ for (const { name, viewport, isMobile } of [
   test.describe(name, () => {
     test.use({ viewport, isMobile, hasTouch: isMobile });
 
-    test("守門者條隨所在位置、血量和補生進度更新", async ({ page }, testInfo) => {
+    test("守門者條隨所在位置、血量和補生進度更新", async ({ page, context }, testInfo) => {
       // Playwright renders the whole 60-second countdown, including under parallel CI load.
       test.setTimeout(180_000);
       await pauseHuntClock(page);
       await page.addInitScript((character) => {
         localStorage.setItem("fakero:save", JSON.stringify(character));
       }, save);
+      if (!isMobile) await seedTempleWandering(page);
       await page.goto("./");
       await page.clock.runFor(500);
-      await page.getByRole("button", { name: "出發前往沉沒神殿" }).click();
+      const departure = page.getByRole("button", { name: "出發前往沉沒神殿" });
+      if (isMobile) await departure.tap();
+      else await departure.click();
       await page.clock.runFor(100);
 
       const capture = (state: string) =>
@@ -61,38 +71,56 @@ for (const { name, viewport, isMobile } of [
         await expect(page.getByRole("button", { name: "移動搖桿" })).toBeVisible();
         await expect(page.getByRole("button", { name: "普攻" })).toBeVisible();
       }
-      const move = keyboardMove(page, (ms) => page.clock.runFor(ms));
-      await move({ x: 0, y: -1, ms: 3370 });
+      const touch = isMobile ? await templeTouchControls(page, context) : undefined;
+      const walk = walkTempleFrom(page);
+      if (touch) {
+        await touch.move({ x: 0, y: -1, ms: 3370 });
+      } else {
+        await walk({ x: 800, y: 935 });
+        await walk({ x: 800, y: 745 });
+        await walk({ x: 800, y: 555 });
+        await walk({ x: 800, y: 340 });
+      }
       expect(await barPixel()).toEqual(health);
       await capture("01-beam");
-      await move({ x: 0, y: 1, ms: 450 });
+      if (touch) await touch.move({ x: 0, y: 1, ms: 450 });
+      else await walk({ x: 850, y: 405 });
       expect(await barPixel()).not.toEqual(health);
       await capture("02-outside-hall");
-      await move({ x: 0, y: -1, ms: 800 });
-      await move({ x: -1, y: 0, ms: 230 });
+      if (touch) {
+        await touch.move({ x: 0, y: -1, ms: 800 });
+        await touch.move({ x: -1, y: 0, ms: 230 });
+      } else {
+        await walk({ x: 800, y: 300 });
+        await lockGatekeeper(page);
+      }
 
-      await page.keyboard.down("Space");
-      try {
-        await page.clock.runFor(450);
-        await capture("03-sweep");
-        await page.keyboard.press("q");
-        await page.clock.runFor(100);
-        expect(await barPixel(550)).toEqual(track);
+      const spin = touch?.spin ?? (() => page.keyboard.press("F1"));
+      const potion = touch?.potion ?? (() => page.keyboard.press("F2"));
+      const attack = touch?.attack ?? ((ms: number) => page.clock.runFor(ms));
+      await attack(450);
+      await capture("03-sweep");
+      await spin();
+      await attack(100);
+      expect(await barPixel(550)).toEqual(track);
 
-        for (let potion = 0; potion < 4; potion += 1) {
-          await page.clock.runFor(2100);
-          if ((await barPixel(404))[0] === track[0]) break;
-          await page.keyboard.press("e");
-          await page.keyboard.press("q");
-        }
-      } finally {
-        await page.keyboard.up("Space");
+      for (let dose = 0; dose < 4; dose += 1) {
+        await attack(2100);
+        if ((await barPixel(404))[0] === track[0]) break;
+        await potion();
+        await spin();
       }
 
       expect(await barPixel(404)).toEqual(track);
       await capture("04-kill");
       // Wait inside the hall's southern edge, far enough to allow the spawn clearance.
-      await move({ x: 1, y: 1, ms: 660 });
+      if (touch) await touch.move({ x: 1, y: 1, ms: 660 });
+      else {
+        // Wait in the west wing, beyond the tide guards' pursuit range.
+        const westDoor = { x: 570, y: 335 };
+        await walkInsideTempleHall(page, westDoor);
+        await walkTempleFrom(page, westDoor)({ x: 250, y: 335 });
+      }
       await page.clock.runFor(28_000);
       expect(await barPixel(440)).toEqual(respawn);
       expect(await barPixel(520)).toEqual(track);

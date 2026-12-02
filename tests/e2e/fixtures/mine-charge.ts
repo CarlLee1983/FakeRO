@@ -29,7 +29,8 @@ const ground = {
 
 const session = new GameSession();
 session.dispatch({ type: "depart", groundId: ground.id });
-const scene = new HuntScene(session, () => {}, new TouchInput());
+const touch = new TouchInput();
+const scene = new HuntScene(session, () => {}, touch);
 const game = new Phaser.Game({
   type: Phaser.CANVAS,
   width: 960,
@@ -69,8 +70,9 @@ function setup() {
     canvas.dataset.playerY = String(player.center.y);
   };
 
-  // A real keyboard press provokes the beetle. Keep setup and timing identical across both pages.
+  // Provoke the beetle with one hit so the fixture controls the player's path during the charge.
   document.querySelector("#windup")?.addEventListener("click", () => {
+    touch.press("basicAttack");
     frame(17);
     if (!crossing) player.reset(579, 587);
     frame(800);

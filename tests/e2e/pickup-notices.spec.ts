@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { pauseHuntClock } from "./hunt-clock";
-import { readHuntScreen } from "./hunt-screen";
+import { clickCanvas, readHuntScreen } from "./hunt-screen";
+
+const groundEastOfArrival = { x: 560, y: 270 };
 
 let fixtureBundle: Buffer | undefined;
 
@@ -37,15 +39,14 @@ for (const full of [false, true]) {
       await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
       const step = page.getByRole("button", { name: "一個物理步" });
       const notices = page.locator(".hunt-pickup");
-      await page.keyboard.press("q");
+      await page.keyboard.press("F1");
       await step.click();
       expect((await readHuntScreen(page)).drop).toBeDefined();
       await expect(notices).toBeEmpty();
 
-      await page.keyboard.down("d");
+      await clickCanvas(page, groundEastOfArrival);
       await step.click(); // The player starts moving on the following physics step.
       await page.getByRole("button", { name: "兩個物理步" }).click();
-      await page.keyboard.up("d");
 
       if (full) {
         await expect(notices).toContainText("無法拾取 甲蟲卡（堆疊已滿）");
@@ -80,21 +81,18 @@ test("先拾取甲蟲卡再遇到裝備上限，提示各自到期且回城清�
     await page.clock.runFor(500);
     await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
     const step = page.getByRole("button", { name: "一個物理步" });
-    await page.keyboard.press("q");
+    await page.keyboard.press("F1");
     await step.click();
     await expect(notices).toBeEmpty();
 
-    await page.keyboard.down("d");
+    await clickCanvas(page, groundEastOfArrival);
     await step.click(); // Apply the movement input.
     await step.click(); // Reach the card. The blade is still out of range.
-    await page.keyboard.up("d");
     await page.clock.runFor(100);
     await expect(notices).toHaveText(cardNotice);
     await page.clock.runFor(1000);
 
-    await page.keyboard.down("d");
     await step.click(); // Reach the blade on a separate render.
-    await page.keyboard.up("d");
     await page.clock.runFor(100);
     await expect(notices.getByText(cardNotice, { exact: true })).toBeVisible({ timeout: 1000 });
     await expect(notices.getByText(bladeNotice, { exact: true })).toBeVisible();

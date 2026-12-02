@@ -3,7 +3,8 @@ import { oldBlade, redPotion } from "../../src/domain/items";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
 import { hudPixel } from "./hud-sampler";
 import {
-  keyboardMove,
+  approachMeadowRats,
+  nearestMeadowRat,
   pauseHuntClock,
   stickMove,
   stickRadius,
@@ -12,6 +13,7 @@ import {
   walkHomeUntil,
   walkToRats,
 } from "./hunt-clock";
+import { clickCanvas } from "./hunt-screen";
 
 async function delayAutosave(page: Page) {
   await page.addInitScript(() => {
@@ -31,7 +33,7 @@ const hasBaseExperience = async (page: Page) => {
   return { reached: sample === [240, 192, 105, 255].join(), sample };
 };
 
-test("空白鍵短按可擊殺，立即重新整理後保留經驗與錢", async ({ page }) => {
+test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗與錢", async ({ page }) => {
   test.setTimeout(60_000);
   await delayAutosave(page);
   await pauseHuntClock(page);
@@ -42,22 +44,12 @@ test("空白鍵短按可擊殺，立即重新整理後保留經驗與錢", async
   const returnButton = page.getByRole("button", { name: "返回城鎮" });
   await expect(returnButton).toBeVisible();
 
-  const taps = await page.evaluate(() =>
-    window.setInterval(() => {
-      // Release during the same browser task, before a hunt frame can poll key state.
-      const options = { code: "Space", key: " ", keyCode: 32, bubbles: true };
-      window.dispatchEvent(new KeyboardEvent("keydown", options));
-      window.dispatchEvent(new KeyboardEvent("keyup", options));
-    }, 75),
-  );
-  try {
-    const move = keyboardMove(page, (ms) => page.clock.runFor(ms));
-    await walkToRats(move);
-    await expect(returnButton).toBeHidden();
-    await sweepUntil(move, () => hasBaseExperience(page));
-  } finally {
-    await page.evaluate((interval) => window.clearInterval(interval), taps);
-  }
+  await approachMeadowRats(page);
+  await expect(returnButton).toBeHidden();
+  const { rat } = await nearestMeadowRat(page);
+  await clickCanvas(page, rat);
+  await page.clock.runFor(2200);
+  expect(await hasBaseExperience(page)).toEqual({ reached: true, sample: "240,192,105,255" });
   expect(await page.evaluate(() => localStorage.getItem("fakero:save"))).toBeNull();
 
   await page.reload();
