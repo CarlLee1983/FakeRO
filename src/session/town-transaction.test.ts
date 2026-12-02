@@ -95,7 +95,7 @@ test.each([backupKey, primaryKey])("買藥後 %s 寫入失敗，重送與重試�
   session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
     type: "hunt-events",
-    events: [{ type: "pickup", material: ore.id, position: { x: 0, y: 0 } }],
+    events: [{ type: "pickup", item: { category: "material", ...ore }, position: { x: 0, y: 0 } }],
   });
   blockWritesTo();
   vi.advanceTimersByTime(2000);
@@ -124,7 +124,9 @@ test("不成立的確認會保留原收據，之後照最新庫存開新確認�
   session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
     type: "hunt-events",
-    events: [{ type: "pickup", material: ratTail.id, position: { x: 0, y: 0 } }],
+    events: [
+      { type: "pickup", item: { category: "material", ...ratTail }, position: { x: 0, y: 0 } },
+    ],
   });
   session.dispatch({ type: "return-to-town" });
 
