@@ -672,6 +672,7 @@ export class HuntScene extends Phaser.Scene {
       worldPoint,
       mode,
       this.pickupCandidates,
+      (id, candidate) => this.monsterActors.get(id)?.containsPixel(candidate) ?? false,
     );
   }
 
