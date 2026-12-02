@@ -1,7 +1,9 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { createCharacter } from "../../src/domain/character";
+import { saveCharacter } from "../../src/domain/save-format";
 import { hudPixel } from "./hud-sampler";
-import { keyboardMove, type Move, pauseHuntClock, stickMove } from "./hunt-clock";
-import { readHuntScreen } from "./hunt-screen";
+import { type Move, moveBesideRat, pauseHuntClock, stickMove } from "./hunt-clock";
+import { clickCanvas, readHuntScreen } from "./hunt-screen";
 
 // This point is filled at 99/100 HP and empty at 97/100 HP.
 const recoveryPixel = (page: Page) => hudPixel(page, 220, 123);
@@ -47,7 +49,7 @@ async function sitAndRecover(page: Page, toggleSit: () => Promise<void>) {
   const badgePixel = () => hudPixel(page, 165, 214);
   const standing = await badgePixel();
   await toggleSit();
-  // This is still less than six seconds after entering the meadow.
+  // A sitting recovery tick takes three seconds.
   await page.clock.runFor(3100);
   expect(await recoveryPixel(page)).toEqual(healthFill);
   expect(await badgePixel()).toEqual([56, 87, 73, 255]);
@@ -57,32 +59,47 @@ async function sitAndRecover(page: Page, toggleSit: () => Promise<void>) {
   expect(await badgePixel()).toEqual(standing);
 }
 
-test("桌面按 X 坐下後，狩獵受傷的角色回復生命", async ({ page }) => {
+test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ page }) => {
+  test.setTimeout(60_000);
   await enterMeadow(page, (button) => button.click());
-  await approachRat(keyboardMove(page, (ms) => page.clock.runFor(ms)));
-  await takeOneHit(page, () => page.keyboard.press("Space"));
+  await clickCanvas(page, await moveBesideRat(page));
+  await page.clock.runFor(900);
+  expect(await hudPixel(page, 42, 159)).toEqual([240, 192, 105, 255]);
+  expect(await recoveryPixel(page)).toEqual(emptyBar);
 
-  await sitAndRecover(page, () => page.keyboard.press("x"));
+  await sitAndRecover(page, () => page.keyboard.press("Insert"));
 });
 
 test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ page }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 1200, height: 800 });
+  // Bare-handed basic attacks leave the rat alive after two hits.
+  const save = saveCharacter(createCharacter());
+  const unarmed = { ...save, equipped: { ...save.equipped, weapon: null } };
+  await page.addInitScript((stored) => {
+    localStorage.setItem("fakero:save", stored);
+  }, JSON.stringify(unarmed));
   await enterMeadow(page, (button) => button.click());
-  const move = keyboardMove(page, (ms) => page.clock.runFor(ms));
-  await approachRat(move);
-  await page.keyboard.press("Space");
-  await page.clock.runFor(625);
+  const fullHealth = (await readHuntScreen(page)).healthBar;
+  await clickCanvas(page, await moveBesideRat(page));
+  await page.clock.runFor(800);
   expect(await recoveryPixel(page)).toEqual(emptyBar);
 
-  // Run east along the south bank, stopping short of the southeast bee's notice range.
-  await move({ x: 1, y: -1, ms: 160 });
-  await move({ x: 1, y: 0, ms: 2730 });
+  // Cancel the lock and retreat along the southern bank, away from the rat's spawn zone.
+  await clickCanvas(page, { x: 745, y: 270 });
+  await page.clock.runFor(1700);
+  // Stop beyond the rat's leash and short of the bee's notice range.
+  await clickCanvas(page, { x: 750, y: 270 });
+  await page.clock.runFor(1350);
   const samples: number[] = [];
-  for (let step = 0; step < 14; step += 1) {
+  for (let step = 0; step < 36; step += 1) {
     const { rats } = await readHuntScreen(page);
     const rat = rats.find(({ injured }) => injured);
-    if (rat) samples.push(rat.x);
-    await page.clock.runFor(150);
+    if (rat) {
+      samples.push(rat.x);
+      if (Math.max(...samples) - rat.x > 35) break;
+    }
+    await page.clock.runFor(175);
   }
   const first = samples[0];
   const peak = Math.max(...samples);
@@ -90,9 +107,10 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
   if (first === undefined || last === undefined) throw new Error("找不到受傷但仍存活的草鼠");
   expect(peak - first, `活著的草鼠持續右移追擊 ${samples}`).toBeGreaterThan(35);
   expect(peak - last, `角色停住後草鼠轉向左方的補生區 ${samples}`).toBeGreaterThan(35);
-  expect(await recoveryPixel(page)).toEqual(emptyBar);
-
-  await sitAndRecover(page, () => page.keyboard.press("x"));
+  const beforeSitting = (await readHuntScreen(page)).healthBar;
+  expect(beforeSitting).toBeLessThan(fullHealth);
+  await sitAndRecover(page, () => page.keyboard.press("Insert"));
+  expect((await readHuntScreen(page)).healthBar).toBeGreaterThan(beforeSitting);
 });
 
 test.describe("手機橫向", () => {

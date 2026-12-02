@@ -1,8 +1,10 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { hudPixel } from "./hud-sampler";
 import {
-  keyboardMove,
+  approachMeadowRats,
+  nearestMeadowRat,
   pauseHuntClock,
+  returnFromMeadowRats,
   stickMove,
   stickRadius,
   sweepUntil,
@@ -10,6 +12,7 @@ import {
   walkHomeUntil,
   walkToRats,
 } from "./hunt-clock";
+import { clickCanvas } from "./hunt-screen";
 
 function townStat(page: Page, name: string) {
   return page
@@ -144,30 +147,22 @@ async function earnLevelTwo(
 }
 
 test.describe("桌面", () => {
-  test("鍵盤走向草鼠狩獵升到 Base 2，拾取後回城並保留進度", async ({ page }) => {
+  test("點擊草鼠狩獵升到 Base 2，拾取後回城並保留進度", async ({ page }) => {
     test.setTimeout(120_000);
     const hunt = await startFromTown(page, false);
-    const { returnButton } = hunt;
-    const move = keyboardMove(page, (ms) => page.clock.runFor(ms));
 
     await earnLevelTwo(
       page,
       hunt,
       async (kills) => {
-        await page.keyboard.down("Space");
-        try {
-          await walkToRats(move);
-          await expect(returnButton).toBeHidden();
-          await sweepUntil(move, () => hasRatReward(page, kills));
-        } finally {
-          await page.keyboard.up("Space");
-        }
+        await approachMeadowRats(page);
+        await expect(hunt.returnButton).toBeHidden();
+        const { rat } = await nearestMeadowRat(page);
+        await clickCanvas(page, rat);
+        await page.clock.runFor(2200);
+        expect((await hasRatReward(page, kills)).reached).toBe(true);
       },
-      () =>
-        walkHomeUntil(
-          move,
-          visibleProbe(returnButton.or(page.getByRole("heading", { name: "風車鎮" }))),
-        ),
+      () => returnFromMeadowRats(page),
     );
   });
 });

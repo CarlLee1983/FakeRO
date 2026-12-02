@@ -59,6 +59,9 @@ export function createGame(
   });
 
   return {
+    setTouchMode(value: boolean) {
+      huntScene.setTouchMode(value);
+    },
     setPaused(value: boolean) {
       paused = value;
       syncPause();

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { pauseHuntClock } from "./hunt-clock";
 import { keyActivate } from "./mine-playthrough";
-import { huntTemple, templeControls } from "./temple-playthrough";
+import { huntTemple, seedTempleWandering } from "./temple-playthrough";
 
 function value(region: Locator, name: string) {
   return region
@@ -17,7 +17,7 @@ let fixtureBundle: Buffer | undefined;
 test.use({ screenshot: "only-on-failure", locale: "zh-TW" });
 
 for (const { name, viewport, mobile } of [
-  { name: "桌面鍵盤", viewport: { width: 960, height: 540 }, mobile: false },
+  { name: "桌面滑鼠", viewport: { width: 960, height: 540 }, mobile: false },
   { name: "手機橫向觸控", viewport: { width: 844, height: 390 }, mobile: true },
 ] as const) {
   test.describe(name, () => {
@@ -44,6 +44,7 @@ for (const { name, viewport, mobile } of [
         { times: 1 },
       );
       await pauseHuntClock(page);
+      if (!mobile) await seedTempleWandering(page);
       await page.goto("./");
       await page.clock.runFor(100);
       const town = page.getByRole("region", { name: "角色狀態" });
@@ -62,7 +63,7 @@ for (const { name, viewport, mobile } of [
       const temple = page.getByRole("region", { name: "沉沒神殿" });
       await expect(temple.getByText("建議 Base Lv.5")).toBeVisible();
       await activate(button("出發前往沉沒神殿", temple));
-      await huntTemple(page, await templeControls(page, context, mobile), info);
+      await huntTemple(page, context, mobile, info);
       await activate(button("返回城鎮"));
 
       async function checkRewards() {

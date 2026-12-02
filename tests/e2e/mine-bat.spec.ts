@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { oldBlade, redPotion } from "../../src/domain/items";
+import type { Point } from "../../src/domain/meadow";
+import { abandonedMine } from "../../src/domain/mine";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
-import { keyboardMove, pauseHuntClock } from "./hunt-clock";
+import { pauseHuntClock } from "./hunt-clock";
+import { clickCanvas, clickWorldPoint, readHuntScreen } from "./hunt-screen";
 
 const save = {
   schemaVersion: 2,
@@ -25,6 +28,7 @@ for (const route of [
   { name: "右", direction: 1 },
 ] as const) {
   test(`由礦柱${route.name}側通道深入，舊刀三擊拾取皮甲，再走回城鎮`, async ({ page }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width: 1200, height: 800 });
     await pauseHuntClock(page);
     await page.addInitScript((character) => {
@@ -45,28 +49,41 @@ for (const route of [
     await expect(mine.getByText(/礦石.*皮甲/)).toBeVisible();
     await mine.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
     await page.clock.runFor(100);
-    const move = keyboardMove(page, (ms) => page.clock.runFor(ms));
-    const reverse = route.direction === 1 ? -1 : 1;
     const returnButton = page.getByRole("button", { name: "返回城鎮" });
     await expect(returnButton).toBeVisible();
 
-    await move({ x: route.direction, y: 0, ms: 860 });
-    await move({ x: 0, y: -1, ms: 3200 });
+    const passageX = 800 + route.direction * 190;
+    let previous: Point = abandonedMine.arrival;
+    for (const waypoint of [
+      { x: passageX, y: 760 },
+      { x: passageX, y: 560 },
+      { x: passageX, y: 376 },
+      { x: passageX + route.direction * 95, y: 376 },
+    ]) {
+      await clickWorldPoint(page, abandonedMine, previous, waypoint);
+      await page.clock.runFor(previous === abandonedMine.arrival ? 1800 : 1050);
+      previous = waypoint;
+    }
     await expect(returnButton).toBeHidden();
-    await move({ x: route.direction, y: 0, ms: 430 });
-    await page.clock.runFor(1400);
+
+    const { player, bats } = await readHuntScreen(page);
+    if (!player) throw new Error("找不到角色");
+    const distance = ({ x, y }: { x: number; y: number }) => Math.hypot(x - player.x, y - player.y);
+    const [bat] = [...bats].sort((a, b) => distance(a) - distance(b));
+    if (!bat) throw new Error("找不到穴蝠");
+    await clickCanvas(page, bat);
 
     const notice = page.getByRole("status");
-    for (let attack = 0; attack < 3; attack += 1) {
-      await page.keyboard.press("Space");
-      await page.clock.runFor(570);
-      if (attack < 2) await expect(notice).not.toHaveText("拾取稀有物品 皮甲");
-    }
+    await page.clock.runFor(1050);
+    await expect(notice).not.toHaveText("拾取稀有物品 皮甲");
+    await page.clock.runFor(850);
     await expect(notice).toHaveText("拾取稀有物品 皮甲");
 
-    await move({ x: reverse, y: 0, ms: 430 });
-    await move({ x: 0, y: 1, ms: 3200 });
-    await move({ x: reverse, y: 0, ms: 860 });
+    for (let step = 0; step < 5 && !(await returnButton.isVisible()); step += 1) {
+      const { safe } = await readHuntScreen(page);
+      await clickCanvas(page, safe ?? { x: 480, y: 465 });
+      await page.clock.runFor(safe ? 1800 : 1000);
+    }
     await expect(returnButton).toBeVisible();
     await returnButton.click();
     await page.reload();

@@ -1,13 +1,13 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { mineBlade, ore } from "../../src/domain/items";
 import { stickMove, stickRadius } from "./hunt-clock";
-import { readHuntScreen } from "./hunt-screen";
+import { clickCanvas, readHuntScreen } from "./hunt-screen";
 import {
   huntMineBeetle,
+  huntMineBeetleWithMouse,
   initialMineSave,
   keyActivate,
   type MineControls,
-  mineKeyboard,
   openMineFixture,
 } from "./mine-playthrough";
 
@@ -127,7 +127,9 @@ async function playMineRoute(
   expect(drops).toEqual(expect.arrayContaining(["礦石", "礦刀", "甲蟲卡"]));
   expect(new Set(drops).size).toBe(drops.length);
   await activate(button("出發前往廢棄礦坑"));
-  const observation = await huntMineBeetle(page, await mobileControls?.());
+  const observation = mobileControls
+    ? await huntMineBeetle(page, await mobileControls())
+    : await huntMineBeetleWithMouse(page);
   await test.info().attach("礦坑路線觀察", {
     contentType: "application/json",
     body: JSON.stringify(observation),
@@ -247,7 +249,7 @@ async function playMineRoute(
   await checkWornBlade();
 }
 
-test("桌面以鍵盤狩獵、精煉並穿戴新礦刀 #3，重整後保留卡片與裝備", async ({ page }) => {
+test("桌面點礦甲蟲鎖定並側移閃避，精煉穿戴礦刀 #3 後重整", async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1200, height: 800 });
   await playMineRoute(page, (target) => keyActivate(page, target));
@@ -272,8 +274,6 @@ test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得�
   await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
   await page.clock.runFor(100);
 
-  const { move } = mineKeyboard(page);
-  const axis = (distance: number) => (distance < -6 ? -1 : distance > 6 ? 1 : 0);
   let positioned = false;
   for (let attempt = 0; attempt < 24; attempt += 1) {
     const { player, beetles } = await readHuntScreen(page);
@@ -288,15 +288,15 @@ test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得�
       positioned = true;
       break;
     }
-    const toward = distance > 76 ? 1 : -1;
-    await move({
-      x: axis(dx * toward),
-      y: axis(dy * toward),
-      ms: Math.max(34, Math.min(180, (Math.abs(distance - 73) * 1000) / 220)),
+    const step = (distance - 73) / distance;
+    await clickCanvas(page, {
+      x: player.x + dx * step,
+      y: player.y + dy * step,
     });
+    await page.clock.runFor(Math.abs(distance - 73) * (1000 / 220) + 80);
   }
   expect(positioned, "角色停在 64 px 外、80 px 技能半徑內").toBe(true);
-  await page.keyboard.press("q");
+  await page.keyboard.press("F1");
   await page.clock.runFor(450);
 
   const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀" });
@@ -306,7 +306,8 @@ test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得�
   const dy = drop.y - player.y;
   expect(Math.hypot(dx, dy)).toBeGreaterThan(64);
   await expect(pickup).toBeHidden();
-  await move({ x: axis(dx), y: axis(dy), ms: 170 });
+  await clickCanvas(page, drop);
+  await page.clock.runFor(170);
   await expect(pickup).toHaveText("拾取稀有物品 礦刀");
   expect((await readHuntScreen(page)).drop).toBeUndefined();
 });

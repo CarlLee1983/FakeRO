@@ -9,7 +9,8 @@ import { Shop } from "./shop";
 import { TouchControls } from "./touch-controls";
 import { Town } from "./town";
 
-const touchPortrait = "(any-pointer: coarse) and (orientation: portrait)";
+const primaryTouch = "(pointer: coarse)";
+const portraitOrientation = "(orientation: portrait)";
 const pickupNoticeMs = 3000;
 
 interface DisplayedPickup {
@@ -23,7 +24,7 @@ interface AppProps {
   mountGame: (
     host: HTMLDivElement,
     setAtEntrance: (value: boolean) => void,
-  ) => { setPaused(value: boolean): void; destroy(): void };
+  ) => { setPaused(value: boolean): void; setTouchMode?(value: boolean): void; destroy(): void };
 }
 
 export function App({ session, touch, mountGame }: AppProps) {
@@ -34,27 +35,64 @@ export function App({ session, touch, mountGame }: AppProps) {
   const deliveredPickups = useRef(new WeakSet<PickupNotice>());
   const canvasHost = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
-  const [portrait, setPortrait] = useState(() => matchMedia(touchPortrait).matches);
+  const [touchMode, setTouchMode] = useState(() => matchMedia(primaryTouch).matches);
+  const [portrait, setPortrait] = useState(
+    () => touchMode && matchMedia(portraitOrientation).matches,
+  );
   const [paused, setPaused] = useState(false);
   const syncPause = useRef(() => {});
 
   useEffect(() => {
     if (!canvasHost.current) return;
     const game = mountGame(canvasHost.current, setAtEntrance);
-    const orientation = matchMedia(touchPortrait);
+    const orientation = matchMedia(portraitOrientation);
+    const primary = matchMedia(primaryTouch);
+    const anyFine = matchMedia("(any-pointer: fine)");
+    let usingTouch = primary.matches;
     const sync = () => {
-      const blocked = document.hidden || orientation.matches || Boolean(menu.current?.open);
+      const portrait = usingTouch && orientation.matches;
+      const blocked = document.hidden || portrait || Boolean(menu.current?.open);
+      game.setTouchMode?.(usingTouch);
       game.setPaused(blocked);
-      setPortrait(orientation.matches);
+      setTouchMode(usingTouch);
+      setPortrait(portrait);
       setPaused(blocked);
     };
+    const usePointer = (event: PointerEvent) => {
+      if (!event.isTrusted) return;
+      if (event.pointerType === "mouse" && usingTouch) {
+        usingTouch = false;
+        sync();
+      } else if (event.pointerType === "touch" && event.type === "pointerdown" && !usingTouch) {
+        usingTouch = true;
+        sync();
+      }
+    };
+    const useDesktopKey = (event: KeyboardEvent) => {
+      const { key, repeat, altKey, ctrlKey, metaKey, shiftKey } = event;
+      if (!usingTouch || !anyFine.matches || repeat || altKey || ctrlKey || metaKey || shiftKey)
+        return;
+      if (key !== "Insert" && !/^F[1-9]$/.test(key)) return;
+      usingTouch = false;
+      sync();
+    };
+    const usePrimary = () => {
+      usingTouch = primary.matches;
+      sync();
+    };
     syncPause.current = sync;
-    document.addEventListener("visibilitychange", sync);
-    orientation.addEventListener("change", sync);
+    const lifecycle = new AbortController();
+    const { signal } = lifecycle;
+    document.addEventListener("visibilitychange", sync, { signal });
+    orientation.addEventListener("change", sync, { signal });
+    primary.addEventListener("change", usePrimary, { signal });
+    // Switch before the canvas or touch buttons receive the same input event.
+    window.addEventListener("pointerdown", usePointer, { capture: true, signal });
+    window.addEventListener("pointermove", usePointer, { capture: true, signal });
+    window.addEventListener("keydown", useDesktopKey, { capture: true, signal });
     sync();
     return () => {
-      document.removeEventListener("visibilitychange", sync);
-      orientation.removeEventListener("change", sync);
+      lifecycle.abort();
       game.destroy();
     };
   }, [mountGame]);
@@ -145,10 +183,10 @@ export function App({ session, touch, mountGame }: AppProps) {
           />
         ) : (
           <>
-            <div class="hunt-controls">
+            <div class="hunt-controls" data-touch-mode={touchMode ? "" : undefined}>
               <div class="hunt-label">
                 <strong>{groundName}</strong>
-                <span>WASD 移動　空白鍵普攻　Q 迴旋斬　E 紅藥　X 坐下／起身</span>
+                {!touchMode && <span>點地移動／按住跟隨　點怪物鎖定　Insert 坐下</span>}
               </div>
               <div class="hunt-menu-buttons">
                 {atEntrance && (
@@ -170,7 +208,7 @@ export function App({ session, touch, mountGame }: AppProps) {
                 </button>
               </div>
             </div>
-            {!paused && <TouchControls input={touch} />}
+            {touchMode && !paused && <TouchControls input={touch} />}
           </>
         )}
         <div role="status" class="hunt-pickup">
@@ -190,6 +228,8 @@ export function App({ session, touch, mountGame }: AppProps) {
       <dialog
         ref={menu}
         class="pause-menu"
+        hidden={portrait}
+        data-touch-mode={touchMode ? "" : undefined}
         aria-labelledby="pause-title"
         onClose={() => syncPause.current()}
       >

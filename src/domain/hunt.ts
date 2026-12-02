@@ -73,6 +73,8 @@ export interface HuntState {
   readonly ground: HuntGround;
   readonly health: number;
   readonly sitting: boolean;
+  readonly moveTo?: Point;
+  readonly lockTarget?: number;
   readonly healthRecoveryMs: number;
   readonly potions: number;
   readonly potionCooldownMs: number;
@@ -102,6 +104,9 @@ export interface HuntFrame {
   };
   readonly intent: {
     readonly movement?: Point;
+    readonly moveTo?: Point;
+    readonly lockTarget?: number;
+    readonly cancelMouseCommand?: boolean;
     readonly basicAttack?: boolean;
     readonly spinAttack?: boolean;
     readonly potion?: boolean;
@@ -228,6 +233,27 @@ function distanceSquared(from: Point, to: Point): number {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
 }
 
+function pendingDestination(destination: Point | undefined, player: Point): Point | undefined {
+  // Ignore floating-point residue after the physics step reaches the destination.
+  return destination && distanceSquared(destination, player) > 1e-12 ? destination : undefined;
+}
+
+function hasLivingTarget(monsters: readonly HuntMonster[], id: number): boolean {
+  return monsters.some((monster) => monster.id === id && monster.health > 0);
+}
+
+export function playerDestination(state: HuntState, positions: HuntPositions): Point | undefined {
+  if (state.health <= 0 || state.sitting) return undefined;
+  if (state.lockTarget !== undefined) {
+    if (!hasLivingTarget(state.monsters, state.lockTarget)) return undefined;
+    const target = positions.monsters[state.lockTarget];
+    return target && distanceSquared(target, positions.player) > basicAttack.range ** 2
+      ? target
+      : undefined;
+  }
+  return pendingDestination(state.moveTo, positions.player);
+}
+
 function advanceNotice(
   monster: HuntMonster,
   position: Point | undefined,
@@ -255,11 +281,19 @@ function advanceNotice(
   return tracking === monster.tracking ? monster : { ...monster, tracking };
 }
 
-function nearestBasicTarget(monsters: readonly HuntMonster[], positions: HuntPositions) {
+function basicTargetInRange(
+  monsters: readonly HuntMonster[],
+  positions: HuntPositions,
+  lockTarget?: number,
+) {
   let nearest: { monster: HuntMonster; position: Point; distance: number } | undefined;
   for (const monster of monsters) {
     const position = positions.monsters[monster.id];
-    if (monster.health <= 0 || !position) {
+    if (
+      monster.health <= 0 ||
+      !position ||
+      (lockTarget !== undefined && monster.id !== lockTarget)
+    ) {
       continue;
     }
 
@@ -287,16 +321,23 @@ export function advanceHunt(
     return { state: previous, events: [], movement: noMovement, monsterMoves: new Map() };
   }
 
+  const { moveTo, lockTarget, cancelMouseCommand } = frame.intent;
+  const storedLockTarget = cancelMouseCommand ? undefined : previous.lockTarget;
+  const storedMoveTo = cancelMouseCommand ? undefined : previous.moveTo;
+  const nextLockTarget = moveTo ? undefined : (lockTarget ?? storedLockTarget);
+  const nextMoveTo = moveTo ?? (lockTarget === undefined ? storedMoveTo : undefined);
   const requestedMovement = frame.intent.movement ?? noMovement;
   const wantsAction =
     requestedMovement.x !== 0 ||
     requestedMovement.y !== 0 ||
+    moveTo !== undefined ||
+    lockTarget !== undefined ||
     frame.intent.basicAttack ||
     frame.intent.spinAttack ||
     frame.intent.potion;
   const sitting =
     !wantsAction && (frame.intent.toggleSitting ? !previous.sitting : previous.sitting);
-  // Moving or attacking from a seated posture only stands the character up on this frame.
+  // Direct movement and attacks wait a frame after standing. Mouse commands persist in state.
   const movement = previous.sitting || sitting ? noMovement : requestedMovement;
   const attackFrame = previous.sitting || sitting ? { ...frame, intent: {} } : frame;
   const monstersAfterLeash = previous.monsters.map((monster) => {
@@ -317,6 +358,7 @@ export function advanceHunt(
       ? { ...attackFrame, character: useRedPotion(frame.character) }
       : attackFrame,
     lootRng,
+    previous.sitting || sitting ? undefined : nextLockTarget,
   );
   const melee = advanceMelee(attacks.state, dtMs, frame);
   const dash = advanceDash(melee.state, dtMs, frame);
@@ -329,6 +371,13 @@ export function advanceHunt(
     ...dash.events,
     ...aimed.events,
   ];
+  // A respawn can reuse the same monster ID, so check the lock before respawning.
+  const livingLock =
+    wandering.health > 0 &&
+    nextLockTarget !== undefined &&
+    hasLivingTarget(wandering.monsters, nextLockTarget)
+      ? nextLockTarget
+      : undefined;
   const monsters = wandering.monsters.map((monster) =>
     advanceRespawn(monster, dtMs, frame.positions.player, previous.ground, events),
   );
@@ -346,7 +395,15 @@ export function advanceHunt(
   const healthRecoveryMs =
     nextSitting === previous.sitting && health < maxHealth ? elapsedMs % intervalMs : 0;
   return {
-    state: { ...wandering, monsters, health, sitting: nextSitting, healthRecoveryMs },
+    state: {
+      ...wandering,
+      monsters,
+      health,
+      sitting: nextSitting,
+      healthRecoveryMs,
+      lockTarget: livingLock,
+      moveTo: health > 0 ? pendingDestination(nextMoveTo, frame.positions.player) : undefined,
+    },
     events,
     movement,
     monsterMoves: dash.monsterMoves,
@@ -358,6 +415,7 @@ function advancePlayerAttacks(
   dtMs: number,
   { character, positions, intent, pickupCandidates }: HuntFrame,
   lootRng: LootRng,
+  lockTarget: number | undefined,
 ): { state: HuntState; events: readonly HuntEvent[] } {
   const movement = intent.movement;
   const lastMovement =
@@ -434,16 +492,21 @@ function advancePlayerAttacks(
     return provoked ? { ...monster, health, provoked, wander: undefined } : { ...monster, health };
   }
 
-  if (intent.basicAttack && basicCooldownMs === 0) {
-    const nearest = nearestBasicTarget(state.monsters, positions);
+  const lockedInRange =
+    basicCooldownMs === 0 && lockTarget !== undefined
+      ? basicTargetInRange(state.monsters, positions, lockTarget)
+      : undefined;
+  const manualAttack = lockTarget === undefined && intent.basicAttack;
+  if (basicCooldownMs === 0 && (lockedInRange || manualAttack)) {
+    const target = lockedInRange ?? basicTargetInRange(state.monsters, positions);
     const facing =
-      nearest && nearest.distance > 0
-        ? { x: nearest.position.x - positions.player.x, y: nearest.position.y - positions.player.y }
+      target && target.distance > 0
+        ? { x: target.position.x - positions.player.x, y: target.position.y - positions.player.y }
         : lastMovement;
     events.push({ type: "swing", facing });
     state = { ...state, basicCooldownMs: basicAttack.cooldownMs };
-    if (nearest) {
-      const damaged = hit(nearest.monster, nearest.position, basicAttack.multiplier);
+    if (target) {
+      const damaged = hit(target.monster, target.position, basicAttack.multiplier);
       state.monsters = state.monsters.map((monster) =>
         monster.id === damaged.id ? damaged : monster,
       );

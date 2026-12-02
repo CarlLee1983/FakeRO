@@ -1,6 +1,6 @@
 import type Phaser from "phaser";
 import { type Character, experienceRequired, levelCurves } from "../domain/character";
-import type { HuntMonster, HuntState } from "../domain/hunt";
+import { energyRules, type HuntMonster, type HuntState, spinAttack } from "../domain/hunt";
 import { gatekeeperHallSouthEdge } from "../domain/temple";
 
 const textStyle = {
@@ -68,8 +68,8 @@ export class HuntHud {
     this.base = scene.add.text(14, 45, "", textStyle);
     this.job = scene.add.text(14, 81, "", textStyle);
     this.money = scene.add.text(14, 117, "", textStyle);
-    this.potion = scene.add.text(238, 115, "", textStyle);
     this.sitting = scene.add.text(177, 124, "坐下中", textStyle).setOrigin(0.5);
+    this.potion = scene.add.text(238, 115, "", textStyle);
     scene.add
       .container(16, 90, [
         this.bars,
@@ -77,14 +77,18 @@ export class HuntHud {
         this.base,
         this.job,
         this.money,
-        this.potion,
         this.sitting,
+        this.potion,
       ])
       .setScrollFactor(0)
       .setDepth(10);
   }
 
-  update({ health, sitting, potions, potionCooldownMs }: HuntState, character: Character): void {
+  update(
+    { health, sitting, potions, potionCooldownMs }: HuntState,
+    character: Character,
+    touchMode: boolean,
+  ): void {
     const baseRequired = experienceRequired(levelCurves.base, character.baseLevel);
     const jobRequired = experienceRequired(levelCurves.job, character.jobLevel);
     this.health.setText(`生命 ${health} / ${character.maxHealth}`);
@@ -96,12 +100,14 @@ export class HuntHud {
     );
     this.sitting.setVisible(sitting);
     this.money.setText(`錢 ${character.money}`);
-    const cooldown =
-      potionCooldownMs > 0 ? `　${(Math.ceil(potionCooldownMs / 100) / 10).toFixed(1)} 秒` : "";
-    this.potion.setText(`紅藥 ${potions}${cooldown}`);
-
     this.bars.clear().fillStyle(0x16251d, 0.94).fillRoundedRect(0, 0, 222, 142, 8);
-    this.bars.fillRoundedRect(230, 106, 128, 36, 8);
+    this.potion.setVisible(touchMode);
+    if (touchMode) {
+      const cooldown =
+        potionCooldownMs > 0 ? `　${(Math.ceil(potionCooldownMs / 100) / 10).toFixed(1)} 秒` : "";
+      this.potion.setText(`紅藥 ${potions}${cooldown}`);
+      this.bars.fillRoundedRect(230, 106, 128, 36, 8);
+    }
     if (sitting) this.bars.fillStyle(0x385749).fillRoundedRect(146, 112, 62, 24, 5);
     this.drawBar(31, health / character.maxHealth, 0xe67970);
     this.drawBar(67, baseRequired ? character.baseExperience / baseRequired : 1, 0xf0c069);
@@ -111,5 +117,45 @@ export class HuntHud {
   private drawBar(y: number, ratio: number, color: number): void {
     this.bars.fillStyle(0x42514a).fillRect(14, y, 194, 5);
     this.bars.fillStyle(color).fillRect(14, y, 194 * ratio, 5);
+  }
+}
+
+export class EnergyHud {
+  private readonly bar: Phaser.GameObjects.Graphics;
+  private readonly energyLabel: Phaser.GameObjects.Text;
+  private readonly cooldownLabel: Phaser.GameObjects.Text;
+
+  constructor(scene: Phaser.Scene) {
+    this.bar = scene.add.graphics();
+    this.energyLabel = scene.add.text(14, 7, "", textStyle);
+    this.cooldownLabel = scene.add.text(14, 39, "", textStyle);
+    scene.add
+      .container(16, 310, [this.bar, this.energyLabel, this.cooldownLabel])
+      .setScrollFactor(0)
+      .setDepth(10);
+  }
+
+  update(
+    { energy, spinCooldownMs }: Pick<HuntState, "energy" | "spinCooldownMs">,
+    touchMode: boolean,
+  ): void {
+    this.energyLabel.setText(`能量 ${Math.floor(energy)} / ${energyRules.maximum}`);
+    this.cooldownLabel.setVisible(touchMode);
+    if (touchMode) {
+      const status =
+        spinCooldownMs > 0
+          ? `${(Math.ceil(spinCooldownMs / 100) / 10).toFixed(1)} 秒`
+          : energy >= spinAttack.energyCost
+            ? "就緒"
+            : "能量不足";
+      this.cooldownLabel.setText(`迴旋斬　${status}`);
+    }
+
+    this.bar
+      .clear()
+      .fillStyle(0x16251d, 0.94)
+      .fillRoundedRect(0, 0, 222, touchMode ? 64 : 43, 8);
+    this.bar.fillStyle(0x42514a).fillRect(14, 29, 194, 5);
+    this.bar.fillStyle(0x8dcfff).fillRect(14, 29, 194 * (energy / energyRules.maximum), 5);
   }
 }
