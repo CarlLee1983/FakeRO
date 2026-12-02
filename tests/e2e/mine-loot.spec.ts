@@ -140,14 +140,20 @@ async function playMineRoute(
       "pointerup",
       "click",
       "contextmenu",
+      "touchcancel",
+      "pointercancel",
     ])
       document.addEventListener(
         type,
         (e) =>
           log.push(
-            `${type}:${(e.target as Element)?.tagName}:${(e.target as Element)?.textContent?.slice(0, 8)}`,
+            `${type}:${(e.target as Element)?.tagName}:${(e.target as Element)?.textContent?.slice(0, 8)}:t=${Math.round(e.timeStamp)}:touches=${(e as TouchEvent).touches?.length}:pid=${(e as PointerEvent).pointerId}:primary=${(e as PointerEvent).isPrimary}`,
           ),
         true,
+      );
+    for (const type of ["touchstart", "touchend", "pointerdown", "pointerup"])
+      window.addEventListener(type, (e) =>
+        log.push(`bubble-${type}:prevented=${e.defaultPrevented}`),
       );
   });
   const dbgBox = await button("返回城鎮").boundingBox();
