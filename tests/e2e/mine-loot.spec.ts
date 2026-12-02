@@ -129,50 +129,18 @@ async function playMineRoute(
     contentType: "application/json",
     body: JSON.stringify(observation),
   });
-  // [DEBUG-b7c1] temporary probe
-  await page.evaluate(() => {
-    const log: string[] = [];
-    (window as unknown as { __dbg: string[] }).__dbg = log;
-    for (const type of [
-      "touchstart",
-      "touchend",
-      "pointerdown",
-      "pointerup",
-      "click",
-      "contextmenu",
-      "touchcancel",
-      "pointercancel",
-    ])
-      document.addEventListener(
-        type,
-        (e) =>
-          log.push(
-            `${type}:${(e.target as Element)?.tagName}:${(e.target as Element)?.textContent?.slice(0, 8)}:t=${Math.round(e.timeStamp)}:touches=${(e as TouchEvent).touches?.length}:pid=${(e as PointerEvent).pointerId}:primary=${(e as PointerEvent).isPrimary}`,
-          ),
-        true,
-      );
-    for (const type of ["touchstart", "touchend", "pointerdown", "pointerup"])
-      window.addEventListener(type, (e) =>
-        log.push(`bubble-${type}:prevented=${e.defaultPrevented}`),
-      );
-  });
-  const dbgBox = await button("返回城鎮").boundingBox();
-  const dbgHit = await page.evaluate((b) => {
-    if (!b) return "nobox";
-    const el = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
-    return `${el?.tagName}:${el?.className}:${el?.textContent?.slice(0, 8)}`;
-  }, dbgBox);
   await activate(button("返回城鎮"));
-  await page.waitForTimeout(500);
-  console.log(
-    "[DEBUG-b7c1]",
-    JSON.stringify({
-      dbgBox,
-      dbgHit,
-      events: await page.evaluate(() => (window as unknown as { __dbg: string[] }).__dbg),
-      town: await stats.count(),
-    }),
-  );
+  if (
+    mobile &&
+    !(await stats.waitFor({ timeout: 1000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    // CI's Chromium has delivered this emulated tap to the button (touch and pointer events,
+    // none prevented) without synthesizing its click. Tap again only while still in the mine.
+    await button("返回城鎮").tap();
+  }
 
   if (!mobile) {
     // Preserve the return-save check before a town transaction can save the same loot.
