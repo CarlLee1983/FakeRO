@@ -213,50 +213,102 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
         }
         return { damagePixels, hitPixels, flashPixels, visiblePixels, pose: posePixels.join(",") };
       });
+    if (!terminal) throw new Error("找不到倒地前的場景快照");
     const contactPixels = await overlay.evaluate(
-      async (element: HTMLCanvasElement, { canvas, facing }) => {
+      async (element: HTMLCanvasElement, { attacker, player }) => {
         const context = element.getContext("2d");
         if (!context) throw new Error("無法取樣倒地畫面");
-        const atlas = "assets/art/atlases/mine-beetle";
-        const [metadata, image] = await Promise.all([
-          fetch(`${atlas}.json`).then((response) => response.json()),
-          fetch(`${atlas}.png`).then(async (response) => createImageBitmap(await response.blob())),
-        ]);
+        const loadAtlas = async (name: string) => {
+          const path = `assets/art/atlases/${name}`;
+          const [metadata, image] = await Promise.all([
+            fetch(`${path}.json`).then((response) => response.json()),
+            fetch(`${path}.png`).then(async (response) => createImageBitmap(await response.blob())),
+          ]);
+          return { metadata, image };
+        };
+        const [beetle, hero] = await Promise.all([loadAtlas("mine-beetle"), loadAtlas("hero")]);
         const reference = document.createElement("canvas");
         reference.width = element.width;
         reference.height = element.height;
         const painter = reference.getContext("2d");
-        if (!painter) throw new Error("無法取樣礦甲蟲圖集");
-        const row = facing === "north" ? "north" : "south";
+        if (!painter) throw new Error("無法取樣倒地圖集");
         const pixels = (surface: CanvasRenderingContext2D) =>
           new Uint32Array(surface.getImageData(0, 0, element.width, element.height).data.buffer);
-        const drawCel = (index: number) => {
-          const { frame, pivot } = metadata.frames[`${row}/attack/${index}`];
-          painter.clearRect(0, 0, reference.width, reference.height);
+        const drawCel = (
+          atlas: typeof beetle,
+          name: string,
+          canvas: Point,
+          rotation: number,
+          flipX: boolean,
+        ) => {
+          const { frame, pivot } = atlas.metadata.frames[name];
           painter.save();
           painter.imageSmoothingEnabled = false;
           painter.translate(canvas.x, canvas.y);
-          painter.rotate(facing === "east" ? 0.22 : facing === "west" ? -0.22 : 0);
-          if (facing === "west") painter.scale(-1, 1);
+          painter.rotate(rotation);
+          if (flipX) painter.scale(-1, 1);
           const { x, y, w, h } = frame;
-          painter.drawImage(image, x, y, w, h, -pivot.x * w, -pivot.y * h, w, h);
+          painter.drawImage(atlas.image, x, y, w, h, -pivot.x * w, -pivot.y * h, w, h);
           painter.restore();
-          return pixels(painter);
         };
-        const windup = drawCel(0);
-        const contact = drawCel(1);
+        const beetleRow = attacker.facing === "north" ? "north" : "south";
+        const rotation = attacker.facing === "east" ? 0.22 : attacker.facing === "west" ? -0.22 : 0;
+        drawCel(
+          beetle,
+          `${beetleRow}/attack/0`,
+          attacker.canvas,
+          rotation,
+          attacker.facing === "west",
+        );
+        const windup = pixels(painter);
+        painter.clearRect(0, 0, reference.width, reference.height);
+        drawCel(
+          beetle,
+          `${beetleRow}/attack/1`,
+          attacker.canvas,
+          rotation,
+          attacker.facing === "west",
+        );
+        const contact = pixels(painter);
+        painter.clearRect(0, 0, reference.width, reference.height);
+        const heroRow = {
+          south: "south",
+          southeast: "south-east",
+          southwest: "south-east",
+          east: "east",
+          west: "east",
+          north: "north",
+          northeast: "north-east",
+          northwest: "north-east",
+        }[player.facing];
+        for (const index of [0, 1, 2]) {
+          drawCel(
+            hero,
+            `${heroRow}/death/${index}`,
+            player.canvas,
+            0,
+            player.facing.endsWith("west"),
+          );
+        }
+        const heroFootprint = pixels(painter);
         const rendered = pixels(context);
-        image.close();
-        // Match opaque pixels that distinguish the contact cel from windup.
+        beetle.image.close();
+        hero.image.close();
+        // The hero and beetle share a palette. Use contact pixels outside every death-cel footprint.
         const matches: [number, number][] = [];
         for (const [index, pixel] of contact.entries()) {
-          if (pixel >>> 24 === 255 && pixel !== windup[index] && pixel === rendered[index]) {
+          if (
+            pixel >>> 24 === 255 &&
+            heroFootprint[index] === 0 &&
+            pixel !== windup[index] &&
+            pixel === rendered[index]
+          ) {
             matches.push([index, pixel]);
           }
         }
         return matches;
       },
-      attacker,
+      { attacker, player: terminal.player },
     );
     const first = await sampleOverlay();
     expect(contactPixels.length).toBeGreaterThan(15);
