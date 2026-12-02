@@ -80,8 +80,10 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
   const advance = (ms: number) => page.clock.runFor(ms);
   const entrance = page.getByRole("button", { name: "返回城鎮" });
   const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀" });
+  const startedAt = await page.evaluate(() => performance.now());
   await advance(100);
   await expect(entrance).toBeVisible();
+  const initialHealthBar = (await readMineScreen(page)).healthBar;
 
   let dodged = false;
   let dropSeen = false;
@@ -90,7 +92,11 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
     const frame = await readMineScreen(page);
     lastFrame = frame;
     const { player, beetles } = frame;
-    if (!player) throw new Error(`畫面上找不到角色 ${JSON.stringify(frame)}`);
+    if (!player) {
+      // The telegraph and damage text can briefly cover part of the character.
+      await advance(33);
+      continue;
+    }
     const visible = beetles
       .filter((beetle) => beetle.y > 100)
       .sort((left, right) => distance(player, left) - distance(player, right));
@@ -119,11 +125,16 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
     const gap = distance(player, target);
     if (gap < 44 && visible[0] === target) {
       await attack();
-      // A basic hit lands within the pickup radius. Sample one frame at a time so
-      // the rare marker can be observed before the next combat update collects it.
+      // A basic hit already lands within pickup range. Watch for the rare marker
+      // on the kill frame, then move toward it before advancing the pickup update.
       for (let frame = 0; frame < 3; frame += 1) {
         await advance(15);
-        if (!dropSeen) dropSeen = Boolean((await readMineScreen(page)).drop);
+        const { drop } = await readMineScreen(page);
+        if (drop) {
+          dropSeen = true;
+          await move({ x: axis(drop.x - player.x), y: axis(drop.y - player.y), ms: 33 });
+          break;
+        }
       }
       if (await pickup.isVisible()) break;
       if (dodged) await advance(540);
@@ -135,10 +146,11 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
       });
     }
   }
-  expect(dodged, "礦甲蟲縮殼並亮出方向後才側移").toBe(true);
+  expect(dodged, `礦甲蟲縮殼並亮出方向後才側移 ${JSON.stringify(lastFrame)}`).toBe(true);
   expect(dropSeen, "礦刀先顯示為稀有地面掉落").toBe(true);
   expect(await pickup.isVisible(), JSON.stringify(lastFrame)).toBe(true);
   await expect(pickup).toHaveText("拾取稀有物品 礦刀");
+  const pickedUpAt = await page.evaluate(() => performance.now());
 
   for (let step = 0; step < 16 && !(await entrance.isVisible()); step += 1) {
     const { safe } = await readMineScreen(page);
@@ -147,4 +159,11 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
     await move({ x: Math.abs(dx) > 60 ? axis(dx) : 0, y: 1, ms: 150 });
   }
   await expect(entrance).toBeVisible();
+  const returnedAt = await page.evaluate(() => performance.now());
+  const { healthBar } = await readMineScreen(page);
+  return {
+    pickupMs: pickedUpAt - startedAt,
+    returnMs: returnedAt - startedAt,
+    remainingHealthPercent: Math.round((healthBar / initialHealthBar) * 100),
+  };
 }

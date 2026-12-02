@@ -32,7 +32,14 @@ export async function readMineScreen(page: Page) {
 
       const shapes = tracks.map(() => [] as { x: number; y: number; w: number; h: number }[]);
       for (let pixel = 0; pixel < masks.length; pixel += 1) {
-        masks[pixel] = tracks.indexOf(color(pixel)) + 1;
+        const rgb = color(pixel);
+        const track = tracks.indexOf(rgb) + 1;
+        const red = rgb >> 16;
+        const green = (rgb >> 8) & 0xff;
+        const blue = rgb & 0xff;
+        // The thin charge line is antialiased when the canvas fits a phone viewport.
+        const gold = red >= 180 && green >= 130 && blue <= 105 && green - blue >= 55;
+        masks[pixel] = track || (gold ? tracks.length : 0);
       }
       for (let start = 0; start < masks.length; start += 1) {
         const value = masks[start] ?? 0;
@@ -128,7 +135,11 @@ export async function readMineScreen(page: Page) {
         beetles,
         safe: safe.find(({ w, h }) => w > 140 && h > 30),
         drop: drops.find(({ w, h }) => w > 8 && h > 8),
-        arrow: arrows.some(({ w, h }) => w > 65 || h > 65),
+        // A gold mark beyond the windup ring distinguishes the line from the ring itself.
+        arrow: beetles.some(
+          (beetle) =>
+            beetle.curled && arrows.some(({ x, y }) => Math.hypot(x - beetle.x, y - beetle.y) > 28),
+        ),
       };
     },
     `data:image/png;base64,${image.toString("base64")}`,
