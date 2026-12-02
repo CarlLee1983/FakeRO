@@ -54,6 +54,7 @@ export class HuntActor {
   private facing: Facing = "south";
   private key: AnimationKey = "idle";
   private stateSince = 0;
+  private readonly pendingContacts: number[] = [];
   private contactAt?: number;
   private windingUp = false;
   private deathAt?: number;
@@ -118,7 +119,8 @@ export class HuntActor {
 
   attack(now: number, facing?: Point): void {
     if (facing) this.face(facing);
-    this.contactAt = now + attackContactMs;
+    this.pendingContacts.push(now + attackContactMs);
+    this.contactAt = undefined;
   }
 
   windUp(facing: Point): void {
@@ -145,11 +147,17 @@ export class HuntActor {
 
   update(now: number, moving: Point = { x: 0, y: 0 }, holdAttack = false): void {
     const walking = Math.abs(moving.x) > 1e-6 || Math.abs(moving.y) > 1e-6;
+    // A later windup must preserve contacts already queued for the next rendered frames.
+    while ((this.pendingContacts[0] ?? Infinity) <= now) {
+      this.pendingContacts.shift();
+      this.contactAt = now;
+    }
+    const awaitingContact = this.pendingContacts.length > 0;
     const contactAge = this.contactAt === undefined ? Infinity : now - this.contactAt;
     const key =
       this.deathAt !== undefined
         ? "death"
-        : this.windingUp || contactAge < attackRecoveryMs * 2 || holdAttack
+        : this.windingUp || awaitingContact || contactAge < attackRecoveryMs * 2 || holdAttack
           ? "attack"
           : walking
             ? "move"
@@ -166,11 +174,13 @@ export class HuntActor {
       key === "death"
         ? Math.min(deathCelCount - 1, Math.floor(elapsed / deathCelMs))
         : key === "attack"
-          ? this.windingUp || contactAge < 0
+          ? this.windingUp
             ? 0
             : contactAge < attackRecoveryMs
               ? 1
-              : 2
+              : awaitingContact
+                ? 0
+                : 2
           : key === "move"
             ? Math.floor(elapsed / 90) % 4
             : Math.floor(elapsed / 380) % 2;

@@ -113,6 +113,7 @@ async function routeHitFixture(page: Page) {
         <nav>
           <button id="basic">普攻</button>
           <button id="spin">迴旋斬</button>
+          <button id="combo">同時攻擊</button>
           <button id="approach">走近草鼠</button>
           <button id="exit">離開獵場</button>
           <button id="start">重新出發</button>
@@ -210,6 +211,7 @@ for (const { name, viewport, hasTouch, renderer } of [
       const first = await nextFrameWhile(page, (frame) => !frame.damageNumbers.length);
       expect(first.timeMs - basic.timeMs).toBeGreaterThanOrEqual(110);
       expect(first.timeMs - basic.timeMs).toBeLessThan(127);
+      expect(first.player.animation).toEqual({ key: "attack", frame: 1 });
       expect(first.damageNumbers).toEqual([
         { target: sturdy.id, value: 10, appearedAtMs: first.timeMs },
       ]);
@@ -221,6 +223,7 @@ for (const { name, viewport, hasTouch, renderer } of [
       const combined = await nextFrameWhile(page, (frame) => frame.damageNumbers.length < 3);
       expect(combined.timeMs - spin.timeMs).toBeGreaterThanOrEqual(110);
       expect(combined.timeMs - spin.timeMs).toBeLessThan(127);
+      expect(combined.player.animation).toEqual({ key: "attack", frame: 1 });
       expect(combined.damageNumbers).toEqual([
         { target: sturdy.id, value: 10, appearedAtMs: first.timeMs },
         { target: sturdy.id, value: 14, appearedAtMs: combined.timeMs },
@@ -268,6 +271,37 @@ for (const { name, viewport, hasTouch, renderer } of [
       );
       expect(expired.timeMs - combined.timeMs).toBeGreaterThanOrEqual(900);
       expect(expired.timeMs - combined.timeMs).toBeLessThan(917);
+    });
+
+    test("同一物理步的普攻與迴旋斬同步顯示在出手第 2 幀", async ({ page }) => {
+      await pauseHuntClock(page);
+      await routeHitFixture(page);
+      await page.goto(`./hit-feedback-fixture.html?e2e${renderer}`);
+      await page.clock.runFor(100);
+      await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
+      await page.clock.runFor(34);
+      const combo = page.getByRole("button", { name: "同時攻擊" });
+      if (hasTouch) await combo.tap();
+      else await combo.click();
+
+      const settled = await nextFrameWhile(
+        page,
+        (frame) => !frame.monsters.some(({ animation }) => animation.key === "death"),
+      );
+      expect(settled.player.animation).toEqual({ key: "attack", frame: 0 });
+      expect(settled.monsters.every(({ injured, flashing }) => injured && !flashing)).toBe(true);
+      expect(settled.damageNumbers).toHaveLength(0);
+
+      const contact = await nextFrameWhile(page, (frame) => !frame.damageNumbers.length);
+      expect(contact.player.animation).toEqual({ key: "attack", frame: 1 });
+      expect(contact.timeMs - settled.timeMs).toBeGreaterThanOrEqual(110);
+      expect(contact.timeMs - settled.timeMs).toBeLessThan(127);
+      expect(contact.damageNumbers).toEqual([
+        { target: 0, value: 10, appearedAtMs: contact.timeMs },
+        { target: 0, value: 14, appearedAtMs: contact.timeMs },
+        { target: 1, value: 14, appearedAtMs: contact.timeMs },
+      ]);
+      expect(contact.monsters.every(({ flashing }) => flashing)).toBe(true);
     });
 
     test("重新出發時清除上一趟已顯示及等候中的命中", async ({ page }) => {

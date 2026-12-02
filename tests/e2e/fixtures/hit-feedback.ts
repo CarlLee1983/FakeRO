@@ -67,6 +67,10 @@ const assets = new AssetLoadingScene(({ type }) => {
 
   document.querySelector("#basic")?.addEventListener("click", () => touch.press("basicAttack"));
   document.querySelector("#spin")?.addEventListener("click", () => touch.press("spinAttack"));
+  document.querySelector("#combo")?.addEventListener("click", () => {
+    touch.press("basicAttack");
+    touch.press("spinAttack");
+  });
   document.querySelector("#approach")?.addEventListener("click", () => {
     touch.movement = { x: 1, y: 0 };
     setTimeout(() => {
