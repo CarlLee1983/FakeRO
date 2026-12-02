@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import sharp from "sharp";
 import {
   grassRatCard,
   leatherArmor,
@@ -7,7 +8,7 @@ import {
   redPotion,
 } from "../../src/domain/items";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
-import { hudPixel } from "./hud-sampler";
+import { hudPixel, hudRegion } from "./hud-sampler";
 import { pauseHuntClock } from "./hunt-clock";
 import {
   lockGatekeeper,
@@ -83,6 +84,24 @@ for (const { name, viewport, isMobile } of [
       }
       expect(await barPixel()).toEqual(health);
       await capture("01-beam");
+      // The live boss rises into the panel here. Read its full interior HP strip,
+      // including the bottom row where the sprite can cover the fill.
+      const fill = await page.screenshot({
+        clip: await hudRegion(page, 404, 39, 152, 7),
+        scale: "css",
+      });
+      const pixels = await sharp(fill).removeAlpha().raw().toBuffer();
+      let obscured = 0;
+      for (let offset = 0; offset < pixels.length; offset += 3) {
+        if (
+          pixels[offset] !== health[0] ||
+          pixels[offset + 1] !== health[1] ||
+          pixels[offset + 2] !== health[2]
+        ) {
+          obscured += 1;
+        }
+      }
+      expect(obscured, "守門者遮住滿血條的像素數").toBe(0);
       if (touch) await touch.move({ x: 0, y: 1, ms: 450 });
       else await walk({ x: 850, y: 405 });
       expect(await barPixel()).not.toEqual(health);

@@ -53,8 +53,7 @@ export class GatekeeperHud {
     this.panel = scene.add
       .container(scene.scale.gameSize.width / 2, 10, [this.bar, this.label])
       .setScrollFactor(0)
-      // Keep attack cues legible if their world-space shapes reach the top of the screen.
-      .setDepth(0.5)
+      .setDepth(10)
       .setVisible(false);
   }
 
