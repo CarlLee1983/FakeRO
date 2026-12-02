@@ -6,6 +6,7 @@ import {
   createHunt,
   type GroundDrop,
   type HuntEvent,
+  type HuntMonster,
   type HuntPositions,
   type HuntState,
   type LootRng,
@@ -19,6 +20,7 @@ import { templeGatekeeper } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import type { TouchAction } from "../session/touch-controls";
+import { lethalAttackSource } from "./death-overlay-contact";
 import { type DeathHitFeedback, HitFeedback } from "./hit-feedback";
 import { type ActorCel, attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
 import { HuntHotbar, hotbarAction } from "./hunt-hotbar";
@@ -88,7 +90,7 @@ export class HuntScene extends Phaser.Scene {
     private readonly showHeroDeath?: (
       death: HeroDeath,
       feedback: DeathHitFeedback,
-      contacts: readonly ActorCel[],
+      contact?: ActorCel,
     ) => void,
   ) {
     super(huntSceneKey);
@@ -366,7 +368,7 @@ export class HuntScene extends Phaser.Scene {
       const basicHit = event.type === "hit" && result.events[index - 1]?.type === "swing";
       this.showHuntEvent(event, positions, basicHit);
     }
-    const contacts: HuntActor[] | undefined = hunt.health <= 0 ? [] : undefined;
+    const contacts: HuntMonster[] | undefined = hunt.health <= 0 ? [] : undefined;
     for (const [index, monster] of hunt.monsters.entries()) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active && !result.monsterMoves.has(monster.id)) {
@@ -392,19 +394,21 @@ export class HuntScene extends Phaser.Scene {
           if (contacts) {
             actor.syncAnchor(body.body.center);
             actor.update(this.presentationTimeMs);
-            contacts.push(actor);
+            contacts.push(monster);
           }
         }
       }
     }
     if (contacts) {
-      // The hunt will stop before its next render. Carry this step's contact cels into the overlay.
+      // The hunt will stop before its next render. Carry the lethal contact into the overlay.
       const { scrollX, scrollY } = this.cameras.main;
       const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
+      const source = lethalAttackSource(contacts);
+      const attacker = source && this.monsterActors.get(source.id);
       this.showHeroDeath?.(
         this.playerActor.deathPresentation(toCanvas(player)),
         this.hitFeedback.captureDeath(this.presentationTimeMs, toCanvas),
-        contacts.map((actor) => actor.captureCel(toCanvas(actor.anchor))),
+        attacker?.captureCel(toCanvas(attacker.anchor)),
       );
       this.hunt = null;
     }

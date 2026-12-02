@@ -40,11 +40,7 @@ export function createGame(
   });
 
   let clearDeathOverlay: (() => void) | undefined;
-  function showHeroDeath(
-    death: HeroDeath,
-    feedback: DeathHitFeedback,
-    contacts: readonly ActorCel[],
-  ) {
+  function showHeroDeath(death: HeroDeath, feedback: DeathHitFeedback, contact?: ActorCel) {
     clearDeathOverlay?.();
     const overlay = document.createElement("canvas");
     overlay.className = "hero-death-overlay";
@@ -59,9 +55,7 @@ export function createGame(
       context.clearRect(0, 0, overlay.width, overlay.height);
       const index = Math.floor(age / deathCelMs);
       if (index < deathCelCount) drawHeroDeath(context, death, index);
-      if (age < attackRecoveryMs) {
-        for (const contact of contacts) drawActorCel(context, contact);
-      }
+      if (contact && age < attackRecoveryMs) drawActorCel(context, contact);
       feedback.drawFlashes(context, age);
       feedback.drawNumbers(context, age);
     };
