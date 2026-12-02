@@ -9,7 +9,6 @@ import {
   type HuntState,
   type LootRng,
   type Rng,
-  spinAttack,
 } from "../domain/hunt";
 import { type HuntGround, isInside } from "../domain/hunting-ground";
 import { isRareDrop } from "../domain/items";
@@ -355,7 +354,7 @@ export class HuntScene extends Phaser.Scene {
           .setPosition(this.player.x, this.player.y)
           .setAlpha(1)
           .lineStyle(5, 0x8dcfff)
-          .strokeCircle(0, 0, spinAttack.radius);
+          .strokeCircle(0, 0, event.radius);
         this.tweens.add({ targets: this.spin, alpha: 0, duration: 260 });
         break;
       }
