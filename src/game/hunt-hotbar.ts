@@ -2,6 +2,7 @@ import type Phaser from "phaser";
 import { type HuntState, spinAttack } from "../domain/hunt";
 import { redPotion } from "../domain/items";
 import type { Point } from "../domain/meadow";
+import { drawPanel, hudTheme, textStyleFor } from "./hud-theme-prototype";
 
 const slots = [
   { label: "迴旋斬", action: "spinAttack" },
@@ -20,7 +21,7 @@ const gap = 4;
 const padding = 6;
 const barWidth = (slotSize + gap) * slotCount - gap;
 const bottomMargin = 18;
-const textStyle = { color: "#fff5db", fontFamily: "system-ui", fontSize: "12px" };
+const textStyle = textStyleFor(12);
 
 export class HuntHotbar {
   private readonly x: number;
@@ -40,7 +41,7 @@ export class HuntHotbar {
     for (let index = 0; index < slotCount; index += 1) {
       const x = index * (slotSize + gap);
       const slot = slots[index];
-      this.panel.add(scene.add.text(x + 5, 3, `F${index + 1}`, { ...textStyle, color: "#d5c6a8" }));
+      this.panel.add(scene.add.text(x + 5, 3, `F${index + 1}`, textStyleFor(12, hudTheme.subText)));
       if (slot) {
         this.panel.add(
           scene.add.text(x + slotSize / 2, 18, slot.label, textStyle).setOrigin(0.5, 0),
@@ -78,30 +79,32 @@ export class HuntHotbar {
 
   update({ energy, spinCooldownMs, potions, potionCooldownMs }: HuntState): void {
     const graphics = this.graphics;
-    graphics
-      .clear()
-      .fillStyle(0x16251d, 0.94)
-      .fillRoundedRect(-padding, -padding, barWidth + padding * 2, slotSize + padding * 2, 8);
+    graphics.clear();
+    drawPanel(graphics, -padding, -padding, barWidth + padding * 2, slotSize + padding * 2);
     const actions = {
       spinAttack: {
-        color: energy >= spinAttack.energyCost ? 0x364d54 : 0x2a3930,
+        color: energy >= spinAttack.energyCost ? hudTheme.slotReady : hudTheme.slotEmpty,
         remaining: spinCooldownMs / spinAttack.cooldownMs,
       },
       potion: {
-        color: potions > 0 ? 0x65433e : 0x2a3930,
+        color: potions > 0 ? hudTheme.slotPotion : hudTheme.slotEmpty,
         remaining: potionCooldownMs / redPotion.cooldownMs,
       },
     };
     for (let index = 0; index < slotCount; index += 1) {
       const x = index * (slotSize + gap);
       const action = hotbarAction(index);
-      const { color, remaining } = action ? actions[action] : { color: 0x2a3930, remaining: 0 };
+      const { color, remaining } = action
+        ? actions[action]
+        : { color: hudTheme.slotEmpty, remaining: 0 };
       graphics.fillStyle(color).fillRoundedRect(x, 0, slotSize, slotSize, 4);
       if (remaining > 0) {
         const height = Math.ceil(slotSize * remaining);
-        graphics.fillStyle(0x161f22).fillRect(x + 2, slotSize - height, slotSize - 4, height);
+        graphics
+          .fillStyle(hudTheme.slotCooldown, 0.7)
+          .fillRect(x + 2, slotSize - height, slotSize - 4, height);
       }
-      graphics.lineStyle(1, 0x566255).strokeRoundedRect(x, 0, slotSize, slotSize, 4);
+      graphics.lineStyle(1, hudTheme.slotBorder).strokeRoundedRect(x, 0, slotSize, slotSize, 4);
     }
     this.potionCount?.setText(String(potions));
   }
