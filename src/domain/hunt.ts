@@ -160,16 +160,11 @@ export function monsterPursuit(
   from: Point,
   player: Point,
   ground: HuntGround,
-  returnWaypoint = monster.returnTarget,
+  waypoint = monster.returnTarget ?? player,
 ): Point {
   if (monster.health <= 0) return noMovement;
-  if (returnWaypoint) {
-    const x = returnWaypoint.x - from.x;
-    const y = returnWaypoint.y - from.y;
-    const distance = Math.hypot(x, y);
-    const speed = monster.kind.pursuit.speed;
-    return distance > 0 ? { x: (x / distance) * speed, y: (y / distance) * speed } : noMovement;
-  }
+  const { stopDistance, speed } = monster.kind.pursuit;
+  if (monster.returnTarget) return velocityToward(from, waypoint, speed);
   const { attackPattern } = monster.kind;
   if (monster.dash?.phase === "dashing") {
     if (attackPattern.type === "charge") return noMovement;
@@ -181,21 +176,26 @@ export function monsterPursuit(
   if (canWander(monster)) {
     return wanderVelocity(monster);
   }
-  const { stopDistance, speed } = monster.kind.pursuit;
-  const x = player.x - from.x;
-  const y = player.y - from.y;
-  const distance = Math.hypot(x, y);
+  const distance = Math.hypot(player.x - from.x, player.y - from.y);
   if (
     monster.melee?.phase === "windup" ||
     monster.dash?.phase === "windup" ||
     isInside(player, ground.entrance) ||
     !canEngage(monster, distance) ||
-    distance <= stopDistance
+    // A detour remains useful in bite range when a pillar blocked the bite.
+    (distance <= stopDistance && waypoint === player)
   ) {
-    return { x: 0, y: 0 };
+    return noMovement;
   }
 
-  return { x: (x / distance) * speed, y: (y / distance) * speed };
+  return velocityToward(from, waypoint, speed);
+}
+
+function velocityToward(from: Point, to: Point, speed: number): Point {
+  const x = to.x - from.x;
+  const y = to.y - from.y;
+  const distance = Math.hypot(x, y);
+  return distance > 0 ? { x: (x / distance) * speed, y: (y / distance) * speed } : noMovement;
 }
 
 function distanceSquared(from: Point, to: Point): number {
