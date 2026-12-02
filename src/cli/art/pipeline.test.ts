@@ -81,6 +81,44 @@ test.each([
   expect(result.stderr).toMatch(message);
 });
 
+test("rejects swapping two valid atlas frame positions", async () => {
+  await build();
+  const path = join(assets, "atlases/grass-rat.json");
+  const atlas = JSON.parse(await readFile(path, "utf8"));
+  const attack = atlas.frames["north/attack/1"];
+  const collapse = atlas.frames["south/death/2"];
+  [attack.frame, collapse.frame] = [collapse.frame, attack.frame];
+  await writeFile(path, JSON.stringify(atlas));
+
+  const result = run("check");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(path);
+  expect(result.stderr).toMatch(/(?:north\/attack\/1|south\/death\/2).*position/);
+});
+
+test("rejects widening the PNG and every frame to the same incorrect width", async () => {
+  await build();
+  const path = join(assets, "atlases/grass-rat.json");
+  const image = join(assets, "atlases/grass-rat.png");
+  const atlas = JSON.parse(await readFile(path, "utf8"));
+  Object.values<{ frame: { w: number; x: number } }>(atlas.frames).forEach(({ frame }) => {
+    frame.x = (frame.x / 35) * 36;
+    frame.w = 36;
+  });
+  atlas.meta.size.w = 432;
+  await writeFile(path, JSON.stringify(atlas));
+  const wider = await sharp(image)
+    .extend({ right: 12, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .png()
+    .toBuffer();
+  await writeFile(image, wider);
+
+  const result = run("check");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(image);
+  expect(result.stderr).toContain("420×76");
+});
+
 test("rejects an off-palette pixel in a rendered atlas", async () => {
   await build();
   const path = join(assets, "atlases/grass-rat.png");

@@ -70,7 +70,7 @@ export const actorSchema = z
 type Actor = z.infer<typeof actorSchema>;
 type Source = z.infer<typeof sourceSchema>;
 
-async function actorRow(root: string, source: Source, height: number, palette: RGB[]) {
+async function prepareRow(root: string, source: Source, height: number) {
   const path = join(root, "raw", source.sheet);
   const sheet = await readImage(path);
   if (source.row >= source.rows || sheet.width % poses.length || sheet.height % source.rows) {
@@ -110,14 +110,8 @@ async function actorRow(root: string, source: Source, height: number, palette: R
     return centered;
   });
   const bounds = unionBounds(frames, `${path} row ${source.row}`);
-  return Promise.all(
-    frames.map(async (frame) => {
-      const targetWidth = Math.max(1, Math.round((bounds.width * height) / bounds.height));
-      const resized = await resize(crop(frame, bounds), targetWidth, height);
-      quantize(resized, palette);
-      return outline(resized);
-    }),
-  );
+  const targetWidth = Math.max(1, Math.round((bounds.width * height) / bounds.height));
+  return { frames, bounds, targetWidth };
 }
 
 function frameMetadata(x: number, y: number, w: number, h: number) {
@@ -131,23 +125,39 @@ function frameMetadata(x: number, y: number, w: number, h: number) {
   };
 }
 
-export async function buildActor(root: string, id: string, actor: Actor, palette: RGB[]) {
-  const ordered = Object.entries(actor.directions);
+async function prepareAtlas(root: string, actor: Actor) {
   const rows = await Promise.all(
-    ordered.map(([, source]) => actorRow(root, source, actor.height - 2, palette)),
+    Object.entries(actor.directions).map(async ([direction, source]) => ({
+      direction,
+      ...(await prepareRow(root, source, actor.height - 2)),
+    })),
   );
-  const width = Math.max(...rows.flat().map((frame) => frame.width));
-  const height = actor.height;
-  const atlas = canvas(width * poses.length, height * rows.length);
-  const frames: Record<string, ReturnType<typeof frameMetadata>> = {};
-  ordered.forEach(([direction], row) => {
-    rows[row]?.forEach((frame, column) => {
-      const x = column * width;
-      const y = row * height;
-      blit(frame, atlas, x + Math.floor((width - frame.width) / 2), y);
-      frames[`${direction}/${poses[column]}`] = frameMetadata(x, y, width, height);
-    });
-  });
+  const frameWidth = Math.max(...rows.map((row) => row.targetWidth)) + 2;
+  const frames = rows.flatMap(({ direction, frames, bounds, targetWidth }, row) =>
+    frames.map((image, column) => ({
+      key: `${direction}/${poses[column]}`,
+      source: { image, bounds, targetWidth },
+      metadata: frameMetadata(column * frameWidth, row * actor.height, frameWidth, actor.height),
+    })),
+  );
+  return { frames, width: frameWidth * poses.length, height: actor.height * rows.length };
+}
+
+export async function buildActor(root: string, id: string, actor: Actor, palette: RGB[]) {
+  const { frames, width, height } = await prepareAtlas(root, actor);
+  const atlas = canvas(width, height);
+  await Promise.all(
+    frames.map(async ({ source, metadata: { frame } }) => {
+      const resized = await resize(
+        crop(source.image, source.bounds),
+        source.targetWidth,
+        frame.h - 2,
+      );
+      quantize(resized, palette);
+      const cel = outline(resized);
+      blit(cel, atlas, frame.x + Math.floor((frame.w - cel.width) / 2), frame.y);
+    }),
+  );
 
   const file = join(root, "atlases", id);
   await writeFile(`${file}.png`, await png(atlas));
@@ -155,11 +165,11 @@ export async function buildActor(root: string, id: string, actor: Actor, palette
     `${file}.json`,
     `${JSON.stringify(
       {
-        frames,
+        frames: Object.fromEntries(frames.map(({ key, metadata }) => [key, metadata])),
         meta: {
           image: `${id}.png`,
           format: "RGBA8888",
-          size: { w: atlas.width, h: atlas.height },
+          size: { w: width, h: height },
           scale: "1",
         },
       },
@@ -190,16 +200,15 @@ export async function checkActor(root: string, id: string, actor: Actor, palette
   const atlas = metadata.parse(JSON.parse(await readFile(atlasPath, "utf8")));
   const imagePath = `${file}.png`;
   const image = await readImage(imagePath);
-  const frames = Object.entries(atlas.frames);
-  const expected = Object.keys(actor.directions).flatMap((direction) =>
-    poses.map((pose) => `${direction}/${pose}`),
-  );
-  if (
-    frames.length !== expected.length ||
-    !expected.every((key) => Object.hasOwn(atlas.frames, key))
-  ) {
+  const expected = await prepareAtlas(root, actor);
+  if (Object.keys(atlas.frames).length !== expected.frames.length) {
     throw new Error(
       `${atlasPath}: expected idle/walk/attack/death frame counts 2/4/3/3 for each direction`,
+    );
+  }
+  if (image.width !== expected.width || image.height !== expected.height) {
+    throw new Error(
+      `${imagePath}: expected atlas dimensions ${expected.width}×${expected.height} from source sheets, got ${image.width}×${image.height}`,
     );
   }
   if (
@@ -209,31 +218,28 @@ export async function checkActor(root: string, id: string, actor: Actor, palette
   ) {
     throw new Error(`${atlasPath}: metadata does not match ${imagePath}`);
   }
-  const frameWidth = image.width / poses.length;
   const rects: Rect[] = [];
-  for (const [
+  for (const {
     key,
-    {
-      frame: { x, y, w, h },
-    },
-  ] of frames) {
-    if (h !== actor.height || w !== frameWidth || x + w > image.width || y + h > image.height) {
+    metadata: { frame },
+  } of expected.frames) {
+    const actual = atlas.frames[key]?.frame;
+    if (!actual) {
       throw new Error(
-        `${atlasPath}: ${key} has invalid frame dimensions or lies outside the atlas`,
+        `${atlasPath}: missing ${key}; expected idle/walk/attack/death frame counts 2/4/3/3 for each direction`,
       );
     }
-    if (
-      rects.some(
-        (rect) =>
-          x < rect.left + rect.width &&
-          x + w > rect.left &&
-          y < rect.top + rect.height &&
-          y + h > rect.top,
-      )
-    ) {
-      throw new Error(`${atlasPath}: ${key} overlaps another frame`);
+    if (actual.w !== frame.w || actual.h !== frame.h) {
+      throw new Error(
+        `${atlasPath}: ${key} has invalid frame dimensions, expected ${frame.w}×${frame.h}`,
+      );
     }
-    rects.push({ left: x, top: y, width: w, height: h });
+    if (actual.x !== frame.x || actual.y !== frame.y) {
+      throw new Error(
+        `${atlasPath}: ${key} has invalid frame position (${actual.x}, ${actual.y}), expected (${frame.x}, ${frame.y})`,
+      );
+    }
+    rects.push({ left: frame.x, top: frame.y, width: frame.w, height: frame.h });
   }
   checkPixels(image, palette, imagePath);
   unionBounds(
