@@ -4,6 +4,7 @@ import type { GameSession, PickupNotice } from "../session/game-session";
 import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
 
+import { PlaytestClock } from "./playtest-clock";
 import { SaveRecovery } from "./save-recovery";
 import { Shop } from "./shop";
 import { TouchControls } from "./touch-controls";
@@ -51,7 +52,9 @@ export function App({ session, touch, mountGame }: AppProps) {
     let usingTouch = primary.matches;
     const sync = () => {
       const portrait = usingTouch && orientation.matches;
-      const blocked = document.hidden || portrait || Boolean(menu.current?.open);
+      const menuOrPortrait = portrait || Boolean(menu.current?.open);
+      const blocked = document.hidden || menuOrPortrait;
+      session.setPlaytestPaused(menuOrPortrait);
       game.setTouchMode?.(usingTouch);
       game.setPaused(blocked);
       setTouchMode(usingTouch);
@@ -95,7 +98,7 @@ export function App({ session, touch, mountGame }: AppProps) {
       lifecycle.abort();
       game.destroy();
     };
-  }, [mountGame]);
+  }, [mountGame, session]);
 
   useEffect(() => {
     if (map === "town" && menu.current?.open) {
@@ -155,6 +158,7 @@ export function App({ session, touch, mountGame }: AppProps) {
 
   const groundName = session.huntGroundName(map);
   const town = map === "town" ? townDetails(character) : undefined;
+  const showPlaytest = session.getPlaytestExport() !== null;
   const saveWarning = unsavedPlay
     ? "目前不存檔，離開網頁後此次進度會消失。"
     : saveFailed
@@ -178,6 +182,7 @@ export function App({ session, touch, mountGame }: AppProps) {
               return session.getSnapshot().character !== previous;
             }}
             saveWarning={saveWarning}
+            playtest={showPlaytest}
             shop={<Shop details={town} session={session} saveWarning={saveWarning} />}
             depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />
@@ -185,7 +190,10 @@ export function App({ session, touch, mountGame }: AppProps) {
           <>
             <div class="hunt-controls" data-touch-mode={touchMode ? "" : undefined}>
               <div class="hunt-label">
-                <strong>{groundName}</strong>
+                <div class="hunt-label-title">
+                  <strong>{groundName}</strong>
+                  {showPlaytest && <PlaytestClock session={session} paused={paused} />}
+                </div>
                 {!touchMode && <span>點地移動／按住跟隨　點怪物鎖定　Insert 坐下</span>}
               </div>
               <div class="hunt-menu-buttons">
@@ -211,6 +219,7 @@ export function App({ session, touch, mountGame }: AppProps) {
             {touchMode && !paused && <TouchControls input={touch} />}
           </>
         )}
+        {town && showPlaytest && <PlaytestClock session={session} paused={paused} town />}
         <div role="status" class="hunt-pickup">
           {map !== "town" && (
             <>

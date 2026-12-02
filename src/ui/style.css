@@ -49,6 +49,14 @@ body {
   background: linear-gradient(155deg, #243a2b, #17291f);
 }
 
+.town-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .town-header p {
   margin: 0;
   color: #d6c395;
@@ -161,9 +169,31 @@ button:focus-visible {
   background: #16251ddd;
 }
 
+.hunt-label-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+}
+
 .hunt-label span {
   color: #e4d2a8;
   font-size: 0.8rem;
+}
+
+.playtest-clock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.playtest-clock[data-town] {
+  position: absolute;
+  inset: 0.5rem 0.5rem auto auto;
+  padding: 0.3rem 0.5rem;
+  background: #16251ddd;
+  color: #e4d2a8;
+  font-size: 0.8rem;
+  pointer-events: none;
 }
 
 .save-recovery {

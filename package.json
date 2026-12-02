@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "sim:growth": "bun src/cli/sim-growth.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome ci .",
     "test": "vitest run",

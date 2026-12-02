@@ -10,6 +10,7 @@ import { countPotion } from "./inventory";
 import type { DropItem } from "./items";
 import type { Id, MonsterDefinition, Point } from "./meadow";
 import { advanceMelee, type Melee } from "./melee";
+import { rollMonsterLoot } from "./monster-loot";
 import { advancePotion } from "./potion";
 import { advanceWander, canEngage, canWander, type Wander, wanderVelocity } from "./wander";
 
@@ -471,11 +472,7 @@ function advancePlayerAttacks(
     events.push({ type: "hit", target: monster.id, damage });
     if (health === 0) {
       kills += 1;
-      const drops = monster.kind.drops.entries.flatMap(({ item, chance, quantity = 1 }) =>
-        chance === 1 || lootRng.roll(monster, item) < chance
-          ? Array.from({ length: quantity }, () => item)
-          : [],
-      );
+      const drops = rollMonsterLoot(monster.kind, (item) => lootRng.roll(monster, item));
       for (const item of drops) {
         groundDrops.push({ item, position });
       }
