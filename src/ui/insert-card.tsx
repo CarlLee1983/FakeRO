@@ -52,16 +52,9 @@ export function InsertCard({
 
   return (
     <>
-      {item.sockets.map(({ card: inserted, options }, socketIndex) =>
+      {item.sockets.map(({ options }, socketIndex) =>
         options.map((card) => {
-          const reason =
-            card.issue === "wrong-slot"
-              ? `${card.name}只能插在${card.slotName}上。`
-              : card.issue === "occupied"
-                ? `這個洞已有${inserted?.name}。`
-                : card.issue === "missing"
-                  ? `背包沒有${card.name}。`
-                  : undefined;
+          const { reason } = card;
           const reasonId = `${actionId}-${socketIndex}-${card.id}`;
           return (
             <div class="workbench-actions" key={reasonId}>
@@ -108,6 +101,8 @@ export function InsertCard({
             {equipmentLabel} · 第 {pending.socketIndex + 1} 洞
           </p>
           <p>費用 免費</p>
+          <p>{pending.card.effectLabel}</p>
+          <p>{pending.card.scenario}</p>
         </TransactionDialog>
       )}
     </>
