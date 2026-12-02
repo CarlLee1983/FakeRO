@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { pauseHuntClock } from "./hunt-clock";
-import { clickCanvas, readHuntScreen } from "./hunt-screen";
+import { readHuntProbe } from "./hunt-probe";
+import { clickCanvas } from "./hunt-screen";
 
 const groundEastOfArrival = { x: 560, y: 270 };
 
@@ -35,13 +36,13 @@ for (const full of [false, true]) {
   test(
     full ? "背包滿時同一畫面可看到兩個拾取失敗原因" : "同一畫面的兩個物理步都會顯示稀有拾取",
     async ({ page }) => {
-      await page.goto(`./pickup-fixture.html${full ? "?full" : ""}`);
+      await page.goto(`./pickup-fixture.html?e2e${full ? "&full" : ""}`);
       await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
       const step = page.getByRole("button", { name: "一個物理步" });
       const notices = page.locator(".hunt-pickup");
       await page.keyboard.press("F1");
       await step.click();
-      expect((await readHuntScreen(page)).drop).toBeDefined();
+      expect((await readHuntProbe(page)).drops.some(({ rare }) => rare)).toBe(true);
       await expect(notices).toBeEmpty();
 
       await clickCanvas(page, groundEastOfArrival);
@@ -51,11 +52,11 @@ for (const full of [false, true]) {
       if (full) {
         await expect(notices).toContainText("無法拾取 甲蟲卡（堆疊已滿）");
         await expect(notices).toContainText("無法拾取 礦刀（裝備編號已達上限）");
-        expect((await readHuntScreen(page)).drop).toBeDefined();
+        expect((await readHuntProbe(page)).drops.some(({ rare }) => rare)).toBe(true);
         await expect(notices).toBeEmpty({ timeout: 4000 });
       } else {
         await expect(notices).toHaveText("拾取稀有物品 甲蟲卡、礦刀");
-        expect((await readHuntScreen(page)).drop).toBeUndefined();
+        expect((await readHuntProbe(page)).drops.some(({ rare }) => rare)).toBe(false);
       }
       await page.getByRole("button", { name: "返回城鎮" }).click();
       await expect(notices).toBeEmpty();
@@ -77,7 +78,7 @@ test("先拾取甲蟲卡再遇到裝備上限，提示各自到期且回城清�
   const bladeNotice = "無法拾取 礦刀（裝備編號已達上限）";
 
   async function collectInSeparateFrames() {
-    await page.goto("./pickup-fixture.html?mixed");
+    await page.goto("./pickup-fixture.html?e2e&mixed");
     await page.clock.runFor(500);
     await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
     const step = page.getByRole("button", { name: "一個物理步" });

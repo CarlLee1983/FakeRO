@@ -55,7 +55,7 @@ for (const { name, viewport, isMobile } of [
         localStorage.setItem("fakero:save", JSON.stringify(character));
       }, save);
       if (!isMobile) await seedTempleWandering(page);
-      await page.goto("./");
+      await page.goto("./?e2e");
       await page.clock.runFor(500);
       const departure = page.getByRole("button", { name: "出發前往沉沒神殿" });
       if (isMobile) await departure.tap();

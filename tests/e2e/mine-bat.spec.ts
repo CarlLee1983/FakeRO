@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { oldBlade, redPotion } from "../../src/domain/items";
 import type { Point } from "../../src/domain/meadow";
-import { abandonedMine } from "../../src/domain/mine";
+import { abandonedMine, caveBat } from "../../src/domain/mine";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
 import { pauseHuntClock } from "./hunt-clock";
-import { clickCanvas, clickWorldPoint, readHuntScreen } from "./hunt-screen";
+import { readHuntProbe } from "./hunt-probe";
+import { clickCanvas, clickWorldPoint } from "./hunt-screen";
 
 const save = {
   schemaVersion: 2,
@@ -41,7 +42,7 @@ for (const route of [
         return ((seed >>> 0) / 2 ** 32) * 0.1;
       };
     }, save);
-    await page.goto("./");
+    await page.goto("./?e2e");
     await page.clock.runFor(500);
 
     const mine = page.getByRole("region", { name: "廢棄礦坑" });
@@ -66,12 +67,18 @@ for (const route of [
     }
     await expect(returnButton).toBeHidden();
 
-    const { player, bats } = await readHuntScreen(page);
-    if (!player) throw new Error("找不到角色");
+    const {
+      player: { canvas: player },
+      monsters,
+    } = await readHuntProbe(page);
+    const bats = monsters.filter(
+      ({ kind, onScreen, animation }) =>
+        kind === caveBat.id && onScreen && animation.key !== "death",
+    );
     const distance = ({ x, y }: { x: number; y: number }) => Math.hypot(x - player.x, y - player.y);
-    const [bat] = [...bats].sort((a, b) => distance(a) - distance(b));
+    const [bat] = bats.sort((a, b) => distance(a.canvas) - distance(b.canvas));
     if (!bat) throw new Error("找不到穴蝠");
-    await clickCanvas(page, bat);
+    await clickCanvas(page, bat.canvas);
 
     const notice = page.getByRole("status");
     await page.clock.runFor(1050);
@@ -80,9 +87,10 @@ for (const route of [
     await expect(notice).toHaveText("拾取稀有物品 皮甲");
 
     for (let step = 0; step < 5 && !(await returnButton.isVisible()); step += 1) {
-      const { safe } = await readHuntScreen(page);
-      await clickCanvas(page, safe ?? { x: 480, y: 465 });
-      await page.clock.runFor(safe ? 1800 : 1000);
+      const { entrance } = await readHuntProbe(page);
+      const entranceInView = entrance.y < 540;
+      await clickCanvas(page, entranceInView ? entrance : { x: 480, y: 465 });
+      await page.clock.runFor(entranceInView ? 1800 : 1000);
     }
     await expect(returnButton).toBeVisible();
     await returnButton.click();
