@@ -7,6 +7,7 @@ import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
 import { InsertCard } from "./insert-card";
 import { TransactionDialog } from "./transaction-dialog";
+import { UnsocketCard } from "./unsocket-card";
 
 type WorkbenchDetails = TownDetails["workbench"];
 type Equipment = WorkbenchDetails["equipment"][number];
@@ -285,6 +286,13 @@ export function Workbench({
                   item={selected}
                   equipmentLabel={equipmentLabel(selected)}
                   cards={details.cards}
+                  session={session}
+                  saveWarning={saveWarning}
+                />
+                <UnsocketCard
+                  key={`unsocket-${selected.id}`}
+                  item={selected}
+                  equipmentLabel={equipmentLabel(selected)}
                   session={session}
                   saveWarning={saveWarning}
                 />

@@ -10,13 +10,27 @@ type InsertCard = {
   readonly cardId: Id<"card">;
 };
 
+type UnsocketCard = {
+  readonly type: "unsocket-card";
+  readonly equipmentId: EquipmentInstanceId;
+  readonly socketIndex: number;
+  readonly cardId: Id<"card">;
+};
+
+export const unsocketCardFee = 10;
+
 export type TownTransaction =
   | InsertCard
+  | UnsocketCard
   | { readonly type: "buy-red-potion" }
   | { readonly type: "sell-item"; readonly itemId: string | number };
 
 export type TownTransactionOutcome =
   | { readonly type: "inserted-card" }
+  | { readonly type: "unsocketed-card" }
+  | { readonly type: "empty-socket" }
+  | { readonly type: "changed-socket" }
+  | { readonly type: "card-capacity" }
   | { readonly type: "missing-equipment" }
   | { readonly type: "missing-card" }
   | { readonly type: "incompatible-card" }
@@ -42,6 +56,8 @@ export function settleTownTransaction(
   switch (transaction.type) {
     case "insert-card":
       return insertCard(character, transaction);
+    case "unsocket-card":
+      return unsocketCard(character, transaction);
     case "buy-red-potion": {
       const missing = redPotion.purchasePrice - character.money;
       if (missing > 0) {
@@ -122,5 +138,53 @@ function insertCard(
       },
     },
     outcome: { type: "inserted-card" },
+  };
+}
+
+function unsocketCard(
+  character: Character,
+  { equipmentId, socketIndex, cardId }: UnsocketCard,
+): Settlement {
+  const { inventory } = character;
+  const item = inventory.equipment.find(({ id }) => id === equipmentId);
+  if (!item) {
+    return { character, outcome: { type: "missing-equipment" } };
+  }
+
+  const socket = item.sockets[socketIndex];
+  if (socket === undefined) {
+    return { character, outcome: { type: "missing-socket" } };
+  }
+
+  if (socket === null) {
+    return { character, outcome: { type: "empty-socket" } };
+  }
+  if (socket !== cardId) {
+    return { character, outcome: { type: "changed-socket" } };
+  }
+
+  const missing = unsocketCardFee - character.money;
+  if (missing > 0) {
+    return { character, outcome: { type: "insufficient-money", missing } };
+  }
+
+  const cards = changeStackCount(inventory.cards, socket, 1);
+  if (cards === inventory.cards) {
+    return { character, outcome: { type: "card-capacity" } };
+  }
+  const sockets = item.sockets.map((current, index) => (index === socketIndex ? null : current));
+  return {
+    character: {
+      ...character,
+      money: character.money - unsocketCardFee,
+      inventory: {
+        ...inventory,
+        cards,
+        equipment: inventory.equipment.map((entry) =>
+          entry.id === equipmentId ? { ...entry, sockets } : entry,
+        ),
+      },
+    },
+    outcome: { type: "unsocketed-card" },
   };
 }
