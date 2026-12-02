@@ -53,7 +53,8 @@ export class GatekeeperHud {
     this.panel = scene.add
       .container(scene.scale.gameSize.width / 2, 10, [this.bar, this.label])
       .setScrollFactor(0)
-      .setDepth(10)
+      // Keep the bar above actor sprites and world-space attack cues above the bar.
+      .setDepth(0.95)
       .setVisible(false);
   }
 

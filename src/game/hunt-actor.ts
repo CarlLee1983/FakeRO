@@ -90,7 +90,7 @@ export class HuntActor {
     this.shadow = scene.add
       .ellipse(x, y, displayWidth, displayHeight / 2, shadowColor, shadowOpacity)
       .setDepth(0.5);
-    this.sprite = scene.add.sprite(x, y, textureKey, "south/idle/0").setDepth(1);
+    this.sprite = scene.add.sprite(x, y, textureKey, "south/idle/0").setDepth(0.9);
   }
 
   get anchor(): Point {
