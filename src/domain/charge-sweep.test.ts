@@ -29,3 +29,36 @@ test("側移到碰撞體外後不會被衝鋒命中", () => {
   const moved = { ...player, from: side, to: side };
   expect(sweepCharge(from, to, monster, moved, { obstacles: [], world })).toEqual({ position: to });
 });
+
+test.each([
+  { playerX: 807, beetleY: 755.5, start: 0, end: 1, stop: 786.666667, hit: false },
+  { playerX: 808, beetleY: 754.5, start: 0, end: 1, stop: 782.879959, hit: true },
+  { playerX: 808, beetleY: 754.5, start: 0, end: 0.4, stop: 782.666667, hit: false },
+  { playerX: 808, beetleY: 754.5, start: 0.4, end: 1, stop: 782.133265, hit: true },
+])(
+  "貼柱滑行依衝鋒的有效區間 $start–$end 判定（$playerX／$beetleY）",
+  ({ playerX, beetleY, start, end, stop, hit }) => {
+    const diagonal = 220 / Math.SQRT2 / 60;
+    const slidingPlayer = {
+      from: { x: playerX, y: 734 },
+      to: { x: playerX - diagonal, y: 733 },
+      unclippedDelta: { x: -diagonal, y: -diagonal },
+      halfWidth: 13,
+      halfHeight: 13,
+    };
+    const contact = sweepCharge(
+      { x: 780, y: beetleY },
+      { x: 780 + (400 / 60) * (end - start), y: beetleY },
+      monster,
+      slidingPlayer,
+      {
+        obstacles: [{ x: 688, y: 400, width: 224, height: 320 }],
+        world: { width: 1600, height: 1200 },
+      },
+      { start, end },
+    );
+    expect(contact.contact).toBe(hit ? "player" : undefined);
+    expect(contact.position.x).toBeCloseTo(stop);
+    if (contact.contact === "player") expect(contact.playerAtContact.y).toBe(733);
+  },
+);

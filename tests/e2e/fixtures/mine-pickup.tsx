@@ -1,0 +1,98 @@
+import Phaser from "phaser";
+import { render } from "preact";
+import { createCharacter, withCharacterStats } from "../../../src/domain/character";
+import type { LootRng } from "../../../src/domain/hunt";
+import { mineBlade, oreBeetleCard } from "../../../src/domain/items";
+import type { Id } from "../../../src/domain/meadow";
+import { abandonedMine, mineBeetle } from "../../../src/domain/mine";
+import { HuntScene } from "../../../src/game/hunt-scene";
+import { TouchInput } from "../../../src/game/touch-input";
+import { GameSession } from "../../../src/session/game-session";
+import { App } from "../../../src/ui/app";
+
+const full = new URLSearchParams(location.search).has("full");
+const fresh = createCharacter();
+const character = withCharacterStats({
+  ...fresh,
+  baseLevel: 15,
+  jobLevel: 5,
+  inventory: {
+    ...fresh.inventory,
+    cards: full ? { [oreBeetleCard.id]: Number.MAX_SAFE_INTEGER } : {},
+    equipment: [
+      ...fresh.inventory.equipment,
+      { id: 2, kindId: mineBlade.id, refine: 3, sockets: [null] },
+    ],
+  },
+  equipped: { weapon: 2, armor: null },
+  nextEquipmentId: full ? Number.MAX_SAFE_INTEGER : 3,
+});
+const session = new GameSession({
+  load: () => ({ status: "loaded", character }),
+  write: () => true,
+});
+const arrival = { x: 800, y: 850 };
+const ground = {
+  ...abandonedMine,
+  arrival,
+  entrance: { x: 770, y: 820, width: 90, height: 60 },
+  spawnZones: [
+    { id: "pickup-card" as Id<"spawn-zone">, x: 862, y: 875 },
+    { id: "pickup-blade" as Id<"spawn-zone">, x: 870, y: 850 },
+  ].map(({ id, x, y }) => ({
+    id,
+    x: x - 10,
+    y: y - 10,
+    width: 40,
+    height: 30,
+    count: 1,
+    kind: { ...mineBeetle, wander: { ...mineBeetle.wander, speed: 0 } },
+  })),
+};
+const loot: LootRng = {
+  roll: ({ id }, { id: item }) => (item === (id === 0 ? oreBeetleCard.id : mineBlade.id) ? 0 : 1),
+};
+const touch = new TouchInput();
+
+const root = document.getElementById("game-shell");
+if (!root) throw new Error("找不到遊戲容器");
+render(
+  <App
+    session={session}
+    touch={touch}
+    mountGame={(host, setAtEntrance) => {
+      const scene = new HuntScene(session, setAtEntrance, touch, loot);
+      const game = new Phaser.Game({
+        type: Phaser.CANVAS,
+        parent: host,
+        width: 960,
+        height: 540,
+        physics: { default: "arcade" },
+        input: { keyboard: false },
+      });
+
+      let time = 0;
+      const frame = (dt: number) => {
+        time += dt;
+        game.step(time, dt);
+      };
+      game.events.once(Phaser.Core.Events.READY, () => {
+        queueMicrotask(() => {
+          game.scene.add(scene.sys.settings.key, scene);
+          game.scene.start(scene.sys.settings.key, ground);
+          session.dispatch({ type: "depart", groundId: ground.id });
+          game.loop.sleep();
+
+          // Settle scene startup, then let each fixture control advance one rendered frame.
+          frame(17);
+          document.querySelector("#step")?.addEventListener("click", () => frame(17));
+          document.querySelector("#double-step")?.addEventListener("click", () => frame(34));
+          game.canvas.dataset.ready = "true";
+        });
+      });
+
+      return { setPaused() {}, destroy: () => game.destroy(true) };
+    }}
+  />,
+  root,
+);

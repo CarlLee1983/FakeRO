@@ -93,7 +93,7 @@ function workbenchDetails(character: Character) {
           ...equipmentStats(item, kind),
           worn: equipped[kind.slot] === item.id,
           sockets: item.sockets.map((cardId) => socketDetails(cardId, kind, inventory.cards)),
-        },
+        } as const,
       ];
     }),
     materials: ownedStacks(materialCatalog, inventory.materials),

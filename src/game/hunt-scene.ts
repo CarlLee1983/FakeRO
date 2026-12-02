@@ -178,6 +178,7 @@ export class HuntScene extends Phaser.Scene {
     const { ground } = this.hunt;
     const positions = huntPositions(this.player, this.monsterBodies);
     const { player } = positions;
+    const { prev, halfWidth, halfHeight, newVelocity } = this.player.body;
     this.setAtEntrance(isInside(player, ground.entrance));
 
     const result = advanceHunt(
@@ -190,12 +191,14 @@ export class HuntScene extends Phaser.Scene {
         chargeGeometry: {
           player: {
             from: {
-              x: this.player.body.prev.x + this.player.body.halfWidth,
-              y: this.player.body.prev.y + this.player.body.halfHeight,
+              x: prev.x + halfWidth,
+              y: prev.y + halfHeight,
             },
             to: player,
-            halfWidth: this.player.body.halfWidth,
-            halfHeight: this.player.body.halfHeight,
+            // Arcade keeps this displacement from before wall/world-bound separation.
+            unclippedDelta: { x: newVelocity.x, y: newVelocity.y },
+            halfWidth,
+            halfHeight,
           },
           monsters: Object.fromEntries(
             Array.from(this.monsterBodies, ([id, { body }]) => [id, body]),
@@ -363,21 +366,13 @@ export class HuntScene extends Phaser.Scene {
           .get(event.target)
           ?.enableBody(true, event.position.x, event.position.y, true, true);
         break;
-      case "pickup":
-      case "pickup-blocked": {
+      case "pickup": {
         const { item, position } = event.drop;
-        if (event.type === "pickup" && isRareDrop(item)) break;
+        if (isRareDrop(item)) break;
 
-        const text =
-          event.type === "pickup"
-            ? `拾取 ${item.name}`
-            : event.reason === "equipment-id-exhausted"
-              ? `無法拾取 ${item.name}（裝備編號已達上限）`
-              : `無法拾取 ${item.name}（堆疊已滿）`;
-        const offset = event.type === "pickup-blocked" && event.reason === "stack-full" ? 48 : 24;
         const notice = this.add
-          .text(position.x, position.y - offset, text, {
-            color: event.type === "pickup" ? "#ffdf7a" : "#ffc0af",
+          .text(position.x, position.y - 24, `拾取 ${item.name}`, {
+            color: "#ffdf7a",
             stroke: "#493920",
             strokeThickness: 4,
             fontFamily: "system-ui",
@@ -390,7 +385,7 @@ export class HuntScene extends Phaser.Scene {
           targets: notice,
           y: notice.y - 24,
           alpha: 0,
-          duration: event.type === "pickup" ? 1000 : 2300,
+          duration: 1000,
           onComplete: () => notice.destroy(),
         });
         break;

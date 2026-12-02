@@ -9,6 +9,8 @@ export interface BodyExtents {
 export interface BodyMotion extends BodyExtents {
   readonly from: Point;
   readonly to: Point;
+  /** Displacement produced by the fixed step before walls or world bounds clamp it. */
+  readonly unclippedDelta?: Point;
 }
 
 type ChargeStep = { readonly position: Point } & (
@@ -52,7 +54,57 @@ function boundaryTime(start: number, delta: number, min: number, max: number): n
   return elapsed <= 1 ? Math.max(0, elapsed) : Infinity;
 }
 
+function axisMotion(from: number, to: number, unclippedDelta: number | undefined) {
+  const moved = to - from;
+  if (unclippedDelta) {
+    const stop = moved / unclippedDelta;
+    if (stop >= 0 && stop < 1) return { delta: unclippedDelta, stop };
+  }
+  return { delta: moved, stop: 1 };
+}
+
 export function sweepCharge(
+  from: Point,
+  to: Point,
+  monster: BodyExtents,
+  player: BodyMotion,
+  ground: Pick<HuntGround, "obstacles" | "world">,
+  interval = { start: 0, end: 1 },
+): ChargeStep {
+  const x = axisMotion(player.from.x, player.to.x, player.unclippedDelta?.x);
+  const y = axisMotion(player.from.y, player.to.y, player.unclippedDelta?.y);
+  const playerAt = (time: number): Point => ({
+    x: player.from.x + x.delta * Math.min(time, x.stop),
+    y: player.from.y + y.delta * Math.min(time, y.stop),
+  });
+
+  // A blocked axis stops early while the other axis keeps moving. Clip these
+  // intervals again to the portion of the physics step when the charge is active.
+  const stops = new Set([Math.min(x.stop, y.stop), Math.max(x.stop, y.stop), interval.end]);
+  let segmentStart = interval.start;
+  let chargeFrom = from;
+  for (const segmentEnd of stops) {
+    if (segmentEnd <= segmentStart || segmentEnd > interval.end) continue;
+    const fraction = (segmentEnd - interval.start) / (interval.end - interval.start);
+    const chargeTo = {
+      x: from.x + (to.x - from.x) * fraction,
+      y: from.y + (to.y - from.y) * fraction,
+    };
+    const step = sweepChargeSegment(
+      chargeFrom,
+      chargeTo,
+      monster,
+      { ...player, from: playerAt(segmentStart), to: playerAt(segmentEnd) },
+      ground,
+    );
+    if (step.contact) return step;
+    segmentStart = segmentEnd;
+    chargeFrom = chargeTo;
+  }
+  return { position: to };
+}
+
+function sweepChargeSegment(
   from: Point,
   to: Point,
   monster: BodyExtents,

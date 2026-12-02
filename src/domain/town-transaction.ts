@@ -30,7 +30,7 @@ function refinementStageId(to: UpgradeLevel): Id<"refinement-stage"> {
 }
 
 function refinementStage<To extends UpgradeLevel>(to: To, terms: RefinementTerms) {
-  return { id: refinementStageId(to), to, ...terms };
+  return Object.freeze({ id: refinementStageId(to), to, ...terms });
 }
 
 const refinementSteps = Object.values({

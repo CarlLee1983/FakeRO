@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { oldBlade, ratTail, redPotion } from "../domain/items";
+import { mineBlade, oldBlade, oreBeetleCard, ratTail, redPotion } from "../domain/items";
 import { grassRat, meadow } from "../domain/meadow";
 import { GameSession } from "./game-session";
 import { townDetails } from "./town-details";
@@ -18,7 +18,7 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
   expect(session.getSnapshot()).toEqual({
     map: "town",
     saveFailed: false,
-    rarePickups: [],
+    pickupNotices: [],
     unsavedPlay: false,
     loadProblem: null,
     character: {
@@ -176,4 +176,45 @@ test("掉落的素材要等拾取才入帳，同種素材累加並保留回城",
   session.dispatch({ type: "return-to-town" });
 
   expect(session.getSnapshot().character.inventory.materials).toEqual({ "rat-tail": 2 });
+});
+
+test("較早畫面的拾取確認不會清掉後續步驟尚未顯示的通知", () => {
+  const session = new GameSession();
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "pickup",
+        drop: { item: { category: "card", ...oreBeetleCard }, position: { x: 862, y: 875 } },
+      },
+    ],
+  });
+  const firstPaint = session.getSnapshot().pickupNotices;
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "pickup",
+        drop: { item: { category: "equipment", ...mineBlade }, position: { x: 870, y: 850 } },
+      },
+    ],
+  });
+
+  session.acknowledgePickupNotices(firstPaint);
+  const current = session.getSnapshot();
+  expect(current.pickupNotices).toEqual([
+    { type: "rare", name: oreBeetleCard.name },
+    { type: "rare", name: mineBlade.name },
+  ]);
+  expect(current.character.inventory.cards[oreBeetleCard.id]).toBe(1);
+  expect(current.character.inventory.equipment).toContainEqual({
+    id: 2,
+    kindId: mineBlade.id,
+    refine: 0,
+    sockets: [null],
+  });
+  session.acknowledgePickupNotices(current.pickupNotices);
+  expect(session.getSnapshot().pickupNotices).toEqual([]);
+  expect(session.getSnapshot().character).toBe(current.character);
 });

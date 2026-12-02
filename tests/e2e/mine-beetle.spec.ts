@@ -87,4 +87,22 @@ test.describe("礦甲蟲的物理接觸", () => {
       expect(Number(await canvas.getAttribute("data-beetle-x"))).toBeCloseTo(example.x);
     }
   });
+
+  test("貼著礦柱滑行時，以碰柱前後的實際路徑判定是否接觸衝鋒", async ({ page }) => {
+    const canvas = page.locator("canvas");
+    for (const example of [
+      { crossing: "slide-miss", health: "生命 100 / 100", x: 786.666667 },
+      { crossing: "slide-hit", health: "生命 89 / 100", x: 782.879959 },
+    ]) {
+      await page.goto(`./mine-fixture.html?crossing=${example.crossing}`);
+      await expect(canvas).toHaveAttribute("data-beetle-x", "780");
+      await page.keyboard.press("Space");
+      await page.getByRole("button", { name: "前搖" }).click();
+      await expect(canvas).toHaveAttribute("data-beetle-x", "780");
+      await page.getByRole("button", { name: "結算" }).click();
+      await expect(canvas).toHaveAttribute("data-player-y", "733");
+      await expect(canvas).toHaveAttribute("data-health", example.health);
+      expect(Number(await canvas.getAttribute("data-beetle-x"))).toBeCloseTo(example.x);
+    }
+  });
 });

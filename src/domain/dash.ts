@@ -1,4 +1,4 @@
-import { type BodyMotion, sweepCharge } from "./charge-sweep";
+import { sweepCharge } from "./charge-sweep";
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntMonster, HuntState } from "./hunt";
 import { advanceMonsterReturn } from "./hunt-return";
@@ -14,19 +14,6 @@ type ChargeRules = Extract<MonsterDefinition["attackPattern"], { type: "charge" 
 
 function chargeDuration({ durationMs, maxDistance, speed }: ChargeRules): number {
   return Math.min(durationMs, (maxDistance / speed) * 1000);
-}
-
-function playerDuringCharge(
-  player: BodyMotion,
-  startFraction: number,
-  endFraction: number,
-): BodyMotion {
-  const { from, to } = player;
-  const sample = (fraction: number): Point => ({
-    x: from.x + (to.x - from.x) * fraction,
-    y: from.y + (to.y - from.y) * fraction,
-  });
-  return { ...player, from: sample(startFraction), to: sample(endFraction) };
 }
 
 export function advanceDash(
@@ -74,13 +61,10 @@ export function advanceDash(
       const body = chargeGeometry?.monsters[monster.id];
       const step =
         distance > 0 && body && chargeGeometry
-          ? sweepCharge(
-              position,
-              to,
-              body,
-              playerDuringCharge(chargeGeometry.player, startMs / dtMs, (startMs + elapsed) / dtMs),
-              state.ground,
-            )
+          ? sweepCharge(position, to, body, chargeGeometry.player, state.ground, {
+              start: startMs / dtMs,
+              end: (startMs + elapsed) / dtMs,
+            })
           : undefined;
       const stop = step?.position ?? to;
       if (distance > 0) monsterMoves.set(monster.id, stop);

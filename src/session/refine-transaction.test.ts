@@ -3,6 +3,37 @@ import { createCharacter, withCharacterStats } from "../domain/character";
 import { grassRatCard, mineBlade, ore } from "../domain/items";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
+import { townDetails } from "./town-details";
+
+test("修改工作桌的精煉報價不會改變實際所需的金錢", () => {
+  const fresh = createCharacter();
+  const session = new GameSession({
+    load: () => ({
+      status: "loaded",
+      character: {
+        ...fresh,
+        inventory: { ...fresh.inventory, materials: { [ore.id]: 1 } },
+      },
+    }),
+    write: () => true,
+  });
+  const previous = session.getSnapshot().character;
+  const quote = townDetails(previous).workbench.equipment[0]?.refinement;
+  if (!quote) throw new Error("找不到 +0 舊刀的精煉報價");
+  const price = quote.money;
+
+  try {
+    const changed = Reflect.set(quote, "money", 0);
+    expect(
+      session.confirmTransaction(Symbol(), { type: "refine", equipmentId: 1, from: 0 }),
+    ).toEqual({ type: "insufficient-money", missing: 5 });
+    expect(changed).toBe(false);
+    expect(session.getSnapshot().character).toBe(previous);
+  } finally {
+    // Restore the old mutable table when running this regression against the unfixed code.
+    if (quote.money !== price) Reflect.set(quote, "money", price);
+  }
+});
 
 test("精煉未升階也立即存檔，另一筆升階後重送仍回傳原結果", () => {
   const stored = new Map<string, string>();

@@ -285,7 +285,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   const picked = advance(session, outside, 1236, 405);
   expect(picked.groundDrops).toEqual([]);
   expect(session.getSnapshot().character.nextEquipmentId).toBe(5);
-  expect(session.getSnapshot().rarePickups).toEqual(["短刀"]);
+  expect(session.getSnapshot().pickupNotices).toEqual([{ type: "rare", name: "短刀" }]);
   const oneShortBlade = { id: 4, kindId: shortBlade.id, refine: 0, sockets: [] };
   expect(session.getSnapshot().character.inventory.equipment).toEqual([
     ...equipment,
@@ -312,7 +312,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   session.dispatch({ type: "hunt-events", events: unpicked.events });
   expect(unpicked.state.groundDrops).toHaveLength(2);
   session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }] });
-  expect(session.getSnapshot()).toMatchObject({ map: "town", rarePickups: [] });
+  expect(session.getSnapshot()).toMatchObject({ map: "town", pickupNotices: [] });
 
   const reloaded = new GameSession(saves);
   expect(reloaded.getSnapshot()).toMatchObject({
@@ -707,7 +707,16 @@ test.each([0, 1])("容量剩 %i 時，同一步的掉落只會拾取可入帳的
   if (remaining > 0) expect(latest.inventory.equipment.at(-1)?.id).toBe(maximum - 1);
   expect(latest.inventory.materials[ore.id]).toBe(maximum);
   expect(latest.nextEquipmentId).toBe(maximum);
-  expect(session.getSnapshot().rarePickups).toEqual(remaining ? [mineBlade.name] : []);
+  const { pickupNotices } = session.getSnapshot();
+  expect(pickupNotices.filter(({ type }) => type === "rare")).toEqual(
+    remaining ? [{ type: "rare", name: mineBlade.name }] : [],
+  );
+  expect(pickupNotices).toEqual(
+    expect.arrayContaining([
+      { type: "blocked", name: mineBlade.name, reason: "equipment-id-exhausted" },
+      { type: "blocked", name: ore.name, reason: "stack-full" },
+    ]),
+  );
 
   const stillNearby = advance(first.state);
   expect(stillNearby.state.groundDrops).toEqual(unaccepted);

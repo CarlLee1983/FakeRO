@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { GameSession } from "../session/game-session";
+import type { GameSession, PickupNotice } from "../session/game-session";
 import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
 
@@ -21,10 +21,10 @@ interface AppProps {
 }
 
 export function App({ session, touch, mountGame }: AppProps) {
-  const { map, character, saveFailed, loadProblem, unsavedPlay, rarePickups } =
+  const { map, character, saveFailed, loadProblem, unsavedPlay, pickupNotices } =
     useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [atEntrance, setAtEntrance] = useState(false);
-  const [pickupNotice, setPickupNotice] = useState<readonly string[]>([]);
+  const [pickupNotice, setPickupNotice] = useState<readonly PickupNotice[]>([]);
   const canvasHost = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const [portrait, setPortrait] = useState(() => matchMedia(touchPortrait).matches);
@@ -60,11 +60,30 @@ export function App({ session, touch, mountGame }: AppProps) {
   }, [map]);
 
   useEffect(() => {
-    setPickupNotice(rarePickups);
-    if (rarePickups.length === 0) return;
+    if (map === "town") {
+      setPickupNotice([]);
+    } else if (pickupNotices.length > 0) {
+      setPickupNotice(pickupNotices);
+      session.acknowledgePickupNotices(pickupNotices);
+    }
+  }, [map, pickupNotices, session]);
+
+  useEffect(() => {
+    if (pickupNotice.length === 0) return;
     const timeout = setTimeout(() => setPickupNotice([]), 3000);
     return () => clearTimeout(timeout);
-  }, [rarePickups]);
+  }, [pickupNotice]);
+
+  // Show unacknowledged arrivals on this paint, then retain them for the timed notice.
+  const visiblePickups = pickupNotices.length > 0 ? pickupNotices : pickupNotice;
+  const collected = visiblePickups.flatMap(({ type, name }) => (type === "rare" ? [name] : []));
+  const blocked = new Set(
+    visiblePickups.flatMap((notice) => {
+      if (notice.type !== "blocked") return [];
+      const reason = notice.reason === "equipment-id-exhausted" ? "裝備編號已達上限" : "堆疊已滿";
+      return [`無法拾取 ${notice.name}（${reason}）`];
+    }),
+  );
 
   const groundName = session.huntGroundName(map);
   const town = map === "town" ? townDetails(character) : undefined;
@@ -125,8 +144,13 @@ export function App({ session, touch, mountGame }: AppProps) {
           </>
         )}
         <div role="status" class="hunt-pickup">
-          {map !== "town" && pickupNotice.length > 0 && (
-            <p>拾取稀有物品 {pickupNotice.join("、")}</p>
+          {map !== "town" && (
+            <>
+              {collected.length > 0 && <p>拾取稀有物品 {collected.join("、")}</p>}
+              {[...blocked].map((reason) => (
+                <p key={reason}>{reason}</p>
+              ))}
+            </>
           )}
         </div>
         <div role="alert" class="save-alert">

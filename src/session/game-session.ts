@@ -19,11 +19,21 @@ import {
 } from "../domain/town-transaction";
 import type { CharacterSave, SaveLoadResult } from "../storage/character-save";
 
+export type PickupNotice =
+  | { readonly type: "rare"; readonly name: string }
+  | {
+      readonly type: "blocked";
+      readonly name: string;
+      readonly reason: Extract<HuntEvent, { type: "pickup-blocked" }>["reason"];
+    };
+
+const noPickupNotices: readonly PickupNotice[] = [];
+
 export interface SessionSnapshot {
   readonly map: "town" | Id<"hunting-ground">;
   readonly character: Character;
   readonly saveFailed: boolean;
-  readonly rarePickups: readonly string[];
+  readonly pickupNotices: readonly PickupNotice[];
   readonly unsavedPlay: boolean;
   readonly loadProblem: Exclude<SaveLoadResult, { status: "loaded" | "empty" }> | null;
 }
@@ -48,7 +58,7 @@ function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
     map: "town",
     character: loaded?.status === "loaded" ? loaded.character : createCharacter(),
     saveFailed: false,
-    rarePickups: [],
+    pickupNotices: noPickupNotices,
     unsavedPlay: false,
     loadProblem: loaded?.status === "recovery" || loaded?.status === "read-failed" ? loaded : null,
   };
@@ -85,6 +95,13 @@ export class GameSession {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
+
+  acknowledgePickupNotices(notices: readonly PickupNotice[]): void {
+    // A paint can acknowledge only the snapshot it read. Later arrivals still need delivery.
+    if (notices.length > 0 && this.state.pickupNotices === notices) {
+      this.commit({ ...this.state, pickupNotices: noPickupNotices }, false);
+    }
+  }
 
   private scheduleSave(): void {
     if (this.saves && this.dirty && this.timer === undefined && !this.hidden) {
@@ -198,7 +215,7 @@ export class GameSession {
 
     let { map, character } = this.state;
     let forceSave = false;
-    const pickedUp: string[] = [];
+    const pending: PickupNotice[] = [];
     switch (command.type) {
       case "depart":
         if (map === "town" && findHuntGround(command.groundId)) map = command.groundId;
@@ -226,9 +243,11 @@ export class GameSession {
               const next = gainLoot(character, item);
               if (next !== character) {
                 this.pickedUpDrops.add(event.drop);
-                if (isRareDrop(item)) pickedUp.push(item.name);
+                if (isRareDrop(item)) pending.push({ type: "rare", name: item.name });
                 character = next;
               }
+            } else if (event.type === "pickup-blocked") {
+              pending.push({ type: "blocked", name: event.drop.item.name, reason: event.reason });
             } else if (event.type === "potion-used") {
               character = useRedPotion(character);
             } else if (event.type === "player-death") {
@@ -242,8 +261,17 @@ export class GameSession {
         return;
     }
 
-    const changed = map !== this.state.map || character !== this.state.character;
-    const rarePickups = map === "town" || pickedUp.length > 0 ? pickedUp : this.state.rarePickups;
-    this.commit(changed ? { ...this.state, map, character, rarePickups } : this.state, forceSave);
+    const { pickupNotices: previousNotices } = this.state;
+    const pickupNotices =
+      map === "town"
+        ? noPickupNotices
+        : pending.length > 0
+          ? [...previousNotices, ...pending]
+          : previousNotices;
+    const changed =
+      map !== this.state.map ||
+      character !== this.state.character ||
+      pickupNotices !== previousNotices;
+    this.commit(changed ? { ...this.state, map, character, pickupNotices } : this.state, forceSave);
   }
 }
