@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import sharp from "sharp";
 import { huntingGrounds } from "../../src/domain/hunting-grounds";
+import { sunkenTemple } from "../../src/domain/temple";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
@@ -49,22 +50,21 @@ for (const ground of huntingGrounds) {
   });
 }
 
+async function forceCanvas(page: Page) {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+      apply(getContext, canvas, args) {
+        if (["webgl", "webgl2", "experimental-webgl"].includes(args[0])) return null;
+        return Reflect.apply(getContext, canvas, args);
+      },
+    });
+  });
+}
+
 for (const renderer of ["Canvas", "WebGL"]) {
   test.describe(renderer, () => {
     test("沉沒神殿啟動時的石板與立柱維持青綠色", async ({ page }) => {
-      if (renderer === "Canvas") {
-        await page.addInitScript(() => {
-          HTMLCanvasElement.prototype.getContext = new Proxy(
-            HTMLCanvasElement.prototype.getContext,
-            {
-              apply(getContext, canvas, args) {
-                if (["webgl", "webgl2", "experimental-webgl"].includes(args[0])) return null;
-                return Reflect.apply(getContext, canvas, args);
-              },
-            },
-          );
-        });
-      }
+      if (renderer === "Canvas") await forceCanvas(page);
       await pauseHuntClock(page);
       await page.goto("./");
       await page.clock.runFor(100);
@@ -99,3 +99,53 @@ for (const renderer of ["Canvas", "WebGL"]) {
     });
   });
 }
+
+test("Canvas 多次進出沉沒神殿後會釋放地板畫布", async ({ page }) => {
+  await forceCanvas(page);
+  await page.addInitScript(({ width, height }) => {
+    const floorImages: WeakRef<ImageData>[] = [];
+    Reflect.set(window, "floorImages", floorImages);
+    const readImageData = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+      const data = readImageData.apply(this, args);
+      if (data.width === width && data.height === height) floorImages.push(new WeakRef(data));
+      return data;
+    };
+  }, sunkenTemple.world);
+  await pauseHuntClock(page);
+  await page.goto("./");
+  await page.clock.runFor(100);
+  const depart = page.getByRole("button", { name: "出發前往沉沒神殿" });
+  const returnToTown = page.getByRole("button", { name: "返回城鎮" });
+
+  let floor: Buffer | undefined;
+  for (let visit = 0; visit < 3; visit++) {
+    await depart.click();
+    await page.clock.runFor(100);
+    const screenshot = await page.locator("canvas").screenshot({ scale: "css" });
+    const sample = await sharp(screenshot)
+      .extract({ left: 336, top: 168, width: 32, height: 32 })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    if (floor) expect(sample.equals(floor)).toBe(true);
+    else floor = sample;
+    await returnToTown.click();
+    await page.clock.runFor(100);
+  }
+
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("HeapProfiler.collectGarbage");
+  const images = await page.evaluate(() => {
+    const floorImages: WeakRef<ImageData>[] = Reflect.get(window, "floorImages");
+    return {
+      allocated: floorImages.length,
+      retained: floorImages.filter((image) => image.deref()).length,
+    };
+  });
+  await test.info().attach("canvas-floor-images", {
+    body: JSON.stringify(images),
+    contentType: "application/json",
+  });
+  expect(images.retained).toBe(0);
+});
