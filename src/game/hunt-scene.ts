@@ -14,7 +14,7 @@ import { type HuntGround, isInside } from "../domain/hunting-ground";
 import { isRareDrop } from "../domain/items";
 import { meadow, type Point, thornBee } from "../domain/meadow";
 import { abandonedMine, caveBat, mineBeetle } from "../domain/mine";
-import { templePriest } from "../domain/temple";
+import { templeGatekeeper, templePriest } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import { HuntHud } from "./hunt-hud";
@@ -28,6 +28,7 @@ const monsterTints = new Map([
   [mineBeetle.id, 0x8857ab],
   [caveBat.id, 0x66bdb5],
   [templePriest.id, 0xb19ddb],
+  [templeGatekeeper.id, 0xcc844d],
 ]);
 const { W, A, S, D, SPACE, Q, E, X } = Phaser.Input.Keyboard.KeyCodes;
 const heldKeys = new Set([W, A, S, D, SPACE]);
@@ -262,13 +263,20 @@ export class HuntScene extends Phaser.Scene {
         const { attackPattern } = monster.kind;
         const curling = attackPattern.type === "charge" && monster.dash?.phase === "windup";
         if (attackPattern.type === "charge") body.setAlpha(curling ? 0 : 1);
-        if (attackPattern.type === "beam" && monster.beam?.phase === "windup") {
+        const { aimedAttack } = monster;
+        if (attackPattern.type === "beam" && aimedAttack?.phase === "windup") {
           const origin = body.body.center;
-          const { facing, remainingMs } = monster.beam;
-          const { range, width, windupMs } = attackPattern;
-          const reach = lockedBeamReach(origin, facing, range, hunt.ground.obstacles);
-          const end = { x: origin.x + facing.x * reach, y: origin.y + facing.y * reach };
-          this.drawBeamWindup(origin, end, width, 1 - remainingMs / windupMs);
+          const { facing, remainingMs } = aimedAttack;
+          const progress = 1 - remainingMs / attackPattern.windupMs;
+          if (aimedAttack.type === "sweep" && attackPattern.sweep) {
+            const { range, halfAngle } = attackPattern.sweep;
+            this.drawSweepWindup(origin, facing, range, halfAngle, progress);
+          } else {
+            const { range, width } = attackPattern;
+            const reach = lockedBeamReach(origin, facing, range, hunt.ground.obstacles);
+            const end = { x: origin.x + facing.x * reach, y: origin.y + facing.y * reach };
+            this.drawBeamWindup(origin, end, width, progress);
+          }
         }
         if (attackPattern.type === "melee" && monster.melee?.phase === "windup") {
           this.drawMeleeTelegraph(body, monster.melee.facing, attackPattern.range);
@@ -484,6 +492,22 @@ export class HuntScene extends Phaser.Scene {
       .lineBetween(origin.x, origin.y, end.x, end.y)
       .lineStyle(2, 0xffdc94)
       .lineBetween(origin.x, origin.y, end.x, end.y);
+  }
+
+  private drawSweepWindup(
+    { x, y }: Point,
+    facing: Point,
+    range: number,
+    halfAngle: number,
+    progress: number,
+  ): void {
+    const angle = Math.atan2(facing.y, facing.x);
+    this.monsterTelegraphs
+      .fillStyle(0xff994d, 0.22 + 0.35 * progress)
+      .lineStyle(2, 0xffd685)
+      .slice(x, y, range, angle - halfAngle, angle + halfAngle)
+      .fillPath()
+      .strokePath();
   }
 
   private drawDashTelegraph(

@@ -11,11 +11,28 @@ export interface BeamRules {
   readonly intervalMs: number;
   readonly windupMs: number;
   readonly multiplier: number;
+  readonly sweep?: {
+    readonly range: number;
+    readonly halfAngle: number;
+    readonly multiplier: number;
+  };
 }
 
-export type Beam =
-  | { readonly phase: "windup"; readonly remainingMs: number; readonly facing: Point }
-  | { readonly phase: "cooldown"; readonly remainingMs: number };
+type AimedAttackType = "beam" | "sweep";
+
+export type AimedAttack =
+  | {
+      readonly type: AimedAttackType;
+      readonly phase: "windup";
+      readonly remainingMs: number;
+      readonly facing: Point;
+    }
+  | {
+      /** The next attack stays queued until its range and sight requirements are met. */
+      readonly type: AimedAttackType;
+      readonly phase: "cooldown";
+      readonly remainingMs: number;
+    };
 
 export function hasSight(from: Point, to: Point, obstacles: readonly Rectangle[]): boolean {
   return !obstacles.some((obstacle) => crossesInterior(from, to, obstacle));
@@ -49,7 +66,20 @@ export function beamHits(
   return along >= 0 && along <= reach && Math.abs(across) <= width / 2;
 }
 
-export function advanceBeam(
+function sweepHits(
+  origin: Point,
+  facing: Point,
+  player: Point,
+  { range, halfAngle }: NonNullable<BeamRules["sweep"]>,
+): boolean {
+  const x = player.x - origin.x;
+  const y = player.y - origin.y;
+  const along = x * facing.x + y * facing.y;
+  const across = x * facing.y - y * facing.x;
+  return Math.hypot(x, y) <= range && Math.abs(Math.atan2(across, along)) <= halfAngle;
+}
+
+export function advanceAimedAttack(
   state: HuntState,
   dtMs: number,
   { character, positions }: HuntFrame,
@@ -62,35 +92,59 @@ export function advanceBeam(
   const monsters = state.monsters.map((monster) => {
     const rules = monster.kind.attackPattern;
     const position = positions.monsters[monster.id];
-    const { beam } = monster;
-    if (monster.health <= 0) return beam ? { ...monster, beam: undefined } : monster;
-    if (health <= 0 || rules.type !== "beam" || !position || monster.returnTarget) return monster;
+    const attack = monster.aimedAttack;
+    if (monster.health <= 0) return attack ? { ...monster, aimedAttack: undefined } : monster;
+    if (health <= 0 || rules.type !== "beam" || !position) return monster;
 
-    const remainingMs = (beam?.remainingMs ?? 0) - dtMs;
-    if (beam && remainingMs > 0) {
-      return { ...monster, beam: { ...beam, remainingMs } };
+    const type = attack?.type ?? "beam";
+    const remainingMs = (attack?.remainingMs ?? 0) - dtMs;
+    const recoveryMs = rules.intervalMs - rules.windupMs;
+    if (monster.returnTarget && attack?.phase === "windup") {
+      // A canceled windup keeps its place in the sequence and its minimum start interval.
+      return {
+        ...monster,
+        aimedAttack: {
+          type,
+          phase: "cooldown" as const,
+          remainingMs: Math.max(0, remainingMs + recoveryMs),
+        },
+      };
     }
-    if (beam?.phase === "windup") {
-      const reach = lockedBeamReach(position, beam.facing, rules.range, obstacles);
-      events.push({
-        type: "beam-fired",
-        origin: position,
-        end: { x: position.x + beam.facing.x * reach, y: position.y + beam.facing.y * reach },
-        width: rules.width,
-      });
-      if (!atEntrance && beamHits(position, beam.facing, reach, rules.width, player)) {
+    if (attack && remainingMs > 0) {
+      return { ...monster, aimedAttack: { ...attack, remainingMs } };
+    }
+
+    const sweep = type === "sweep" ? rules.sweep : undefined;
+    if (attack?.phase === "windup") {
+      let hits: boolean;
+      if (sweep) {
+        hits = sweepHits(position, attack.facing, player, sweep);
+      } else {
+        const reach = lockedBeamReach(position, attack.facing, rules.range, obstacles);
+        const { facing } = attack;
+        events.push({
+          type: "beam-fired",
+          origin: position,
+          end: { x: position.x + facing.x * reach, y: position.y + facing.y * reach },
+          width: rules.width,
+        });
+        hits = beamHits(position, facing, reach, rules.width, player);
+      }
+      if (!atEntrance && hits) {
         const hit = hurtPlayer(health, character, {
-          type: "non-melee",
-          damage: damageFor(monster.kind.attack, rules.multiplier, character.defense),
+          type: sweep ? "melee" : "non-melee",
+          damage: damageFor(monster.kind.attack, (sweep ?? rules).multiplier, character.defense),
         });
         health = hit.health;
         events.push(...hit.events);
       }
+      const next: AimedAttackType = type === "beam" && rules.sweep ? "sweep" : "beam";
       return {
         ...monster,
-        beam: {
+        aimedAttack: {
+          type: next,
           phase: "cooldown" as const,
-          remainingMs: Math.max(0, rules.intervalMs - rules.windupMs + remainingMs),
+          remainingMs: Math.max(0, recoveryMs + remainingMs),
         },
       };
     }
@@ -99,18 +153,23 @@ export function advanceBeam(
     const y = player.y - position.y;
     const distance = Math.hypot(x, y);
     if (
+      !monster.returnTarget &&
       !atEntrance &&
-      distance <= rules.range &&
+      distance <= (sweep ?? rules).range &&
       canEngage(monster, distance) &&
-      hasSight(position, player, obstacles)
+      (sweep || hasSight(position, player, obstacles))
     ) {
       const facing = distance === 0 ? { x: 1, y: 0 } : { x: x / distance, y: y / distance };
       return {
         ...monster,
-        beam: { phase: "windup" as const, remainingMs: rules.windupMs, facing },
+        aimedAttack: { type, phase: "windup" as const, remainingMs: rules.windupMs, facing },
       };
     }
-    return beam ? { ...monster, beam: undefined } : monster;
+    if (!attack) return monster;
+    return {
+      ...monster,
+      aimedAttack: rules.sweep ? { type, phase: "cooldown" as const, remainingMs: 0 } : undefined,
+    };
   });
   return { state: { ...state, health, monsters }, events };
 }

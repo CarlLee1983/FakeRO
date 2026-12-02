@@ -18,6 +18,7 @@ interface DropTable {
   readonly entries: readonly {
     readonly item: DropItem;
     readonly chance: number;
+    readonly quantity?: number;
   }[];
 }
 
