@@ -11,8 +11,10 @@ import {
 import { type HuntGround, isInside } from "../domain/hunting-ground";
 import { materialCatalog } from "../domain/items";
 import { meadow, type Point, thornBee } from "../domain/meadow";
+import { abandonedMine, mineBeetle } from "../domain/mine";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
+import { sweepCharge } from "./charge-sweep";
 import { HuntHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPositions } from "./hunt-motion";
 import { SpinHud } from "./spin-hud";
@@ -72,10 +74,11 @@ export class HuntScene extends Phaser.Scene {
     this.monsterBodies.clear();
     for (const monster of this.hunt.monsters) {
       const bee = monster.kind.id === thornBee.id;
+      const beetle = monster.kind.id === mineBeetle.id;
       const body = this.physics.add
         .image(monster.spawnPosition.x, monster.spawnPosition.y, "__WHITE")
         .setDisplaySize(bee ? 26 : 22, 18)
-        .setTint(bee ? 0xf0c451 : 0xb4594b)
+        .setTint(bee ? 0xf0c451 : beetle ? 0x8857ab : 0xb4594b)
         .setDepth(1);
       this.monsterBodies.set(monster.id, body);
       monsters.add(body);
@@ -175,6 +178,12 @@ export class HuntScene extends Phaser.Scene {
       {
         character: this.session.getSnapshot().character,
         positions,
+        sweepCharge: (target, from, to) => {
+          const monster = this.monsterBodies.get(target);
+          return monster
+            ? sweepCharge(from, to, monster.body, this.player.body, ground)
+            : { position: from };
+        },
         intent: {
           movement: { x: this.direction.x, y: this.direction.y },
           basicAttack: basicAttackPressed,
@@ -191,6 +200,10 @@ export class HuntScene extends Phaser.Scene {
       result.movement.x * ground.playerMovementSpeed,
       result.movement.y * ground.playerMovementSpeed,
     );
+    for (const [target, stop] of result.monsterMoves) {
+      // Reset also stops velocity and synchronizes the sprite and Arcade body.
+      this.monsterBodies.get(target)?.body.reset(stop.x, stop.y);
+    }
     for (const event of result.events) {
       this.showHuntEvent(event);
     }
@@ -214,21 +227,38 @@ export class HuntScene extends Phaser.Scene {
     for (const monster of hunt.monsters) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active) {
-        const velocity = huntMonsterVelocity(ground, monster, body, player);
-        body.setVelocity(velocity.x, velocity.y);
+        if (!result.monsterMoves.has(monster.id)) {
+          const velocity = huntMonsterVelocity(ground, monster, body, player);
+          body.setVelocity(velocity.x, velocity.y);
+        }
         const { attackPattern } = monster.kind;
+        const curling = attackPattern.type === "charge" && monster.dash?.phase === "windup";
+        if (attackPattern.type === "charge") body.setAlpha(curling ? 0 : 1);
         if (attackPattern.type === "melee" && monster.melee?.phase === "windup") {
           this.drawMeleeTelegraph(body, monster.melee.facing, attackPattern.range);
         }
-        if (attackPattern.type === "dash" && monster.dash && monster.dash.phase !== "cooldown") {
+        if (
+          (attackPattern.type === "dash" || attackPattern.type === "charge") &&
+          monster.dash &&
+          monster.dash.phase !== "cooldown"
+        ) {
           const { speed, durationMs, windupMs } = attackPattern;
           const { phase, facing, remainingMs } = monster.dash;
+          const fullDistance = (speed * durationMs) / 1000;
+          const distance =
+            attackPattern.type === "charge"
+              ? Math.min(fullDistance, attackPattern.maxDistance)
+              : fullDistance;
           this.drawDashTelegraph(
             body,
             facing,
-            phase === "windup" ? (speed * durationMs) / 1000 : (speed * remainingMs) / 1000,
+            phase === "windup" ? distance : (speed * remainingMs) / 1000,
             phase === "windup" ? 1 - remainingMs / windupMs : undefined,
           );
+          if (curling) {
+            this.monsterTelegraphs.fillStyle(0x563667).fillEllipse(body.x, body.y, 18, 14);
+            this.monsterTelegraphs.lineStyle(2, 0xc7a1dd).strokeEllipse(body.x, body.y, 17, 13);
+          }
         }
         this.monsterHealth.fillStyle(0x354b39).fillRect(body.x - 13, body.y - 17, 26, 4);
         this.monsterHealth
@@ -410,14 +440,16 @@ export class HuntScene extends Phaser.Scene {
 
   private drawGround(ground: HuntGround): void {
     const { world, entrance } = ground;
-    this.add.rectangle(0, 0, world.width, world.height, 0x5d7954).setOrigin(0);
+    const mine = ground.id === abandonedMine.id;
+    const floorColor = mine ? 0x443a42 : 0x5d7954;
+    this.add.rectangle(0, 0, world.width, world.height, floorColor).setOrigin(0);
 
     const terrain = this.add.graphics();
     if (ground.id === meadow.id) {
       terrain.fillStyle(0xa68e65).fillRoundedRect(112, 120, 1376, 960, 180);
       terrain.fillStyle(0x718e5f).fillRoundedRect(288, 252, 1024, 696, 112);
     }
-    terrain.fillStyle(0x8a9e68);
+    terrain.fillStyle(mine ? 0x574953 : 0x8a9e68);
     for (const { x, y, width, height } of ground.spawnZones) {
       terrain.fillRoundedRect(x, y, width, height, 40);
     }
@@ -429,8 +461,8 @@ export class HuntScene extends Phaser.Scene {
       .strokeRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);
 
     for (const { x, y, width, height } of ground.obstacles) {
-      terrain.fillStyle(0x354b39).fillRect(x, y, width, height);
-      terrain.fillStyle(0x456047).fillRect(x + 8, y + 8, width - 16, height - 16);
+      terrain.fillStyle(mine ? 0x302631 : 0x354b39).fillRect(x, y, width, height);
+      terrain.fillStyle(mine ? 0x655063 : 0x456047).fillRect(x + 8, y + 8, width - 16, height - 16);
     }
 
     this.add
