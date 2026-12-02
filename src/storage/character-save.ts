@@ -19,6 +19,7 @@ import {
 
 const primaryKey = "fakero:save";
 const backupKey = "fakero:save-backup";
+const generationKey = "fakero:character-generation";
 const count = z.int().nonnegative();
 const positiveCount = z.int().positive();
 const equipmentId = positiveCount;
@@ -111,6 +112,27 @@ function readSave(raw: string | null) {
   }
 }
 
+const generationSchema = z.strictObject({
+  current: count,
+  pending: z.strictObject({ generation: count, primary: z.string() }).nullable(),
+});
+
+type Generation = z.infer<typeof generationSchema>;
+
+function readGeneration(raw: string | null): Generation {
+  try {
+    const parsed = generationSchema.safeParse(raw === null ? null : JSON.parse(raw));
+    if (parsed.success) return parsed.data;
+  } catch {
+    // A malformed generation marker cannot identify a replacement.
+  }
+  return { current: 0, pending: null };
+}
+
+function effectiveGeneration({ current, pending }: Generation, primary: string | null): number {
+  return pending && pending.primary === primary ? pending.generation : current;
+}
+
 export type SaveLoadResult =
   | { status: "empty" }
   | { status: "loaded"; character: Character }
@@ -120,11 +142,42 @@ export type SaveLoadResult =
 export interface CharacterSave {
   load(): SaveLoadResult;
   write(character: Character): boolean;
+  writeNewCharacter?(character: Character): boolean;
+  generation?(): number | null;
 }
 
 export function createCharacterSave(
   getStorage: () => Pick<Storage, "getItem" | "setItem">,
 ): CharacterSave {
+  function write(character: Character, reset: boolean): boolean {
+    try {
+      const next = saveCharacter(character);
+      if (!saveSchema.safeParse(next).success) return false;
+      const raw = JSON.stringify(next);
+      const storage = getStorage();
+      const previous = storage.getItem(primaryKey);
+      const marker = readGeneration(storage.getItem(generationKey));
+      const current = effectiveGeneration(marker, previous);
+      if (reset) {
+        const allocated = Math.max(current, marker.pending?.generation ?? 0);
+        if (allocated === Number.MAX_SAFE_INTEGER) return false;
+        // A pending generation may already have been used before the primary became unreadable.
+        storage.setItem(
+          generationKey,
+          JSON.stringify({ current, pending: { generation: allocated + 1, primary: raw } }),
+        );
+      } else if (marker.pending) {
+        // Settle the marker before the primary changes again, including after a failed reset.
+        storage.setItem(generationKey, JSON.stringify({ current, pending: null }));
+      }
+      if (previous !== null && readSave(previous)) storage.setItem(backupKey, previous);
+      storage.setItem(primaryKey, raw);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   return {
     load() {
       try {
@@ -144,22 +197,17 @@ export function createCharacterSave(
         return { status: "read-failed" };
       }
     },
-    write(character) {
+    write: (character) => write(character, false),
+    writeNewCharacter: (character) => write(character, true),
+    generation() {
       try {
-        const next = saveCharacter(character);
-        if (!saveSchema.safeParse(next).success) {
-          return false;
-        }
         const storage = getStorage();
-        const previous = storage.getItem(primaryKey);
-        if (previous !== null && readSave(previous)) {
-          storage.setItem(backupKey, previous);
-        }
-
-        storage.setItem(primaryKey, JSON.stringify(next));
-        return true;
+        return effectiveGeneration(
+          readGeneration(storage.getItem(generationKey)),
+          storage.getItem(primaryKey),
+        );
       } catch {
-        return false;
+        return null;
       }
     },
   };

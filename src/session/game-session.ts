@@ -13,11 +13,26 @@ import type { EquipmentInstanceId } from "../domain/inventory";
 import { isRareDrop } from "../domain/items";
 import type { Id } from "../domain/meadow";
 import {
+  advancePlaytestTime,
+  createPlaytestRecord,
+  type PlaytestExport,
+  recordPlaytestKill,
+  recordPlaytestPickup,
+  recordPlaytestRefine,
+  recordPlaytestTownVisit,
+  syncPlaytestLevels,
+} from "../domain/playtest";
+import {
   settleTownTransaction,
   type TownTransaction,
   type TownTransactionOutcome,
 } from "../domain/town-transaction";
 import type { CharacterSave, SaveLoadResult } from "../storage/character-save";
+import {
+  getPlaytestCharacterKey,
+  type PlaytestCheckpoint,
+  type PlaytestStorage,
+} from "../storage/playtest-record";
 
 export type PickupNotice =
   | { readonly type: "rare"; readonly name: string }
@@ -53,6 +68,11 @@ export type ConfirmationOutcome = TownTransactionOutcome | { readonly type: "tow
 
 const saveIntervalMs = 2000;
 
+interface PlaytestOptions {
+  readonly storage: PlaytestStorage;
+  readonly now: () => number;
+}
+
 function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
   return {
     map: "town",
@@ -74,12 +94,76 @@ export class GameSession {
   private pendingFlush = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private hidden = false;
+  private playtestPaused = false;
+  private playtestRecord: PlaytestExport | null = null;
+  private playtestSampledAt = 0;
+  private playtestDirty = false;
+  private playtestGeneration: number | null = null;
+  private durablePlaytestCharacter: string | null = null;
+  private recoverablePlaytest: PlaytestCheckpoint | null = null;
 
   constructor(
     private readonly saves?: CharacterSave,
     private readonly refineRng: Rng = { next: Math.random },
+    private readonly playtest?: PlaytestOptions,
   ) {
-    this.state = townSnapshot(saves?.load());
+    const loaded = saves?.load();
+    this.state = townSnapshot(loaded);
+    this.openPlaytest(loaded?.status === "empty", loaded?.status === "loaded");
+    // Establish the v2 save on a timed checkpoint even before the character changes.
+    if (this.playtestRecord && loaded?.status === "empty") this.dirty = true;
+    this.scheduleSave();
+  }
+
+  getPlaytestExport(): PlaytestExport | null {
+    const { playtest, playtestRecord } = this;
+    if (!playtest || !playtestRecord || this.hidden || this.playtestPaused) return playtestRecord;
+    const elapsedMs = Math.floor(playtest.now()) - this.playtestSampledAt;
+    return advancePlaytestTime(playtestRecord, this.state.map, elapsedMs);
+  }
+
+  setPlaytestPaused(paused: boolean): void {
+    if (!this.playtest || paused === this.playtestPaused) return;
+    this.samplePlaytestTime();
+    this.playtestPaused = paused;
+    this.scheduleSave();
+  }
+
+  private openPlaytest(fresh: boolean, characterSaved: boolean): void {
+    if (!this.playtest || this.state.loadProblem || this.state.unsavedPlay) return;
+    const { character } = this.state;
+    const generation = this.saves?.generation ? this.saves.generation() : 0;
+    const identity = generation === null ? null : { generation, character };
+    const result = fresh || !identity ? null : this.playtest.storage.load(identity);
+    if (!identity || result?.status === "read-failed") {
+      this.state = { ...this.state, loadProblem: { status: "read-failed" } };
+      return;
+    }
+    this.playtestGeneration = generation;
+    const stored = result?.status === "loaded" ? result.record : null;
+    this.durablePlaytestCharacter = characterSaved ? getPlaytestCharacterKey(character) : null;
+    this.recoverablePlaytest = stored ? { identity, record: stored } : null;
+    this.playtestRecord = stored
+      ? syncPlaytestLevels(stored, character)
+      : createPlaytestRecord(character);
+    this.playtestSampledAt = Math.floor(this.playtest.now());
+    this.playtestDirty = this.playtestRecord !== stored;
+  }
+
+  private samplePlaytestTime(): void {
+    if (!this.playtest || !this.playtestRecord) return;
+    const now = Math.max(this.playtestSampledAt, Math.floor(this.playtest.now()));
+    const elapsedMs = now - this.playtestSampledAt;
+    this.playtestSampledAt = now;
+    if (!this.hidden && !this.playtestPaused) {
+      this.updatePlaytest(advancePlaytestTime(this.playtestRecord, this.state.map, elapsedMs));
+    }
+  }
+
+  private updatePlaytest(record: PlaytestExport): void {
+    if (this.playtestRecord === record) return;
+    this.playtestRecord = record;
+    this.playtestDirty = true;
   }
 
   readonly huntingGroundPreviews: readonly (typeof huntingGroundPreviews)[number][] =
@@ -104,13 +188,22 @@ export class GameSession {
   }
 
   private scheduleSave(): void {
-    if (this.saves && this.dirty && this.timer === undefined && !this.hidden) {
-      this.timer = setTimeout(() => this.commit(this.state, true), saveIntervalMs);
+    const characterPending = this.saves && this.dirty;
+    const playtestPending = this.playtestRecord && (this.playtestDirty || !this.playtestPaused);
+    if ((characterPending || playtestPending) && this.timer === undefined && !this.hidden) {
+      this.timer = setTimeout(() => {
+        this.samplePlaytestTime();
+        this.commit(this.state, true);
+      }, saveIntervalMs);
     }
   }
 
   private flushSave(): void {
-    if (!this.saves || !this.dirty) return;
+    if (!(this.saves && this.dirty) && !this.playtestDirty) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+      return;
+    }
     if (this.writing) {
       this.pendingFlush = true;
       return;
@@ -124,9 +217,14 @@ export class GameSession {
       // saving the newer snapshot, even if the newer command requires an immediate save.
       do {
         this.pendingFlush = false;
+        const character = this.saves && this.dirty ? this.state.character : null;
+        const record = this.playtestDirty || character ? this.playtestRecord : null;
         this.dirty = false;
-        const saveFailed = !this.saves.write(this.state.character);
-        this.dirty ||= saveFailed;
+        this.playtestDirty = false;
+        const failure = this.writeCheckpoint(character, record);
+        this.dirty ||= failure === "both" || failure === "character";
+        this.playtestDirty ||= failure === "both" || failure === "playtest";
+        const saveFailed = failure !== null;
         if (saveFailed !== this.state.saveFailed) {
           this.state = { ...this.state, saveFailed };
         }
@@ -134,6 +232,38 @@ export class GameSession {
     } finally {
       this.writing = false;
     }
+  }
+
+  private writeCheckpoint(
+    character: Character | null,
+    record: PlaytestExport | null,
+  ): "character" | "playtest" | "both" | null {
+    if (!record || !this.playtest) {
+      return character && this.saves && !this.saves.write(character) ? "character" : null;
+    }
+
+    const generation = this.playtestGeneration;
+    if (generation === null) return character ? "both" : "playtest";
+    const { storage } = this.playtest;
+    const checkpoint = {
+      identity: { character: character ?? this.state.character, generation },
+      record,
+    };
+    if (character && this.saves) {
+      const characterKey = getPlaytestCharacterKey(character);
+      if (characterKey !== this.durablePlaytestCharacter) {
+        // The pending record is visible on reload only if its matching v2 becomes durable.
+        if (!storage.write(this.recoverablePlaytest, checkpoint) || !this.saves.write(character)) {
+          return "both";
+        }
+        this.durablePlaytestCharacter = characterKey;
+        // Even if promotion fails, reloading this v2 can recover its matching pending record.
+        this.recoverablePlaytest = checkpoint;
+      }
+    }
+    if (!storage.write(checkpoint)) return "playtest";
+    this.recoverablePlaytest = checkpoint;
+    return null;
   }
 
   private commit(next: SessionSnapshot, forceSave: boolean): void {
@@ -157,19 +287,28 @@ export class GameSession {
     this.notify();
   }
 
+  private resumeAfterLoad(loaded: SaveLoadResult | undefined, replaced = false): void {
+    this.state = townSnapshot(loaded);
+    const empty = loaded?.status === "empty";
+    this.openPlaytest(empty || replaced, loaded?.status === "loaded");
+    if (this.playtestRecord && empty) this.dirty = true;
+    if (replaced) this.flushSave();
+    this.scheduleSave();
+    this.notify();
+  }
+
   private resolveLoadProblem(command: SessionCommand): void {
     const { loadProblem } = this.state;
-    if (!this.saves || !loadProblem) {
-      return;
-    }
+    if (!loadProblem) return;
     if (loadProblem.status === "read-failed") {
       if (command.type === "retry-load") {
-        this.publish(townSnapshot(this.saves.load()));
+        this.resumeAfterLoad(this.saves?.load());
       } else if (command.type === "play-without-saving") {
         this.publish({ ...townSnapshot(), unsavedPlay: true });
       }
       return;
     }
+    if (!this.saves) return;
 
     const character =
       command.type === "start-new-character"
@@ -178,8 +317,13 @@ export class GameSession {
           ? loadProblem.backup
           : null;
     if (character) {
-      if (this.saves.write(character)) {
-        this.publish(townSnapshot({ status: "loaded", character }));
+      const fresh = command.type === "start-new-character";
+      const saved =
+        fresh && this.saves.writeNewCharacter
+          ? this.saves.writeNewCharacter(character)
+          : this.saves.write(character);
+      if (saved) {
+        this.resumeAfterLoad({ status: "loaded", character }, fresh);
       } else if (!this.state.saveFailed) {
         this.publish({ ...this.state, saveFailed: true });
       }
@@ -190,6 +334,7 @@ export class GameSession {
     const receipt = this.receipts.get(confirmationId);
     if (receipt) return receipt;
 
+    this.samplePlaytestTime();
     const previous = this.state;
     const { character, outcome } =
       previous.map === "town" && !previous.loadProblem
@@ -199,12 +344,19 @@ export class GameSession {
     // A storage callback or subscriber can submit the same confirmation synchronously.
     this.receipts.set(confirmationId, outcome);
     if (character !== previous.character) {
+      if (
+        this.playtestRecord &&
+        (outcome.type === "refined" || outcome.type === "refine-no-upgrade")
+      ) {
+        this.updatePlaytest(recordPlaytestRefine(this.playtestRecord));
+      }
       this.commit({ ...previous, character }, true);
     }
     return outcome;
   }
 
   dispatch(command: SessionCommand): void {
+    this.samplePlaytestTime();
     if (command.type === "visibility-changed") {
       this.hidden = command.hidden;
     }
@@ -237,13 +389,22 @@ export class GameSession {
         if (map !== "town") {
           for (const event of command.events) {
             if (event.type === "kill") {
-              character = gainHuntReward(character, event.reward);
+              const next = gainHuntReward(character, event.reward);
+              if (this.playtestRecord) {
+                this.updatePlaytest(
+                  recordPlaytestKill(this.playtestRecord, event.kind, character, next),
+                );
+              }
+              character = next;
             } else if (event.type === "pickup" && !this.pickedUpDrops.has(event.drop)) {
               const { item } = event.drop;
               const next = gainLoot(character, item);
               if (next !== character) {
                 this.pickedUpDrops.add(event.drop);
                 if (isRareDrop(item)) pending.push({ type: "rare", name: item.name });
+                if (this.playtestRecord) {
+                  this.updatePlaytest(recordPlaytestPickup(this.playtestRecord, item));
+                }
                 character = next;
               }
             } else if (event.type === "pickup-blocked") {
@@ -261,6 +422,9 @@ export class GameSession {
         return;
     }
 
+    if (this.playtestRecord && map === "town" && this.state.map !== "town") {
+      this.updatePlaytest(recordPlaytestTownVisit(this.playtestRecord));
+    }
     const { pickupNotices: previousNotices } = this.state;
     const pickupNotices =
       map === "town"

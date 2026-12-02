@@ -30,6 +30,15 @@ function Experience({
   );
 }
 
+function downloadPlaytest(session: GameSession) {
+  const record = session.getPlaytestExport();
+  if (!record) return;
+  const link = document.createElement("a");
+  link.href = `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(record, null, 2))}`;
+  link.download = "fakero-playtest.json";
+  link.click();
+}
+
 export function Town({
   details,
   grounds,
@@ -38,12 +47,14 @@ export function Town({
   onEquipmentChange,
   session,
   saveWarning,
+  playtest,
 }: {
   details: TownDetails;
   grounds: GameSession["huntingGroundPreviews"];
   onEquipmentChange: EquipmentChange;
   session: GameSession;
   saveWarning: string | null;
+  playtest: boolean;
   shop: ComponentChildren;
   depart: (groundId: GameSession["huntingGroundPreviews"][number]["id"]) => void;
 }) {
@@ -61,8 +72,15 @@ export function Town({
   return (
     <section class="town" aria-labelledby="town-title">
       <header class="town-header">
-        <p>風車鎮獵記</p>
-        <h1 id="town-title">風車鎮</h1>
+        <div>
+          <p>風車鎮獵記</p>
+          <h1 id="town-title">風車鎮</h1>
+        </div>
+        {playtest && (
+          <button type="button" onClick={() => downloadPlaytest(session)}>
+            匯出試玩紀錄
+          </button>
+        )}
       </header>
       {showWorkbench ? (
         <Workbench
