@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { meadow } from "../../src/domain/meadow";
+import { grassRat, meadow } from "../../src/domain/meadow";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import {
   approachMeadowRats,
@@ -10,7 +10,8 @@ import {
   stickMove,
   stickRadius,
 } from "./hunt-clock";
-import { clickCanvas, clickWorldPoint, pointOnCanvas, readHuntScreen } from "./hunt-screen";
+import { readHuntProbe } from "./hunt-probe";
+import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-screen";
 import { initialMineSave } from "./mine-playthrough";
 
 const fullEnergy = [79, 143, 216, 255];
@@ -25,7 +26,7 @@ async function enterMeadow(page: Page) {
       return (seed >>> 0) / 2 ** 32;
     };
   });
-  await page.goto("./");
+  await page.goto("./?e2e");
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
@@ -40,10 +41,12 @@ test("點立柱後方的地面會自動繞到另一側", async ({ page }) => {
   await clickWorldPoint(page, meadow, before, { x: 660, y: 780 });
   await page.clock.runFor(1600);
 
-  const { pillar, player } = await readHuntScreen(page);
-  if (!pillar || !player) throw new Error("找不到立柱或角色");
-  expect(player.x - (pillar.x - pillar.w / 2)).toBeGreaterThan(60);
-  expect(player.y - (pillar.y + pillar.h / 2)).toBeGreaterThan(30);
+  const { obstacles, player } = await readHuntProbe(page);
+  const pillar = obstacles.find(({ w, h }) => w > 250 && h > 100);
+  if (!pillar) throw new Error("找不到立柱");
+  expect(player.onScreen).toBe(true);
+  expect(player.canvas.x - (pillar.x - pillar.w / 2)).toBeGreaterThan(60);
+  expect(player.canvas.y - (pillar.y + pillar.h / 2)).toBeGreaterThan(30);
 });
 
 for (const source of ["按鍵", "點格子"] as const) {
@@ -55,7 +58,7 @@ for (const source of ["按鍵", "點格子"] as const) {
         ? page.keyboard.press(key)
         : clickCanvas(page, { x: key === "F1" ? 264 : 318, y: 497 });
 
-    const fullHealth = (await readHuntScreen(page)).healthBar;
+    const fullHealth = (await readHuntProbe(page)).healthRatio;
     expect(await energy(page)).toEqual(fullEnergy);
     expect(await hudPixel(page, 297, 516)).toEqual([226, 181, 160, 255]);
     expect(await hudPixel(page, 351, 516)).toEqual([205, 187, 146, 255]);
@@ -73,14 +76,14 @@ for (const source of ["按鍵", "點格子"] as const) {
 
     await clickCanvas(page, await moveBesideRat(page));
     await page.clock.runFor(900);
-    const injured = await readHuntScreen(page);
-    expect(injured.healthBar).toBeLessThan(fullHealth);
-    expect(injured.player).toBeDefined();
+    const injured = await readHuntProbe(page);
+    expect(injured.healthRatio).toBeLessThan(fullHealth);
+    expect(injured.player.onScreen).toBe(true);
     await activate("F2");
     await page.clock.runFor(50);
-    const healed = await readHuntScreen(page);
-    expect(healed.healthBar).toBe(fullHealth);
-    expect(healed.player).toEqual(injured.player);
+    const healed = await readHuntProbe(page);
+    expect(healed.healthRatio).toBe(fullHealth);
+    expect(healed.player.world).toEqual(injured.player.world);
 
     await returnFromMeadowRats(page);
     await page.getByRole("button", { name: "返回城鎮" }).click();
@@ -102,13 +105,13 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
       return energy(page);
     })
     .toEqual(fullEnergy);
-  const { player, healthBar: fullHealth } = await readHuntScreen(page);
-  expect(player).toBeDefined();
+  const { player, healthRatio: fullHealth } = await readHuntProbe(page);
+  expect(player.onScreen).toBe(true);
   for (const key of ["w", "a", "s", "d"]) {
     await page.keyboard.down(key);
     await page.clock.runFor(50);
     await page.keyboard.up(key);
-    expect((await readHuntScreen(page)).player).toEqual(player);
+    expect((await readHuntProbe(page)).player.world).toEqual(player.world);
   }
   for (const key of ["q", "e", "x"]) await page.keyboard.press(key);
   await page.clock.runFor(50);
@@ -122,22 +125,24 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   await page.clock.runFor(200);
   await page.keyboard.up("Space");
   await page.clock.runFor(500);
-  const afterSpace = await readHuntScreen(page);
-  expect(afterSpace.player).toEqual(nearby);
-  expect(afterSpace.rats.some(({ injured }) => injured)).toBe(false);
-  expect(afterSpace.healthBar).toBe(fullHealth);
+  const afterSpace = await readHuntProbe(page);
+  expect(afterSpace.player.canvas).toEqual(nearby);
+  expect(afterSpace.monsters.some(({ kind, injured }) => kind === grassRat.id && injured)).toBe(
+    false,
+  );
+  expect(afterSpace.healthRatio).toBe(fullHealth);
   expect(await hudPixel(page, 26, 457)).toEqual([201, 180, 138, 255]);
 
   await page.keyboard.press("F1");
   await page.clock.runFor(625);
-  const injured = (await readHuntScreen(page)).healthBar;
+  const injured = (await readHuntProbe(page)).healthRatio;
   expect(injured).toBeLessThan(fullHealth);
   const countRegion = await hudRegion(page, 324, 504, 18, 17);
   const potionCount = await page.screenshot({ clip: countRegion, scale: "css" });
   await page.keyboard.press("e");
   await page.clock.runFor(50);
   expect(await page.screenshot({ clip: countRegion, scale: "css" })).toEqual(potionCount);
-  expect((await readHuntScreen(page)).healthBar).toBeLessThanOrEqual(injured);
+  expect((await readHuntProbe(page)).healthRatio).toBeLessThanOrEqual(injured);
 });
 
 test("暫停選單開啟時點擊地面，繼續狩獵後仍留在入口", async ({ page }) => {
@@ -177,9 +182,9 @@ test("游標指向草鼠會變成攻擊樣式，按住地面拖過牠不會鎖�
     await page.mouse.up();
   }
 
-  const { player: moved, rats } = await readHuntScreen(page);
-  expect(moved?.x).toBeGreaterThan(turnX + 20);
-  expect(rats.some(({ injured }) => injured)).toBe(false);
+  const { player: moved, monsters } = await readHuntProbe(page);
+  expect(moved.canvas.x).toBeGreaterThan(turnX + 20);
+  expect(monsters.some(({ kind, injured }) => kind === grassRat.id && injured)).toBe(false);
   expect(await hudPixel(page, 26, 457)).toEqual([201, 180, 138, 255]);
 });
 
@@ -198,9 +203,9 @@ test("從草鼠身上按住滑鼠拖向空地時，角色跟隨游標且不出�
     await page.mouse.move(ground.x, ground.y);
     await page.clock.runFor(900);
     expect(await hudPixel(page, 26, 457)).toEqual([201, 180, 138, 255]);
-    const { player: moved, rats } = await readHuntScreen(page);
-    expect(rats.some(({ injured }) => injured)).toBe(false);
-    expect(moved?.x).toBeLessThan(player.x - 60);
+    const { player: moved, monsters } = await readHuntProbe(page);
+    expect(monsters.some(({ kind, injured }) => kind === grassRat.id && injured)).toBe(false);
+    expect(moved.canvas.x).toBeLessThan(player.x - 60);
   } finally {
     await page.mouse.up();
   }
@@ -230,8 +235,7 @@ for (const origin of ["草鼠", "空地"] as const) {
     }
     await page.clock.runFor(1000);
 
-    const arrived = (await readHuntScreen(page)).player;
-    if (!arrived) throw new Error("找不到風車草原上的角色");
+    const arrived = (await readHuntProbe(page)).player.canvas;
     expect(Math.abs(arrived.x - destination.x)).toBeLessThan(3);
   });
 }
@@ -259,22 +263,22 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
     await clickCanvas(page, { x: 540, y: 270 });
     await page.clock.runFor(700);
     await expect(returnButton).toBeHidden();
-    const moving = (await readHuntScreen(page)).player;
-    expect(moving?.x).toBeGreaterThan(320);
-    expect(moving?.x).toBeLessThan(420);
+    const moving = (await readHuntProbe(page)).player.canvas;
+    expect(moving.x).toBeGreaterThan(320);
+    expect(moving.x).toBeLessThan(420);
 
     await page.touchscreen.tap(ground.x, ground.y);
     await page.clock.runFor(100);
     await expect(stick).toBeVisible();
-    const stopped = (await readHuntScreen(page)).player;
-    expect(stopped?.x).toBeCloseTo(moving?.x ?? 0, 0);
+    const stopped = (await readHuntProbe(page)).player.canvas;
+    expect(stopped.x).toBeCloseTo(moving.x, 0);
 
     // Only F1 switches back to desktop: it casts without renewing the interrupted walk.
     await page.keyboard.press("F1");
     await page.clock.runFor(1200);
     await expect(stick).toBeHidden();
     expect(await energy(page)).toEqual([201, 180, 138, 255]);
-    expect((await readHuntScreen(page)).player).toEqual(stopped);
+    expect((await readHuntProbe(page)).player.canvas).toEqual(stopped);
 
     await page.touchscreen.tap(ground.x, ground.y);
     await page.getByRole("button", { name: "坐下" }).tap();
@@ -311,17 +315,33 @@ test("入口安全區下緣的角色仍完整可見，快捷列也能點選", as
     (save) => localStorage.setItem("fakero:save", JSON.stringify(save)),
     initialMineSave,
   );
-  await page.goto("./");
+  await page.goto("./?e2e");
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
   await page.clock.runFor(100);
 
-  for (const y of [460, 420, 460, 493]) {
+  const footPatch = async (y: number) =>
+    page.screenshot({ clip: await hudRegion(page, 474, y - 8, 12, 20), scale: "css" });
+  const walkTo = async (y: number) => {
     await clickCanvas(page, { x: 480, y });
     await page.clock.runFor(500);
     await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
-    expect(await hudPixel(page, 480, y + 11)).toEqual([255, 237, 176, 255]);
-  }
+    const { player } = await readHuntProbe(page);
+    expect(player.canvas.y).toBeCloseTo(y, 0);
+  };
+
+  // The camera is against the map's south edge. Sample the same terrain with
+  // and without the avatar when the hotbar has room below or above it.
+  await walkTo(380);
+  const upperTerrain = await footPatch(420);
+  await walkTo(460);
+  await walkTo(420);
+  expect(await footPatch(420)).not.toEqual(upperTerrain);
+
+  await walkTo(460);
+  const lowerTerrain = await footPatch(493);
+  await walkTo(493);
+  expect(await footPatch(493)).not.toEqual(lowerTerrain);
 
   // The lifted F1 slot follows its rendered position for mouse activation.
   await clickCanvas(page, { x: 264, y: 406 });

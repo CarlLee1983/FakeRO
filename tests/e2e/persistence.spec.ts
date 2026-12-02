@@ -36,7 +36,7 @@ test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗�
   test.setTimeout(60_000);
   await delayAutosave(page);
   await pauseHuntClock(page);
-  await page.goto("./");
+  await page.goto("./?e2e");
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
