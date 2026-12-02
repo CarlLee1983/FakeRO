@@ -2,7 +2,6 @@ import Phaser from "phaser";
 import type { LootRng } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
-import { HuntProbe, installHuntProbe } from "./hunt-probe";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
 import type { TouchInput } from "./touch-input";
 
@@ -24,11 +23,8 @@ export function createGame(
     input: { keyboard: false },
   });
 
-  const probe = new URLSearchParams(window.location.search).has("e2e")
-    ? new HuntProbe()
-    : undefined;
-  const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng, probe);
-  const removeProbe = probe && installHuntProbe(() => huntScene.readProbeSnapshot());
+  const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng);
+  const removeProbe = huntScene.installProbe();
   let paused = false;
   function syncPause() {
     if (paused && game.scene.isActive(huntSceneKey)) {

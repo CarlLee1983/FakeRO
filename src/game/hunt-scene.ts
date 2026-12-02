@@ -6,6 +6,7 @@ import {
   createHunt,
   type GroundDrop,
   type HuntEvent,
+  type HuntPositions,
   type HuntState,
   type LootRng,
   playerDestination,
@@ -28,8 +29,16 @@ import {
   groundDropStrokeWidth,
   resolveHuntPointer,
 } from "./hunt-pointer";
-import { type HuntProbe, type HuntSceneSnapshot, monsterWindup } from "./hunt-probe";
+import { HuntProbe, type HuntSceneSnapshot, installHuntProbe, monsterWindup } from "./hunt-probe";
 import type { TouchInput } from "./touch-input";
+
+interface FadingEffect {
+  readonly startMs: number;
+  readonly durationMs: number;
+  readonly startY: number;
+  readonly rise: number;
+  readonly onComplete?: () => void;
+}
 
 const dragThreshold = 6;
 const rng: Rng = { next: Math.random };
@@ -59,6 +68,11 @@ export class HuntScene extends Phaser.Scene {
   private monsterTelegraphs!: Phaser.GameObjects.Graphics;
   private swing!: Phaser.GameObjects.Graphics;
   private spin!: Phaser.GameObjects.Graphics;
+  private presentationTimeMs = 0;
+  private readonly fadingEffects = new Map<
+    Phaser.GameObjects.Graphics | Phaser.GameObjects.Text,
+    FadingEffect
+  >();
   private hunt: HuntState | null = null;
   private hud!: HuntHud;
   private gatekeeperHud?: GatekeeperHud;
@@ -68,6 +82,9 @@ export class HuntScene extends Phaser.Scene {
   private lockRing!: Phaser.GameObjects.Graphics;
   private touchMode = matchMedia("(pointer: coarse)").matches;
   private cancelMouseCommand = false;
+  private readonly probe = new URLSearchParams(window.location.search).has("e2e")
+    ? new HuntProbe()
+    : undefined;
   private readonly shortcuts = new Set<TouchAction>();
   private readonly touchDirection = new Phaser.Math.Vector2();
   private pointer?: Point;
@@ -79,7 +96,6 @@ export class HuntScene extends Phaser.Scene {
     private readonly setAtEntrance: (value: boolean) => void,
     private readonly touch: TouchInput,
     private readonly lootRng?: LootRng,
-    private readonly probe?: HuntProbe,
   ) {
     super(huntSceneKey);
   }
@@ -121,6 +137,7 @@ export class HuntScene extends Phaser.Scene {
 
     const arcadeWorld = this.physics.world;
     arcadeWorld.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.advancePhysics, this);
+    this.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.advancePresentation, this);
 
     this.cancelMouseCommand = false;
     this.clearControls();
@@ -130,6 +147,9 @@ export class HuntScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.DESTROY, stopListening);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       arcadeWorld.off(Phaser.Physics.Arcade.Events.WORLD_STEP, this.advancePhysics, this);
+      this.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.advancePresentation, this);
+      this.fadingEffects.clear();
+      this.presentationTimeMs = 0;
       this.events.off(Phaser.Scenes.Events.DESTROY, stopListening);
       stopListening();
       this.game.events.off(Phaser.Core.Events.BLUR, this.clearControls, this);
@@ -161,7 +181,11 @@ export class HuntScene extends Phaser.Scene {
     this.setAtEntrance(isInside(arrival, ground.entrance));
   }
 
-  readProbeSnapshot(): HuntSceneSnapshot | null {
+  installProbe(): (() => void) | undefined {
+    return this.probe && installHuntProbe(() => this.readProbeSnapshot());
+  }
+
+  private readProbeSnapshot(): HuntSceneSnapshot | null {
     const { hunt, probe } = this;
     if (!hunt || !probe) return null;
 
@@ -177,7 +201,7 @@ export class HuntScene extends Phaser.Scene {
 
     const actor = (
       id: "player" | number,
-      { x, y, body, displayWidth, displayHeight }: typeof this.player,
+      { x, y, body, displayWidth, displayHeight, visible }: typeof this.player,
       dead: boolean,
       attacking: boolean,
       windup: ReturnType<typeof monsterWindup> = null,
@@ -186,7 +210,7 @@ export class HuntScene extends Phaser.Scene {
       return {
         world: { x, y },
         canvas,
-        onScreen: overlapsCanvas(canvas, displayWidth, displayHeight),
+        onScreen: visible && overlapsCanvas(canvas, displayWidth, displayHeight),
         facing: probe.facing(id),
         animation: {
           key: dead
@@ -214,12 +238,18 @@ export class HuntScene extends Phaser.Scene {
           id,
           kind: kind.id,
           injured: health < kind.health,
-          ...actor(id, body, health <= 0, windup !== null || dash?.phase === "dashing", windup),
+          ...actor(
+            id,
+            body,
+            health <= 0,
+            windup !== null || dash?.phase === "dashing" || probe.beamFacing(id) !== undefined,
+            windup,
+          ),
         },
       ];
     });
     return {
-      timeMs: this.time.now,
+      timeMs: this.presentationTimeMs,
       player: actor(
         "player",
         this.player,
@@ -238,6 +268,35 @@ export class HuntScene extends Phaser.Scene {
       healthRatio: this.hud.healthRatio,
       damageNumbers: probe.readDamageNumbers(),
     };
+  }
+
+  private advancePresentation(_time: number, delta: number): void {
+    // The same scene time drives the visible effects and their probe timestamps.
+    this.presentationTimeMs += delta;
+    for (const [effect, { startMs, durationMs, startY, rise, onComplete }] of this.fadingEffects) {
+      const progress = Math.min(1, (this.presentationTimeMs - startMs) / durationMs);
+      effect.setAlpha(1 - progress);
+      if (rise !== 0) effect.setY(startY - rise * progress);
+      if (progress === 1) {
+        this.fadingEffects.delete(effect);
+        onComplete?.();
+      }
+    }
+  }
+
+  private fadeEffect(
+    effect: Phaser.GameObjects.Graphics | Phaser.GameObjects.Text,
+    durationMs: number,
+    rise = 0,
+    onComplete?: () => void,
+  ): void {
+    this.fadingEffects.set(effect, {
+      startMs: this.presentationTimeMs,
+      durationMs,
+      startY: effect.y,
+      rise,
+      onComplete,
+    });
   }
 
   private advancePhysics(dtSeconds: number): void {
@@ -271,8 +330,9 @@ export class HuntScene extends Phaser.Scene {
     const { prev, halfWidth, halfHeight, newVelocity } = this.player.body;
     this.setAtEntrance(isInside(player, ground.entrance));
 
+    const previous = this.hunt;
     const result = advanceHunt(
-      this.hunt,
+      previous,
       dtSeconds * 1000,
       {
         character: this.session.getSnapshot().character,
@@ -330,7 +390,7 @@ export class HuntScene extends Phaser.Scene {
     this.player.setVelocity(velocity.x, velocity.y);
     if (this.swing.alpha === 0 && this.spin.alpha === 0) this.probe?.face("player", velocity);
     for (const event of result.events) {
-      this.showHuntEvent(event);
+      this.showHuntEvent(event, previous, positions);
     }
     if (result.events.length > 0) {
       this.session.dispatch({ type: "hunt-events", events: result.events });
@@ -341,7 +401,10 @@ export class HuntScene extends Phaser.Scene {
       if (body?.active && !result.monsterMoves.has(monster.id)) {
         const velocity = huntMonsterVelocity(ground, monster, body, player, dtSeconds);
         body.setVelocity(velocity.x, velocity.y);
-        this.probe?.face(monster.id, monsterWindup(monster)?.facing ?? velocity);
+        this.probe?.face(
+          monster.id,
+          this.probe.beamFacing(monster.id) ?? monsterWindup(monster)?.facing ?? velocity,
+        );
       }
     }
   }
@@ -661,7 +724,7 @@ export class HuntScene extends Phaser.Scene {
     }
   }
 
-  private showHuntEvent(event: HuntEvent): void {
+  private showHuntEvent(event: HuntEvent, previous: HuntState, positions: HuntPositions): void {
     switch (event.type) {
       case "swing": {
         this.probe?.face("player", event.facing);
@@ -674,7 +737,7 @@ export class HuntScene extends Phaser.Scene {
           .beginPath()
           .arc(0, 0, basicAttack.range - 3, angle - 0.65, angle + 0.65)
           .strokePath();
-        this.tweens.add({ targets: this.swing, alpha: 0, duration: 160 });
+        this.fadeEffect(this.swing, 160);
         break;
       }
       case "spin": {
@@ -684,7 +747,7 @@ export class HuntScene extends Phaser.Scene {
           .setAlpha(1)
           .lineStyle(5, 0x8dcfff)
           .strokeCircle(0, 0, event.radius);
-        this.tweens.add({ targets: this.spin, alpha: 0, duration: 260 });
+        this.fadeEffect(this.spin, 260);
         break;
       }
       case "hit": {
@@ -698,11 +761,17 @@ export class HuntScene extends Phaser.Scene {
         const { origin, end, width } = event;
         const flash = this.add.graphics().setDepth(1);
         flash.lineStyle(width, 0xffedc6).lineBetween(origin.x, origin.y, end.x, end.y);
-        this.tweens.add({
-          targets: flash,
-          alpha: 0,
-          duration: 180,
-          onComplete: () => flash.destroy(),
+        // The event takes its origin from the firing monster's entry in this step's positions.
+        const source =
+          this.probe && previous.monsters.find(({ id }) => positions.monsters[id] === origin);
+        const lock = source?.aimedAttack;
+        const finish =
+          source && lock?.phase === "windup"
+            ? this.probe?.showBeam(source.id, lock.facing)
+            : undefined;
+        this.fadeEffect(flash, 180, 0, () => {
+          flash.destroy();
+          finish?.();
         });
         break;
       }
@@ -911,16 +980,10 @@ export class HuntScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setDepth(3);
-    const forgetDamage = this.probe?.showDamage(target, damage, this.time.now);
-    this.tweens.add({
-      targets: number,
-      y: number.y - 30,
-      alpha: 0,
-      duration: 500,
-      onComplete: () => {
-        number.destroy();
-        forgetDamage?.();
-      },
+    const forgetDamage = this.probe?.showDamage(target, damage, this.presentationTimeMs);
+    this.fadeEffect(number, 500, 30, () => {
+      number.destroy();
+      forgetDamage?.();
     });
   }
 

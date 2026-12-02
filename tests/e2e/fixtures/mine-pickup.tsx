@@ -64,6 +64,7 @@ render(
     touch={touch}
     mountGame={(host, setAtEntrance) => {
       const scene = new HuntScene(session, setAtEntrance, touch, loot);
+      const removeProbe = scene.installProbe();
       const game = new Phaser.Game({
         type: Phaser.CANVAS,
         parent: host,
@@ -93,7 +94,13 @@ render(
         });
       });
 
-      return { setPaused() {}, destroy: () => game.destroy(true) };
+      return {
+        setPaused() {},
+        destroy() {
+          removeProbe?.();
+          game.destroy(true);
+        },
+      };
     }}
   />,
   root,

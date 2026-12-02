@@ -95,10 +95,12 @@ export function monsterWindup({ kind, dash, melee, aimedAttack }: HuntMonster): 
 export class HuntProbe {
   private readonly facings = new Map<ActorId, Facing>();
   private readonly damageNumbers = new Set<DamageNumber>();
+  private readonly firedBeams = new Map<number, Point>();
 
   clear(): void {
     this.facings.clear();
     this.damageNumbers.clear();
+    this.firedBeams.clear();
   }
 
   face(id: ActorId, { x, y }: Point): void {
@@ -111,6 +113,15 @@ export class HuntProbe {
 
   facing(id: ActorId): Facing {
     return this.facings.get(id) ?? "south";
+  }
+
+  showBeam(id: number, facing: Point): () => void {
+    this.firedBeams.set(id, facing);
+    return () => this.firedBeams.delete(id);
+  }
+
+  beamFacing(id: number): Point | undefined {
+    return this.firedBeams.get(id);
   }
 
   showDamage(target: ActorId, value: number, appearedAtMs: number): () => void {
