@@ -20,7 +20,8 @@
 - `bun run check` 通過，含型別、lint、素材、46 檔共 392 項單元測試及正式建置。相較里程碑基準 `27f2ba0`，`src/domain`、`src/storage` 與 `src/session` 差異為零。
 - 打擊時序以遊戲幀取樣。斷言確認各事件達到 110、120、900 ms 的門檻，取樣誤差小於 17 ms。
 - 橫向觸控以每 8 ms 一個畫面更新，驗證物理步進之間的影格也維持行走動畫。角色抵達邊界、確實停止位移後切回待機。
-- 礦甲蟲致死衝鋒案例核對接觸幀的探針快照，並從回城交接畫面取樣比對攻擊者出手第 2 幀及角色倒地。回城後探針回傳 `null`，較早出現的受傷數字仍繼續播放。 同幀有怪物撞牆或落空時，單元測試確認只延續實際造成致死傷害的怪物姿勢。
+- 礦甲蟲致死衝鋒案例核對接觸幀的探針快照，從回城交接畫面取樣比對攻擊者出手第 2 幀及角色倒地，並確認回城後探針回傳 `null`。同幀有怪物撞牆或落空時，單元測試確認只延續實際造成致死傷害的怪物姿勢。
+- 另一個連續受傷案例確認較早出現的玩家傷害數字在回城後繼續播放至結束。
 - 像素負向對照曾各自停畫前搖、直射、扇掃，三次都讓對應斷言失敗。取樣只涵蓋指定位置，七種怪的前搖方向是否能及時辨讀由下方試玩判定。
 - 另以 Chromium 和 WebKit 的 844 × 390 觸控視窗開啟同一受驗版本的一般遊戲頁。第一次點「出發前往風車草原」後，兩個瀏覽器的 `AudioContext` 都進入 `running`，三種 WAV（普攻命中、受擊、拾取）皆回傳 HTTP 200。iPhone 的聽感、秒數與流暢度由下方實機記錄。
 
@@ -36,7 +37,7 @@
 bun install --frozen-lockfile
 bunx playwright install chromium
 bun run check
-PLAYWRIGHT_M5_MATRIX=1 bun run test:e2e --workers=2
+env -u PLAYWRIGHT_BASE_URL PLAYWRIGHT_M5_MATRIX=1 bun run test:e2e --workers=2
 ```
 
 要從原始素材重製時，可在同一個 checkout 另跑 `bun run art:build`、`bun run art:check`。素材檢查確認凍結色盤、尺寸、幀數與地磚接縫。遊戲另外預載三個 Kenney CC0 音效。[音效來源](../../assets/audio/PROVENANCE.md)
