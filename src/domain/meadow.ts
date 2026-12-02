@@ -68,6 +68,16 @@ interface MonsterBase {
         readonly hitRadius: number;
         readonly cooldownMs: number;
         readonly multiplier: number;
+      }
+    | {
+        readonly type: "charge";
+        readonly triggerRange: number;
+        readonly windupMs: number;
+        readonly durationMs: number;
+        readonly speed: number;
+        readonly maxDistance: number;
+        readonly cooldownMs: number;
+        readonly multiplier: number;
       };
 }
 

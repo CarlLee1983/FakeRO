@@ -1,6 +1,7 @@
 import type { Character } from "./character";
 import { damageFor } from "./damage";
-import { advanceDash, type Dash } from "./dash";
+import { advanceDash, type ChargeSweep, type Dash } from "./dash";
+import { advanceMonsterReturn } from "./hunt-return";
 import { type HuntGround, isInside } from "./hunting-ground";
 import { countPotion } from "./inventory";
 import type { Id, MonsterDefinition, Point } from "./meadow";
@@ -81,6 +82,8 @@ export interface HuntPositions {
 export interface HuntFrame {
   readonly character: Pick<Character, "attack" | "defense" | "jobLevel" | "maxHealth">;
   readonly positions: HuntPositions;
+  /** Reads the first contact along a charge segment using this frame's collision geometry. */
+  readonly sweepCharge?: ChargeSweep;
   readonly intent: {
     readonly movement?: Point;
     readonly basicAttack?: boolean;
@@ -161,9 +164,12 @@ export function monsterPursuit(
     return distance > 0 ? { x: (x / distance) * speed, y: (y / distance) * speed } : noMovement;
   }
   const { attackPattern } = monster.kind;
-  if (monster.dash?.phase === "dashing" && attackPattern.type === "dash") {
-    const { facing } = monster.dash;
-    return { x: facing.x * attackPattern.speed, y: facing.y * attackPattern.speed };
+  if (monster.dash?.phase === "dashing") {
+    if (attackPattern.type === "charge") return noMovement;
+    if (attackPattern.type === "dash") {
+      const { facing } = monster.dash;
+      return { x: facing.x * attackPattern.speed, y: facing.y * attackPattern.speed };
+    }
   }
   if (canWander(monster)) {
     return wanderVelocity(monster);
@@ -189,31 +195,6 @@ function distanceSquared(from: Point, to: Point): number {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
 }
 
-function advanceMonsterReturn(
-  monster: HuntMonster,
-  position: Point | undefined,
-  ground: HuntGround,
-): HuntMonster {
-  if (monster.health <= 0 || !position || canWander(monster)) return monster;
-  const zone = ground.spawnZones.find(({ id }) => id === monster.spawnZoneId);
-  if (!zone) return monster;
-
-  if (monster.returnTarget) {
-    return isInside(position, zone) ? { ...monster, returnTarget: undefined } : monster;
-  }
-
-  const center = { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 };
-  if (distanceSquared(position, center) <= ground.pursuitLeashDistance ** 2) return monster;
-  return {
-    ...monster,
-    returnTarget: center,
-    provoked: undefined,
-    wander: undefined,
-    melee: undefined,
-    dash: undefined,
-  };
-}
-
 function nearestBasicTarget(monsters: readonly HuntMonster[], positions: HuntPositions) {
   let nearest: { monster: HuntMonster; position: Point; distance: number } | undefined;
   for (const monster of monsters) {
@@ -235,9 +216,14 @@ export function advanceHunt(
   dtMs: number,
   frame: HuntFrame,
   rng: Rng,
-): { state: HuntState; events: readonly HuntEvent[]; movement: Point } {
+): {
+  state: HuntState;
+  events: readonly HuntEvent[];
+  movement: Point;
+  monsterMoves: ReadonlyMap<number, Point>;
+} {
   if (previous.health <= 0) {
-    return { state: previous, events: [], movement: noMovement };
+    return { state: previous, events: [], movement: noMovement, monsterMoves: new Map() };
   }
 
   const requestedMovement = frame.intent.movement ?? noMovement;
@@ -281,6 +267,7 @@ export function advanceHunt(
     state: { ...wandering, monsters, health, sitting: nextSitting, healthRecoveryMs },
     events,
     movement,
+    monsterMoves: dash.monsterMoves,
   };
 }
 
