@@ -46,11 +46,11 @@ async function center(control: Locator) {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
-async function hasRatReward(page: Page, kills: number) {
+async function hasRatReward(page: Page, kills: number, touchMode = false) {
   // Sample just inside the Job bar's fill for the expected two experience per kill.
-  const x = 30 + (kills - 0.2) * 19.4;
-  const sample = (await hudPixel(page, x, 195)).join();
-  return { reached: sample === [155, 216, 203, 255].join(), sample };
+  const x = 20 + (kills - 0.2) * 19.4;
+  const sample = (await hudPixel(page, x, touchMode ? 371 : 493)).join();
+  return { reached: sample === [79, 168, 154, 255].join(), sample };
 }
 
 async function startFromTown(page: Page, phone: boolean) {
@@ -100,7 +100,7 @@ async function startFromTown(page: Page, phone: boolean) {
       await page.keyboard.press("Enter");
     }
   };
-  return { departFromTown, returnButton, returnToTown };
+  return { departFromTown, returnButton, returnToTown, phone };
 }
 
 async function expectProgressOnReentry(
@@ -114,8 +114,8 @@ async function expectProgressOnReentry(
 
   await hunt.departFromTown();
   await expect(hunt.returnButton).toBeVisible();
-  await expect.poll(() => hudPixel(page, 203, 123)).toEqual([230, 121, 112, 255]);
-  await expect.poll(() => hudPixel(page, 203, 341)).toEqual([141, 207, 255, 255]);
+  await expect.poll(() => hudPixel(page, 193, hunt.phone ? 317 : 421)).toEqual([216, 87, 74, 255]);
+  await expect.poll(() => hudPixel(page, 919, hunt.phone ? 414 : 518)).toEqual([79, 143, 216, 255]);
   await hunt.returnToTown();
   await expectLevelTwo(page, ratKills);
 }
@@ -193,7 +193,7 @@ test.describe("手機橫向", () => {
           const move = stickMove(page, touch, thumb, await stickRadius(stick), [sword]);
           await walkToRats(move);
           await expect(returnButton).toBeHidden();
-          await sweepUntil(move, () => hasRatReward(page, kills));
+          await sweepUntil(move, () => hasRatReward(page, kills, true));
         } finally {
           await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         }

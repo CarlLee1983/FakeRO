@@ -136,10 +136,10 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
 
 async function defeatGatekeeper(page: Page, controls?: TouchControls) {
   const advance = (ms: number) => page.clock.runFor(ms);
-  // The bar starts red. The blue progress starting from its left edge shows the respawn timer.
+  // The bar starts red. The teal progress starting from its left edge shows the respawn timer.
   const bar = (x: number) => hudPixel(page, x, 42);
-  expect(await bar(480)).toEqual([224, 90, 78, 255]);
-  const respawning = async () => (await bar(405)).join(",") === "155,216,203,255";
+  expect(await bar(480)).toEqual([216, 87, 74, 255]);
+  const respawning = async () => (await bar(405)).join(",") === "79,168,154,255";
   let lastFrame: Awaited<ReturnType<typeof readHuntScreen>> | undefined;
   for (let round = 0; round < 28; round += 1) {
     if (await respawning()) return;
