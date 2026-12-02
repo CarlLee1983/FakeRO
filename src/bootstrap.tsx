@@ -21,7 +21,9 @@ export function startApp(root: HTMLElement, session: GameSession, lootRng?: Loot
     <App
       session={session}
       touch={touch}
-      mountGame={(host, setAtEntrance) => createGame(host, session, setAtEntrance, touch, lootRng)}
+      mountGame={(host, setAtEntrance, reportAssets) =>
+        createGame(host, session, setAtEntrance, touch, reportAssets, lootRng)
+      }
     />,
     root,
   );

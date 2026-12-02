@@ -3,6 +3,7 @@ import type { LootRng } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
+import { AssetLoadingScene, type AssetLoadStatus } from "./load-assets";
 import type { TouchInput } from "./touch-input";
 
 export function createGame(
@@ -10,6 +11,7 @@ export function createGame(
   session: GameSession,
   setAtEntrance: (value: boolean) => void,
   touch: TouchInput,
+  reportAssets: (status: AssetLoadStatus) => void,
   lootRng?: LootRng,
 ) {
   const game = new Phaser.Game({
@@ -21,6 +23,7 @@ export function createGame(
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     physics: { default: "arcade" },
     input: { keyboard: false },
+    loader: { maxRetries: 0, timeout: 30_000 },
   });
 
   const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng);
@@ -36,7 +39,9 @@ export function createGame(
   }
 
   let unsubscribe: (() => void) | undefined;
-  game.events.once(Phaser.Core.Events.READY, () => {
+  const assets = new AssetLoadingScene((status) => {
+    reportAssets(status);
+    if (status.type !== "ready") return;
     game.scene.add(huntSceneKey, huntScene);
     let activeMap: SessionSnapshot["map"] | undefined;
     const syncScene = () => {
@@ -56,6 +61,10 @@ export function createGame(
     };
     unsubscribe = session.subscribe(syncScene);
     syncScene();
+    game.scene.stop(assets);
+  });
+  game.events.once(Phaser.Core.Events.READY, () => {
+    game.scene.add(assets.sys.settings.key, assets, true);
   });
 
   return {

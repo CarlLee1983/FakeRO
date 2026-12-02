@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { AssetLoadStatus } from "../game/load-assets";
 import type { GameSession, PickupNotice } from "../session/game-session";
 import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
@@ -25,6 +26,7 @@ interface AppProps {
   mountGame: (
     host: HTMLDivElement,
     setAtEntrance: (value: boolean) => void,
+    reportAssets: (status: AssetLoadStatus) => void,
   ) => { setPaused(value: boolean): void; setTouchMode?(value: boolean): void; destroy(): void };
 }
 
@@ -32,6 +34,7 @@ export function App({ session, touch, mountGame }: AppProps) {
   const { map, character, saveFailed, loadProblem, unsavedPlay, pickupNotices } =
     useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [atEntrance, setAtEntrance] = useState(false);
+  const [assets, reportAssets] = useState<AssetLoadStatus>({ type: "loading" });
   const [displayedPickups, setDisplayedPickups] = useState<readonly DisplayedPickup[]>([]);
   const deliveredPickups = useRef(new WeakSet<PickupNotice>());
   const canvasHost = useRef<HTMLDivElement>(null);
@@ -45,7 +48,7 @@ export function App({ session, touch, mountGame }: AppProps) {
 
   useEffect(() => {
     if (!canvasHost.current) return;
-    const game = mountGame(canvasHost.current, setAtEntrance);
+    const game = mountGame(canvasHost.current, setAtEntrance, reportAssets);
     const orientation = matchMedia(portraitOrientation);
     const primary = matchMedia(primaryTouch);
     const anyFine = matchMedia("(any-pointer: fine)");
@@ -165,9 +168,33 @@ export function App({ session, touch, mountGame }: AppProps) {
       ? "存檔寫入失敗，最新進度尚未儲存。"
       : null;
 
+  const canvas = <div ref={canvasHost} class="game-canvas" aria-hidden="true" />;
+  if (assets.type !== "ready") {
+    return (
+      <>
+        {canvas}
+        <div class="asset-loading">
+          {assets.type === "failed" ? (
+            <>
+              <p role="alert">素材載入失敗</p>
+              <button type="button" onClick={() => window.location.reload()}>
+                重新載入
+              </button>
+            </>
+          ) : (
+            <>
+              <label for="asset-progress">正在載入素材</label>
+              <progress id="asset-progress" value={assets.progress} />
+            </>
+          )}
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
-      <div ref={canvasHost} class="game-canvas" aria-hidden="true" />
+      {canvas}
       <div hidden={portrait}>
         {loadProblem ? (
           <SaveRecovery problem={loadProblem} session={session} />

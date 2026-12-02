@@ -46,6 +46,7 @@ test("鍵盤可取消或免費插入指定同款礦刀，重開仍保留裝備�
   const spare = equipment.getByRole("button", { name: /礦刀 #3/ });
   const insert = page.getByRole("button", { name: "插入草鼠卡", exact: true });
   const dialog = page.getByRole("dialog", { name: "插入草鼠卡" });
+  await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeVisible();
 
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");

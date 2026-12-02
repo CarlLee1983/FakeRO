@@ -29,6 +29,7 @@ async function openTwoBladesSave(page: Page) {
     }
   }, JSON.stringify(twoBladesSave));
   await page.goto("./");
+  await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeVisible();
 }
 
 test("鍵盤開工作桌與背包，可辨認穿戴、同款裝備和堆疊", async ({ page }) => {

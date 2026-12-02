@@ -62,7 +62,7 @@ render(
   <App
     session={session}
     touch={touch}
-    mountGame={(host, setAtEntrance) => {
+    mountGame={(host, setAtEntrance, reportAssets) => {
       const scene = new HuntScene(session, setAtEntrance, touch, loot);
       const game = new Phaser.Game({
         type: Phaser.CANVAS,
@@ -89,6 +89,7 @@ render(
           frame(17);
           document.querySelector("#step")?.addEventListener("click", () => frame(17));
           document.querySelector("#double-step")?.addEventListener("click", () => frame(34));
+          reportAssets({ type: "ready" });
           game.canvas.dataset.ready = "true";
         });
       });

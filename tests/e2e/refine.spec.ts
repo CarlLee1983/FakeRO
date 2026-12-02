@@ -31,6 +31,7 @@ test("鍵盤可取消或確認精煉所選礦刀，升階後提示還差 1 金",
   await page.goto("./");
 
   const open = page.getByRole("button", { name: "裝備工作桌" });
+  await expect(open).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(open).toBeFocused();
   await page.keyboard.press("Enter");
