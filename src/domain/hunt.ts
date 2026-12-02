@@ -485,7 +485,8 @@ function advanceRespawn(
 
   const { respawnRemainingMs, id, kind, spawnPosition, spawnZoneId } = monster;
   if (respawnRemainingMs === undefined) {
-    return { ...monster, respawnRemainingMs: ground.respawn.delayMs };
+    const zone = ground.spawnZones.find(({ id }) => id === spawnZoneId);
+    return { ...monster, respawnRemainingMs: zone?.respawnDelayMs ?? ground.respawn.delayMs };
   }
 
   const remaining = Math.max(0, respawnRemainingMs - dtMs);

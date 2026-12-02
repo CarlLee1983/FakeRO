@@ -18,7 +18,8 @@ export function advanceMonsterReturn(
 
   const center = { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 };
   const distanceSquared = (position.x - center.x) ** 2 + (position.y - center.y) ** 2;
-  if (distanceSquared <= ground.pursuitLeashDistance ** 2) return monster;
+  const leashDistance = zone.pursuitLeashDistance ?? ground.pursuitLeashDistance;
+  if (distanceSquared <= leashDistance ** 2) return monster;
   return {
     ...monster,
     returnTarget: center,
