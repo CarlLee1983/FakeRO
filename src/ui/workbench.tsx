@@ -1,7 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { codexItemKey } from "../session/codex";
 import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
+import { ItemSource, type ShowItemSource } from "./codex";
 import { InsertCard } from "./insert-card";
 import { RefineAction } from "./refine-action";
 import { TransactionDialog } from "./transaction-dialog";
@@ -9,7 +11,12 @@ import { UnsocketCard } from "./unsocket-card";
 
 type WorkbenchDetails = TownDetails["workbench"];
 type Equipment = WorkbenchDetails["equipment"][number];
-type Stack = { id: string; name: string; count: number };
+type Stack = {
+  id: string;
+  name: string;
+  count: number;
+  sourceKey?: ReturnType<typeof codexItemKey>;
+};
 
 type EquipmentAction = Parameters<WorkbenchDetails["previewEquipment"]>[1];
 type EquipmentInstanceId = Equipment["id"];
@@ -27,15 +34,28 @@ function EquipmentLabel({ item }: { item: Equipment }) {
   );
 }
 
-function StackGroup({ title, stacks }: { title: string; stacks: readonly Stack[] }) {
+function StackGroup({
+  title,
+  stacks,
+  onLookup,
+}: {
+  title: string;
+  stacks: readonly Stack[];
+  onLookup?: ShowItemSource;
+}) {
   return (
     <section aria-label={title}>
       <h3>{title}</h3>
       {stacks.length > 0 ? (
         <dl class="stats">
-          {stacks.map(({ id, name, count }) => (
+          {stacks.map(({ id, name, count, sourceKey }) => (
             <div key={id}>
-              <dt>{name}</dt>
+              <dt>
+                <span>{name}</span>
+                {onLookup && sourceKey && (
+                  <ItemSource name={name} itemKey={sourceKey} onLookup={onLookup} />
+                )}
+              </dt>
               <dd>{count}</dd>
             </div>
           ))}
@@ -47,7 +67,17 @@ function StackGroup({ title, stacks }: { title: string; stacks: readonly Stack[]
   );
 }
 
-function Inventory({ details }: { details: WorkbenchDetails }) {
+function EquipmentSource({ item, onLookup }: { item: Equipment; onLookup: ShowItemSource }) {
+  return (
+    <ItemSource
+      name={item.name}
+      itemKey={codexItemKey("equipment", item.kindId)}
+      onLookup={onLookup}
+    />
+  );
+}
+
+function Inventory({ details, onLookup }: { details: WorkbenchDetails; onLookup: ShowItemSource }) {
   return (
     <section
       class="town-panel"
@@ -58,8 +88,24 @@ function Inventory({ details }: { details: WorkbenchDetails }) {
       {details.equipment.length > 0 ? (
         <ul class="equipment-list" aria-label="裝備">
           {details.equipment.map((item) => (
-            <li key={item.id}>
-              <EquipmentLabel item={item} />
+            <li key={item.id} class="equipment-source-row">
+              <span>
+                <EquipmentLabel item={item} />
+              </span>
+              <EquipmentSource item={item} onLookup={onLookup} />
+              {item.sockets.map(
+                ({ card }, index) =>
+                  card && (
+                    <span class="socket-source-row" key={index}>
+                      {card.name}
+                      <ItemSource
+                        name={card.name}
+                        itemKey={codexItemKey("card", card.id)}
+                        onLookup={onLookup}
+                      />
+                    </span>
+                  ),
+              )}
             </li>
           ))}
         </ul>
@@ -68,12 +114,20 @@ function Inventory({ details }: { details: WorkbenchDetails }) {
       )}
       <StackGroup title="素材" stacks={details.materials} />
       <StackGroup title="消耗品" stacks={details.consumables} />
-      <StackGroup title="未插卡片" stacks={details.cards} />
+      <StackGroup
+        title="未插卡片"
+        stacks={details.cards.map((card) => ({
+          ...card,
+          sourceKey: codexItemKey("card", card.id),
+        }))}
+        onLookup={onLookup}
+      />
     </section>
   );
 }
 
 function EquipmentColumn({ title, item }: { title: string; item: Equipment | undefined }) {
+  const cards = item?.sockets.flatMap(({ card }) => (card ? [card] : [])) ?? [];
   return (
     <section aria-label={title}>
       <h4>{title}</h4>
@@ -104,15 +158,14 @@ function EquipmentColumn({ title, item }: { title: string; item: Equipment | und
             <div>
               <dt>效果</dt>
               <dd>
-                {item.sockets
-                  .flatMap(({ card }) => {
-                    if (!card) return [];
-                    const { effect } = card;
-                    return effect.type === "kill-energy"
-                      ? `每次擊殺回復 ${effect.amount} 能量，上限 ${effect.maximum}`
-                      : `受到近戰傷害時，傷害乘 ${effect.multiplier}，向下取整，最低 ${effect.minimum}`;
-                  })
-                  .join("、") || "無"}
+                {cards.length === 0
+                  ? "無"
+                  : cards.map(({ id, effectLabel, scenario }, index) => (
+                      <div key={`${id}-${index}`}>
+                        <div>{effectLabel}</div>
+                        <div>{scenario}</div>
+                      </div>
+                    ))}
               </dd>
             </div>
           </dl>
@@ -150,6 +203,7 @@ function EquipmentTotals({ attack, defense }: EquipmentPreview) {
 export function Workbench({
   details,
   onBack,
+  onLookup,
   shop,
   onEquipmentChange,
   session,
@@ -157,6 +211,7 @@ export function Workbench({
 }: {
   details: WorkbenchDetails;
   onBack: () => void;
+  onLookup: ShowItemSource;
   shop: ComponentChildren;
   onEquipmentChange: EquipmentChange;
   session: GameSession;
@@ -211,7 +266,7 @@ export function Workbench({
       {panel === "shop" ? (
         shop
       ) : panel === "inventory" ? (
-        <Inventory details={details} />
+        <Inventory details={details} onLookup={onLookup} />
       ) : (
         <div class="workbench-grid">
           <section class="town-panel" aria-labelledby="workbench-equipment-title">
@@ -219,7 +274,7 @@ export function Workbench({
             {equipment.length > 0 ? (
               <ul class="equipment-list">
                 {equipment.map((item) => (
-                  <li key={item.id}>
+                  <li key={item.id} class="equipment-source-row">
                     <button
                       type="button"
                       aria-pressed={item.id === selectedId}
@@ -227,6 +282,7 @@ export function Workbench({
                     >
                       <EquipmentLabel item={item} />
                     </button>
+                    <EquipmentSource item={item} onLookup={onLookup} />
                   </li>
                 ))}
               </ul>
@@ -280,6 +336,7 @@ export function Workbench({
                 </div>
                 <InsertCard
                   key={selected.id}
+                  onLookup={onLookup}
                   item={selected}
                   equipmentLabel={equipmentLabel(selected)}
                   session={session}

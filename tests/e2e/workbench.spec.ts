@@ -50,12 +50,9 @@ test("鍵盤開工作桌與背包，可辨認穿戴、同款裝備和堆疊", as
   await page.keyboard.press("Enter");
   const bag = workbench.getByRole("region", { name: "背包" });
   await expect(bag).toBeVisible();
-  const equipment = bag.getByRole("list", { name: "裝備" });
-  await expect(equipment.getByRole("listitem")).toHaveText([
-    "+0 舊刀 #1",
-    "+2 礦刀 #2 穿戴中",
-    "+0 礦刀 #3",
-  ]);
+  const equipment = bag.getByRole("list", { name: "裝備" }).getByRole("listitem");
+  await expect(equipment).toHaveCount(3);
+  await expect(equipment).toContainText(["+0 舊刀 #1", "+2 礦刀 #2 穿戴中", "+0 礦刀 #3"]);
   await expect(bag.getByRole("region", { name: "素材" }).getByRole("definition")).toHaveText("2");
   await expect(bag.getByRole("region", { name: "消耗品" }).getByRole("definition")).toHaveText("4");
   await expect(bag.getByRole("region", { name: "未插卡片" }).getByRole("definition")).toHaveText(
@@ -87,7 +84,7 @@ test.describe("手機橫向", () => {
 
     await workbench.getByRole("button", { name: "背包", exact: true }).tap();
     const bag = workbench.getByRole("region", { name: "背包" });
-    await expect(bag.getByRole("list", { name: "裝備" })).toHaveText("+0 舊刀 #1 穿戴中");
+    await expect(bag.getByRole("list", { name: "裝備" })).toContainText("+0 舊刀 #1 穿戴中");
   });
 
   test("觸控比較維持雙欄，取消後可確認卸下並重開", async ({ page }) => {
@@ -136,7 +133,10 @@ test("鍵盤比較同款礦刀、取消或確認換裝，重整保留實例", as
   const equipment = page.getByRole("region", { name: "裝備清單" });
   const worn = equipment.getByRole("button", { name: /礦刀 #2/ });
   const spare = equipment.getByRole("button", { name: /礦刀 #3/ });
+  const source = equipment.getByRole("button", { name: "查來源 礦刀" });
   await worn.focus();
+  await page.keyboard.press("Tab");
+  await expect(source.first()).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(spare).toBeFocused();
   await page.keyboard.press("Enter");
@@ -155,6 +155,8 @@ test("鍵盤比較同款礦刀、取消或確認換裝，重整保留實例", as
   await expect(worn).toContainText("穿戴中");
 
   const equip = page.getByRole("button", { name: "穿戴 +0 礦刀 #3" });
+  await page.keyboard.press("Tab");
+  await expect(source.last()).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(equip).toBeFocused();
   await page.keyboard.press("Enter");

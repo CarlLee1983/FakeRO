@@ -40,6 +40,7 @@ test("礦甲蟲放棄追擊後繞過中央礦柱，回到南側補生區", () =>
       beetle,
       { active: true, body: { center, halfWidth, halfHeight } },
       player,
+      dt / 1000,
     );
     center = { x: center.x + (velocity.x * dt) / 1000, y: center.y + (velocity.y * dt) / 1000 };
     expect(
@@ -69,12 +70,14 @@ test("穴蝠隔柱察覺，咬擊落空後繼續繞柱直到咬中", () => {
   const player = { x: 550, y: 572 };
   const halfWidth = 11;
   const halfHeight = 9;
+  const dt = 1000 / 60;
   function velocity(monster: HuntMonster, center: { x: number; y: number }) {
     return huntMonsterVelocity(
       abandonedMine,
       monster,
       { active: true, body: { center, halfWidth, halfHeight } },
       player,
+      dt / 1000,
     );
   }
   expect(velocity(bat, { x: 550, y: 330 })).toEqual({ x: 0, y: 0 });
@@ -85,7 +88,6 @@ test("穴蝠隔柱察覺，咬擊落空後繼續繞柱直到咬中", () => {
   expect(chasing.y).toBeLessThan(50);
 
   let center = { x: 523, y: 596 };
-  const dt = 1000 / 60;
   const advance = (elapsed: number) =>
     advanceHunt(
       state,
@@ -135,6 +137,7 @@ test.each([
       current,
       { active: true, body: { center, halfWidth: 11, halfHeight: 9 } },
       player,
+      dt / 1000,
     );
     center = { x: center.x + (x * dt) / 1000, y: center.y + (y * dt) / 1000 };
   }

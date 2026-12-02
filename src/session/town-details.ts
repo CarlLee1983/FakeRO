@@ -5,8 +5,6 @@ import {
   experienceRequired,
   levelCurves,
 } from "../domain/character";
-import { minimumDamage } from "../domain/damage";
-import { energyRules } from "../domain/hunt";
 import {
   countPotion,
   type EquipmentInstanceId,
@@ -14,7 +12,6 @@ import {
   type StackCounts,
 } from "../domain/inventory";
 import {
-  type CardDefinition,
   cardCatalog,
   cardFitsEquipment,
   consumableCatalog,
@@ -31,6 +28,9 @@ import {
   unsocketCardFee,
 } from "../domain/town-transaction";
 
+import { cardDetails } from "./card-details";
+import { codexDetails } from "./codex";
+
 const equipmentSlotNames = { weapon: "武器", armor: "防具" } as const;
 
 function socketDetails(
@@ -40,25 +40,19 @@ function socketDetails(
 ) {
   const inserted = cardCatalog.find(({ id }) => id === cardId);
   return {
-    card: inserted ? socketedCardDetails(inserted) : null,
+    card: inserted ? cardDetails(inserted) : null,
     options: cardCatalog.flatMap((card) => {
       const fits = cardFitsEquipment(card, equipment);
       const owned = Boolean(ownedCards[card.id]);
       if (!owned && !fits) return [];
-      const issue = !fits ? "wrong-slot" : inserted ? "occupied" : !owned ? "missing" : undefined;
-      return [{ id: card.id, name: card.name, slotName: equipmentSlotNames[card.slot], issue }];
+      const slotName = equipmentSlotNames[card.slot];
+      let reason: string | undefined;
+      if (!fits) reason = `${card.name}只能插在${slotName}上。`;
+      else if (inserted) {
+        reason = `這個洞已有${inserted.name}。拔卡需 ${unsocketCardFee} 金，或改插另一件有空洞的${slotName}。`;
+      } else if (!owned) reason = `背包沒有${card.name}。`;
+      return [{ ...cardDetails(card), reason }];
     }),
-  };
-}
-
-function socketedCardDetails({ id, name, effect }: CardDefinition) {
-  return {
-    id,
-    name,
-    effect:
-      effect.type === "kill-energy"
-        ? { ...effect, maximum: energyRules.maximum }
-        : { ...effect, minimum: minimumDamage },
   };
 }
 
@@ -90,6 +84,7 @@ function workbenchDetails(character: Character) {
       return [
         {
           id: item.id,
+          kindId: kind.id,
           name: kind.name,
           slot: kind.slot,
           slotName: equipmentSlotNames[kind.slot],
@@ -126,6 +121,7 @@ export function townDetails(character: Character) {
     money: character.money,
     potions,
     workbench: workbenchDetails(character),
+    codex: codexDetails(character.inventory),
     redPotion: {
       name: redPotion.name,
       purchasePrice: redPotion.purchasePrice,

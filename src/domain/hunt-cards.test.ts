@@ -3,9 +3,17 @@ import { changeEquipment, createCharacter, gainEquipment, withCharacterStats } f
 import { hurtPlayer } from "./damage";
 import { advanceHunt, createHunt } from "./hunt";
 import type { RefineLevel } from "./inventory";
-import { grassRatCard, leatherArmor, mineBlade, oreBeetleCard } from "./items";
+import {
+  grassRatCard,
+  leatherArmor,
+  mineBlade,
+  oreBeetleCard,
+  tideBlade,
+  tidePriestCard,
+} from "./items";
 import { meadow, thornBee } from "./meadow";
 import { abandonedMine } from "./mine";
+import { sunkenTemple, tideGuard } from "./temple";
 
 const rng = { next: () => 0.999 };
 const closeToRat = { player: { x: 368, y: 400 }, monsters: { 0: { x: 400, y: 400 } } };
@@ -67,6 +75,35 @@ test("草鼠卡只在穿戴的武器擊殺時回復 2 能量，29 點仍最多�
   );
   expect(spin.events.filter(({ type }) => type === "kill")).toHaveLength(2);
   expect(spin.state.energy).toBe(16);
+});
+
+test("穿戴潮祭卡的迴旋斬命中 90 px 的潮衛，110 px 仍在範圍外", () => {
+  const emptyBlade = changeEquipment(gainEquipment(createCharacter(), tideBlade), 2, "equip");
+  const cardBlade = {
+    ...emptyBlade,
+    inventory: {
+      ...emptyBlade.inventory,
+      equipment: emptyBlade.inventory.equipment.map((item) =>
+        item.id === 2 ? { ...item, sockets: [tidePriestCard.id] } : item,
+      ),
+    },
+  };
+  const state = createHunt(emptyBlade, sunkenTemple);
+  const [near, far] = state.monsters.filter(({ kind }) => kind.id === tideGuard.id);
+  if (!near || !far) throw new Error("神殿缺少兩隻潮衛");
+  const positions = {
+    player: { x: 930, y: 840 },
+    monsters: { [near.id]: { x: 840, y: 840 }, [far.id]: { x: 820, y: 840 } },
+  };
+  const cast = (character: typeof emptyBlade) =>
+    advanceHunt(state, 0, { character, positions, intent: { spinAttack: true } }, rng).events;
+
+  expect(cast(emptyBlade)).toEqual([{ type: "spin", radius: 80 }]);
+  expect(cast(changeEquipment(cardBlade, 1, "equip"))).toEqual([{ type: "spin", radius: 80 }]);
+  expect(cast(cardBlade)).toEqual([
+    { type: "spin", radius: 100 },
+    { type: "hit", target: near.id, damage: 18 },
+  ]);
 });
 
 function armoredCharacter(refine: RefineLevel, inserted: boolean) {

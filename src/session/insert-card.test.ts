@@ -1,10 +1,20 @@
 import { expect, test } from "vitest";
 import { createCharacter, gainEquipment, withCharacterStats } from "../domain/character";
 import { advanceHunt, createHunt } from "../domain/hunt";
-import { grassRatCard, leatherArmor, mineBlade, oreBeetleCard } from "../domain/items";
+import {
+  type DropItem,
+  grassRatCard,
+  leatherArmor,
+  mineBlade,
+  oreBeetleCard,
+  tideBlade,
+  tidePriestCard,
+} from "../domain/items";
 import { meadow } from "../domain/meadow";
+import { sunkenTemple } from "../domain/temple";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
+import { townDetails } from "./town-details";
 
 function startWorkbench(character: ReturnType<typeof createCharacter>) {
   const stored = new Map<string, string>();
@@ -128,4 +138,161 @@ test("為已穿戴的礦刀插卡後，下一次狩獵立即生效且存檔移�
 
   expect(attackWithWornBlade().state.energy).toBe(22);
   expect(reload().inventory.cards).toEqual({});
+});
+
+test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v2 後仍保留", () => {
+  const fresh = gainEquipment(
+    gainEquipment(withCharacterStats({ ...createCharacter(), baseLevel: 5 }), mineBlade),
+    leatherArmor,
+  );
+  const { session, reload, stored } = startWorkbench(fresh);
+  expect(
+    townDetails(session.getSnapshot().character).codex.monsters.find(({ name }) => name === "祭司"),
+  ).toMatchObject({
+    temperament: "aggressive",
+    attackTypes: ["non-melee"],
+    grounds: [{ name: "沉沒神殿", recommendedLevel: 5 }],
+    drops: [
+      { key: "consumable:red-potion", name: "紅藥", chance: 0.2 },
+      { key: "card:tide-priest-card", name: "潮祭卡", chance: 0.03 },
+    ],
+  });
+  session.dispatch({ type: "depart", groundId: sunkenTemple.id });
+
+  const initial = createHunt(fresh, sunkenTemple);
+  const priest = initial.monsters.find(({ kind }) => kind.name === "祭司");
+  if (!priest) throw new Error("神殿缺少祭司");
+  const { x, y } = priest.spawnPosition;
+  const frame = {
+    character: fresh,
+    positions: { player: { x, y: y + 40 }, monsters: { [priest.id]: priest.spawnPosition } },
+    intent: { basicAttack: true },
+  };
+  const rng = { next: () => 0.5 };
+  const lootRng = {
+    roll: (_: unknown, item: DropItem) => (item.category === "card" ? 0.02999 : 0.19999),
+  };
+  let result = advanceHunt(initial, 0, frame, rng, lootRng);
+  for (let swing = 1; swing < 4; swing += 1) {
+    result = advanceHunt(result.state, 550, frame, rng, lootRng);
+  }
+  expect(result.events).toContainEqual(
+    expect.objectContaining({
+      type: "kill",
+      reward: { baseExperience: 16, jobExperience: 7, money: 4 },
+    }),
+  );
+  expect(result.state.groundDrops.map(({ item }) => item.id)).toEqual([
+    "red-potion",
+    "tide-priest-card",
+  ]);
+  const pickup = advanceHunt(result.state, 0, { ...frame, intent: {} }, rng);
+  session.dispatch({ type: "hunt-events", events: [...result.events, ...pickup.events] });
+  session.dispatch({ type: "return-to-town" });
+
+  const drop = result.state.groundDrops.find(({ item }) => item.category === "card")?.item;
+  if (drop?.category !== "card") throw new Error("祭司缺少卡片掉落");
+  expect(session.getSnapshot().character.inventory.cards).toEqual({ [drop.id]: 1 });
+  expect(townDetails(session.getSnapshot().character).workbench.cards).toContainEqual({
+    id: drop.id,
+    name: "潮祭卡",
+    count: 1,
+  });
+  expect(reload().inventory.cards).toEqual({ [drop.id]: 1 });
+
+  const insert = { type: "insert-card", socketIndex: 0, cardId: drop.id } as const;
+  expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 3 })).toEqual({
+    type: "incompatible-card",
+  });
+  expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 2 })).toEqual({
+    type: "inserted-card",
+  });
+  expect(reload().inventory.cards).toEqual({});
+  expect(reload().inventory.equipment.find(({ id }) => id === 2)?.sockets).toEqual([drop.id]);
+  expect(JSON.parse(stored.get("fakero:save") ?? "null").schemaVersion).toBe(2);
+});
+
+test("工作桌快照提供換穿兩側與插卡確認的卡片效果和適用情境", () => {
+  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBlade), tideBlade);
+  const { session } = startWorkbench({
+    ...fresh,
+    equipped: { weapon: 2, armor: null },
+    inventory: {
+      ...fresh.inventory,
+      cards: { [grassRatCard.id]: 1, [tidePriestCard.id]: 1 },
+    },
+  });
+  session.confirmTransaction(Symbol(), {
+    type: "insert-card",
+    equipmentId: 2,
+    socketIndex: 0,
+    cardId: grassRatCard.id,
+  });
+
+  const workbench = () => townDetails(session.getSnapshot().character).workbench;
+  const currentCard = {
+    name: "草鼠卡",
+    effectLabel: "每次擊殺回復 2 能量，上限 30",
+    scenario: "續航：連續擊殺時補迴旋斬的能量",
+  };
+  const candidateCard = {
+    name: "潮祭卡",
+    effectLabel: "迴旋半徑 +20 px",
+    scenario: "範圍：怪物聚在身邊時，迴旋斬多打到外圈",
+  };
+  const preview = workbench();
+  expect(
+    preview.equipment.find(({ id }) => id === preview.equipped.weapon)?.sockets[0]?.card,
+  ).toMatchObject(currentCard);
+  expect(preview.equipment.find(({ id }) => id === 3)?.sockets[0]?.options).toContainEqual(
+    expect.objectContaining(candidateCard),
+  );
+
+  session.confirmTransaction(Symbol(), {
+    type: "insert-card",
+    equipmentId: 3,
+    socketIndex: 0,
+    cardId: tidePriestCard.id,
+  });
+  expect(workbench().equipment.find(({ id }) => id === 3)?.sockets[0]?.card).toMatchObject(
+    candidateCard,
+  );
+});
+
+test("已占用的洞提示現有卡片、拔卡費和正確的替代裝備部位", () => {
+  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBlade), leatherArmor);
+  const { session } = startWorkbench({
+    ...fresh,
+    inventory: {
+      ...fresh.inventory,
+      cards: { [grassRatCard.id]: 1, [oreBeetleCard.id]: 2, [tidePriestCard.id]: 1 },
+    },
+  });
+  session.confirmTransaction(Symbol(), {
+    type: "insert-card",
+    equipmentId: 2,
+    socketIndex: 0,
+    cardId: grassRatCard.id,
+  });
+  session.confirmTransaction(Symbol(), {
+    type: "insert-card",
+    equipmentId: 3,
+    socketIndex: 0,
+    cardId: oreBeetleCard.id,
+  });
+
+  const { equipment } = townDetails(session.getSnapshot().character).workbench;
+  const optionsFor = (id: number) => equipment.find((item) => item.id === id)?.sockets[0]?.options;
+  expect(optionsFor(2)).toContainEqual(
+    expect.objectContaining({
+      name: "潮祭卡",
+      reason: "這個洞已有草鼠卡。拔卡需 10 金，或改插另一件有空洞的武器。",
+    }),
+  );
+  expect(optionsFor(3)).toContainEqual(
+    expect.objectContaining({
+      name: "甲蟲卡",
+      reason: "這個洞已有甲蟲卡。拔卡需 10 金，或改插另一件有空洞的防具。",
+    }),
+  );
 });

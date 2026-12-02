@@ -55,7 +55,7 @@ test.each([{ movement: { x: 1, y: 0 } }, { basicAttack: true }, { spinAttack: tr
     if ("movement" in intent) expect(next.movement).toEqual(intent.movement);
     if ("basicAttack" in intent)
       expect(next.events).toContainEqual({ type: "swing", facing: { x: 1, y: 0 } });
-    if ("spinAttack" in intent) expect(next.events).toEqual([{ type: "spin" }]);
+    if ("spinAttack" in intent) expect(next.events).toEqual([{ type: "spin", radius: 80 }]);
   },
 );
 

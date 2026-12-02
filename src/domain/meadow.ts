@@ -1,3 +1,4 @@
+import type { AttackPattern } from "./attack-pattern";
 import { type HuntGround, standardHuntRules } from "./hunting-ground";
 import { beeStinger, type DropItem, grassRatCard, ratTail, shortBlade } from "./items";
 
@@ -16,6 +17,7 @@ interface DropTable {
   readonly entries: readonly {
     readonly item: DropItem;
     readonly chance: number;
+    readonly quantity?: number;
   }[];
 }
 
@@ -47,57 +49,37 @@ interface MonsterBase {
     readonly money: number;
   };
   readonly drops: DropTable;
-  readonly attackPattern:
-    | {
-        readonly type: "melee";
-        readonly range: number;
-        readonly intervalMs: number;
-        readonly requiresSight?: true;
-        readonly windupMs: number;
-        readonly multiplier: number;
-      }
-    | {
-        readonly type: "dash";
-        readonly triggerRange: number;
-        readonly windupMs: number;
-        readonly durationMs: number;
-        readonly speed: number;
-        readonly hitRadius: number;
-        readonly cooldownMs: number;
-        readonly multiplier: number;
-      }
-    | {
-        readonly type: "charge";
-        readonly triggerRange: number;
-        readonly windupMs: number;
-        readonly durationMs: number;
-        readonly speed: number;
-        readonly maxDistance: number;
-        readonly cooldownMs: number;
-        readonly multiplier: number;
-      };
+  readonly attackPattern: AttackPattern;
+}
+
+interface WanderRules {
+  readonly speed: number;
+  readonly pauseMinMs: number;
+  readonly pauseMaxMs: number;
+  readonly edgeMargin: number;
 }
 
 interface PassiveTemperament {
   readonly temperament: "passive";
-  readonly wander: {
-    readonly speed: number;
-    readonly pauseMinMs: number;
-    readonly pauseMaxMs: number;
-    readonly edgeMargin: number;
-  };
+  readonly wander: WanderRules;
   /** 被動怪激怒後不看距離，所以沒有察覺半徑。 */
   readonly pursuit: { readonly stopDistance: number; readonly speed: number };
 }
 
-interface AggressiveTemperament {
-  readonly temperament: "aggressive";
-  readonly pursuit: {
-    readonly noticeRadius: number;
-    readonly stopDistance: number;
-    readonly speed: number;
-  };
-}
+type AggressiveTemperament = { readonly temperament: "aggressive" } & (
+  | {
+      readonly pursuit: {
+        readonly noticeRadius: number;
+        readonly stopDistance: number;
+        readonly speed: number;
+      };
+      readonly wander?: never;
+    }
+  | {
+      readonly pursuit: { readonly noticeRadius: number };
+      readonly wander: WanderRules;
+    }
+);
 
 export type MonsterDefinition = MonsterBase & (PassiveTemperament | AggressiveTemperament);
 
@@ -142,6 +124,7 @@ export const eastBeesZoneId = "east-bees" as Id<"spawn-zone">;
 export const meadow = {
   id: "windmill-meadow" as Id<"hunting-ground">,
   name: "風車草原",
+  recommendedLevel: 1,
   world: { width: 1600, height: 1200 },
   arrival: { x: 200, y: 600 },
   obstacles: [

@@ -5,6 +5,8 @@ import {
   oldBlade,
   oreBeetleCard,
   redPotion,
+  tideBlade,
+  tidePriestCard,
 } from "../../src/domain/items";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
 
@@ -78,7 +80,9 @@ test("鍵盤可取消或免費插入指定同款礦刀，重開仍保留裝備�
   await expect(worn).toContainText("穿戴中");
   await expect(page.getByRole("region", { name: "目前穿戴" })).toContainText("空洞");
   await expect(page.getByRole("region", { name: "換穿後" })).toContainText("草鼠卡");
-  await expect(page.getByText("這個洞已有草鼠卡。")).toBeVisible();
+  await expect(insert).toHaveAccessibleDescription(
+    "這個洞已有草鼠卡。拔卡需 10 金，或改插另一件有空洞的武器。",
+  );
   await page.getByRole("button", { name: "背包", exact: true }).click();
   await expect(page.getByRole("region", { name: "未插卡片" })).toContainText("無");
 });
@@ -96,6 +100,45 @@ test("選擇空洞礦刀時，背包已有的甲蟲卡會顯示適用部位", as
   await incompatible.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "插入甲蟲卡" })).toBeHidden();
+});
+
+test("兩把武器各自顯示所插卡片效果，插卡確認與圖鑑也顯示適用情境", async ({ page }) => {
+  await openSocketSave(page, {
+    ...socketSave,
+    inventory: {
+      ...socketSave.inventory,
+      cards: { [tidePriestCard.id]: 1 },
+      equipment: [
+        { id: 1, kindId: oldBlade.id, refine: 0, sockets: [] },
+        { id: 2, kindId: mineBlade.id, refine: 0, sockets: [grassRatCard.id] },
+        { id: 3, kindId: tideBlade.id, refine: 0, sockets: [null] },
+      ],
+    },
+  });
+  await page.getByRole("button", { name: "裝備工作桌" }).click();
+  await page.getByRole("button", { name: /潮紋刀 #3/ }).click();
+  await page.getByRole("button", { name: "插入潮祭卡" }).click();
+  const dialog = page.getByRole("dialog", { name: "插入潮祭卡" });
+  const effect = "迴旋半徑 +20 px";
+  const scenario = "範圍：怪物聚在身邊時，迴旋斬多打到外圈";
+  await expect(dialog).toContainText("+0 潮紋刀 #3 · 第 1 洞");
+  await expect(dialog).toContainText("費用 免費");
+  await expect(dialog.getByText(effect, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(scenario, { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "確認", exact: true }).click();
+  await dialog.getByRole("button", { name: "完成", exact: true }).click();
+
+  const current = page.getByRole("region", { name: "目前穿戴" });
+  const candidate = page.getByRole("region", { name: "換穿後" });
+  await expect(current.getByText("每次擊殺回復 2 能量，上限 30", { exact: true })).toBeVisible();
+  await expect(current.getByText("續航：連續擊殺時補迴旋斬的能量", { exact: true })).toBeVisible();
+  await expect(candidate.getByText(effect, { exact: true })).toBeVisible();
+  await expect(candidate.getByText(scenario, { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "查來源 潮祭卡", exact: true }).click();
+  const card = page.getByRole("region", { name: "潮祭卡", exact: true });
+  await expect(card.getByText(effect, { exact: true })).toBeVisible();
+  await expect(card.getByText(scenario, { exact: true })).toBeVisible();
 });
 
 test.describe("手機橫向", () => {

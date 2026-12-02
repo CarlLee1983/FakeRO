@@ -50,7 +50,10 @@ async function playMineRoute(
     await activate(bagButton);
     const cards = page.getByRole("region", { name: "未插卡片" });
     if (count === 0) await expect(cards.getByText("無", { exact: true })).toBeVisible();
-    else await expect(value(cards, "草鼠卡")).toHaveText("1");
+    else {
+      await expect(cards.getByText("草鼠卡", { exact: true })).toBeVisible();
+      await expect(cards.getByRole("definition")).toHaveText("1");
+    }
     await activate(bagButton);
   }
 
@@ -219,7 +222,9 @@ async function playMineRoute(
     await activate(spare);
     await checkSideBySide();
     await checkBlade(current, "+2 礦刀 #3", "+10", "草鼠卡");
-    await expect(value(current, "效果")).toHaveText("每次擊殺回復 2 能量，上限 30");
+    const effect = value(current, "效果");
+    await expect(effect.getByText("每次擊殺回復 2 能量，上限 30", { exact: true })).toBeVisible();
+    await expect(effect.getByText("續航：連續擊殺時補迴旋斬的能量", { exact: true })).toBeVisible();
     await checkBlade(next, "+0 礦刀 #2", "+8", "空洞");
     await expect(value(next, "效果")).toHaveText("無");
     const details = page.getByRole("region", { name: "+0 礦刀 #2", exact: true });
