@@ -2,6 +2,7 @@ import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { templeGatekeeper, templePriest, tideGuard } from "../../src/domain/temple";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { expectLiveMonster } from "./live-monster";
 import { expectMonsterPoses } from "./monster-poses";
 import { seedTempleWandering, templeTouchControls, walkTempleFrom } from "./temple-playthrough";
 
@@ -18,10 +19,12 @@ async function captureMonster(page: Page, info: TestInfo, kind: string) {
       monster.canvas.y > 115 &&
       monster.canvas.y < 430,
   );
-  expect(
-    subject,
-    `${kind} x/y: ${JSON.stringify({ player: player.world, candidates })}`,
-  ).toBeDefined();
+  if (!subject) {
+    throw new Error(
+      `找不到可比對的 ${kind}：${JSON.stringify({ player: player.world, candidates })}`,
+    );
+  }
+  await expectLiveMonster(page, subject);
   await page.screenshot({ path: info.outputPath(`${kind}.png`), scale: "css" });
 }
 
