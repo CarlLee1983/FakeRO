@@ -49,6 +49,11 @@ export async function readHuntScreen(page: Page) {
       const { data } = context.getImageData(0, 0, width, height);
       const sx = width / 960;
       const sy = height / 540;
+      const touchMode = document.querySelector(".hunt-controls[data-touch-mode]") !== null;
+      const baseBarTop = Math.floor((touchMode ? 340 : 453) * sy);
+      const baseBarBottom = Math.ceil((touchMode ? 348 : 461) * sy);
+      const baseBarLeft = Math.floor(20 * sx);
+      const baseBarRight = Math.ceil(214 * sx);
       const tracks = [
         0xffedb0, 0x8857ab, 0x563667, 0x31574a, 0xe9bdff, 0xffc64b, 0xb4594b, 0x66bdb5, 0xcc844d,
         0xf0c451, 0x456047,
@@ -71,7 +76,14 @@ export async function readHuntScreen(page: Page) {
         const blue = rgb & 0xff;
         // The thin charge line is antialiased when the canvas fits a phone viewport.
         const gold = red >= 180 && green >= 130 && blue <= 105 && green - blue >= 55;
-        masks[pixel] = track || (gold ? tracks.indexOf(0xffc64b) + 1 : 0);
+        // The amber Base fill has the same hue as the charge cue.
+        const baseBar =
+          gold &&
+          pixel >= baseBarTop * width &&
+          pixel < baseBarBottom * width &&
+          pixel % width >= baseBarLeft &&
+          pixel % width < baseBarRight;
+        masks[pixel] = track || (gold && !baseBar ? tracks.indexOf(0xffc64b) + 1 : 0);
       }
       for (let start = 0; start < masks.length; start += 1) {
         const value = masks[start] ?? 0;
@@ -178,9 +190,10 @@ export async function readHuntScreen(page: Page) {
           .map((point) => onScreen(point, true)),
       ];
 
+      const healthY = touchMode ? 317 : 421;
       let healthBar = 0;
-      for (let x = Math.round(30 * sx); x < Math.round(224 * sx); x += 1) {
-        if (color(Math.round(123 * sy) * width + x) === 0xe67970) healthBar += 1;
+      for (let x = Math.round(20 * sx); x < Math.round(214 * sx); x += 1) {
+        if (color(Math.round(healthY * sy) * width + x) === 0xd8574a) healthBar += 1;
       }
 
       return {

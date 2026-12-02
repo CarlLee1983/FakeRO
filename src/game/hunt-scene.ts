@@ -495,7 +495,17 @@ export class HuntScene extends Phaser.Scene {
     this.hud.update(hunt, this.session.getSnapshot().character, this.touchMode);
     this.energyHud.update(hunt, this.touchMode);
     this.hotbar.setVisible(!this.touchMode);
-    if (!this.touchMode) this.hotbar.update(hunt);
+    if (this.touchMode) return;
+
+    const avatar = isInside(this.player, hunt.ground.entrance)
+      ? this.player.getBounds()
+      : undefined;
+    if (avatar) {
+      avatar.x -= this.cameras.main.scrollX;
+      avatar.y -= this.cameras.main.scrollY;
+    }
+    this.hotbar.clearEntranceAvatar(avatar);
+    this.hotbar.update(hunt);
   }
 
   setTouchMode(touchMode: boolean): void {
