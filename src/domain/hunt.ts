@@ -2,7 +2,7 @@ import { type Character, equippedCardEffects } from "./character";
 import { damageFor } from "./damage";
 import { advanceDash, type ChargeSweep, type Dash } from "./dash";
 import { advanceMonsterReturn } from "./hunt-return";
-import { type HuntGround, isInside } from "./hunting-ground";
+import { crossesInterior, type HuntGround, isInside } from "./hunting-ground";
 import { countPotion } from "./inventory";
 import type { DropItem, Id, MonsterDefinition, Point } from "./meadow";
 import { advanceMelee, type Melee } from "./melee";
@@ -57,6 +57,7 @@ export interface HuntMonster {
   readonly health: number;
   /** 被動怪被角色命中後為 true（激怒）；補生後回到未激怒。 */
   readonly provoked?: boolean;
+  readonly tracking?: true;
   readonly returnTarget?: Point;
   readonly wander?: Wander;
   readonly melee?: Melee;
@@ -202,6 +203,33 @@ function distanceSquared(from: Point, to: Point): number {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
 }
 
+function trackAroundObstacles(
+  monster: HuntMonster,
+  position: Point | undefined,
+  player: Point,
+  ground: HuntGround,
+): HuntMonster {
+  const { kind } = monster;
+  if (
+    kind.temperament !== "aggressive" ||
+    kind.attackPattern.type !== "melee" ||
+    !kind.attackPattern.requiresSight ||
+    monster.health <= 0 ||
+    !position ||
+    monster.returnTarget
+  ) {
+    return monster;
+  }
+  // Once noticed, a bat can briefly move out of notice range to get around a wall.
+  const canTrack =
+    !isInside(player, ground.entrance) &&
+    (distanceSquared(position, player) <= kind.pursuit.noticeRadius ** 2 ||
+      (monster.tracking &&
+        ground.obstacles.some((obstacle) => crossesInterior(position, player, obstacle))));
+  const tracking = canTrack ? true : undefined;
+  return tracking === monster.tracking ? monster : { ...monster, tracking };
+}
+
 function nearestBasicTarget(monsters: readonly HuntMonster[], positions: HuntPositions) {
   let nearest: { monster: HuntMonster; position: Point; distance: number } | undefined;
   for (const monster of monsters) {
@@ -246,9 +274,11 @@ export function advanceHunt(
   // Moving or attacking from a seated posture only stands the character up on this frame.
   const movement = previous.sitting || sitting ? noMovement : requestedMovement;
   const attackFrame = previous.sitting || sitting ? { ...frame, intent: {} } : frame;
-  const monstersAfterLeash = previous.monsters.map((monster) =>
-    advanceMonsterReturn(monster, frame.positions.monsters[monster.id], previous.ground),
-  );
+  const monstersAfterLeash = previous.monsters.map((monster) => {
+    const position = frame.positions.monsters[monster.id];
+    const afterLeash = advanceMonsterReturn(monster, position, previous.ground);
+    return trackAroundObstacles(afterLeash, position, frame.positions.player, previous.ground);
+  });
   const potion = advancePotion({ ...previous, monsters: monstersAfterLeash }, dtMs, frame);
   const attacks = advancePlayerAttacks(potion.state, dtMs, attackFrame, lootRng);
   const melee = advanceMelee(attacks.state, dtMs, frame);

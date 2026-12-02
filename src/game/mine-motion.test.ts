@@ -107,3 +107,33 @@ test("穴蝠隔柱察覺，咬擊落空後繼續繞柱直到咬中", () => {
   }
   expect(state.health).toBe(93);
 });
+
+test("剛好隔柱 240 px 察覺角色，起步繞行暫時超出察覺半徑仍追得上", () => {
+  const character = createCharacter();
+  const rng = { next: () => 0.5 };
+  let state = createHunt(character, abandonedMine);
+  const bat = state.monsters.find(({ kind }) => kind.name === "穴蝠");
+  if (!bat) throw new Error("礦坑沒有穴蝠");
+  const { id } = bat;
+  const player = { x: 307, y: 530 };
+  let center = { x: 547, y: 530 };
+  const dt = 1000 / 60;
+  for (let frame = 0; frame < 180 && state.health === 100; frame += 1) {
+    state = advanceHunt(
+      state,
+      dt,
+      { character, positions: { player, monsters: { [id]: center } }, intent: {} },
+      rng,
+    ).state;
+    const current = state.monsters[id];
+    if (!current) throw new Error("穴蝠消失");
+    const { x, y } = huntMonsterVelocity(
+      abandonedMine,
+      current,
+      { active: true, body: { center, halfWidth: 11, halfHeight: 9 } },
+      player,
+    );
+    center = { x: center.x + (x * dt) / 1000, y: center.y + (y * dt) / 1000 };
+  }
+  expect(state.health).toBe(93);
+});
