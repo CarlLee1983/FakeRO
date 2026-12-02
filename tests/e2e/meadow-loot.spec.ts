@@ -3,6 +3,7 @@ import { grassRatCard, mineBlade, redPotion } from "../../src/domain/items";
 import { meadow as meadowGround, type Point, thornBee } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import type { HuntSceneSnapshot } from "../../src/game/hunt-probe";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
@@ -138,6 +139,26 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
       const now = await page.evaluate(() => performance.now());
       await page.clock.runFor(age - (now - castAt));
     };
+    // Read the existing probe synchronously when the real overlay is attached.
+    await page.evaluate(() => {
+      const host = document.querySelector(".game-canvas");
+      if (!host) throw new Error("找不到遊戲容器");
+      const append = host.append;
+      host.append = (...nodes) => {
+        append.apply(host, nodes);
+        for (const node of nodes) {
+          if (
+            !(node instanceof HTMLCanvasElement) ||
+            !node.classList.contains("hero-death-overlay")
+          ) {
+            continue;
+          }
+          Reflect.deleteProperty(host, "append");
+          node.dataset.terminalHuntProbe = JSON.stringify(window.__huntProbe?.() ?? null);
+          node.dataset.townAtHandoff = String(document.querySelector(".town") !== null);
+        }
+      };
+    });
     // Observe the first town frame after the last live hunt frame.
     for (let elapsed = 16; elapsed < 96 && !(await town.isVisible()); elapsed += 16) {
       await page.clock.runFor(16);
@@ -146,6 +167,16 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
     const overlay = page.locator("canvas.hero-death-overlay");
     await expect(overlay).toBeVisible();
+    await expect(overlay).toHaveAttribute("data-town-at-handoff", "false");
+    const terminal = JSON.parse(
+      (await overlay.getAttribute("data-terminal-hunt-probe")) ?? "null",
+    ) as HuntSceneSnapshot | null;
+    expect(terminal?.player.animation).toEqual({ key: "death", frame: 0 });
+    expect(terminal?.damageNumbers).toContainEqual({
+      target: "player",
+      value: 11,
+      appearedAtMs: terminal?.timeMs,
+    });
     const sampleOverlay = () =>
       overlay.evaluate((element: HTMLCanvasElement) => {
         const context = element.getContext("2d");
@@ -261,6 +292,10 @@ test("回城時較早的受傷數字繼續播放，並可立即出發", async ({
     await page.clock.runFor(16);
     const frame = await page.evaluate(() => window.__huntProbe?.());
     if (!frame) break;
+    if (last.healthRatio > 0.1 && frame.healthRatio < 0.1) {
+      // Give the next number a lower origin so the two readable glyphs don't cover each other.
+      await clickCanvas(page, { x: frame.player.canvas.x, y: frame.player.canvas.y + 48 });
+    }
     last = frame;
   }
   await expect(depart).toBeVisible();

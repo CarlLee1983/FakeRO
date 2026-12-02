@@ -179,7 +179,7 @@ export class HuntScene extends Phaser.Scene {
 
   private readProbeSnapshot(): HuntSceneSnapshot | null {
     const { hunt } = this;
-    if (!hunt || hunt.health <= 0) return null;
+    if (!hunt) return null;
 
     const { width, height, scrollX, scrollY } = this.cameras.main;
     const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
@@ -363,6 +363,8 @@ export class HuntScene extends Phaser.Scene {
       this.showHuntEvent(event, positions, basicHit);
     }
     if (result.events.length > 0) {
+      // The probe can see the terminal pose during the overlay handoff, before returning to town.
+      if (hunt.health <= 0) this.hunt = null;
       this.session.dispatch({ type: "hunt-events", events: result.events });
     }
 
