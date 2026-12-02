@@ -1,11 +1,12 @@
 import Phaser from "phaser";
+import type { AssetLoadStatus } from "../asset-load-status";
 import type { LootRng } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
 import { damageNumberLifetimeMs, drawHeroDamage, type HeroDamage } from "./hit-feedback";
 import { deathCelCount, deathCelMs, drawHeroDeath, type HeroDeath } from "./hunt-actor";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
-import { AssetLoadingScene, type AssetLoadStatus } from "./load-assets";
+import { AssetLoadingScene } from "./load-assets";
 import { assetTimeoutMs } from "./runtime-assets";
 import type { TouchInput } from "./touch-input";
 

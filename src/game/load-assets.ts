@@ -1,15 +1,11 @@
 import Phaser from "phaser";
+import type { AssetLoadStatus } from "../asset-load-status";
 import {
   assetManifestFingerprint,
   assetManifestMeta,
   assetTimeoutMs,
   runtimeAssetsManifest,
 } from "./runtime-assets";
-
-export type AssetLoadStatus =
-  | { readonly type: "loading"; readonly progress?: number }
-  | { readonly type: "failed" }
-  | { readonly type: "ready" };
 
 export class AssetLoadingScene extends Phaser.Scene {
   constructor(private readonly report: (status: AssetLoadStatus) => void) {

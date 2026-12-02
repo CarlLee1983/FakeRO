@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { AssetLoadStatus } from "../game/load-assets";
+import type { AssetLoadStatus } from "../asset-load-status";
 import type { GameSession, PickupNotice } from "../session/game-session";
 import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
