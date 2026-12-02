@@ -1,19 +1,8 @@
 import type { HuntMonster } from "../domain/hunt";
 import type { Point } from "../domain/meadow";
 
-const directions = [
-  "east",
-  "southeast",
-  "south",
-  "southwest",
-  "west",
-  "northwest",
-  "north",
-  "northeast",
-] as const;
+import type { HuntActor } from "./hunt-actor";
 
-type Facing = (typeof directions)[number];
-type AnimationKey = "idle" | "move" | "attack" | "death";
 type ActorId = "player" | number;
 
 interface Windup {
@@ -21,14 +10,11 @@ interface Windup {
   readonly facing: Point;
 }
 
-interface ActorPresentation {
+interface ActorPresentation extends ReturnType<HuntActor["readPose"]> {
   readonly world: Point;
   readonly canvas: Point;
   readonly onScreen: boolean;
-  readonly facing: Facing;
-  readonly animation: { readonly key: AnimationKey; readonly frame: number };
   readonly windup: Windup | null;
-  readonly flashing: boolean;
 }
 
 interface MonsterPresentation extends ActorPresentation {
@@ -93,35 +79,10 @@ export function monsterWindup({ kind, dash, melee, aimedAttack }: HuntMonster): 
 }
 
 export class HuntProbe {
-  private readonly facings = new Map<ActorId, Facing>();
   private readonly damageNumbers = new Set<DamageNumber>();
-  private readonly firedBeams = new Map<number, Point>();
 
   clear(): void {
-    this.facings.clear();
     this.damageNumbers.clear();
-    this.firedBeams.clear();
-  }
-
-  face(id: ActorId, { x, y }: Point): void {
-    if (x === 0 && y === 0) return;
-    const step = id === "player" ? 1 : 2;
-    const direction = step * Math.round(Math.atan2(y, x) / ((step * Math.PI) / 4));
-    const facing = directions[(direction + 8) % 8];
-    if (facing) this.facings.set(id, facing);
-  }
-
-  facing(id: ActorId): Facing {
-    return this.facings.get(id) ?? "south";
-  }
-
-  showBeam(id: number, facing: Point): () => void {
-    this.firedBeams.set(id, facing);
-    return () => this.firedBeams.delete(id);
-  }
-
-  beamFacing(id: number): Point | undefined {
-    return this.firedBeams.get(id);
   }
 
   showDamage(target: ActorId, value: number, appearedAtMs: number): () => void {

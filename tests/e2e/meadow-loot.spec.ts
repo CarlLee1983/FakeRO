@@ -27,7 +27,7 @@ const save = {
   },
 } satisfies CharacterSaveV2;
 
-test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發號", async ({ page }) => {
+test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發號", async ({ page }, info) => {
   test.setTimeout(120_000);
   await pauseHuntClock(page);
   // Reproduce drops without installing a production test hook.
@@ -101,10 +101,32 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     await page.clock.runFor(1200);
     await page.keyboard.press("F1");
     const town = page.getByRole("heading", { name: "風車鎮" });
-    for (let tick = 0; tick < 4 && !(await town.isVisible()); tick += 1) {
-      await page.clock.runFor(6000);
+    for (let elapsed = 0; elapsed < 24_000 && !(await town.isVisible()); ) {
+      const { healthRatio } = await readHuntProbe(page);
+      const step = healthRatio <= 0.3 ? 24 : 100;
+      await page.clock.runFor(step);
+      elapsed += step;
     }
     await expect(town).toBeVisible();
+    expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
+    const overlay = page.locator("canvas.hero-death-overlay");
+    await expect(overlay).toBeVisible();
+    const cels = new Set<string>();
+    for (let cel = 0; cel < 3; cel += 1) {
+      if (cel > 0) await page.clock.runFor(140);
+      const image = await overlay.screenshot({ scale: "css" });
+      cels.add(image.toString("base64"));
+      await info.attach(`hero-death-${cel}`, { body: image, contentType: "image/png" });
+    }
+    expect(cels.size).toBe(3);
+
+    // Town accepts a fresh departure while the last death cel is still visible.
+    await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
+    await page.clock.runFor(50);
+    await expect(overlay).toHaveCount(0);
+    const reentry = await readHuntProbe(page);
+    expect(reentry.healthRatio).toBe(1);
+    expect(reentry.player.animation.key).toBe("idle");
   });
   await page.reload();
 

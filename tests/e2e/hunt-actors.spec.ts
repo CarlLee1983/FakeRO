@@ -1,0 +1,234 @@
+import { expect, type Page, test } from "@playwright/test";
+import { grassRat, type Point } from "../../src/domain/meadow";
+import { hudRegion } from "./hud-sampler";
+import { clickCanvas, pointOnCanvas } from "./hunt-canvas";
+import { type Leg, pauseHuntClock, stickMove, stickRadius } from "./hunt-clock";
+import { readHuntProbe } from "./hunt-probe";
+
+const headingCases = [
+  { x: 1, y: 0, facing: "east" },
+  { x: 1, y: 1, facing: "southeast" },
+  { x: 0, y: 1, facing: "south" },
+  { x: -1, y: 1, facing: "southwest" },
+  { x: -1, y: 0, facing: "west" },
+  { x: -1, y: -1, facing: "northwest" },
+  { x: 0, y: -1, facing: "north" },
+  { x: 1, y: -1, facing: "northeast" },
+] as const;
+
+function direction(delta: number): -1 | 0 | 1 {
+  return delta < -6 ? -1 : delta > 6 ? 1 : 0;
+}
+
+const actorPixels = async (page: Page, anchor: Point) =>
+  page.screenshot({
+    scale: "css",
+    clip: await hudRegion(page, anchor.x - 44, anchor.y - 66, 88, 78),
+  });
+
+for (const { name, viewport, hasTouch } of [
+  { name: "桌面", viewport: { width: 960, height: 540 }, hasTouch: false },
+  { name: "橫向觸控", viewport: { width: 844, height: 390 }, hasTouch: true },
+]) {
+  test.describe(name, () => {
+    test.use({ viewport, hasTouch });
+
+    test("角色八向行走，草鼠四向移動，畫面與探針觀察同一場狩獵", async ({
+      page,
+      context,
+    }, info) => {
+      await pauseHuntClock(page);
+      await page.addInitScript(() => {
+        let seed = 1;
+        Math.random = () => {
+          seed = Math.imul(seed, 1664525) + 1013904223;
+          return (seed >>> 0) / 2 ** 32;
+        };
+      });
+      await page.goto("./?e2e");
+      await page.clock.runFor(100);
+      const depart = page.getByRole("button", { name: "出發前往風車草原" });
+      if (hasTouch) await depart.tap();
+      else await depart.click();
+      await page.clock.runFor(100);
+
+      const stick = page.getByRole("button", { name: "移動搖桿" });
+      const touch = hasTouch ? await context.newCDPSession(page) : undefined;
+      const stickBox = hasTouch ? await stick.boundingBox() : undefined;
+      const thumb = stickBox && {
+        x: Math.round(stickBox.x + stickBox.width / 2),
+        y: Math.round(stickBox.y + stickBox.height / 2),
+        id: 1,
+      };
+      const moveStick = touch && thumb && stickMove(page, touch, thumb, await stickRadius(stick));
+      if (touch && thumb) {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [thumb] });
+      }
+
+      const move = async ({ x, y, ms }: Leg) => {
+        if (moveStick) {
+          await moveStick({ x, y, ms });
+        } else {
+          const { canvas } = (await readHuntProbe(page)).player;
+          const from = await pointOnCanvas(page, canvas);
+          const to = await pointOnCanvas(page, { x: canvas.x + x * 48, y: canvas.y + y * 48 });
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(to.x, to.y);
+          await page.mouse.up();
+          await page.clock.runFor(ms);
+        }
+      };
+      const stand = async (ms: number) => {
+        if (moveStick) await moveStick({ x: 0, y: 0, ms });
+        else await page.clock.runFor(ms);
+      };
+
+      const start = await readHuntProbe(page);
+      expect(start.player.animation.key).toBe("idle");
+      const idle = await actorPixels(page, start.player.canvas);
+      await stand(380);
+      expect((await readHuntProbe(page)).player.animation).toEqual({ key: "idle", frame: 1 });
+      expect(await actorPixels(page, start.player.canvas)).not.toEqual(idle);
+
+      for (const { x, y, facing } of headingCases) {
+        const before = await readHuntProbe(page);
+        await move({ x, y, ms: 130 });
+        const moving = (await readHuntProbe(page)).player;
+        expect(moving.animation.key).toBe("move");
+        expect(moving.facing).toBe(facing);
+        expect(direction(moving.world.x - before.player.world.x)).toBe(x);
+        expect(direction(moving.world.y - before.player.world.y)).toBe(y);
+        if (facing === "southeast" || facing === "northwest") {
+          await info.attach(`hero-${facing}`, {
+            body: await actorPixels(page, moving.canvas),
+            contentType: "image/png",
+          });
+        }
+        await stand(360);
+        expect((await readHuntProbe(page)).player.animation.key).toBe("idle");
+      }
+
+      // Sample moving grass rats twice per step; discard the mixed sample at a turn.
+      const seen = new Set<string>();
+      for (let tick = 0; tick < 48 && seen.size < 4; tick += 1) {
+        await page.clock.runFor(132);
+        const previous = await readHuntProbe(page);
+        await page.clock.runFor(16);
+        const current = await readHuntProbe(page);
+        for (const rat of current.monsters) {
+          if (rat.kind !== grassRat.id || rat.animation.key !== "move") continue;
+          const before = previous.monsters.find(({ id }) => id === rat.id);
+          if (before?.facing !== rat.facing || before.animation.key !== "move") continue;
+          const dx = rat.world.x - before.world.x;
+          const dy = rat.world.y - before.world.y;
+          if (Math.hypot(dx, dy) < 0.25) continue;
+          const facing =
+            Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "east" : "west") : dy > 0 ? "south" : "north";
+          expect(
+            rat.facing,
+            JSON.stringify({ id: rat.id, dx, dy, time: current.timeMs - previous.timeMs }),
+          ).toBe(facing);
+          seen.add(facing);
+        }
+      }
+      expect(seen).toEqual(new Set(["north", "south", "east", "west"]));
+
+      const nearestRat = async () => {
+        const { player, monsters } = await readHuntProbe(page);
+        const distance = ({ world }: { world: Point }) =>
+          Math.hypot(world.x - player.world.x, world.y - player.world.y);
+        const [rat] = monsters
+          .filter(({ kind, world }) => kind === grassRat.id && world.x < 600 && world.y > 800)
+          .sort((left, right) => distance(left) - distance(right));
+        if (!rat) throw new Error("找不到草鼠");
+        return { player, rat, distance: distance(rat) };
+      };
+      let nearby = await nearestRat();
+      for (let stride = 0; stride < 25 && nearby.distance > 34; stride += 1) {
+        const { player, rat } = nearby;
+        await move({
+          x: direction(rat.world.x - player.world.x),
+          y: direction(rat.world.y - player.world.y),
+          ms: 100,
+        });
+        nearby = await nearestRat();
+      }
+      await stand(hasTouch ? 35 : 85);
+      nearby = await nearestRat();
+      expect(nearby.distance).toBeLessThan(40);
+      const target = nearby.rat.id;
+      const ratIn = (snapshot: Awaited<ReturnType<typeof readHuntProbe>>) =>
+        snapshot.monsters.find(({ id }) => id === target);
+      const blade = page.getByRole("button", { name: "普攻" });
+      if (touch) {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await blade.tap();
+      } else {
+        await clickCanvas(page, nearby.rat.canvas);
+      }
+      await page.clock.runFor(32);
+      const windup = await readHuntProbe(page);
+      expect(windup.player.animation).toEqual({ key: "attack", frame: 0 });
+      expect(ratIn(windup)?.windup?.kind).toBe("melee");
+      expect(ratIn(windup)?.animation).toEqual({ key: "attack", frame: 0 });
+      await page.clock.runFor(105);
+      expect((await readHuntProbe(page)).player.animation).toEqual({ key: "attack", frame: 1 });
+
+      await page.clock.runFor(400);
+      const contact = await readHuntProbe(page);
+      expect(ratIn(contact)?.animation).toEqual({ key: "attack", frame: 1 });
+      expect(ratIn(contact)?.windup).toBeNull();
+      expect(contact.healthRatio).toBeLessThan(1);
+      if (hasTouch) {
+        await page.clock.runFor(45);
+        await blade.tap();
+      }
+      await page.clock.runFor(90);
+
+      const defeated = ratIn(await readHuntProbe(page));
+      if (!defeated) throw new Error("找不到倒地草鼠");
+      expect(defeated.animation).toEqual({ key: "death", frame: 0 });
+      const cels = [await actorPixels(page, defeated.canvas)];
+      for (let index = 1; index < 3; index += 1) {
+        await page.clock.runFor(140);
+        const corpse = ratIn(await readHuntProbe(page));
+        expect(corpse?.animation).toEqual({ key: "death", frame: index });
+        expect(corpse?.world).toEqual(defeated.world);
+        cels.push(await actorPixels(page, defeated.canvas));
+      }
+      expect(new Set(cels.map((cel) => cel.toString("base64"))).size).toBe(3);
+      for (const [index, image] of cels.entries()) {
+        await info.attach(`grass-rat-death-${index}`, { body: image, contentType: "image/png" });
+      }
+
+      if (!hasTouch) {
+        // A living rat can walk across the corpse and legitimately receive the click.
+        // Clear that target before checking that the corpse itself never receives a lock.
+        let current = await readHuntProbe(page);
+        const overlapping = current.monsters.find(
+          ({ animation, world }) =>
+            animation.key !== "death" &&
+            Math.abs(world.x - defeated.world.x) <= 22 &&
+            Math.abs(world.y - defeated.world.y) <= 20,
+        );
+        if (overlapping) {
+          await clickCanvas(page, overlapping.canvas);
+          await page.clock.runFor(1050);
+          current = await readHuntProbe(page);
+          expect(current.monsters.find(({ id }) => id === overlapping.id)?.animation.key).toBe(
+            "death",
+          );
+        }
+        const corpse = ratIn(current);
+        if (!corpse) throw new Error("找不到倒地草鼠");
+        await clickCanvas(page, corpse.canvas);
+        await page.clock.runFor(240);
+        const { player } = await readHuntProbe(page);
+        expect(
+          Math.hypot(player.world.x - defeated.world.x, player.world.y - defeated.world.y),
+        ).toBeLessThan(2);
+      }
+    });
+  });
+}
