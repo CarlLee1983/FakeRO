@@ -37,9 +37,9 @@ const save = {
   },
 } satisfies CharacterSaveV2;
 
-const health = [224, 90, 78, 255];
-const track = [66, 81, 74, 255];
-const respawn = [155, 216, 203, 255];
+const health = [216, 87, 74, 255];
+const track = [201, 180, 138, 255];
+const respawn = [79, 168, 154, 255];
 for (const { name, viewport, isMobile } of [
   { name: "桌面", viewport: { width: 960, height: 540 }, isMobile: false },
   { name: "手機橫向", viewport: { width: 844, height: 390 }, isMobile: true },

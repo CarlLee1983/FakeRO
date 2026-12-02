@@ -15,7 +15,7 @@ async function center(control: Locator) {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
-const energyPixel = (page: Page) => hudPixel(page, 208, 341);
+const energyPixel = (page: Page) => hudPixel(page, 924, 414);
 
 test("手機橫向可同時推搖桿移動並施放迴旋斬", async ({ page, context }) => {
   await page.goto("./");
@@ -28,13 +28,13 @@ test("手機橫向可同時推搖桿移動並施放迴旋斬", async ({ page, co
   await expect(spin).toBeVisible();
   await expect(page.getByRole("button", { name: "普攻" })).toBeVisible();
   await expect(page.getByRole("button", { name: "紅藥" })).toBeVisible();
-  expect(await energyPixel(page)).toEqual([141, 207, 255, 255]);
+  expect(await energyPixel(page)).toEqual([79, 143, 216, 255]);
   const stickBox = await stick.boundingBox();
   if (!stickBox) throw new Error("找不到觸控搖桿");
-  for (const y of [159, 195]) {
-    const bar = await hudRegion(page, 30, y, 194, 5);
+  for (const y of [344, 371]) {
+    const bar = await hudRegion(page, 20, y - 4, 194, 8);
     expect(bar.y + bar.height).toBeLessThanOrEqual(stickBox.y);
-    expect(await hudPixel(page, 36, y)).toEqual([66, 81, 74, 255]);
+    expect(await hudPixel(page, 26, y)).toEqual([201, 180, 138, 255]);
   }
 
   const touch = await context.newCDPSession(page);
@@ -50,7 +50,7 @@ test("手機橫向可同時推搖桿移動並施放迴旋斬", async ({ page, co
     touchPoints: [{ ...thumb, x: thumb.x + 36 }, action],
   });
   try {
-    await expect.poll(() => energyPixel(page)).toEqual([66, 81, 74, 255]);
+    await expect.poll(() => energyPixel(page)).toEqual([201, 180, 138, 255]);
     await expect(entrance).toBeHidden();
   } finally {
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -69,7 +69,7 @@ test("手機直向會提示轉為橫向，轉回橫向後可以出發", async ({
   await expect(page.getByRole("button", { name: "移動搖桿" })).toBeVisible();
 });
 
-const energyBar = (page: Page) => hudScreenshot(page, 30, 341, 194);
+const energyBar = (page: Page) => hudScreenshot(page, 746, 414, 194);
 
 async function setDocumentHidden(page: Page, hidden: boolean) {
   // Keep Chromium rendering frames so a stopped clock must come from the game.
@@ -85,7 +85,7 @@ test("選單與背景暫停能量回復和戰鬥輸入，恢復可見後繼續",
   const entrance = page.getByText("返回城鎮");
   await expect(entrance).toBeVisible();
   await page.getByRole("button", { name: "迴旋斬" }).tap();
-  await expect.poll(() => energyPixel(page)).toEqual([66, 81, 74, 255]);
+  await expect.poll(() => energyPixel(page)).toEqual([201, 180, 138, 255]);
   await page.getByRole("button", { name: "暫停", exact: true }).tap();
   await expect(page.getByRole("dialog", { name: "遊戲暫停" })).toBeVisible();
   const atMenuOpen = await energyBar(page);
@@ -115,7 +115,7 @@ test("選單與背景暫停能量回復和戰鬥輸入，恢復可見後繼續",
 test("暫停期間按住 Q，恢復時的按鍵重複不會施放迴旋斬", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "出發前往風車草原" }).tap();
-  await expect.poll(() => energyPixel(page)).toEqual([141, 207, 255, 255]);
+  await expect.poll(() => energyPixel(page)).toEqual([79, 143, 216, 255]);
   await page.getByRole("button", { name: "暫停", exact: true }).tap();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.down("q");
@@ -124,21 +124,21 @@ test("暫停期間按住 Q，恢復時的按鍵重複不會施放迴旋斬", asy
     await expect(page.getByRole("button", { name: "迴旋斬" })).toBeVisible();
     await page.keyboard.down("q");
     await page.waitForTimeout(200);
-    expect(await energyPixel(page)).toEqual([141, 207, 255, 255]);
+    expect(await energyPixel(page)).toEqual([79, 143, 216, 255]);
   } finally {
     await page.keyboard.up("q");
   }
   await page.keyboard.press("q");
-  await expect.poll(() => energyPixel(page)).toEqual([66, 81, 74, 255]);
+  await expect.poll(() => energyPixel(page)).toEqual([201, 180, 138, 255]);
   await page.getByRole("button", { name: "返回城鎮" }).tap();
   await page.getByRole("button", { name: "出發前往風車草原" }).tap();
-  await expect.poll(() => energyPixel(page)).toEqual([141, 207, 255, 255]);
+  await expect.poll(() => energyPixel(page)).toEqual([79, 143, 216, 255]);
 });
 
 test("暫停期間按下 Q，恢復後同一幀放開也不會施放", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "出發前往風車草原" }).tap();
-  await expect.poll(() => energyPixel(page)).toEqual([141, 207, 255, 255]);
+  await expect.poll(() => energyPixel(page)).toEqual([79, 143, 216, 255]);
 
   await page.evaluate(() => {
     // Pause, resume, and release in one browser task before the next game tick.
@@ -153,7 +153,7 @@ test("暫停期間按下 Q，恢復後同一幀放開也不會施放", async ({ 
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   );
-  expect(await energyPixel(page)).toEqual([141, 207, 255, 255]);
+  expect(await energyPixel(page)).toEqual([79, 143, 216, 255]);
   await page.keyboard.press("q");
-  await expect.poll(() => energyPixel(page)).toEqual([66, 81, 74, 255]);
+  await expect.poll(() => energyPixel(page)).toEqual([201, 180, 138, 255]);
 });

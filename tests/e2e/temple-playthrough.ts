@@ -230,7 +230,7 @@ async function huntTempleWithTouch(page: Page, controls: TouchControls, info: Te
 
   // Let the first beam lock at the door, then pass around the south side
   // of the west pillar to break line of sight before engaging the gatekeeper.
-  expect(await hudPixel(page, 480, 42)).toEqual([224, 90, 78, 255]);
+  expect(await hudPixel(page, 480, 42)).toEqual([216, 87, 74, 255]);
   await move({ x: -1, y: 0, ms: 1040 });
   await move({ x: 0, y: -1, ms: 410 });
   await capture("02-gatekeeper-hall");
@@ -291,7 +291,7 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
   await walk({ x: 800, y: 330 });
 
   // Break the first beam behind the west pillar before locking on.
-  expect(await hudPixel(page, 480, 42)).toEqual([224, 90, 78, 255]);
+  expect(await hudPixel(page, 480, 42)).toEqual([216, 87, 74, 255]);
   await walk({ x: 570, y: 330 });
   await walk({ x: 570, y: 240 });
   await capture("02-gatekeeper-hall");

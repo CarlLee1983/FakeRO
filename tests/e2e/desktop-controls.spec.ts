@@ -12,8 +12,8 @@ import {
 } from "./hunt-clock";
 import { clickCanvas, clickWorldPoint, pointOnCanvas, readHuntScreen } from "./hunt-screen";
 
-const fullEnergy = [141, 207, 255, 255];
-const energy = (page: Page) => hudPixel(page, 208, 341);
+const fullEnergy = [79, 143, 216, 255];
+const energy = (page: Page) => hudPixel(page, 924, 518);
 
 async function enterMeadow(page: Page) {
   await pauseHuntClock(page);
@@ -56,16 +56,18 @@ for (const source of ["按鍵", "點格子"] as const) {
 
     const fullHealth = (await readHuntScreen(page)).healthBar;
     expect(await energy(page)).toEqual(fullEnergy);
+    expect(await hudPixel(page, 297, 516)).toEqual([226, 181, 160, 255]);
+    expect(await hudPixel(page, 351, 516)).toEqual([205, 187, 146, 255]);
     await activate("F1");
     await page.clock.runFor(100);
-    expect(await energy(page)).toEqual([66, 81, 74, 255]);
-    expect(await hudPixel(page, 243, 516)).toEqual([22, 31, 34, 255]);
+    expect(await energy(page)).toEqual([201, 180, 138, 255]);
+    expect(await hudPixel(page, 243, 516)).toEqual([140, 111, 75, 255]);
 
     await activate("F1");
     await page.clock.runFor(100);
-    expect(await hudPixel(page, 150, 341)).toEqual(fullEnergy);
+    expect(await hudPixel(page, 866, 518)).toEqual(fullEnergy);
     await page.clock.runFor(3100);
-    expect(await hudPixel(page, 243, 516)).toEqual([54, 77, 84, 255]);
+    expect(await hudPixel(page, 243, 516)).toEqual([217, 197, 149, 255]);
     await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
 
     await clickCanvas(page, await moveBesideRat(page));
@@ -110,7 +112,7 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   for (const key of ["q", "e", "x"]) await page.keyboard.press(key);
   await page.clock.runFor(50);
   expect(await energy(page)).toEqual(fullEnergy);
-  expect(await hudPixel(page, 165, 214)).not.toEqual([56, 87, 73, 255]);
+  expect(await hudPixel(page, 155, 510)).not.toEqual([217, 197, 149, 255]);
 
   await moveBesideRat(page);
   const { player: nearby, rat } = await nearestMeadowRat(page);
@@ -123,7 +125,7 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   expect(afterSpace.player).toEqual(nearby);
   expect(afterSpace.rats.some(({ injured }) => injured)).toBe(false);
   expect(afterSpace.healthBar).toBe(fullHealth);
-  expect(await hudPixel(page, 36, 159)).toEqual([66, 81, 74, 255]);
+  expect(await hudPixel(page, 26, 457)).toEqual([201, 180, 138, 255]);
 
   await page.keyboard.press("F1");
   await page.clock.runFor(625);
@@ -177,7 +179,7 @@ test("游標指向草鼠會變成攻擊樣式，按住地面拖過牠不會鎖�
   const { player: moved, rats } = await readHuntScreen(page);
   expect(moved?.x).toBeGreaterThan(turnX + 20);
   expect(rats.some(({ injured }) => injured)).toBe(false);
-  expect(await hudPixel(page, 36, 159)).toEqual([66, 81, 74, 255]);
+  expect(await hudPixel(page, 26, 457)).toEqual([201, 180, 138, 255]);
 });
 
 test("從草鼠身上按住滑鼠拖向空地時，角色跟隨游標且不出手", async ({ page }) => {
@@ -194,7 +196,7 @@ test("從草鼠身上按住滑鼠拖向空地時，角色跟隨游標且不出�
     await page.clock.runFor(100);
     await page.mouse.move(ground.x, ground.y);
     await page.clock.runFor(900);
-    expect(await hudPixel(page, 36, 159)).toEqual([66, 81, 74, 255]);
+    expect(await hudPixel(page, 26, 457)).toEqual([201, 180, 138, 255]);
     const { player: moved, rats } = await readHuntScreen(page);
     expect(rats.some(({ injured }) => injured)).toBe(false);
     expect(moved?.x).toBeLessThan(player.x - 60);
@@ -270,13 +272,13 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
     await page.keyboard.press("F1");
     await page.clock.runFor(1200);
     await expect(stick).toBeHidden();
-    expect(await energy(page)).toEqual([66, 81, 74, 255]);
+    expect(await energy(page)).toEqual([201, 180, 138, 255]);
     expect((await readHuntScreen(page)).player).toEqual(stopped);
 
     await page.touchscreen.tap(ground.x, ground.y);
     await page.getByRole("button", { name: "坐下" }).tap();
     await page.clock.runFor(50);
-    expect(await hudPixel(page, 165, 214)).toEqual([56, 87, 73, 255]);
+    expect(await hudPixel(page, 155, 384)).toEqual([217, 197, 149, 255]);
 
     const box = await stick.boundingBox();
     if (!box) throw new Error("找不到觸控搖桿");
@@ -293,7 +295,7 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
     await expect(returnButton).toBeVisible();
-    expect(await hudPixel(page, 165, 214)).not.toEqual([56, 87, 73, 255]);
+    expect(await hudPixel(page, 155, 384)).not.toEqual([217, 197, 149, 255]);
 
     await clickCanvas(page, { x: 420, y: 270 });
     await page.clock.runFor(850);
