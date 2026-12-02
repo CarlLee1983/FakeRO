@@ -25,6 +25,7 @@ const scene = new HuntScene(session, () => {}, new TouchInput());
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: host,
+  pixelArt: true,
   width: 960,
   height: 540,
   backgroundColor: "#18251e",

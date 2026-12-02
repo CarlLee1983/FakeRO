@@ -98,7 +98,8 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
   expect(attacking.animation.key).toBe("attack");
   expect(attacking.windup?.kind).toBe("melee");
   expect(attacking.flashing).toBe(false);
-  expect(frame.player.animation.key).toBe("attack");
+  expect(frame.player.animation).toEqual({ key: "attack", frame: 0 });
+  expect(attacking.animation).toEqual({ key: "attack", frame: 0 });
   const hit = frame.damageNumbers.find(({ target }) => target === observed.id);
   expect(hit).toEqual({ target: observed.id, value: 10, appearedAtMs: expect.any(Number) });
   if (!hit) throw new Error("探針沒有找到草鼠的傷害數字");
@@ -116,12 +117,17 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
   }, observed.id);
   expect(await readHuntProbe(page)).toEqual(frame);
 
-  await page.clock.runFor(650);
+  await page.clock.runFor(Math.max(0, 100 - (frame.timeMs - hit.appearedAtMs)));
+  expect((await readHuntProbe(page)).player.animation.frame).toBe(0);
+  await page.clock.runFor(30);
+  expect((await readHuntProbe(page)).player.animation).toEqual({ key: "attack", frame: 1 });
+  await page.clock.runFor(590);
   const aftermath = await readHuntProbe(page);
   const defeated = aftermath.monsters.find(({ id }) => id === observed.id);
   expect(defeated?.animation.key).toBe("death");
   expect(defeated?.windup).toBeNull();
-  expect(defeated?.onScreen).toBe(false);
+  expect(defeated?.onScreen).toBe(true);
+  expect(defeated?.animation.frame).toBeGreaterThan(0);
   expect(
     aftermath.damageNumbers.some(({ appearedAtMs }) => appearedAtMs === hit.appearedAtMs),
   ).toBe(false);

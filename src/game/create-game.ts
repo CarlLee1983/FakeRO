@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import type { LootRng } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
+import { deathCelCount, deathCelMs, drawHeroDeath, type HeroDeath } from "./hunt-actor";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
 import { AssetLoadingScene, type AssetLoadStatus } from "./load-assets";
 import { assetTimeoutMs } from "./runtime-assets";
@@ -20,6 +21,7 @@ export function createGame(
     parent,
     width: 960,
     height: 540,
+    pixelArt: true,
     backgroundColor: "#18251e",
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     physics: { default: "arcade" },
@@ -27,7 +29,44 @@ export function createGame(
     loader: { maxRetries: 0, timeout: assetTimeoutMs },
   });
 
-  const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng);
+  let clearDeathOverlay: (() => void) | undefined;
+  function showHeroDeath(death: HeroDeath) {
+    clearDeathOverlay?.();
+    const overlay = document.createElement("canvas");
+    overlay.className = "hero-death-overlay";
+    overlay.width = game.canvas.width;
+    overlay.height = game.canvas.height;
+    const context = overlay.getContext("2d");
+    if (!context) return;
+
+    // HuntScene shuts down when the session returns to town. The overlay owns only this last pose.
+    parent.append(overlay);
+    drawHeroDeath(context, death, 0);
+    const beganAt = performance.now();
+    let request: number;
+    let displayed = 0;
+    const clear = () => {
+      cancelAnimationFrame(request);
+      overlay.remove();
+      clearDeathOverlay = undefined;
+    };
+    const animate = (now: number) => {
+      const index = Math.floor((now - beganAt) / deathCelMs);
+      if (index >= deathCelCount) {
+        clear();
+        return;
+      }
+      if (index !== displayed) {
+        drawHeroDeath(context, death, index);
+        displayed = index;
+      }
+      request = requestAnimationFrame(animate);
+    };
+    request = requestAnimationFrame(animate);
+    clearDeathOverlay = clear;
+  }
+
+  const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng, showHeroDeath);
   const removeProbe = huntScene.installProbe();
   let paused = false;
   function syncPause() {
@@ -54,6 +93,7 @@ export function createGame(
       activeMap = map;
       const ground = map === "town" ? undefined : findHuntGround(map);
       if (ground) {
+        clearDeathOverlay?.();
         game.scene.start(huntSceneKey, ground);
         syncPause();
       } else {
@@ -78,6 +118,7 @@ export function createGame(
       syncPause();
     },
     destroy() {
+      clearDeathOverlay?.();
       removeProbe?.();
       unsubscribe?.();
       game.destroy(true);

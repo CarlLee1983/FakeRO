@@ -158,6 +158,36 @@ test("暫停選單開啟時點擊地面，繼續狩獵後仍留在入口", async
   await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
 });
 
+test("點草鼠身體上半部會鎖定，透明角落仍是地面", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 540 });
+  await enterMeadow(page);
+  await approachMeadowRats(page);
+  const { rat } = await nearestMeadowRat(page);
+  const target = (await readHuntProbe(page)).monsters.find(
+    ({ canvas }) => canvas.x === rat.x && canvas.y === rat.y,
+  );
+  if (!target) throw new Error("找不到畫面中的草鼠");
+  expect(target.facing).toBe("south");
+  expect(target.animation.key).toBe("idle");
+
+  // The opaque forehead and transparent corner are both above the padded body footprint.
+  const forehead = { x: rat.x, y: rat.y - 23 };
+  expect(await hudPixel(page, forehead.x, forehead.y)).toEqual([189, 196, 132, 255]);
+  const transparent = await pointOnCanvas(page, { x: rat.x - 15, y: rat.y - 31 });
+  await page.mouse.move(transparent.x, transparent.y);
+  await page.clock.runFor(20);
+  await expect(page.locator("canvas")).toHaveCSS("cursor", "auto");
+
+  const head = await pointOnCanvas(page, forehead);
+  await page.mouse.move(head.x, head.y);
+  await page.clock.runFor(20);
+  await expect(page.locator("canvas")).toHaveCSS("cursor", "crosshair", { timeout: 500 });
+  await page.mouse.click(head.x, head.y);
+  await page.clock.runFor(800);
+  const hit = (await readHuntProbe(page)).monsters.find(({ id }) => id === target.id);
+  expect(hit?.injured).toBe(true);
+});
+
 test("游標指向草鼠會變成攻擊樣式，按住地面拖過牠不會鎖定", async ({ page }) => {
   await enterMeadow(page);
   await approachMeadowRats(page);

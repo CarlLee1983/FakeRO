@@ -62,3 +62,22 @@ test("點到礦甲蟲捲縮時在碰撞框角落露出的掉落物，會走向�
     moveTo: point,
   });
 });
+
+test("精靈超出點擊邊距的部分可以鎖定，掉落物優先且屍體不可鎖定", () => {
+  const point = { x: 410, y: 177 };
+  const monster = bodyAt({ x: 410, y: 200 }, 11, 9);
+  const living = new Map([[1, monster]]);
+  const defeated = new Map([[1, { ...monster, active: false }]]);
+  const drop = { item: { category: "material" as const, ...ratTail }, position: point };
+  const hitsSprite = () => true;
+
+  expect(resolveHuntPointer(meadow, player, living, point, "click", [], hitsSprite)).toEqual({
+    lockTarget: 1,
+  });
+  expect(resolveHuntPointer(meadow, player, living, point, "click", [drop], hitsSprite)).toEqual({
+    moveTo: point,
+  });
+  expect(resolveHuntPointer(meadow, player, defeated, point, "click", [], hitsSprite)).toEqual({
+    moveTo: point,
+  });
+});
