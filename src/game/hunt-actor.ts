@@ -67,8 +67,8 @@ export interface HeroDeath {
 }
 
 export class HuntActor {
-  readonly sprite?: Phaser.GameObjects.Sprite;
-  private readonly shadow?: Phaser.GameObjects.Ellipse;
+  readonly sprite: Phaser.GameObjects.Sprite;
+  private readonly shadow: Phaser.GameObjects.Ellipse;
   private readonly hero: boolean;
   private facing: Facing = "south";
   private key: AnimationKey = "idle";
@@ -84,7 +84,6 @@ export class HuntActor {
     private readonly image: Phaser.Types.Physics.Arcade.ImageWithDynamicBody,
   ) {
     this.hero = textureKey === "hero";
-    if (!this.hero && !scene.textures.exists(textureKey)) return;
 
     const { x, y, displayWidth, displayHeight } = image;
     image.setVisible(false);
@@ -95,20 +94,20 @@ export class HuntActor {
   }
 
   get anchor(): Point {
-    return this.sprite ?? this.image;
+    return this.sprite;
   }
 
   get bounds(): Phaser.Geom.Rectangle {
-    return (this.sprite ?? this.image).getBounds();
+    return this.sprite.getBounds();
   }
 
   get visible(): boolean {
-    return (this.sprite ?? this.image).visible;
+    return this.sprite.visible;
   }
 
   containsPixel({ x, y }: Point): boolean {
     const { sprite } = this;
-    if (!sprite?.visible) return false;
+    if (!sprite.visible) return false;
 
     // Phaser mirrors custom-pivot frames around the facing-independent foot anchor.
     const { frame } = sprite;
@@ -127,25 +126,24 @@ export class HuntActor {
   }
 
   readPose() {
-    const frame = this.sprite?.frame.name.split("/");
+    const frame = this.sprite.frame.name.split("/");
     const key =
-      frame?.[1] === "walk"
+      frame[1] === "walk"
         ? "move"
-        : frame?.[1] === "idle" || frame?.[1] === "attack" || frame?.[1] === "death"
+        : frame[1] === "idle" || frame[1] === "attack" || frame[1] === "death"
           ? frame[1]
           : this.key;
     return {
       facing: this.facing,
-      animation: { key, frame: Number(frame?.[2] ?? 0) },
-      flashing: this.sprite?.tintMode === Phaser.TintModes.FILL,
+      animation: { key, frame: Number(frame[2] ?? 0) },
+      flashing: this.sprite.tintMode === Phaser.TintModes.FILL,
     };
   }
 
   syncAnchor({ x, y }: Point): Point {
-    if (!this.sprite) return this.image.body.velocity;
     const movement = { x: x - this.sprite.x, y: y - this.sprite.y };
     this.sprite.setPosition(x, y);
-    this.shadow?.setPosition(x, y);
+    this.shadow.setPosition(x, y);
     return movement;
   }
 
@@ -206,7 +204,6 @@ export class HuntActor {
       this.stateSince = now;
     }
     if (key === "move") this.face(moving);
-    if (!this.sprite) return;
 
     const elapsed = now - this.stateSince;
     const index =
@@ -234,9 +231,8 @@ export class HuntActor {
     );
   }
 
-  deathPresentation(anchor: Point): HeroDeath | undefined {
+  deathPresentation(anchor: Point): HeroDeath {
     const { sprite, shadow } = this;
-    if (!sprite || !shadow) return undefined;
 
     return {
       anchor,
@@ -250,8 +246,8 @@ export class HuntActor {
   }
 
   destroy(): void {
-    this.sprite?.destroy();
-    this.shadow?.destroy();
+    this.sprite.destroy();
+    this.shadow.destroy();
   }
 }
 

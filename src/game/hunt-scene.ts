@@ -15,8 +15,7 @@ import {
 import { type HuntGround, isInside, type Rectangle } from "../domain/hunting-ground";
 import { isRareDrop } from "../domain/items";
 import { type Point, thornBee } from "../domain/meadow";
-import { caveBat, mineBeetle } from "../domain/mine";
-import { templeGatekeeper, templePriest } from "../domain/temple";
+import { templeGatekeeper } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import type { TouchAction } from "../session/touch-controls";
@@ -25,12 +24,7 @@ import { attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
 import { HuntHotbar, hotbarAction } from "./hunt-hotbar";
 import { EnergyHud, GatekeeperHud, HuntHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPlayerVelocity, huntPositions } from "./hunt-motion";
-import {
-  curledMonsterShape,
-  groundDropRadius,
-  groundDropStrokeWidth,
-  resolveHuntPointer,
-} from "./hunt-pointer";
+import { groundDropRadius, groundDropStrokeWidth, resolveHuntPointer } from "./hunt-pointer";
 import { type HuntSceneSnapshot, installHuntProbe, monsterWindup } from "./hunt-probe";
 import { drawHuntTerrain } from "./hunt-terrain";
 import type { TouchInput } from "./touch-input";
@@ -43,13 +37,6 @@ interface FadingEffect {
 
 const dragThreshold = 6;
 const rng: Rng = { next: Math.random };
-const monsterTints = new Map([
-  [thornBee.id, 0xf0c451],
-  [mineBeetle.id, 0x8857ab],
-  [caveBat.id, 0x66bdb5],
-  [templePriest.id, 0xb19ddb],
-  [templeGatekeeper.id, 0xcc844d],
-]);
 function hasModifier(event: KeyboardEvent | PointerEvent): boolean {
   return event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
 }
@@ -112,8 +99,6 @@ export class HuntScene extends Phaser.Scene {
     this.player = this.physics.add
       .image(arrival.x, arrival.y, "__WHITE")
       .setDisplaySize(26, 26)
-      .setTint(0xffedb0)
-      .setDepth(1)
       .setCollideWorldBounds(true);
 
     this.playerActor = new HuntActor(this, "hero", this.player);
@@ -126,9 +111,7 @@ export class HuntScene extends Phaser.Scene {
       const bee = monster.kind.id === thornBee.id;
       const body = this.physics.add
         .image(monster.spawnPosition.x, monster.spawnPosition.y, "__WHITE")
-        .setDisplaySize(bee ? 26 : 22, 18)
-        .setTint(monsterTints.get(monster.kind.id) ?? 0xb4594b)
-        .setDepth(1);
+        .setDisplaySize(bee ? 26 : 22, 18);
       this.monsterBodies.set(monster.id, body);
       this.monsterActors.set(monster.id, new HuntActor(this, monster.kind.id, body));
       monsters.add(body);
@@ -420,13 +403,11 @@ export class HuntScene extends Phaser.Scene {
     for (const monster of hunt.monsters) {
       const body = this.monsterBodies.get(monster.id);
       const actor = this.monsterActors.get(monster.id);
-      const displacement = body?.active ? actor?.syncAnchor(body.body.center) : undefined;
-      actor?.update(this.presentationTimeMs, displacement, monster.dash?.phase === "dashing");
-      if (body?.active) {
+      if (!body || !actor) continue;
+      const displacement = body.active ? actor.syncAnchor(body.body.center) : undefined;
+      actor.update(this.presentationTimeMs, displacement, monster.dash?.phase === "dashing");
+      if (body.active) {
         const { attackPattern } = monster.kind;
-        const curling = attackPattern.type === "charge" && monster.dash?.phase === "windup";
-        // Pointer resolution uses the curled footprint even when an atlas supplies the pose.
-        if (attackPattern.type === "charge") body.setAlpha(curling ? 0 : 1);
         const { aimedAttack } = monster;
         if (attackPattern.type === "beam" && aimedAttack?.phase === "windup") {
           const origin = body.body.center;
@@ -462,22 +443,10 @@ export class HuntScene extends Phaser.Scene {
             phase === "windup" ? distance : (speed * remainingMs) / 1000,
             phase === "windup" ? 1 - remainingMs / windupMs : undefined,
           );
-          if (curling && !actor?.sprite) {
-            this.monsterTelegraphs
-              .fillStyle(0x563667)
-              .fillEllipse(body.x, body.y, curledMonsterShape.width, curledMonsterShape.height)
-              .lineStyle(curledMonsterShape.strokeWidth, 0xc7a1dd)
-              .strokeEllipse(
-                body.x,
-                body.y,
-                curledMonsterShape.outlineWidth,
-                curledMonsterShape.outlineHeight,
-              );
-          }
         }
         if (monster.kind.id === templeGatekeeper.id) continue;
         const { x, y } = body.body.center;
-        const barY = actor?.sprite ? y - actor.sprite.displayOriginY - 8 : y - 17;
+        const barY = y - actor.sprite.displayOriginY - 8;
         this.monsterHealth.fillStyle(0x354b39).fillRect(x - 13, barY, 26, 4);
         this.monsterHealth
           .fillStyle(0xf29b78)
@@ -663,16 +632,24 @@ export class HuntScene extends Phaser.Scene {
   }
 
   private resolvePointer(point: Point, mode: "click" | "follow") {
-    if (!this.hunt) return undefined;
+    const { hunt } = this;
+    if (!hunt) return undefined;
     const worldPoint = this.cameras.main.getWorldPoint(point.x, point.y);
     return resolveHuntPointer(
-      this.hunt.ground,
+      hunt.ground,
       this.player,
       this.monsterBodies,
       worldPoint,
       mode,
       this.pickupCandidates,
       (id, candidate) => this.monsterActors.get(id)?.containsPixel(candidate) ?? false,
+      (id) =>
+        hunt.monsters.some(
+          (monster) =>
+            monster.id === id &&
+            monster.kind.attackPattern.type === "charge" &&
+            monster.dash?.phase === "windup",
+        ),
     );
   }
 
@@ -700,15 +677,13 @@ export class HuntScene extends Phaser.Scene {
     this.lockRing.clear();
     const locked = lockTarget === undefined ? undefined : this.monsterBodies.get(lockTarget);
     if (locked?.active) {
-      const { displayWidth, displayHeight, body } = locked;
+      const { displayWidth, body } = locked;
       const { x, y } = body.center;
-      const art = lockTarget === undefined ? undefined : this.monsterActors.get(lockTarget)?.sprite;
-      const footY = art ? y : y + displayHeight / 2;
       this.lockRing
         .lineStyle(3, 0x5d2428)
-        .strokeEllipse(x, footY, displayWidth + 13, 15)
+        .strokeEllipse(x, y, displayWidth + 13, 15)
         .lineStyle(2, 0xffc080)
-        .strokeEllipse(x, footY, displayWidth + 9, 11);
+        .strokeEllipse(x, y, displayWidth + 9, 11);
     }
     if (!this.pointer) return;
     const { pointer, hotbar } = this;
@@ -797,11 +772,7 @@ export class HuntScene extends Phaser.Scene {
           x: positions.player.x - scrollX,
           y: positions.player.y - scrollY,
         });
-        if (death)
-          this.showHeroDeath?.(
-            death,
-            this.hitFeedback.captureLethalDamage(this.presentationTimeMs),
-          );
+        this.showHeroDeath?.(death, this.hitFeedback.captureLethalDamage(this.presentationTimeMs));
         break;
       }
       case "kill":
@@ -816,7 +787,7 @@ export class HuntScene extends Phaser.Scene {
         if (!body || !monster) break;
 
         this.monsterActors.get(event.target)?.destroy();
-        body.enableBody(true, event.position.x, event.position.y, true, true);
+        body.enableBody(true, event.position.x, event.position.y, true, false);
         this.monsterActors.set(event.target, new HuntActor(this, monster.kind.id, body));
         if (monster.kind.id === templeGatekeeper.id) {
           this.showGatekeeperNotice(event.position, "守門者回來了");
