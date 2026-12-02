@@ -29,11 +29,12 @@ test("祭司在 360 px 內看得到角色才開始前搖", () => {
         intent: {},
       },
       rng,
-    ).state.monsters.find(({ id }) => id === priest.id)?.beam;
+    ).state.monsters.find(({ id }) => id === priest.id)?.aimedAttack;
 
   expect(tick(721, 560)).toBeUndefined();
   expect(tick(660, 560)).toBeUndefined();
   expect(tick(360, 920)).toEqual({
+    type: "beam",
     phase: "windup",
     remainingMs: 1000,
     facing: { x: 0, y: 1 },
@@ -57,7 +58,8 @@ test("祭司鎖定直射方向，射線截斷在路徑中的第一根立柱", ()
   const casting = advanceHunt(twoPillars, 0, frame(480, 560), rng);
   const before = advanceHunt(casting.state, 999, frame(640, 550), rng);
   expect(before.events).toEqual([]);
-  expect(before.state.monsters.find(({ id }) => id === priest.id)?.beam).toEqual({
+  expect(before.state.monsters.find(({ id }) => id === priest.id)?.aimedAttack).toEqual({
+    type: "beam",
     phase: "windup",
     remainingMs: 1,
     facing: { x: 1, y: 0 },
@@ -104,7 +106,7 @@ test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 2000
   ).toBeLessThan(0);
 
   const cast = tick(walking.state, 0, position.x, position.y);
-  expect(priestIn(cast.state).beam).toMatchObject({ phase: "windup", remainingMs: 1000 });
+  expect(priestIn(cast.state).aimedAttack).toMatchObject({ phase: "windup", remainingMs: 1000 });
   expect(monsterPursuit(priestIn(cast.state), position, position, sunkenTemple)).toEqual({
     x: 0,
     y: 0,
@@ -113,9 +115,13 @@ test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 2000
   expect(hit.events).toContainEqual({ type: "player-hurt", damage: 13 });
 
   const notReady = tick(hit.state, 999, position.x, position.y);
-  expect(priestIn(notReady.state).beam).toEqual({ phase: "cooldown", remainingMs: 1 });
+  expect(priestIn(notReady.state).aimedAttack).toEqual({
+    type: "beam",
+    phase: "cooldown",
+    remainingMs: 1,
+  });
   const ready = tick(notReady.state, 1, position.x, position.y);
-  expect(priestIn(ready.state).beam).toMatchObject({ phase: "windup", remainingMs: 1000 });
+  expect(priestIn(ready.state).aimedAttack).toMatchObject({ phase: "windup", remainingMs: 1000 });
 });
 
 test.each([
@@ -181,5 +187,5 @@ test("祭司四區各一隻，入口與四個補生區相隔超過 360 px", () =
     rng,
   );
   expect(tick.events).toEqual([]);
-  expect(tick.state.monsters.filter(({ beam }) => beam)).toEqual([]);
+  expect(tick.state.monsters.filter(({ aimedAttack }) => aimedAttack)).toEqual([]);
 });

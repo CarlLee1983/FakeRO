@@ -4,7 +4,7 @@ import {
   type SpawnZone,
   standardHuntRules,
 } from "./hunting-ground";
-import { leatherArmor, redPotion, tideBlade, tidePriestCard } from "./items";
+import { leatherArmor, ore, redPotion, tideBlade, tidePriestCard } from "./items";
 import type { Id, MonsterDefinition } from "./meadow";
 
 export const tideGuard = {
@@ -50,6 +50,34 @@ export const templePriest = {
     type: "beam",
     range: 420,
     width: 16,
+    intervalMs: 2000,
+    windupMs: 1000,
+    multiplier: 1,
+  },
+} as const satisfies MonsterDefinition;
+
+export const templeGatekeeper = {
+  id: "temple-gatekeeper" as Id<"monster">,
+  name: "守門者",
+  health: 320,
+  attack: 22,
+  defense: 5,
+  reward: { baseExperience: 80, jobExperience: 30, money: 25 },
+  drops: {
+    id: "temple-gatekeeper-drops" as Id<"drop-table">,
+    entries: [
+      { item: { category: "equipment", ...tideBlade }, chance: 0.35 },
+      { item: { category: "material", ...ore }, chance: 1, quantity: 3 },
+    ],
+  },
+  temperament: "aggressive",
+  attackTypes: ["non-melee", "melee"],
+  pursuit: { noticeRadius: 200, stopDistance: 0, speed: 80 },
+  attackPattern: {
+    type: "beam",
+    range: 520,
+    width: 28,
+    sweep: { range: 150, halfAngle: Math.PI / 4, multiplier: 1 },
     intervalMs: 2000,
     windupMs: 1000,
     multiplier: 1,
@@ -106,5 +134,13 @@ export const sunkenTemple = {
     priestZone("northeast-priest" as Id<"spawn-zone">, 1240, 560),
     priestZone("southwest-priest" as Id<"spawn-zone">, 360, 860),
     priestZone("southeast-priest" as Id<"spawn-zone">, 1240, 860),
+    {
+      id: "gatekeeper-hall" as Id<"spawn-zone">,
+      kind: templeGatekeeper,
+      count: 1,
+      ...centeredRectangle(800, 230, 200, 120),
+      respawnDelayMs: 60_000,
+      pursuitLeashDistance: 240,
+    },
   ],
 } as const satisfies HuntGround;

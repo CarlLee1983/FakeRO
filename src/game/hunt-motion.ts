@@ -37,7 +37,9 @@ export function huntMonsterVelocity(
   const { center, halfWidth, halfHeight } = sprite.body;
   const { attackPattern } = monster.kind;
   const needsRoute =
-    monster.returnTarget || (attackPattern.type === "melee" && attackPattern.requiresSight);
+    monster.returnTarget ||
+    (attackPattern.type === "beam" && monster.tracking) ||
+    (attackPattern.type === "melee" && attackPattern.requiresSight);
   const waypoint = needsRoute
     ? routeWaypoint(ground.obstacles, center, monster.returnTarget ?? player, halfWidth, halfHeight)
     : player;

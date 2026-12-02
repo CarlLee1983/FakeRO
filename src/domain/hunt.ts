@@ -1,4 +1,4 @@
-import { advanceBeam, type Beam } from "./beam";
+import { type AimedAttack, advanceAimedAttack } from "./beam";
 import { type Character, equippedCardEffects, gainLoot, useRedPotion } from "./character";
 import type { BodyExtents, BodyMotion } from "./charge-sweep";
 import { damageFor } from "./damage";
@@ -64,7 +64,7 @@ export interface HuntMonster {
   readonly returnTarget?: Point;
   readonly wander?: Wander;
   readonly melee?: Melee;
-  readonly beam?: Beam;
+  readonly aimedAttack?: AimedAttack;
   readonly dash?: Dash;
 }
 
@@ -183,7 +183,7 @@ export function monsterPursuit(
   waypoint = monster.returnTarget ?? player,
 ): Point {
   if (monster.health <= 0) return noMovement;
-  if (monster.beam?.phase === "windup") return noMovement;
+  if (monster.aimedAttack?.phase === "windup") return noMovement;
   if (canWander(monster)) return wanderVelocity(monster);
   const { pursuit } = monster.kind;
   if (!("speed" in pursuit)) return noMovement;
@@ -230,10 +230,14 @@ function advanceNotice(
   ground: HuntGround,
 ): HuntMonster {
   const { kind } = monster;
+  const { attackPattern, pursuit } = kind;
+  const followsTarget =
+    attackPattern.type === "beam" ||
+    (attackPattern.type === "melee" && attackPattern.requiresSight);
   if (
     kind.temperament !== "aggressive" ||
-    kind.attackPattern.type !== "melee" ||
-    !kind.attackPattern.requiresSight ||
+    !("speed" in pursuit) ||
+    !followsTarget ||
     monster.health <= 0 ||
     !position ||
     monster.returnTarget
@@ -308,19 +312,19 @@ export function advanceHunt(
   );
   const melee = advanceMelee(attacks.state, dtMs, frame);
   const dash = advanceDash(melee.state, dtMs, frame);
-  const beam = advanceBeam(dash.state, dtMs, frame);
-  const wandering = advanceWander(beam.state, dtMs, frame, rng);
+  const aimed = advanceAimedAttack(dash.state, dtMs, frame);
+  const wandering = advanceWander(aimed.state, dtMs, frame, rng);
   const events = [
     ...potion.events,
     ...attacks.events,
     ...melee.events,
     ...dash.events,
-    ...beam.events,
+    ...aimed.events,
   ];
   const monsters = wandering.monsters.map((monster) =>
     advanceRespawn(monster, dtMs, frame.positions.player, previous.ground, events),
   );
-  const nextSitting = sitting && beam.state.health === attacks.state.health;
+  const nextSitting = sitting && aimed.state.health === attacks.state.health;
   const { maxHealth } = frame.character;
   const intervalMs = previous.sitting ? healthRecovery.sittingMs : healthRecovery.standingMs;
   const elapsedMs =
@@ -401,8 +405,10 @@ function advancePlayerAttacks(
     events.push({ type: "hit", target: monster.id, damage });
     if (health === 0) {
       kills += 1;
-      const drops = monster.kind.drops.entries.flatMap(({ item, chance }) =>
-        lootRng.roll(monster, item) < chance ? [item] : [],
+      const drops = monster.kind.drops.entries.flatMap(({ item, chance, quantity = 1 }) =>
+        chance === 1 || lootRng.roll(monster, item) < chance
+          ? Array.from({ length: quantity }, () => item)
+          : [],
       );
       for (const item of drops) {
         groundDrops.push({ item, position });

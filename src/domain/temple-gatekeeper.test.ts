@@ -1,0 +1,325 @@
+import { expect, test } from "vitest";
+import {
+  type Character,
+  changeEquipment,
+  createCharacter,
+  gainEquipment,
+  gainLoot,
+  withCharacterStats,
+} from "./character";
+import { advanceHunt, createHunt, type HuntState, monsterPursuit } from "./hunt";
+import { leatherArmor, oreBeetleCard } from "./items";
+import type { Point } from "./meadow";
+import { sunkenTemple } from "./temple";
+import { settleTownTransaction } from "./town-transaction";
+
+const character = createCharacter();
+const rng = { next: () => 0.5 };
+
+function gatekeeperEncounter(hunter: Character = character) {
+  const state = createHunt(hunter, sunkenTemple);
+  const gatekeeper = state.monsters.find(({ kind }) => kind.name === "守門者");
+  if (!gatekeeper) throw new Error("神殿缺少守門者");
+  return { state, gatekeeper };
+}
+
+test("守門者獨自補生，擊倒獎勵包含固定三個礦石及 35% 潮紋刀", () => {
+  const { state, gatekeeper } = gatekeeperEncounter();
+  expect(gatekeeper.health).toBe(320);
+  expect(state.ground.spawnZones.find(({ id }) => id === gatekeeper.spawnZoneId)).toMatchObject({
+    x: 700,
+    y: 170,
+    width: 200,
+    height: 120,
+    count: 1,
+  });
+
+  const weakened = {
+    ...state,
+    monsters: state.monsters.map((monster) =>
+      monster.id === gatekeeper.id ? { ...monster, health: 6 } : monster,
+    ),
+  };
+  const frame = {
+    character,
+    positions: {
+      player: { x: 780, y: 210 },
+      monsters: { [gatekeeper.id]: { x: 750, y: 210 } },
+    },
+    intent: { basicAttack: true },
+  };
+  const kill = (roll: number) => advanceHunt(weakened, 0, frame, rng, { roll: () => roll });
+  const atThreshold = kill(0.35);
+  expect(atThreshold.events).toContainEqual({ type: "hit", target: gatekeeper.id, damage: 5 });
+  expect(atThreshold.state.groundDrops).toHaveLength(0);
+
+  const lethal = {
+    ...weakened,
+    monsters: weakened.monsters.map((monster) =>
+      monster.id === gatekeeper.id ? { ...monster, health: 5 } : monster,
+    ),
+  };
+  const dropsAt = (roll: number) => advanceHunt(lethal, 0, frame, rng, { roll: () => roll });
+  const killed = dropsAt(0.3499);
+  expect(killed.events).toContainEqual(
+    expect.objectContaining({
+      type: "kill",
+      target: gatekeeper.id,
+      reward: { baseExperience: 80, jobExperience: 30, money: 25 },
+    }),
+  );
+  expect(killed.state.groundDrops.map(({ item }) => item.id)).toEqual([
+    "tide-blade",
+    "ore",
+    "ore",
+    "ore",
+  ]);
+  expect(dropsAt(0.35).state.groundDrops.map(({ item }) => item.id)).toEqual(["ore", "ore", "ore"]);
+  expect(dropsAt(1).state.groundDrops.map(({ item }) => item.id)).toEqual(["ore", "ore", "ore"]);
+  expect(killed.state.monsters[gatekeeper.id]).toMatchObject({
+    health: 0,
+    respawnRemainingMs: 60_000,
+  });
+});
+
+function pursuitVelocity(state: HuntState, id: number, from: Point, player: Point) {
+  const monster = state.monsters[id];
+  if (!monster) throw new Error("戰況缺少守門者");
+  return monsterPursuit(monster, from, player, state.ground);
+}
+
+test("守門者在 200 px 內察覺、隔柱以 80 px/s 追近，直射與扇掃嚴格輪流", () => {
+  const { state, gatekeeper } = gatekeeperEncounter();
+  const position = { x: 770, y: 230 };
+  const step = (previous: HuntState, dt: number, x: number, y: number) =>
+    advanceHunt(
+      previous,
+      dt,
+      {
+        character,
+        positions: { player: { x, y }, monsters: { [gatekeeper.id]: position } },
+        intent: {},
+      },
+      rng,
+    );
+  const outside = step(state, 0, 569, 230);
+  expect(pursuitVelocity(outside.state, gatekeeper.id, position, { x: 569, y: 230 })).toEqual({
+    x: 0,
+    y: 0,
+  });
+  const pursuing = step(outside.state, 0, 570, 230);
+  expect(pursuing.state.monsters[gatekeeper.id]?.aimedAttack).toBeUndefined();
+  expect(pursuitVelocity(pursuing.state, gatekeeper.id, position, { x: 570, y: 230 })).toEqual({
+    x: -80,
+    y: 0,
+  });
+  const shot = step(pursuing.state, 0, 770, 20);
+  expect(shot.state.monsters[gatekeeper.id]?.aimedAttack).toEqual({
+    type: "beam",
+    phase: "windup",
+    remainingMs: 1000,
+    facing: { x: 0, y: -1 },
+  });
+  expect(pursuitVelocity(shot.state, gatekeeper.id, position, { x: 770, y: 20 })).toEqual({
+    x: 0,
+    y: 0,
+  });
+  const fired = step(step(shot.state, 999, 770, 80).state, 1, 770, 80);
+  expect(fired.events).toContainEqual(expect.objectContaining({ type: "beam-fired" }));
+  const early = step(fired.state, 999, 770, 80);
+  expect(early.state.monsters[gatekeeper.id]?.aimedAttack).toMatchObject({
+    type: "sweep",
+    phase: "cooldown",
+    remainingMs: 1,
+  });
+  const tooFar = step(early.state, 1000, 770, 79);
+  expect(tooFar.state.monsters[gatekeeper.id]?.aimedAttack?.phase).not.toBe("windup");
+  const sweep = step(tooFar.state, 0, 770, 80);
+  expect(sweep.state.monsters[gatekeeper.id]?.aimedAttack).toEqual({
+    type: "sweep",
+    phase: "windup",
+    remainingMs: 1000,
+    facing: { x: 0, y: -1 },
+  });
+  expect(pursuitVelocity(sweep.state, gatekeeper.id, position, { x: 770, y: 80 })).toEqual({
+    x: 0,
+    y: 0,
+  });
+  const dodged = step(sweep.state, 1000, 780, 235);
+  expect(dodged.events).toEqual([]);
+  const next = step(dodged.state, 1000, 770, 80);
+  expect(next.state.monsters[gatekeeper.id]?.aimedAttack).toMatchObject({
+    type: "beam",
+    phase: "windup",
+    remainingMs: 1000,
+  });
+});
+
+function tick(
+  state: HuntState,
+  elapsed: number,
+  id: number,
+  position: Point,
+  player: Point,
+  hunter = character,
+) {
+  return advanceHunt(
+    state,
+    elapsed,
+    { character: hunter, positions: { player, monsters: { [id]: position } }, intent: {} },
+    rng,
+  );
+}
+
+test.each([
+  { x: 814, y: 750, hits: true },
+  { x: 815, y: 750, hits: false },
+  { x: 800, y: 751, hits: false },
+])("守門者直射寬 28 px、射程 520 px（$x, $y）", ({ x, y, hits }) => {
+  const {
+    state,
+    gatekeeper: { id },
+  } = gatekeeperEncounter();
+  const position = { x: 800, y: 230 };
+  const cast = tick(state, 0, id, position, { x: 800, y: 370 });
+  const fired = tick(cast.state, 1000, id, position, { x, y });
+  expect(fired.events).toContainEqual({
+    type: "beam-fired",
+    origin: position,
+    end: { x: 800, y: 750 },
+    width: 28,
+  });
+  expect(fired.events.some(({ type }) => type === "player-hurt")).toBe(hits);
+});
+
+test("守門者直射鎖定起手方向，角色移到小柱後不會命中", () => {
+  const {
+    state,
+    gatekeeper: { id },
+  } = gatekeeperEncounter();
+  const position = { x: 800, y: 230 };
+  const cast = tick(state, 0, id, position, { x: 900, y: 230 });
+  const fired = tick(cast.state, 1000, id, position, { x: 1000, y: 230 });
+  expect(fired.events).toEqual([
+    { type: "beam-fired", origin: position, end: { x: 928, y: 230 }, width: 28 },
+  ]);
+});
+
+test.each([
+  { x: 870, y: 330, hits: true },
+  { x: 869, y: 330, hits: false },
+  { x: 920, y: 230, hits: true },
+  { x: 921, y: 230, hits: false },
+])("守門者扇掃命中依照起手鎖定的 90° 扇形、半徑 150 px（$x, $y）", ({ x, y, hits }) => {
+  const {
+    state,
+    gatekeeper: { id },
+  } = gatekeeperEncounter();
+  const position = { x: 770, y: 230 };
+  const target = { x: 820, y: 230 };
+  const beam = tick(state, 0, id, position, target);
+  const fired = tick(beam.state, 1000, id, position, target);
+  const sweep = tick(fired.state, 1000, id, position, target);
+  const before = tick(sweep.state, 999, id, position, { x, y });
+  expect(before.events).toEqual([]);
+  const struck = tick(before.state, 1, id, position, { x, y });
+  expect(struck.events.some(({ type }) => type === "player-hurt")).toBe(hits);
+});
+
+test("Base 5 穿 +0 皮甲時，甲蟲卡只減守門者扇掃，隔小柱扇掃也會命中", () => {
+  const baseFive = withCharacterStats({ ...character, baseLevel: 5 });
+  const empty = changeEquipment(gainEquipment(baseFive, leatherArmor), 2, "equip");
+  const ready = gainLoot(empty, { category: "card", ...oreBeetleCard });
+  const carded = settleTownTransaction(ready, {
+    type: "insert-card",
+    equipmentId: 2,
+    socketIndex: 0,
+    cardId: oreBeetleCard.id,
+  }).character;
+
+  function damageTaken(hunter: Character) {
+    const {
+      state,
+      gatekeeper: { id },
+    } = gatekeeperEncounter(hunter);
+    const position = { x: 703, y: 230 };
+    const right = { x: 780, y: 230 };
+    const beyondPillar = { x: 575, y: 230 };
+    const shoot = tick(state, 0, id, position, right, hunter);
+    const beamHit = tick(shoot.state, 1000, id, position, right, hunter);
+    const sweep = tick(beamHit.state, 1000, id, position, beyondPillar, hunter);
+    const sweepHit = tick(sweep.state, 1000, id, position, beyondPillar, hunter);
+
+    const priest = state.monsters.find(({ kind }) => kind.name === "祭司");
+    if (!priest) throw new Error("神殿缺少祭司");
+    const priestPosition = { x: 360, y: 560 };
+    const priestTarget = { x: 430, y: 560 };
+    const priestCast = tick(state, 0, priest.id, priestPosition, priestTarget, hunter);
+    const priestHit = tick(priestCast.state, 1000, priest.id, priestPosition, priestTarget, hunter);
+    const damage = (result: ReturnType<typeof tick>) =>
+      result.events.flatMap((event) => (event.type === "player-hurt" ? [event.damage] : []));
+    return [damage(sweepHit), damage(beamHit), damage(priestHit)];
+  }
+
+  expect(damageTaken(empty)).toEqual([[17], [17], [13]]);
+  expect(damageTaken(carded)).toEqual([[13], [17], [13]]);
+});
+
+test("守門者補生 60 秒後仍等待距角色超過 200 px，補生後回滿血且先直射", () => {
+  const { state, gatekeeper } = gatekeeperEncounter();
+  const { id, spawnPosition } = gatekeeper;
+  const fallen = {
+    ...state,
+    monsters: state.monsters.map((monster) =>
+      monster.id === id ? { ...monster, health: 0 } : monster,
+    ),
+  };
+  const step = (previous: HuntState, elapsed: number, player: Point) =>
+    advanceHunt(
+      previous,
+      elapsed,
+      { character, positions: { player, monsters: {} }, intent: {} },
+      rng,
+    );
+  const waiting = step(fallen, 0, sunkenTemple.arrival);
+  const early = step(waiting.state, 59_999, sunkenTemple.arrival);
+  expect(early.events).toEqual([]);
+  expect(early.state.monsters[id]).toMatchObject({ health: 0, respawnRemainingMs: 1 });
+  const blocked = step(early.state, 1, spawnPosition);
+  expect(blocked.events).toEqual([]);
+  expect(blocked.state.monsters[id]).toMatchObject({ health: 0, respawnRemainingMs: 0 });
+  const respawn = step(blocked.state, 0, sunkenTemple.arrival);
+  expect(respawn.events).toEqual([{ type: "respawn", target: id, position: spawnPosition }]);
+  expect(respawn.state.monsters[id]?.health).toBe(320);
+  expect(respawn.state.monsters[id]?.respawnRemainingMs).toBeUndefined();
+  const ready = tick(respawn.state, 0, id, spawnPosition, {
+    x: spawnPosition.x,
+    y: spawnPosition.y - 50,
+  });
+  expect(ready.state.monsters[id]?.aimedAttack).toMatchObject({ type: "beam", phase: "windup" });
+});
+
+test("守門者距補生區中心超過 240 px 放棄追擊並保留所受傷害", () => {
+  const {
+    state,
+    gatekeeper: { id },
+  } = gatekeeperEncounter();
+  const wounded = {
+    ...state,
+    monsters: state.monsters.map((monster) =>
+      monster.id === id ? { ...monster, health: 125 } : monster,
+    ),
+  };
+  const player = { x: 800, y: 650 };
+  const atLimit = tick(wounded, 0, id, { x: 800, y: 470 }, player);
+  expect(atLimit.state.monsters[id]?.returnTarget).toBeUndefined();
+
+  const beyond = { x: 800, y: 471 };
+  const returning = tick(atLimit.state, 1000, id, beyond, player);
+  expect(returning.events).toEqual([]);
+  expect(returning.state.monsters[id]).toMatchObject({
+    health: 125,
+    returnTarget: { x: 800, y: 230 },
+  });
+  expect(pursuitVelocity(returning.state, id, beyond, player)).toEqual({ x: 0, y: -80 });
+});

@@ -104,7 +104,7 @@ export function advanceWander(
     if (!canWander(monster)) {
       return monster.wander ? { ...monster, wander: undefined } : monster;
     }
-    if (!position || monster.beam?.phase === "windup") {
+    if (!position || monster.aimedAttack?.phase === "windup") {
       return monster;
     }
 
