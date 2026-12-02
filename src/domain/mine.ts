@@ -1,4 +1,5 @@
 import type { HuntGround, SpawnZone } from "./hunting-ground";
+import { mineBlade, ore, oreBeetleCard } from "./items";
 import { type Id, type MonsterDefinition, meadow } from "./meadow";
 
 export const mineBeetle = {
@@ -8,7 +9,14 @@ export const mineBeetle = {
   attack: 13,
   defense: 4,
   reward: { baseExperience: 12, jobExperience: 5, money: 3 },
-  drops: { id: "mine-beetle-drops" as Id<"drop-table">, entries: [] },
+  drops: {
+    id: "mine-beetle-drops" as Id<"drop-table">,
+    entries: [
+      { item: { category: "material", ...ore }, chance: 0.4 },
+      { item: { category: "equipment", ...mineBlade }, chance: 0.08 },
+      { item: { category: "card", ...oreBeetleCard }, chance: 0.02 },
+    ],
+  },
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { stopDistance: 128, speed: 120 },

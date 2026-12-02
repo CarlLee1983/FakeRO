@@ -1,0 +1,150 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { grassRatCard, mineBlade, oldBlade, ore, redPotion } from "../../src/domain/items";
+import type { Point } from "../../src/domain/meadow";
+import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import { keyboardMove, type Move, pauseHuntClock } from "./hunt-clock";
+import { readMineScreen } from "./mine-screen";
+
+const initialSave = {
+  schemaVersion: 2,
+  baseLevel: 3,
+  baseExperience: 0,
+  jobLevel: 1,
+  jobExperience: 0,
+  money: 25,
+  equipped: { weapon: 1, armor: null },
+  nextEquipmentId: 3,
+  inventory: {
+    materials: { [ore.id]: 4 },
+    consumables: { [redPotion.id]: 3 },
+    cards: { [grassRatCard.id]: 1 },
+    equipment: [
+      { id: 1, kindId: oldBlade.id, refine: 0, sockets: [] },
+      { id: 2, kindId: mineBlade.id, refine: 0, sockets: [null] },
+    ],
+  },
+} satisfies CharacterSaveV2;
+
+let fixtureBundle: Buffer | undefined;
+
+export async function openMineFixture(page: Page, refineRolls?: readonly number[]) {
+  fixtureBundle ??= execFileSync(
+    "bun",
+    [
+      "build",
+      fileURLToPath(new URL("./fixtures/mine-playthrough.ts", import.meta.url)),
+      "--target=browser",
+    ],
+    { maxBuffer: 8 * 1024 * 1024 },
+  );
+  await page.route("**/assets/index-*.js", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: fixtureBundle }),
+  );
+  await page.addInitScript((save) => {
+    if (localStorage.getItem("fakero:save") === null) localStorage.setItem("fakero:save", save);
+  }, JSON.stringify(initialSave));
+  await pauseHuntClock(page);
+  await page.goto(refineRolls ? `./?refine-rolls=${refineRolls.join(",")}` : "./");
+  await page.clock.runFor(100);
+  await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
+}
+
+export async function keyActivate(page: Page, target: Locator) {
+  for (let tab = 0; tab < 40; tab += 1) {
+    if (await target.evaluate((element) => document.activeElement === element)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+  await page.keyboard.press("Enter");
+}
+
+const distance = (from: Point, to: Point) => Math.hypot(from.x - to.x, from.y - to.y);
+const axis = (delta: number) => (delta < -3 ? -1 : delta > 3 ? 1 : 0);
+
+export interface MineControls {
+  readonly move: Move;
+  readonly attack: () => Promise<void>;
+}
+
+export function mineKeyboard(page: Page): MineControls {
+  return {
+    move: keyboardMove(page, (ms) => page.clock.runFor(ms)),
+    attack: () => page.keyboard.press("Space"),
+  };
+}
+
+export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) {
+  const { move, attack } = controls;
+  const advance = (ms: number) => page.clock.runFor(ms);
+  const entrance = page.getByRole("button", { name: "返回城鎮" });
+  const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀" });
+  await advance(100);
+  await expect(entrance).toBeVisible();
+
+  let dodged = false;
+  let dropSeen = false;
+  let lastFrame: Awaited<ReturnType<typeof readMineScreen>> | undefined;
+  for (let step = 0; step < 48 && !(await pickup.isVisible()); step += 1) {
+    const frame = await readMineScreen(page);
+    lastFrame = frame;
+    const { player, beetles } = frame;
+    if (!player) throw new Error(`畫面上找不到角色 ${JSON.stringify(frame)}`);
+    const visible = beetles
+      .filter((beetle) => beetle.y > 100)
+      .sort((left, right) => distance(player, left) - distance(player, right));
+    const target =
+      visible.find(({ curled }) => !dodged && curled) ??
+      visible.find(({ injured }) => injured) ??
+      visible[0];
+    if (!target) {
+      await advance(33);
+      continue;
+    }
+    if (!dodged && target.curled && frame.arrow) {
+      // Step perpendicular to the locked charge line and let the beetle finish its dash.
+      const horizontal = Math.abs(target.y - player.y) >= Math.abs(target.x - player.x);
+      await move({
+        x: horizontal ? (player.x >= target.x ? 1 : -1) : 0,
+        y: horizontal ? 0 : 1,
+        ms: 380,
+      });
+      await advance(850);
+      expect(frame.healthBar, "前搖時生命條可見").toBeGreaterThan(0);
+      expect((await readMineScreen(page)).healthBar, "側移避開直衝").toBe(frame.healthBar);
+      dodged = true;
+      continue;
+    }
+    const gap = distance(player, target);
+    if (gap < 44 && visible[0] === target) {
+      await attack();
+      // A basic hit lands within the pickup radius. Sample one frame at a time so
+      // the rare marker can be observed before the next combat update collects it.
+      for (let frame = 0; frame < 3; frame += 1) {
+        await advance(15);
+        if (!dropSeen) dropSeen = Boolean((await readMineScreen(page)).drop);
+      }
+      if (await pickup.isVisible()) break;
+      if (dodged) await advance(540);
+    } else {
+      await move({
+        x: axis(target.x - player.x),
+        y: axis(target.y - player.y),
+        ms: Math.max(60, Math.min(180, ((gap - 27) / 220) * 1000)),
+      });
+    }
+  }
+  expect(dodged, "礦甲蟲縮殼並亮出方向後才側移").toBe(true);
+  expect(dropSeen, "礦刀先顯示為稀有地面掉落").toBe(true);
+  expect(await pickup.isVisible(), JSON.stringify(lastFrame)).toBe(true);
+  await expect(pickup).toHaveText("拾取稀有物品 礦刀");
+
+  for (let step = 0; step < 16 && !(await entrance.isVisible()); step += 1) {
+    const { player, safe } = await readMineScreen(page);
+    if (!player || !safe) throw new Error("畫面上找不到角色或南側入口安全區");
+    const dx = safe.x - player.x;
+    await move({ x: Math.abs(dx) > 60 ? axis(dx) : 0, y: 1, ms: 150 });
+  }
+  await expect(entrance).toBeVisible();
+}
