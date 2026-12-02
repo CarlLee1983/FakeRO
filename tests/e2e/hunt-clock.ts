@@ -1,6 +1,7 @@
 import { type CDPSession, expect, type Locator, type Page } from "@playwright/test";
 import { grassRat, meadow, type Point } from "../../src/domain/meadow";
-import { clickCanvas, clickWorldPoint, readHuntScreen } from "./hunt-screen";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { readHuntProbe } from "./hunt-probe";
 
 export interface Leg {
   readonly x: -1 | 0 | 1;
@@ -156,9 +157,17 @@ export async function approachMeadowRats(page: Page) {
 }
 
 export async function nearestMeadowRat(page: Page) {
-  const { player, rats } = await readHuntScreen(page);
-  if (!player) throw new Error("找不到風車草原上的角色");
+  const {
+    player: { canvas: player },
+    monsters,
+  } = await readHuntProbe(page);
   // Pick the closest visible rat within the playable area beside the southwest spawn zone.
+  const rats = monsters
+    .filter(
+      ({ kind, onScreen, animation }) =>
+        kind === grassRat.id && onScreen && animation.key !== "death",
+    )
+    .map(({ canvas }) => canvas);
   const [rat] = rats
     .filter(({ y }) => y > 236 && y < 460)
     .sort(
@@ -182,9 +191,8 @@ export async function returnFromMeadowRats(page: Page) {
   // Move northwest from the southwest spawn zone so the entrance comes back into view.
   await clickCanvas(page, { x: 200, y: 180 });
   await page.clock.runFor(1900);
-  const { safe } = await readHuntScreen(page);
-  if (!safe) throw new Error("找不到風車草原入口");
-  await clickCanvas(page, { x: 270, y: safe.y });
+  const { entrance } = await readHuntProbe(page);
+  await clickCanvas(page, { x: 270, y: entrance.y });
   await page.clock.runFor(1200);
 }
 

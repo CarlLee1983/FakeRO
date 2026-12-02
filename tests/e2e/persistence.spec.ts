@@ -2,6 +2,7 @@ import { devices, expect, type Locator, type Page, test } from "@playwright/test
 import { oldBlade, redPotion } from "../../src/domain/items";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
 import { hudPixel } from "./hud-sampler";
+import { clickCanvas } from "./hunt-canvas";
 import {
   approachMeadowRats,
   nearestMeadowRat,
@@ -13,7 +14,6 @@ import {
   walkHomeUntil,
   walkToRats,
 } from "./hunt-clock";
-import { clickCanvas } from "./hunt-screen";
 
 async function delayAutosave(page: Page) {
   await page.addInitScript(() => {
@@ -27,17 +27,16 @@ async function delayAutosave(page: Page) {
   });
 }
 
-const baseExperiencePixel = (page: Page) => hudPixel(page, 36, 159);
-const hasBaseExperience = async (page: Page) => {
-  const sample = (await baseExperiencePixel(page)).join();
-  return { reached: sample === [240, 192, 105, 255].join(), sample };
+const hasBaseExperience = async (page: Page, touchMode = false) => {
+  const sample = (await hudPixel(page, 26, touchMode ? 344 : 457)).join();
+  return { reached: sample === [224, 160, 48, 255].join(), sample };
 };
 
 test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗與錢", async ({ page }) => {
   test.setTimeout(60_000);
   await delayAutosave(page);
   await pauseHuntClock(page);
-  await page.goto("./");
+  await page.goto("./?e2e");
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
@@ -49,7 +48,7 @@ test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗�
   const { rat } = await nearestMeadowRat(page);
   await clickCanvas(page, rat);
   await page.clock.runFor(2200);
-  expect(await hasBaseExperience(page)).toEqual({ reached: true, sample: "240,192,105,255" });
+  expect(await hasBaseExperience(page)).toEqual({ reached: true, sample: "224,160,48,255" });
   expect(await page.evaluate(() => localStorage.getItem("fakero:save"))).toBeNull();
 
   await page.reload();
@@ -128,7 +127,7 @@ test.describe("手機橫向", () => {
       const move = stickMove(page, touch, thumb, await stickRadius(stick), [sword]);
       await walkToRats(move);
       await expect(returnButton).toBeHidden();
-      await sweepUntil(move, () => hasBaseExperience(page));
+      await sweepUntil(move, () => hasBaseExperience(page, true));
     } finally {
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }

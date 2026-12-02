@@ -1,7 +1,16 @@
-import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  type BrowserContext,
+  devices,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from "@playwright/test";
 import { mineBlade, ore } from "../../src/domain/items";
+import { abandonedMine } from "../../src/domain/mine";
+import { clickCanvas } from "./hunt-canvas";
 import { stickMove, stickRadius } from "./hunt-clock";
-import { clickCanvas, readHuntScreen } from "./hunt-screen";
+import { readHuntProbe } from "./hunt-probe";
 import {
   huntMineBeetle,
   huntMineBeetleWithMouse,
@@ -9,6 +18,7 @@ import {
   keyActivate,
   type MineControls,
   openMineFixture,
+  visibleMineBeetles,
 } from "./mine-playthrough";
 
 test.use({ screenshot: "only-on-failure" });
@@ -249,14 +259,57 @@ async function playMineRoute(
   await checkWornBlade();
 }
 
-test("桌面點礦甲蟲鎖定並側移閃避，精煉穿戴礦刀 #3 後重整", async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.setViewportSize({ width: 1200, height: 800 });
-  await playMineRoute(page, (target) => keyActivate(page, target));
+test.describe("桌面滑鼠", () => {
+  test.use({
+    viewport: { width: 1200, height: 800 },
+    isMobile: false,
+    hasTouch: false,
+    deviceScaleFactor: 1,
+  });
+
+  test("點礦甲蟲鎖定並側移閃避，精煉穿戴礦刀 #3 後重整", async ({ page }) => {
+    test.setTimeout(90_000);
+    await playMineRoute(page, (target) => keyActivate(page, target));
+  });
 });
 
-test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得礦刀", async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 800 });
+async function mineTouchControls(page: Page, context: BrowserContext): Promise<MineControls> {
+  const touch = await context.newCDPSession(page);
+  const stick = page.getByRole("button", { name: "移動搖桿" });
+  const attack = page.getByRole("button", { name: "普攻", exact: true });
+  await expect(stick).toBeVisible();
+  const box = await stick.boundingBox();
+  if (!box) throw new Error("找不到觸控搖桿");
+  const thumb = {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+    id: 1,
+  };
+  const steer = stickMove(page, touch, thumb, await stickRadius(stick));
+  return {
+    move: async (leg) => {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [thumb],
+      });
+      try {
+        await steer(leg);
+      } finally {
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+      }
+    },
+    attack: () => attack.tap(),
+  };
+}
+
+test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得礦刀", async ({
+  page,
+  context,
+  hasTouch,
+}) => {
   await openMineFixture(page, {
     save: {
       ...initialMineSave,
@@ -271,15 +324,36 @@ test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得�
       },
     },
   });
-  await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
+  const activate = (button: Locator) => (hasTouch ? button.tap() : button.click());
+  await activate(page.getByRole("button", { name: "出發前往廢棄礦坑" }));
   await page.clock.runFor(100);
+  const touch = hasTouch ? await mineTouchControls(page, context) : undefined;
+  const speed = abandonedMine.playerMovementSpeed;
+
+  async function moveBy(dx: number, dy: number) {
+    if (touch) {
+      // Use the nearest of the eight joystick directions. Read the actual position after each move.
+      const largest = Math.max(Math.abs(dx), Math.abs(dy));
+      const axis = (delta: number) => (Math.abs(delta) < largest / 2 ? 0 : delta < 0 ? -1 : 1);
+      const x = axis(dx);
+      const y = axis(dy);
+      const distance = Math.abs(dx * x + dy * y) / Math.hypot(x, y);
+      await touch.move({ x, y, ms: Math.max(17, Math.round((distance / speed) * 1000)) });
+    } else {
+      const { player } = await readHuntProbe(page);
+      await clickCanvas(page, { x: player.canvas.x + dx, y: player.canvas.y + dy });
+      await page.clock.runFor((Math.hypot(dx, dy) / speed) * 1000 + 80);
+    }
+  }
 
   let positioned = false;
   for (let attempt = 0; attempt < 24; attempt += 1) {
-    const { player, beetles } = await readHuntScreen(page);
-    if (!player) throw new Error("找不到角色");
+    const {
+      player: { canvas: player },
+      beetles,
+    } = await visibleMineBeetles(page);
     const [nearest] = beetles
-      .map(({ x, y }) => ({ dx: x - player.x, dy: y - player.y }))
+      .map(({ canvas }) => ({ dx: canvas.x - player.x, dy: canvas.y - player.y }))
       .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
     if (!nearest) throw new Error("找不到礦甲蟲");
     const { dx, dy } = nearest;
@@ -289,27 +363,48 @@ test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得�
       break;
     }
     const step = (distance - 73) / distance;
-    await clickCanvas(page, {
-      x: player.x + dx * step,
-      y: player.y + dy * step,
-    });
-    await page.clock.runFor(Math.abs(distance - 73) * (1000 / 220) + 80);
+    await moveBy(dx * step, dy * step);
   }
   expect(positioned, "角色停在 64 px 外、80 px 技能半徑內").toBe(true);
-  await page.keyboard.press("F1");
+  if (hasTouch) await page.getByRole("button", { name: "迴旋斬", exact: true }).tap();
+  else await page.keyboard.press("F1");
   await page.clock.runFor(450);
 
   const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀" });
-  const { player, drop } = await readHuntScreen(page);
-  if (!player || !drop) throw new Error("站定後應仍看到角色與尚未拾取的礦刀");
-  const dx = drop.x - player.x;
-  const dy = drop.y - player.y;
-  expect(Math.hypot(dx, dy)).toBeGreaterThan(64);
+  const { player, drops } = await readHuntProbe(page);
+  const drop = drops.find(({ rare }) => rare);
+  if (!drop) throw new Error("站定後應仍看到角色與尚未拾取的礦刀");
+  const dx = drop.x - player.canvas.x;
+  const dy = drop.y - player.canvas.y;
+  const gap = Math.hypot(dx, dy);
+  expect(gap).toBeGreaterThan(64);
+  expect(gap).toBeLessThanOrEqual(80);
   await expect(pickup).toBeHidden();
-  await clickCanvas(page, drop);
-  await page.clock.runFor(170);
+  const inward = 30 / gap;
+  await moveBy(dx * inward, dy * inward);
+  await page.clock.runFor(100);
   await expect(pickup).toHaveText("拾取稀有物品 礦刀");
-  expect((await readHuntScreen(page)).drop).toBeUndefined();
+  const pickedUp = await readHuntProbe(page);
+  expect(pickedUp.drops.some(({ rare }) => rare)).toBe(false);
+  const { x: pickedX, y: pickedY } = pickedUp.player.world;
+  expect(
+    Math.hypot(dx - (pickedX - player.world.x), dy - (pickedY - player.world.y)),
+  ).toBeLessThanOrEqual(64);
+
+  const returnButton = page.getByRole("button", { name: "返回城鎮" });
+  // Aim just inside the near edge so the desktop shortcut bar cannot intercept the click.
+  const returnPoint = { x: abandonedMine.arrival.x, y: abandonedMine.entrance.y + 24 };
+  for (let attempt = 0; attempt < 4 && !(await returnButton.isVisible()); attempt += 1) {
+    const {
+      player: { world },
+    } = await readHuntProbe(page);
+    await moveBy(returnPoint.x - world.x, returnPoint.y - world.y);
+  }
+  await expect(returnButton).toBeVisible();
+  await activate(returnButton);
+  await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
+  await activate(page.getByRole("button", { name: "裝備工作桌" }));
+  await expect(page.getByRole("button", { name: "+0 礦刀 #3", exact: true })).toBeVisible();
 });
 
 test.describe("手機橫向", () => {
@@ -324,37 +419,7 @@ test.describe("手機橫向", () => {
     await playMineRoute(
       page,
       (target) => target.tap(),
-      async () => {
-        const touch = await context.newCDPSession(page);
-        const stick = page.getByRole("button", { name: "移動搖桿" });
-        const attack = page.getByRole("button", { name: "普攻", exact: true });
-        await expect(stick).toBeVisible();
-        const box = await stick.boundingBox();
-        if (!box) throw new Error("找不到觸控搖桿");
-        const thumb = {
-          x: Math.round(box.x + box.width / 2),
-          y: Math.round(box.y + box.height / 2),
-          id: 1,
-        };
-        const steer = stickMove(page, touch, thumb, await stickRadius(stick));
-        return {
-          move: async (leg) => {
-            await touch.send("Input.dispatchTouchEvent", {
-              type: "touchStart",
-              touchPoints: [thumb],
-            });
-            try {
-              await steer(leg);
-            } finally {
-              await touch.send("Input.dispatchTouchEvent", {
-                type: "touchEnd",
-                touchPoints: [],
-              });
-            }
-          },
-          attack: () => attack.tap(),
-        };
-      },
+      () => mineTouchControls(page, context),
     );
   });
 });

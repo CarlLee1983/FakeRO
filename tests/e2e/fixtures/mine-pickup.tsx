@@ -6,6 +6,8 @@ import { mineBlade, oreBeetleCard } from "../../../src/domain/items";
 import type { Id } from "../../../src/domain/meadow";
 import { abandonedMine, mineBeetle } from "../../../src/domain/mine";
 import { HuntScene } from "../../../src/game/hunt-scene";
+import { AssetLoadingScene } from "../../../src/game/load-assets";
+import { assetTimeoutMs } from "../../../src/game/runtime-assets";
 import { TouchInput } from "../../../src/game/touch-input";
 import { GameSession } from "../../../src/session/game-session";
 import { App } from "../../../src/ui/app";
@@ -62,15 +64,19 @@ render(
   <App
     session={session}
     touch={touch}
-    mountGame={(host, setAtEntrance) => {
+    mountGame={(host, setAtEntrance, reportAssets) => {
       const scene = new HuntScene(session, setAtEntrance, touch, loot);
+      const removeProbe = scene.installProbe();
       const game = new Phaser.Game({
         type: Phaser.CANVAS,
+        pixelArt: true,
         parent: host,
         width: 960,
         height: 540,
+        scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
         physics: { default: "arcade" },
         input: { keyboard: false },
+        loader: { maxRetries: 0, timeout: assetTimeoutMs },
       });
 
       let time = 0;
@@ -78,8 +84,13 @@ render(
         time += dt;
         game.step(time, dt);
       };
-      game.events.once(Phaser.Core.Events.READY, () => {
+      const assets = new AssetLoadingScene((status) => {
+        if (status.type !== "ready") {
+          reportAssets(status);
+          return;
+        }
         queueMicrotask(() => {
+          game.scene.stop(assets);
           game.scene.add(scene.sys.settings.key, scene);
           game.scene.start(scene.sys.settings.key, ground);
           session.dispatch({ type: "depart", groundId: ground.id });
@@ -89,11 +100,25 @@ render(
           frame(17);
           document.querySelector("#step")?.addEventListener("click", () => frame(17));
           document.querySelector("#double-step")?.addEventListener("click", () => frame(34));
+          reportAssets({ type: "ready" });
           game.canvas.dataset.ready = "true";
         });
       });
 
-      return { setPaused() {}, destroy: () => game.destroy(true) };
+      game.events.once(Phaser.Core.Events.READY, () =>
+        game.scene.add(assets.sys.settings.key, assets, true),
+      );
+
+      return {
+        setPaused() {},
+        setTouchMode(value) {
+          scene.setTouchMode(value);
+        },
+        destroy() {
+          removeProbe?.();
+          game.destroy(true);
+        },
+      };
     }}
   />,
   root,

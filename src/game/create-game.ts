@@ -1,8 +1,21 @@
 import Phaser from "phaser";
+import type { AssetLoadStatus } from "../asset-load-status";
 import type { LootRng } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
+import type { DeathHitFeedback } from "./hit-feedback";
+import {
+  type ActorCel,
+  attackRecoveryMs,
+  deathCelCount,
+  deathCelMs,
+  drawActorCel,
+  drawHeroDeath,
+  type HeroDeath,
+} from "./hunt-actor";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
+import { AssetLoadingScene } from "./load-assets";
+import { assetTimeoutMs } from "./runtime-assets";
 import type { TouchInput } from "./touch-input";
 
 export function createGame(
@@ -10,6 +23,7 @@ export function createGame(
   session: GameSession,
   setAtEntrance: (value: boolean) => void,
   touch: TouchInput,
+  reportAssets: (status: AssetLoadStatus) => void,
   lootRng?: LootRng,
 ) {
   const game = new Phaser.Game({
@@ -17,13 +31,58 @@ export function createGame(
     parent,
     width: 960,
     height: 540,
+    pixelArt: true,
     backgroundColor: "#18251e",
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     physics: { default: "arcade" },
     input: { keyboard: false },
+    loader: { maxRetries: 0, timeout: assetTimeoutMs },
   });
 
-  const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng);
+  let clearDeathOverlay: (() => void) | undefined;
+  function showHeroDeath(death: HeroDeath, feedback: DeathHitFeedback, contact?: ActorCel) {
+    clearDeathOverlay?.();
+    const overlay = document.createElement("canvas");
+    overlay.className = "hero-death-overlay";
+    overlay.width = game.canvas.width;
+    overlay.height = game.canvas.height;
+    const context = overlay.getContext("2d");
+    if (!context) return;
+
+    // Returning to town shuts down HuntScene. Finish rendering the last hits here.
+    parent.append(overlay);
+    const draw = (age: number) => {
+      context.clearRect(0, 0, overlay.width, overlay.height);
+      const index = Math.floor(age / deathCelMs);
+      if (index < deathCelCount) drawHeroDeath(context, death, index);
+      if (contact && age < attackRecoveryMs) drawActorCel(context, contact);
+      feedback.drawFlashes(context, age);
+      feedback.drawNumbers(context, age);
+    };
+    draw(0);
+    const beganAt = performance.now();
+    const duration = Math.max(deathCelMs * deathCelCount, feedback.durationMs);
+    let request: number;
+    const clear = () => {
+      cancelAnimationFrame(request);
+      overlay.remove();
+      clearDeathOverlay = undefined;
+    };
+    const animate = (now: number) => {
+      const age = Math.max(0, now - beganAt);
+      if (age >= duration) {
+        clear();
+        return;
+      }
+      draw(age);
+      request = requestAnimationFrame(animate);
+    };
+    request = requestAnimationFrame(animate);
+    clearDeathOverlay = clear;
+  }
+
+  const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng, showHeroDeath);
+  const removeProbe = huntScene.installProbe();
   let paused = false;
   function syncPause() {
     if (paused && game.scene.isActive(huntSceneKey)) {
@@ -36,7 +95,9 @@ export function createGame(
   }
 
   let unsubscribe: (() => void) | undefined;
-  game.events.once(Phaser.Core.Events.READY, () => {
+  const assets = new AssetLoadingScene((status) => {
+    reportAssets(status);
+    if (status.type !== "ready") return;
     game.scene.add(huntSceneKey, huntScene);
     let activeMap: SessionSnapshot["map"] | undefined;
     const syncScene = () => {
@@ -47,6 +108,7 @@ export function createGame(
       activeMap = map;
       const ground = map === "town" ? undefined : findHuntGround(map);
       if (ground) {
+        clearDeathOverlay?.();
         game.scene.start(huntSceneKey, ground);
         syncPause();
       } else {
@@ -56,6 +118,10 @@ export function createGame(
     };
     unsubscribe = session.subscribe(syncScene);
     syncScene();
+    game.scene.stop(assets);
+  });
+  game.events.once(Phaser.Core.Events.READY, () => {
+    game.scene.add(assets.sys.settings.key, assets, true);
   });
 
   return {
@@ -67,6 +133,8 @@ export function createGame(
       syncPause();
     },
     destroy() {
+      clearDeathOverlay?.();
+      removeProbe?.();
       unsubscribe?.();
       game.destroy(true);
     },

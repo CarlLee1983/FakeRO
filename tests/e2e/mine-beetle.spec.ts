@@ -1,13 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { clickCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
-import { clickCanvas } from "./hunt-screen";
+import { readHuntProbe } from "./hunt-probe";
 
 test("新角色可從城鎮選廢棄礦坑，自南側安全區入場並原路回城", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await pauseHuntClock(page);
-  await page.goto("./");
+  await page.goto("./?e2e");
   await page.clock.runFor(500);
   const mine = page.getByRole("region", { name: "廢棄礦坑" });
   await expect(page.getByRole("button", { name: "出發前往風車草原" })).toBeVisible();
@@ -27,6 +28,13 @@ test("新角色可從城鎮選廢棄礦坑，自南側安全區入場並原路�
   await returnButton.click();
   await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
 });
+
+async function readChargeFixture(page: Page) {
+  const { monsters, player, healthRatio } = await readHuntProbe(page);
+  const [beetle] = monsters;
+  if (!beetle) throw new Error("找不到前搖場景的礦甲蟲");
+  return { beetle: beetle.world, player: player.world, healthRatio };
+}
 
 test.describe("礦甲蟲的物理接觸", () => {
   test.use({ hasTouch: true });
@@ -50,60 +58,63 @@ test.describe("礦甲蟲的物理接觸", () => {
   });
 
   test("同一場景的礦甲蟲衝鋒先碰角色則扣血停下，有柱則停在柱前且保護角色", async ({ page }) => {
-    const canvas = page.locator("canvas");
     for (const example of [
-      { suffix: "", health: "生命 89 / 100", x: 555, y: 592.142857 },
-      { suffix: "?pillar", health: "生命 100 / 100", x: 541.666667, y: 595 },
+      { suffix: "", healthRatio: 0.89, x: 555, y: 592.142857 },
+      { suffix: "&pillar", healthRatio: 1, x: 541.666667, y: 595 },
     ]) {
-      await page.goto(`./mine-fixture.html${example.suffix}`);
-      await expect(canvas).toHaveAttribute("data-beetle-x", "495");
-      await expect(canvas).toHaveAttribute("data-beetle-y", "605");
+      await page.goto(`./mine-fixture.html?e2e${example.suffix}`);
+      await expect(async () => {
+        expect((await readChargeFixture(page)).beetle).toEqual({ x: 495, y: 605 });
+      }).toPass({ timeout: 5000 });
       await page.getByRole("button", { name: "前搖" }).tap();
-      await expect(canvas).toHaveAttribute("data-health", "生命 100 / 100");
-      await expect(canvas).toHaveAttribute("data-beetle-x", "495");
+      const windup = await readChargeFixture(page);
+      expect(windup.healthRatio).toBe(1);
+      expect(windup.beetle.x).toBe(495);
 
-      await page.getByRole("button", { name: "結算" }).click();
-      await expect(canvas).toHaveAttribute("data-health", example.health);
-      expect(Number(await canvas.getAttribute("data-beetle-x"))).toBeCloseTo(example.x);
-      expect(Number(await canvas.getAttribute("data-beetle-y"))).toBeCloseTo(example.y);
-
-      await page.getByRole("button", { name: "停留" }).click();
-      await expect(canvas).toHaveAttribute("data-health", example.health);
-      expect(Number(await canvas.getAttribute("data-beetle-x"))).toBeCloseTo(example.x);
-      expect(Number(await canvas.getAttribute("data-beetle-y"))).toBeCloseTo(example.y);
+      for (const action of ["結算", "停留"]) {
+        await page.getByRole("button", { name: action }).click();
+        const frame = await readChargeFixture(page);
+        expect(frame.healthRatio).toBe(example.healthRatio);
+        expect(frame.beetle.x).toBeCloseTo(example.x);
+        expect(frame.beetle.y).toBeCloseTo(example.y);
+      }
     }
   });
 
   test("相同 60 Hz 物理步中，角色只有在同時相交時才被衝鋒命中", async ({ page }) => {
-    const canvas = page.locator("canvas");
     for (const example of [
-      { crossing: "miss", health: "生命 100 / 100", x: 806.666667 },
-      { crossing: "hit", health: "生命 89 / 100", x: 803.636364 },
+      { crossing: "miss", healthRatio: 1, x: 806.666667 },
+      { crossing: "hit", healthRatio: 0.89, x: 803.636364 },
     ]) {
-      await page.goto(`./mine-fixture.html?crossing=${example.crossing}`);
-      await expect(canvas).toHaveAttribute("data-beetle-x", "800");
+      await page.goto(`./mine-fixture.html?e2e&crossing=${example.crossing}`);
+      await expect(async () => {
+        expect((await readChargeFixture(page)).beetle.x).toBe(800);
+      }).toPass({ timeout: 5000 });
       await page.getByRole("button", { name: "前搖" }).tap();
-      await expect(canvas).toHaveAttribute("data-beetle-x", "800");
+      expect((await readChargeFixture(page)).beetle.x).toBe(800);
       await page.getByRole("button", { name: "結算" }).click();
-      await expect(canvas).toHaveAttribute("data-health", example.health);
-      expect(Number(await canvas.getAttribute("data-beetle-x"))).toBeCloseTo(example.x);
+      const frame = await readChargeFixture(page);
+      expect(frame.healthRatio).toBe(example.healthRatio);
+      expect(frame.beetle.x).toBeCloseTo(example.x);
     }
   });
 
   test("貼著礦柱滑行時，以碰柱前後的實際路徑判定是否接觸衝鋒", async ({ page }) => {
-    const canvas = page.locator("canvas");
     for (const example of [
-      { crossing: "slide-miss", health: "生命 100 / 100", x: 786.666667 },
-      { crossing: "slide-hit", health: "生命 89 / 100", x: 782.879959 },
+      { crossing: "slide-miss", healthRatio: 1, x: 786.666667 },
+      { crossing: "slide-hit", healthRatio: 0.89, x: 782.879959 },
     ]) {
-      await page.goto(`./mine-fixture.html?crossing=${example.crossing}`);
-      await expect(canvas).toHaveAttribute("data-beetle-x", "780");
+      await page.goto(`./mine-fixture.html?e2e&crossing=${example.crossing}`);
+      await expect(async () => {
+        expect((await readChargeFixture(page)).beetle.x).toBe(780);
+      }).toPass({ timeout: 5000 });
       await page.getByRole("button", { name: "前搖" }).tap();
-      await expect(canvas).toHaveAttribute("data-beetle-x", "780");
+      expect((await readChargeFixture(page)).beetle.x).toBe(780);
       await page.getByRole("button", { name: "結算" }).click();
-      await expect(canvas).toHaveAttribute("data-player-y", "733");
-      await expect(canvas).toHaveAttribute("data-health", example.health);
-      expect(Number(await canvas.getAttribute("data-beetle-x"))).toBeCloseTo(example.x);
+      const frame = await readChargeFixture(page);
+      expect(frame.player.y).toBe(733);
+      expect(frame.healthRatio).toBe(example.healthRatio);
+      expect(frame.beetle.x).toBeCloseTo(example.x);
     }
   });
 });

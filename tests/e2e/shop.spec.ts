@@ -14,6 +14,7 @@ async function seedShopBalance(page: Page, { money = 10, materials = { [ore.id]:
   });
   await page.evaluate((save) => localStorage.setItem("fakero:save", JSON.stringify(save)), saved);
   await page.reload();
+  await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeVisible();
 }
 
 async function enterShop(page: Page) {

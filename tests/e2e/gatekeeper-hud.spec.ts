@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import sharp from "sharp";
 import {
   grassRatCard,
   leatherArmor,
@@ -7,7 +8,7 @@ import {
   redPotion,
 } from "../../src/domain/items";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
-import { hudPixel } from "./hud-sampler";
+import { hudPixel, hudRegion } from "./hud-sampler";
 import { pauseHuntClock } from "./hunt-clock";
 import {
   lockGatekeeper,
@@ -37,9 +38,9 @@ const save = {
   },
 } satisfies CharacterSaveV2;
 
-const health = [224, 90, 78, 255];
-const track = [66, 81, 74, 255];
-const respawn = [155, 216, 203, 255];
+const health = [216, 87, 74, 255];
+const track = [201, 180, 138, 255];
+const respawn = [79, 168, 154, 255];
 for (const { name, viewport, isMobile } of [
   { name: "桌面", viewport: { width: 960, height: 540 }, isMobile: false },
   { name: "手機橫向", viewport: { width: 844, height: 390 }, isMobile: true },
@@ -55,7 +56,7 @@ for (const { name, viewport, isMobile } of [
         localStorage.setItem("fakero:save", JSON.stringify(character));
       }, save);
       if (!isMobile) await seedTempleWandering(page);
-      await page.goto("./");
+      await page.goto("./?e2e");
       await page.clock.runFor(500);
       const departure = page.getByRole("button", { name: "出發前往沉沒神殿" });
       if (isMobile) await departure.tap();
@@ -83,6 +84,24 @@ for (const { name, viewport, isMobile } of [
       }
       expect(await barPixel()).toEqual(health);
       await capture("01-beam");
+      // The live boss rises into the panel here. Read its full interior HP strip,
+      // including the bottom row where the sprite can cover the fill.
+      const fill = await page.screenshot({
+        clip: await hudRegion(page, 404, 39, 152, 7),
+        scale: "css",
+      });
+      const pixels = await sharp(fill).removeAlpha().raw().toBuffer();
+      let obscured = 0;
+      for (let offset = 0; offset < pixels.length; offset += 3) {
+        if (
+          pixels[offset] !== health[0] ||
+          pixels[offset + 1] !== health[1] ||
+          pixels[offset + 2] !== health[2]
+        ) {
+          obscured += 1;
+        }
+      }
+      expect(obscured, "守門者遮住滿血條的像素數").toBe(0);
       if (touch) await touch.move({ x: 0, y: 1, ms: 450 });
       else await walk({ x: 850, y: 405 });
       expect(await barPixel()).not.toEqual(health);

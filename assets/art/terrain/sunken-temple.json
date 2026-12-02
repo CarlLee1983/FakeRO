@@ -1,0 +1,20 @@
+{
+  "tiles": ["sunken-temple-floor.png"],
+  "props": {
+    "96x96": {
+      "sheet": "sunken-temple-96x96.png",
+      "width": 96,
+      "height": 96
+    },
+    "64x64": {
+      "sheet": "sunken-temple-64x64.png",
+      "width": 64,
+      "height": 64
+    },
+    "588x40": {
+      "sheet": "sunken-temple-588x40.png",
+      "width": 588,
+      "height": 40
+    }
+  }
+}

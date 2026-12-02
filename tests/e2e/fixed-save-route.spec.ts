@@ -37,7 +37,7 @@ async function openFixedSave(page: Page) {
     { times: 1 },
   );
   await pauseHuntClock(page);
-  await page.goto("./");
+  await page.goto("./?e2e");
   await page.clock.runFor(100);
 }
 

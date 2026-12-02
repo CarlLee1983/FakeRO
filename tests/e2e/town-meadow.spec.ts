@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { clickCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
-import { clickCanvas } from "./hunt-screen";
 
 test("新角色出發後可在風車草原走動，並從入口回城", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });

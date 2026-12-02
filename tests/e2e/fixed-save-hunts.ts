@@ -1,6 +1,9 @@
 import { type BrowserContext, expect, type Page } from "@playwright/test";
-import type { Point } from "../../src/domain/meadow";
+import { grassRat, type Point } from "../../src/domain/meadow";
+import { mineBeetle } from "../../src/domain/mine";
+import { templeGatekeeper } from "../../src/domain/temple";
 import { hudPixel } from "./hud-sampler";
+import { clickCanvas } from "./hunt-canvas";
 import {
   approachMeadowRats,
   type Leg,
@@ -9,7 +12,7 @@ import {
   visibleProbe,
   walkHomeUntil,
 } from "./hunt-clock";
-import { clickCanvas, readHuntScreen } from "./hunt-screen";
+import { readHuntProbe } from "./hunt-probe";
 import {
   lockGatekeeper,
   templeTouchControls,
@@ -25,9 +28,10 @@ function rarePickup(page: Page, item: string) {
   return page.getByRole("status").getByText(`拾取稀有物品 ${item}`, { exact: true });
 }
 
-function nearest(player: Point, targets: readonly Point[]) {
-  const distance = (target: Point) => Math.hypot(target.x - player.x, target.y - player.y);
-  return [...targets].sort((left, right) => distance(left) - distance(right))[0];
+function nearest(player: Point, targets: readonly { canvas: Point }[]) {
+  const distance = ({ canvas }: { canvas: Point }) =>
+    Math.hypot(canvas.x - player.x, canvas.y - player.y);
+  return [...targets].sort((left, right) => distance(left) - distance(right))[0]?.canvas;
 }
 
 function direction(delta: number): Leg["x"] {
@@ -49,32 +53,40 @@ type TouchControls = Awaited<ReturnType<typeof templeTouchControls>>;
 async function takeRareDropWithTouch(
   page: Page,
   { move, attack }: TouchControls,
-  kind: "rats" | "beetles",
+  kind: typeof grassRat.id | typeof mineBeetle.id,
   item: string,
 ) {
   const pickedUp = rarePickup(page, item);
-  let frame: Awaited<ReturnType<typeof readHuntScreen>> | undefined;
+  let frame: Awaited<ReturnType<typeof readHuntProbe>> | undefined;
   for (let step = 0; step < 60 && !(await pickedUp.isVisible()); step += 1) {
-    frame = await readHuntScreen(page);
-    const { player, drop, safe } = frame;
-    if (kind === "beetles" && !safe) {
+    frame = await readHuntProbe(page);
+    const { player, drops, entrance, monsters } = frame;
+    const huntingBeetles = kind === mineBeetle.id;
+    const entranceTop = entrance.y - entrance.h / 2;
+    if (huntingBeetles && entranceTop > 510) {
       // Keep the fight in the south when a charge takes a beetle toward the central pillar.
       await move({ x: 0, y: 1, ms: 210 });
       continue;
     }
 
-    const entranceTop = safe ? safe.y - safe.h / 2 : 540;
-    const visible = frame[kind].filter(
-      ({ y }) => y > 132 && (kind === "rats" || y > entranceTop - 270),
+    const visible = monsters.filter(
+      (monster) =>
+        monster.kind === kind &&
+        monster.onScreen &&
+        monster.animation.key !== "death" &&
+        monster.canvas.y > 132 &&
+        (!huntingBeetles || monster.canvas.y > entranceTop - 270),
     );
     const injured = visible.filter((monster) => monster.injured);
-    const target = player && (nearest(player, injured) ?? nearest(player, visible));
-    if (player && drop) {
-      await move(stepToward(player, drop));
-    } else if (player && target && Math.hypot(target.x - player.x, target.y - player.y) > 43) {
-      await move(stepToward(player, target));
+    const at = player.canvas;
+    const target = nearest(at, injured) ?? nearest(at, visible);
+    const drop = drops.find(({ rare }) => rare);
+    if (drop) {
+      await move(stepToward(at, drop));
+    } else if (target && Math.hypot(target.x - at.x, target.y - at.y) > 43) {
+      await move(stepToward(at, target));
     } else {
-      // Let the next attack land before re-reading moving or overlapping sprites.
+      // Let the next attack land before choosing a target again.
       await attack(550);
     }
   }
@@ -88,7 +100,7 @@ export async function returnWithMeadowCard(page: Page, context: BrowserContext, 
   if (mobile) {
     const controls = await templeTouchControls(page, context);
     await controls.move({ x: 1, y: 1, ms: 1400 });
-    await takeRareDropWithTouch(page, controls, "rats", "草鼠卡");
+    await takeRareDropWithTouch(page, controls, grassRat.id, "草鼠卡");
     await walkHomeUntil(controls.move, visibleProbe(home));
   } else {
     await approachMeadowRats(page);
@@ -107,28 +119,33 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
 
   if (mobile) {
     const controls = await templeTouchControls(page, context);
-    await takeRareDropWithTouch(page, controls, "beetles", "礦刀");
+    await takeRareDropWithTouch(page, controls, mineBeetle.id, "礦刀");
     for (let step = 0; step < 16 && !(await home.isVisible()); step += 1) {
-      const { safe } = await readHuntScreen(page);
-      const dx = (safe?.x ?? 480) - 480;
+      const { entrance } = await readHuntProbe(page);
+      const dx = entrance.x - 480;
       await controls.move({ x: Math.abs(dx) > 60 ? direction(dx) : 0, y: 1, ms: 150 });
     }
   } else {
-    const { player, beetles } = await readHuntScreen(page);
-    const target = player && nearest(player, beetles);
+    const { player, monsters } = await readHuntProbe(page);
+    const beetles = monsters.filter(
+      ({ kind, onScreen, animation }) =>
+        kind === mineBeetle.id && onScreen && animation.key !== "death",
+    );
+    const target = nearest(player.canvas, beetles);
     if (!target) throw new Error("找不到南側礦甲蟲");
     await clickCanvas(page, target);
 
     const pickedUp = rarePickup(page, "礦刀");
     for (let step = 0; step < 12 && !(await pickedUp.isVisible()); step += 1) {
       await advance(450);
-      const { drop } = await readHuntScreen(page);
+      const { drops } = await readHuntProbe(page);
+      const drop = drops.find(({ rare }) => rare);
       if (drop) await clickCanvas(page, drop);
     }
     await expect(pickedUp).toBeVisible();
-    const { safe } = await readHuntScreen(page);
-    if (!safe) throw new Error("找不到礦坑入口");
-    await clickCanvas(page, safe);
+    const { entrance } = await readHuntProbe(page);
+    // The entrance center can sit under the bottom hotbar when approaching from the north.
+    await clickCanvas(page, { x: entrance.x, y: entrance.y - entrance.h / 4 });
     await advance(1700);
   }
   await expect(home).toBeVisible();
@@ -136,22 +153,22 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
 
 async function defeatGatekeeper(page: Page, controls?: TouchControls) {
   const advance = (ms: number) => page.clock.runFor(ms);
-  // The bar starts red. The blue progress starting from its left edge shows the respawn timer.
+  // The bar starts red. The teal progress starting from its left edge shows the respawn timer.
   const bar = (x: number) => hudPixel(page, x, 42);
-  expect(await bar(480)).toEqual([224, 90, 78, 255]);
-  const respawning = async () => (await bar(405)).join(",") === "155,216,203,255";
-  let lastFrame: Awaited<ReturnType<typeof readHuntScreen>> | undefined;
+  expect(await bar(480)).toEqual([216, 87, 74, 255]);
+  const respawning = async () => (await bar(405)).join(",") === "79,168,154,255";
+  let lastFrame: Awaited<ReturnType<typeof readHuntProbe>> | undefined;
   for (let round = 0; round < 28; round += 1) {
     if (await respawning()) return;
 
-    lastFrame = await readHuntScreen(page);
-    const {
-      healthBar,
-      player,
-      gatekeepers: [gatekeeper],
-    } = lastFrame;
+    lastFrame = await readHuntProbe(page);
+    const { healthRatio, player, monsters } = lastFrame;
+    const gatekeeper = monsters.find(
+      ({ kind, onScreen, animation }) =>
+        kind === templeGatekeeper.id && onScreen && animation.key !== "death",
+    );
     // Heal once the character has lost enough health for most of the potion to count.
-    if (healthBar > 0 && healthBar < 152) {
+    if (healthRatio > 0 && healthRatio < 0.78) {
       if (controls) await controls.potion();
       else await page.keyboard.press("F2");
       await advance(40);
@@ -159,11 +176,10 @@ async function defeatGatekeeper(page: Page, controls?: TouchControls) {
 
     if (
       controls &&
-      player &&
       gatekeeper &&
-      Math.hypot(gatekeeper.x - player.x, gatekeeper.y - player.y) > 42
+      Math.hypot(gatekeeper.world.x - player.world.x, gatekeeper.world.y - player.world.y) > 42
     ) {
-      await controls.move(stepToward(player, gatekeeper));
+      await controls.move(stepToward(player.world, gatekeeper.world));
     } else if (controls) {
       await controls.spin();
       await controls.attack(950);

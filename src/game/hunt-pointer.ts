@@ -7,41 +7,31 @@ import { standablePoint } from "./hunt-navigation";
 
 const monsterHitPadding = 8;
 export const groundDropStrokeWidth = 2;
-export const curledMonsterShape = {
-  width: 18,
-  height: 14,
-  outlineWidth: 17,
-  outlineHeight: 13,
-  strokeWidth: 2,
-} as const;
-
-type MonsterPointerBody = HuntBody & { readonly alpha?: number };
 
 export function groundDropRadius(item: DropItem): number {
   return isRareDrop(item) ? 9 : 6;
 }
 
 function isOverCurledMonster(dx: number, dy: number): boolean {
-  const { width, height, outlineWidth, outlineHeight, strokeWidth } = curledMonsterShape;
-  const halfWidth = Math.max(width, outlineWidth + strokeWidth) / 2;
-  const halfHeight = Math.max(height, outlineHeight + strokeWidth) / 2;
-  return Math.hypot(dx / halfWidth, dy / halfHeight) <= 1;
+  // Keep the curled footprint that lets players click exposed drops at its corners.
+  return Math.hypot(dx / 9.5, dy / 7.5) <= 1;
 }
 
 function monsterAtPoint(
   point: Point,
-  monsterBodies: ReadonlyMap<number, MonsterPointerBody>,
+  monsterBodies: ReadonlyMap<number, HuntBody>,
   overDrop: boolean,
+  isCurled?: (id: number) => boolean,
 ): number | undefined {
   const padding = overDrop ? 0 : monsterHitPadding;
   let target: number | undefined;
   let nearest = Infinity;
-  for (const [id, { active, alpha, body }] of monsterBodies) {
+  for (const [id, { active, body }] of monsterBodies) {
     if (!active) continue;
     const dx = point.x - body.center.x;
     const dy = point.y - body.center.y;
     const hit =
-      overDrop && alpha === 0
+      overDrop && isCurled?.(id)
         ? isOverCurledMonster(dx, dy)
         : Math.abs(dx) <= body.halfWidth + padding && Math.abs(dy) <= body.halfHeight + padding;
     if (!hit) continue;
@@ -65,14 +55,15 @@ function isOverDrop(point: Point, drops: Iterable<GroundDrop>): boolean {
 export function resolveHuntPointer(
   ground: HuntGround,
   player: HuntBody,
-  monsterBodies: ReadonlyMap<number, MonsterPointerBody>,
+  monsterBodies: ReadonlyMap<number, HuntBody>,
   point: Point,
   mode: "click" | "follow" = "click",
   groundDrops: Iterable<GroundDrop> = [],
+  isCurled?: (id: number) => boolean,
 ): { lockTarget: number } | { moveTo: Point } {
   if (mode === "click") {
-    // Monster bodies are drawn above the drops, while their padded hit areas are invisible.
-    const target = monsterAtPoint(point, monsterBodies, isOverDrop(point, groundDrops));
+    // Use the padded body footprint for targeting. Visible ground drops bypass the padding.
+    const target = monsterAtPoint(point, monsterBodies, isOverDrop(point, groundDrops), isCurled);
     if (target !== undefined) return { lockTarget: target };
   }
 

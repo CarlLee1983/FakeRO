@@ -1,6 +1,8 @@
 import Phaser from "phaser";
 import { abandonedMine, southBeetlesZoneId } from "../../../src/domain/mine";
 import { HuntScene } from "../../../src/game/hunt-scene";
+import { AssetLoadingScene } from "../../../src/game/load-assets";
+import { assetTimeoutMs } from "../../../src/game/runtime-assets";
 import { TouchInput } from "../../../src/game/touch-input";
 import { GameSession } from "../../../src/session/game-session";
 
@@ -31,17 +33,28 @@ const session = new GameSession();
 session.dispatch({ type: "depart", groundId: ground.id });
 const touch = new TouchInput();
 const scene = new HuntScene(session, () => {}, touch);
+const removeProbe = scene.installProbe();
 const game = new Phaser.Game({
   type: Phaser.CANVAS,
+  pixelArt: true,
   width: 960,
   height: 540,
   physics: { default: "arcade" },
   input: { keyboard: false },
+  loader: { maxRetries: 0, timeout: assetTimeoutMs },
 });
 
-game.events.once(Phaser.Core.Events.READY, () => queueMicrotask(setup));
+game.events.once(Phaser.Core.Events.DESTROY, () => removeProbe?.());
+const assets = new AssetLoadingScene(({ type }) => {
+  if (type === "failed") game.canvas.dataset.health = "素材載入失敗";
+  if (type === "ready") queueMicrotask(setup);
+});
+game.events.once(Phaser.Core.Events.READY, () =>
+  game.scene.add(assets.sys.settings.key, assets, true),
+);
 
 function setup() {
+  game.scene.stop(assets);
   game.scene.add(scene.sys.settings.key, scene);
   game.scene.start(scene.sys.settings.key, ground);
   game.loop.sleep();

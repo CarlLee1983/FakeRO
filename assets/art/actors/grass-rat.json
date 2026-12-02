@@ -1,0 +1,8 @@
+{
+  "kind": "monster",
+  "height": 38,
+  "directions": {
+    "south": { "sheet": "rat-sheet.png", "row": 0, "rows": 2 },
+    "north": { "sheet": "rat-sheet.png", "row": 1, "rows": 2 }
+  }
+}

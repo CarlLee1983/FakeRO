@@ -55,10 +55,33 @@ test("點到怪物命中邊距內露出的掉落物時走向該點", () => {
 
 test("點到礦甲蟲捲縮時在碰撞框角落露出的掉落物，會走向該點", () => {
   const point = { x: 408, y: 206 };
-  const monsters = new Map([[1, { ...bodyAt({ x: 400, y: 200 }, 11, 9), alpha: 0 }]]);
+  const monsters = new Map([[1, bodyAt({ x: 400, y: 200 }, 11, 9)]]);
   const drops = [{ item: { category: "material" as const, ...ratTail }, position: point }];
 
   expect(resolveHuntPointer(meadow, player, monsters, point, "click", drops)).toEqual({
+    lockTarget: 1,
+  });
+  expect(
+    resolveHuntPointer(meadow, player, monsters, point, "click", drops, (id) => id === 1),
+  ).toEqual({
     moveTo: point,
+  });
+});
+
+test("點擊邊距內能鎖定活怪，越過邊距或點到屍體則走向該點", () => {
+  const inside = { x: 410, y: 183 };
+  const outside = { x: 410, y: 182 };
+  const monster = bodyAt({ x: 410, y: 200 }, 11, 9);
+  const living = new Map([[1, monster]]);
+  const defeated = new Map([[1, { ...monster, active: false }]]);
+
+  expect(resolveHuntPointer(meadow, player, living, inside)).toEqual({
+    lockTarget: 1,
+  });
+  expect(resolveHuntPointer(meadow, player, living, outside)).toEqual({
+    moveTo: outside,
+  });
+  expect(resolveHuntPointer(meadow, player, defeated, inside)).toEqual({
+    moveTo: inside,
   });
 });

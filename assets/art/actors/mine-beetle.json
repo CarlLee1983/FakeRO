@@ -1,0 +1,16 @@
+{
+  "kind": "monster",
+  "height": 38,
+  "directions": {
+    "south": {
+      "sheet": "mine-beetle.png",
+      "row": 0,
+      "rows": 2
+    },
+    "north": {
+      "sheet": "mine-beetle.png",
+      "row": 1,
+      "rows": 2
+    }
+  }
+}

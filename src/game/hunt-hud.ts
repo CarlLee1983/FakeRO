@@ -3,8 +3,35 @@ import { type Character, experienceRequired, levelCurves } from "../domain/chara
 import { energyRules, type HuntMonster, type HuntState, spinAttack } from "../domain/hunt";
 import { gatekeeperHallSouthEdge } from "../domain/temple";
 
+const wood = 0x6b4a2b;
+const track = 0xc9b48a;
+const healthFill = 0xd8574a;
+const jobFill = 0x4fa89a;
+const barHeight = 8;
+const barWidth = 194;
+const panelWidth = 222;
+
+export const hudTextColor = "#4a3020";
+export const hudSecondaryTextColor = "#7a5a3a";
+
+export function drawHudPanel(
+  graphics: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): void {
+  graphics
+    .fillStyle(0xeedfb8, 0.96)
+    .fillRoundedRect(x, y, width, height, 4)
+    .lineStyle(2, wood)
+    .strokeRoundedRect(x, y, width, height, 4)
+    .lineStyle(1, 0xfff6dc)
+    .strokeRoundedRect(x + 3, y + 3, width - 6, height - 6, 2);
+}
+
 const textStyle = {
-  color: "#fff5db",
+  color: hudTextColor,
   fontFamily: "system-ui",
   fontSize: "15px",
 };
@@ -21,13 +48,13 @@ export class GatekeeperHud {
     private readonly respawnDelayMs: number,
   ) {
     this.bar = scene.add.graphics();
-    this.label = scene.add.text(0, 3, "", { ...textStyle, fontSize: "18px", color: "#ffd98a" });
+    this.label = scene.add.text(0, 3, "", { ...textStyle, fontSize: "18px" });
     this.label.setOrigin(0.5, 0);
     this.panel = scene.add
       .container(scene.scale.gameSize.width / 2, 10, [this.bar, this.label])
       .setScrollFactor(0)
-      // Keep attack cues legible if their world-space shapes reach the top of the screen.
-      .setDepth(0.5)
+      // Keep the bar above actor sprites and world-space attack cues above the bar.
+      .setDepth(0.95)
       .setVisible(false);
   }
 
@@ -42,18 +69,18 @@ export class GatekeeperHud {
     const progress = alive ? health / kind.health : 1 - remaining / this.respawnDelayMs;
     this.label.setText(alive ? kind.name : `${kind.name}重生 ${Math.ceil(remaining / 1000)} 秒`);
     const left = -gatekeeperBarWidth / 2;
+    this.bar.clear();
+    drawHudPanel(this.bar, left - 10, 0, gatekeeperBarWidth + 20, 46);
     this.bar
-      .clear()
-      .fillStyle(0x16251d, 0.94)
-      .fillRoundedRect(left - 10, 0, gatekeeperBarWidth + 20, 46, 8)
-      .fillStyle(0x42514a)
-      .fillRect(left, 28, gatekeeperBarWidth, 8)
-      .fillStyle(alive ? 0xe05a4e : 0x9bd8cb)
-      .fillRect(left, 28, gatekeeperBarWidth * progress, 8);
+      .fillStyle(track)
+      .fillRect(left, 28, gatekeeperBarWidth, barHeight)
+      .fillStyle(alive ? healthFill : jobFill)
+      .fillRect(left, 28, gatekeeperBarWidth * progress, barHeight);
   }
 }
 
 export class HuntHud {
+  private readonly panel: Phaser.GameObjects.Container;
   private readonly bars: Phaser.GameObjects.Graphics;
   private readonly health: Phaser.GameObjects.Text;
   private readonly base: Phaser.GameObjects.Text;
@@ -61,6 +88,11 @@ export class HuntHud {
   private readonly potion: Phaser.GameObjects.Text;
   private readonly money: Phaser.GameObjects.Text;
   private readonly sitting: Phaser.GameObjects.Text;
+  private drawnHealthRatio = 1;
+
+  get healthRatio(): number {
+    return this.drawnHealthRatio;
+  }
 
   constructor(scene: Phaser.Scene) {
     this.bars = scene.add.graphics();
@@ -69,9 +101,9 @@ export class HuntHud {
     this.job = scene.add.text(14, 81, "", textStyle);
     this.money = scene.add.text(14, 117, "", textStyle);
     this.sitting = scene.add.text(177, 124, "坐下中", textStyle).setOrigin(0.5);
-    this.potion = scene.add.text(238, 115, "", textStyle);
-    scene.add
-      .container(16, 90, [
+    this.potion = scene.add.text(238, 85, "", textStyle);
+    this.panel = scene.add
+      .container(6, 386, [
         this.bars,
         this.health,
         this.base,
@@ -100,27 +132,50 @@ export class HuntHud {
     );
     this.sitting.setVisible(sitting);
     this.money.setText(`錢 ${character.money}`);
-    this.bars.clear().fillStyle(0x16251d, 0.94).fillRoundedRect(0, 0, 222, 142, 8);
+    // Leave space beneath the compact touch layout for the DOM joystick and action buttons.
+    const labelY = touchMode ? 3 : 9;
+    const rowHeight = touchMode ? 27 : 36;
+    const firstBarY = touchMode ? 23 : 31;
+    const moneyY = labelY + rowHeight * 3;
+    this.panel.setY(touchMode ? 290 : 386);
+    this.health.setY(labelY);
+    this.base.setY(labelY + rowHeight);
+    this.job.setY(labelY + rowHeight * 2);
+    this.money.setY(moneyY);
+    this.sitting.setY(moneyY + 7);
+
+    this.bars.clear();
+    drawHudPanel(this.bars, 0, 0, panelWidth, touchMode ? 112 : 142);
     this.potion.setVisible(touchMode);
     if (touchMode) {
       const cooldown =
         potionCooldownMs > 0 ? `　${(Math.ceil(potionCooldownMs / 100) / 10).toFixed(1)} 秒` : "";
       this.potion.setText(`紅藥 ${potions}${cooldown}`);
-      this.bars.fillRoundedRect(230, 106, 128, 36, 8);
+      drawHudPanel(this.bars, 230, 76, 128, 36);
     }
-    if (sitting) this.bars.fillStyle(0x385749).fillRoundedRect(146, 112, 62, 24, 5);
-    this.drawBar(31, health / character.maxHealth, 0xe67970);
-    this.drawBar(67, baseRequired ? character.baseExperience / baseRequired : 1, 0xf0c069);
-    this.drawBar(103, jobRequired ? character.jobExperience / jobRequired : 1, 0x9bd8cb);
+    if (sitting) this.bars.fillStyle(0xd9c595).fillRoundedRect(146, moneyY - 5, 62, 24, 4);
+    this.drawnHealthRatio = health / character.maxHealth;
+    this.drawBar(firstBarY, this.drawnHealthRatio, healthFill);
+    this.drawBar(
+      firstBarY + rowHeight,
+      baseRequired ? character.baseExperience / baseRequired : 1,
+      0xe0a030,
+    );
+    this.drawBar(
+      firstBarY + rowHeight * 2,
+      jobRequired ? character.jobExperience / jobRequired : 1,
+      jobFill,
+    );
   }
 
   private drawBar(y: number, ratio: number, color: number): void {
-    this.bars.fillStyle(0x42514a).fillRect(14, y, 194, 5);
-    this.bars.fillStyle(color).fillRect(14, y, 194 * ratio, 5);
+    this.bars.fillStyle(track).fillRect(14, y, barWidth, barHeight);
+    this.bars.fillStyle(color).fillRect(14, y, barWidth * ratio, barHeight);
   }
 }
 
 export class EnergyHud {
+  private readonly panel: Phaser.GameObjects.Container;
   private readonly bar: Phaser.GameObjects.Graphics;
   private readonly energyLabel: Phaser.GameObjects.Text;
   private readonly cooldownLabel: Phaser.GameObjects.Text;
@@ -128,9 +183,9 @@ export class EnergyHud {
   constructor(scene: Phaser.Scene) {
     this.bar = scene.add.graphics();
     this.energyLabel = scene.add.text(14, 7, "", textStyle);
-    this.cooldownLabel = scene.add.text(14, 39, "", textStyle);
-    scene.add
-      .container(16, 310, [this.bar, this.energyLabel, this.cooldownLabel])
+    this.cooldownLabel = scene.add.text(14, 39, "", { ...textStyle, color: hudSecondaryTextColor });
+    this.panel = scene.add
+      .container(732, 485, [this.bar, this.energyLabel, this.cooldownLabel])
       .setScrollFactor(0)
       .setDepth(10);
   }
@@ -151,11 +206,18 @@ export class EnergyHud {
       this.cooldownLabel.setText(`迴旋斬　${status}`);
     }
 
+    const panelHeight = touchMode ? 64 : 43;
+    const { displaySize, gameSize } = this.panel.scene.scale;
+    // The touch buttons reserve 44 CSS pixels plus the bottom padding.
+    const actionClearance = Math.ceil((55 * gameSize.height) / displaySize.height);
+    this.panel.setY(
+      touchMode ? Math.min(381, gameSize.height - panelHeight - actionClearance - 4) : 485,
+    );
+    this.bar.clear();
+    drawHudPanel(this.bar, 0, 0, panelWidth, panelHeight);
+    this.bar.fillStyle(track).fillRect(14, 29, barWidth, barHeight);
     this.bar
-      .clear()
-      .fillStyle(0x16251d, 0.94)
-      .fillRoundedRect(0, 0, 222, touchMode ? 64 : 43, 8);
-    this.bar.fillStyle(0x42514a).fillRect(14, 29, 194, 5);
-    this.bar.fillStyle(0x8dcfff).fillRect(14, 29, 194 * (energy / energyRules.maximum), 5);
+      .fillStyle(0x4f8fd8)
+      .fillRect(14, 29, barWidth * (energy / energyRules.maximum), barHeight);
   }
 }

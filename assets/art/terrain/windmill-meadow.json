@@ -1,0 +1,20 @@
+{
+  "tiles": ["windmill-meadow-floor.png"],
+  "props": {
+    "448x280": {
+      "sheet": "windmill-meadow-448x280.png",
+      "width": 448,
+      "height": 280
+    },
+    "112x88": {
+      "sheet": "windmill-meadow-112x88.png",
+      "width": 112,
+      "height": 88
+    },
+    "108x96": {
+      "sheet": "windmill-meadow-108x96.png",
+      "width": 108,
+      "height": 96
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "kind": "boss",
+  "height": 96,
+  "directions": {
+    "south": { "sheet": "temple-gatekeeper-sheet.png", "row": 0, "rows": 2 },
+    "north": { "sheet": "temple-gatekeeper-sheet.png", "row": 1, "rows": 2 }
+  }
+}
