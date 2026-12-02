@@ -61,6 +61,11 @@ export class HuntHud {
   private readonly potion: Phaser.GameObjects.Text;
   private readonly money: Phaser.GameObjects.Text;
   private readonly sitting: Phaser.GameObjects.Text;
+  private drawnHealthRatio = 1;
+
+  get healthRatio(): number {
+    return this.drawnHealthRatio;
+  }
 
   constructor(scene: Phaser.Scene) {
     this.bars = scene.add.graphics();
@@ -109,7 +114,8 @@ export class HuntHud {
       this.bars.fillRoundedRect(230, 106, 128, 36, 8);
     }
     if (sitting) this.bars.fillStyle(0x385749).fillRoundedRect(146, 112, 62, 24, 5);
-    this.drawBar(31, health / character.maxHealth, 0xe67970);
+    this.drawnHealthRatio = health / character.maxHealth;
+    this.drawBar(31, this.drawnHealthRatio, 0xe67970);
     this.drawBar(67, baseRequired ? character.baseExperience / baseRequired : 1, 0xf0c069);
     this.drawBar(103, jobRequired ? character.jobExperience / jobRequired : 1, 0x9bd8cb);
   }

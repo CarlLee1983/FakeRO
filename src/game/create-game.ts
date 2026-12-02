@@ -27,6 +27,7 @@ export function createGame(
   });
 
   const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng);
+  const removeProbe = huntScene.installProbe();
   let paused = false;
   function syncPause() {
     if (paused && game.scene.isActive(huntSceneKey)) {
@@ -76,6 +77,7 @@ export function createGame(
       syncPause();
     },
     destroy() {
+      removeProbe?.();
       unsubscribe?.();
       game.destroy(true);
     },

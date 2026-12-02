@@ -31,6 +31,7 @@ const session = new GameSession();
 session.dispatch({ type: "depart", groundId: ground.id });
 const touch = new TouchInput();
 const scene = new HuntScene(session, () => {}, touch);
+const removeProbe = scene.installProbe();
 const game = new Phaser.Game({
   type: Phaser.CANVAS,
   width: 960,
@@ -39,6 +40,7 @@ const game = new Phaser.Game({
   input: { keyboard: false },
 });
 
+game.events.once(Phaser.Core.Events.DESTROY, () => removeProbe?.());
 game.events.once(Phaser.Core.Events.READY, () => queueMicrotask(setup));
 
 function setup() {
