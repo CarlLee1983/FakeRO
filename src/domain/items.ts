@@ -106,7 +106,16 @@ export const leatherArmor = {
   socketCount: 1,
 } as const satisfies EquipmentDefinition;
 
-export const equipmentCatalog = [oldBlade, shortBlade, mineBlade, leatherArmor] as const;
+export const tideBlade = {
+  id: "tide-blade" as Id<"equipment">,
+  name: "潮紋刀",
+  slot: "weapon",
+  attack: 10,
+  defense: 0,
+  socketCount: 1,
+} as const satisfies EquipmentDefinition;
+
+export const equipmentCatalog = [oldBlade, shortBlade, mineBlade, leatherArmor, tideBlade] as const;
 
 export const grassRatCard = {
   id: "grass-rat-card" as Id<"card">,

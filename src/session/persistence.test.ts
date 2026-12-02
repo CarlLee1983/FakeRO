@@ -774,3 +774,47 @@ test("以實例換裝後立即存檔，保留同款裝備各自的精煉與卡�
   session.dispatch({ type: "set-equipment", equipmentId: 3, action: "unequip" });
   expect(session.getSnapshot().character.equipped).toEqual({ weapon: 3, armor: 4 });
 });
+
+test("v2 存檔可載入已穿戴的潮紋刀，精煉後保留原編號與洞", () => {
+  const blade = { id: 2, kindId: "tide-blade", refine: 0, sockets: [null] };
+  const storage = memoryStorage({
+    [primary]: JSON.stringify({
+      schemaVersion: 2,
+      baseLevel: 5,
+      baseExperience: 0,
+      jobLevel: 4,
+      jobExperience: 0,
+      money: 5,
+      inventory: {
+        ...startingInventory,
+        materials: { ore: 1 },
+        equipment: [startingEquipment, blade],
+      },
+      equipped: { weapon: 2, armor: null },
+      nextEquipmentId: 3,
+    }),
+  });
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves, { next: () => 0 });
+
+  expect(session.getSnapshot()).toMatchObject({
+    loadProblem: null,
+    character: { attack: 20, equipped: { weapon: 2 } },
+  });
+  expect(session.confirmTransaction(Symbol(), { type: "refine", equipmentId: 2, from: 0 })).toEqual(
+    { type: "refined", refine: 1 },
+  );
+  expect(new GameSession(saves).getSnapshot()).toMatchObject({
+    loadProblem: null,
+    saveFailed: false,
+    character: {
+      attack: 21,
+      money: 0,
+      equipped: { weapon: 2, armor: null },
+      inventory: {
+        materials: {},
+        equipment: [startingEquipment, { ...blade, refine: 1 }],
+      },
+    },
+  });
+});

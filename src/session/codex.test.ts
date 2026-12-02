@@ -113,3 +113,20 @@ test("城鎮圖鑑即時辨認持有的未插卡片、穿戴裝備和背包裝�
   expect(session.getSnapshot().character.inventory.cards).toEqual({});
   expect(owned()).toEqual(new Set(["草鼠卡", "甲蟲卡", "舊刀", "礦刀", "皮甲", "紅藥"]));
 });
+
+test("神殿定義在城鎮圖鑑自動提供潮衛與潮紋刀的雙向來源", () => {
+  const { codex } = townDetails(createCharacter());
+  expect(codex.monsters.find(({ name }) => name === "潮衛")).toMatchObject({
+    id: "tide-guard",
+    temperament: "passive",
+    attackTypes: ["melee"],
+    grounds: [{ name: "沉沒神殿", recommendedLevel: 5 }],
+    drops: expect.arrayContaining([{ key: "equipment:tide-blade", name: "潮紋刀", chance: 0.05 }]),
+  });
+  expect(codex.items.find(({ name }) => name === "潮紋刀")).toMatchObject({
+    owned: false,
+    drops: expect.arrayContaining([
+      { monsterId: "tide-guard", monsterName: "潮衛", groundName: "沉沒神殿", chance: 0.05 },
+    ]),
+  });
+});
