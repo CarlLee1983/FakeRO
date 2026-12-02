@@ -1,7 +1,8 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { mineBlade, ore } from "../../src/domain/items";
 import { stickMove, stickRadius } from "./hunt-clock";
-import { clickCanvas, readHuntScreen } from "./hunt-screen";
+import { readHuntProbe } from "./hunt-probe";
+import { clickCanvas } from "./hunt-screen";
 import {
   huntMineBeetle,
   huntMineBeetleWithMouse,
@@ -9,6 +10,7 @@ import {
   keyActivate,
   type MineControls,
   openMineFixture,
+  visibleMineBeetles,
 } from "./mine-playthrough";
 
 test.use({ screenshot: "only-on-failure" });
@@ -276,10 +278,12 @@ test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得�
 
   let positioned = false;
   for (let attempt = 0; attempt < 24; attempt += 1) {
-    const { player, beetles } = await readHuntScreen(page);
-    if (!player) throw new Error("找不到角色");
+    const {
+      player: { canvas: player },
+      beetles,
+    } = await visibleMineBeetles(page);
     const [nearest] = beetles
-      .map(({ x, y }) => ({ dx: x - player.x, dy: y - player.y }))
+      .map(({ canvas }) => ({ dx: canvas.x - player.x, dy: canvas.y - player.y }))
       .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
     if (!nearest) throw new Error("找不到礦甲蟲");
     const { dx, dy } = nearest;
@@ -300,8 +304,12 @@ test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得�
   await page.clock.runFor(450);
 
   const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀" });
-  const { player, drop } = await readHuntScreen(page);
-  if (!player || !drop) throw new Error("站定後應仍看到角色與尚未拾取的礦刀");
+  const {
+    player: { canvas: player },
+    drops,
+  } = await readHuntProbe(page);
+  const drop = drops.find(({ rare }) => rare);
+  if (!drop) throw new Error("站定後應仍看到角色與尚未拾取的礦刀");
   const dx = drop.x - player.x;
   const dy = drop.y - player.y;
   expect(Math.hypot(dx, dy)).toBeGreaterThan(64);
@@ -309,7 +317,7 @@ test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得�
   await clickCanvas(page, drop);
   await page.clock.runFor(170);
   await expect(pickup).toHaveText("拾取稀有物品 礦刀");
-  expect((await readHuntScreen(page)).drop).toBeUndefined();
+  expect((await readHuntProbe(page)).drops.some(({ rare }) => rare)).toBe(false);
 });
 
 test.describe("手機橫向", () => {
