@@ -6,6 +6,7 @@ import type { GameSession } from "./session/game-session";
 import { App } from "./ui/app";
 
 export function startApp(root: HTMLElement, session: GameSession, lootRng?: LootRng) {
+  session.setPlaytestPaused(true);
   const syncVisibility = () =>
     session.dispatch({ type: "visibility-changed", hidden: document.hidden });
   document.addEventListener("visibilitychange", syncVisibility);

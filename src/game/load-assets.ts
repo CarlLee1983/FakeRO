@@ -1,15 +1,10 @@
 import Phaser from "phaser";
+import { assetTimeoutMs, runtimeAssetsManifest } from "./runtime-assets";
 
 export type AssetLoadStatus =
   | { readonly type: "loading"; readonly progress?: number }
   | { readonly type: "failed" }
   | { readonly type: "ready" };
-
-interface RuntimeAssets {
-  readonly atlases: readonly string[];
-  readonly images: readonly string[];
-  readonly sounds: readonly string[];
-}
 
 export class AssetLoadingScene extends Phaser.Scene {
   constructor(private readonly report: (status: AssetLoadStatus) => void) {
@@ -18,11 +13,14 @@ export class AssetLoadingScene extends Phaser.Scene {
 
   create() {
     const controller = new AbortController();
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => controller.abort());
-    void this.queueAssets(controller.signal);
+    const abort = () => controller.abort();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, abort);
+    this.events.once(Phaser.Scenes.Events.DESTROY, abort);
+    void this.queueAssets(controller);
   }
 
-  private async queueAssets(signal: AbortSignal) {
+  private async queueAssets(controller: AbortController) {
+    const { signal } = controller;
     let failed = false;
     const fail = () => {
       if (failed || signal.aborted) return;
@@ -31,10 +29,15 @@ export class AssetLoadingScene extends Phaser.Scene {
     };
     const url = (path: string) => new URL(path, document.baseURI).href;
 
+    const deadline = window.setTimeout(() => {
+      fail();
+      controller.abort();
+    }, assetTimeoutMs);
+
     try {
       const response = await fetch(url("runtime-assets.json"), { signal });
       if (!response.ok) throw new Error("無法取得素材清單");
-      const { atlases, images, sounds }: RuntimeAssets = await response.json();
+      const { atlases, images, sounds } = runtimeAssetsManifest.parse(await response.json());
       if (signal.aborted) return;
 
       this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, fail);
@@ -45,14 +48,14 @@ export class AssetLoadingScene extends Phaser.Scene {
         if (failed || signal.aborted) return;
 
         try {
-          for (const key of atlases) {
+          for (const { key, frames } of atlases) {
             // Load the JSON as text so a malformed response takes the same path as a failed request.
             const data = JSON.parse(this.cache.text.get(key));
             const texture = this.textures.get(key);
             if (
               !this.textures.exists(key) ||
               !this.textures.addAtlasJSONHash(key, texture, data) ||
-              texture.frameTotal <= 1
+              frames.some((frame) => !texture.has(frame))
             ) {
               throw new Error("無法讀取角色素材");
             }
@@ -71,7 +74,7 @@ export class AssetLoadingScene extends Phaser.Scene {
         this.report({ type: "ready" });
       });
 
-      for (const key of atlases) {
+      for (const { key } of atlases) {
         this.load.image(key, url(`assets/art/atlases/${key}.png`));
         this.load.text(key, url(`assets/art/atlases/${key}.json`));
       }
@@ -84,6 +87,8 @@ export class AssetLoadingScene extends Phaser.Scene {
       this.load.start();
     } catch {
       fail();
+    } finally {
+      window.clearTimeout(deadline);
     }
   }
 }

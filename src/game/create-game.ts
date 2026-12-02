@@ -4,6 +4,7 @@ import { findHuntGround } from "../domain/hunting-grounds";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
 import { AssetLoadingScene, type AssetLoadStatus } from "./load-assets";
+import { assetTimeoutMs } from "./runtime-assets";
 import type { TouchInput } from "./touch-input";
 
 export function createGame(
@@ -23,7 +24,7 @@ export function createGame(
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     physics: { default: "arcade" },
     input: { keyboard: false },
-    loader: { maxRetries: 0, timeout: 30_000 },
+    loader: { maxRetries: 0, timeout: assetTimeoutMs },
   });
 
   const huntScene = new HuntScene(session, setAtEntrance, touch, lootRng);

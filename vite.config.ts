@@ -1,6 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { runtimeAssetsManifest } from "./src/game/runtime-assets";
 
 const runtimeManifest = "runtime-assets.json";
 
@@ -13,7 +14,7 @@ function runtimeAssets(base: string): Plugin {
   }
 
   function manifest() {
-    const atlases = collect("assets/art/atlases/*.json", "assets/art/atlases/", ".json");
+    const atlasKeys = collect("assets/art/atlases/*.json", "assets/art/atlases/", ".json");
     const images = collect(
       "assets/art/terrain/*/{tile-*,prop-*}.png",
       "assets/art/terrain/",
@@ -21,10 +22,14 @@ function runtimeAssets(base: string): Plugin {
     );
     const sounds = collect("assets/audio/*.wav", "assets/audio/", ".wav");
     const textureFiles = collect("assets/art/atlases/*.png", "assets/art/atlases/", ".png");
-    if (atlases.length === 0 || atlases.join() !== textureFiles.join()) {
+    if (atlasKeys.join() !== textureFiles.join()) {
       throw new Error("每個角色 atlas 都須有一對 PNG 與 JSON");
     }
-    return { atlases, images, sounds };
+    const atlases = atlasKeys.map((key) => {
+      const { frames } = JSON.parse(readFileSync(`assets/art/atlases/${key}.json`, "utf8"));
+      return { key, frames: Object.keys(frames) };
+    });
+    return runtimeAssetsManifest.parse({ atlases, images, sounds });
   }
 
   return {
@@ -38,7 +43,7 @@ function runtimeAssets(base: string): Plugin {
     generateBundle() {
       const assets = manifest();
       const files = [
-        ...assets.atlases.flatMap((key) => [
+        ...assets.atlases.flatMap(({ key }) => [
           `assets/art/atlases/${key}.png`,
           `assets/art/atlases/${key}.json`,
         ]),

@@ -48,7 +48,14 @@ export function App({ session, touch, mountGame }: AppProps) {
 
   useEffect(() => {
     if (!canvasHost.current) return;
-    const game = mountGame(canvasHost.current, setAtEntrance, reportAssets);
+    let assetsReady = false;
+    const game = mountGame(canvasHost.current, setAtEntrance, (status) => {
+      if (status.type === "ready") {
+        assetsReady = true;
+        syncPause.current();
+      }
+      reportAssets(status);
+    });
     const orientation = matchMedia(portraitOrientation);
     const primary = matchMedia(primaryTouch);
     const anyFine = matchMedia("(any-pointer: fine)");
@@ -57,7 +64,7 @@ export function App({ session, touch, mountGame }: AppProps) {
       const portrait = usingTouch && orientation.matches;
       const menuOrPortrait = portrait || Boolean(menu.current?.open);
       const blocked = document.hidden || menuOrPortrait;
-      session.setPlaytestPaused(menuOrPortrait);
+      session.setPlaytestPaused(!assetsReady || menuOrPortrait);
       game.setTouchMode?.(usingTouch);
       game.setPaused(blocked);
       setTouchMode(usingTouch);

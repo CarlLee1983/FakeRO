@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pauseHuntClock } from "./hunt-clock";
 
 function gate() {
   let open = () => {};
@@ -40,14 +41,24 @@ test("先顯示素材載入進度，全部載好才進城鎮", async ({ page }) 
 });
 
 for (const { path, failure, body, status } of [
-  { path: "art/atlases/hero.png", failure: "圖片連線中斷" },
-  { path: "art/atlases/hero.json", failure: "atlas 資料不存在", status: 404 },
-  { path: "art/atlases/hero.json", failure: "atlas 資料損壞", body: "{" },
-  { path: "audio/pickup.wav", failure: "音效無法解碼", body: "broken wav" },
+  { path: "assets/art/atlases/hero.png", failure: "圖片連線中斷" },
+  { path: "assets/art/atlases/hero.json", failure: "atlas 資料不存在", status: 404 },
+  { path: "assets/art/atlases/hero.json", failure: "atlas 資料損壞", body: "{" },
+  {
+    path: "assets/art/atlases/hero.json",
+    failure: "atlas 資料缺少幀",
+    body: JSON.stringify({ frames: { "south/idle/0": { frame: { x: 0, y: 0, w: 1, h: 1 } } } }),
+  },
+  { path: "assets/audio/pickup.wav", failure: "音效無法解碼", body: "broken wav" },
+  {
+    path: "runtime-assets.json",
+    failure: "素材清單沒有素材",
+    body: JSON.stringify({ atlases: [], images: [], sounds: [] }),
+  },
 ]) {
   test(`${failure}時顯示錯誤，重新載入後可以進城鎮`, async ({ page }) => {
     await page.route(
-      `**/assets/${path}`,
+      `**/${path}`,
       (route) =>
         body !== undefined || status !== undefined
           ? route.fulfill({ status: status ?? 200, body })
@@ -72,3 +83,24 @@ for (const { path, failure, body, status } of [
     await expect(error).toHaveCount(0);
   });
 }
+
+test("素材清單逾時可重新載入，等待與失敗期間不計入試玩時間", async ({ page }) => {
+  await pauseHuntClock(page);
+  await page.route("**/runtime-assets.json", () => {}, { times: 1 });
+  const manifestRequested = page.waitForRequest("**/runtime-assets.json");
+  await page.goto("./?playtest");
+  await page.clock.runFor(100);
+  await manifestRequested;
+  await expect(page.getByRole("progressbar", { name: "正在載入素材" })).toBeVisible();
+
+  await page.clock.fastForward(30_000);
+  await expect(page.getByText("素材載入失敗", { exact: true })).toBeVisible();
+  await page.clock.fastForward(15_000);
+  await page.getByRole("button", { name: "重新載入" }).click();
+  await page.clock.runFor(100);
+
+  const timer = page.getByText(/^遊玩時間 /);
+  await expect(timer).toHaveText("遊玩時間 00:00");
+  await page.clock.runFor(1000);
+  await expect(timer).toHaveText("遊玩時間 00:01");
+});
