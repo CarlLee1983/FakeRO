@@ -82,7 +82,8 @@ export interface MineControls {
 export async function visibleMineBeetles(page: Page) {
   const snapshot = await readHuntProbe(page);
   const beetles = snapshot.monsters.filter(
-    ({ kind, onScreen }) => kind === mineBeetle.id && onScreen,
+    ({ kind, onScreen, animation }) =>
+      kind === mineBeetle.id && onScreen && animation.key !== "death",
   );
   return { ...snapshot, beetles };
 }

@@ -71,7 +71,10 @@ for (const route of [
       player: { canvas: player },
       monsters,
     } = await readHuntProbe(page);
-    const bats = monsters.filter(({ kind, onScreen }) => kind === caveBat.id && onScreen);
+    const bats = monsters.filter(
+      ({ kind, onScreen, animation }) =>
+        kind === caveBat.id && onScreen && animation.key !== "death",
+    );
     const distance = ({ x, y }: { x: number; y: number }) => Math.hypot(x - player.x, y - player.y);
     const [bat] = bats.sort((a, b) => distance(a.canvas) - distance(b.canvas));
     if (!bat) throw new Error("找不到穴蝠");
