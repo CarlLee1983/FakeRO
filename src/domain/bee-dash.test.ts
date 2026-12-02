@@ -1,14 +1,14 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt, monsterPursuit } from "./hunt";
-import { meadow, type Point } from "./meadow";
+import { meadow, type Point, thornBee } from "./meadow";
 
 const character = createCharacter();
 const rng = { next: () => 0.5 };
 
 test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短衝", () => {
   const initial = createHunt(character, meadow);
-  const bees = initial.monsters.filter(({ kind }) => kind.id === "thorn-bee");
+  const bees = initial.monsters.filter(({ kind }) => kind.id === thornBee.id);
   expect(bees).toHaveLength(2);
   const [bee] = bees;
   if (!bee) {
@@ -49,7 +49,7 @@ test.each([
   { player: { x: 1350, y: 430 }, health: 100, damage: [] },
 ])("刺蜂只在短衝結束時判定命中（角色位於 $player）", ({ player, health, damage }) => {
   const initial = createHunt(character, meadow);
-  const bee = initial.monsters.find(({ kind }) => kind.id === "thorn-bee");
+  const bee = initial.monsters.find(({ kind }) => kind.id === thornBee.id);
   if (!bee) {
     throw new Error("風車草原缺少刺蜂");
   }
@@ -82,7 +82,7 @@ test.each([
   "刺蜂承受三次普攻後結算經驗和錢，蜂針 40%、短刀 8% 各自掉落（亂數 $rolls）",
   ({ rolls, drops }) => {
     const initial = createHunt(character, meadow);
-    const bee = initial.monsters.find(({ kind }) => kind.id === "thorn-bee");
+    const bee = initial.monsters.find(({ kind }) => kind.id === thornBee.id);
     if (!bee) {
       throw new Error("風車草原缺少刺蜂");
     }
@@ -113,8 +113,7 @@ test.each([
     expect(next.events.filter(({ type }) => type === "pickup")).toEqual(
       drops.map((id) => ({
         type: "pickup",
-        item: expect.objectContaining({ id }),
-        position: landed,
+        drop: { item: expect.objectContaining({ id }), position: landed },
       })),
     );
     expect(next.events.filter(({ type }) => type === "kill")).toEqual([]);

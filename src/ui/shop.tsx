@@ -1,13 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { Character } from "../domain/character";
-import { countPotion } from "../domain/inventory";
-import { materialCatalog, redPotion } from "../domain/items";
-import type { TownTransaction } from "../domain/town-transaction";
 import type { ConfirmationOutcome, GameSession } from "../session/game-session";
+import type { TownDetails } from "../session/town-details";
 import { TransactionDialog } from "./transaction-dialog";
 
 interface ShopProps {
-  character: Character;
+  details: TownDetails;
   session: GameSession;
   saveWarning: string | null;
 }
@@ -16,7 +13,7 @@ interface PendingShopTransaction {
   title: string;
   terms: string;
   success: string;
-  transaction: TownTransaction;
+  transaction: Parameters<GameSession["confirmTransaction"]>[1];
   trigger: HTMLButtonElement;
 }
 
@@ -40,7 +37,8 @@ function describeOutcome(outcome: ConfirmationOutcome, success: string): string 
   }
 }
 
-export function Shop({ session, character, saveWarning }: ShopProps) {
+export function Shop({ session, details, saveWarning }: ShopProps) {
+  const { money, potions, redPotion, materials } = details;
   const heading = useRef<HTMLHeadingElement>(null);
   const [pending, setPending] = useState<PendingShopTransaction | null>(null);
 
@@ -54,11 +52,11 @@ export function Shop({ session, character, saveWarning }: ShopProps) {
       <dl class="stats">
         <div>
           <dt>錢</dt>
-          <dd>{character.money}</dd>
+          <dd>{money}</dd>
         </div>
         <div>
           <dt>紅藥</dt>
-          <dd>{countPotion(character.inventory)}</dd>
+          <dd>{potions}</dd>
         </div>
       </dl>
       <ul class="shop-list" aria-label="買入">
@@ -84,10 +82,10 @@ export function Shop({ session, character, saveWarning }: ShopProps) {
       </ul>
       <p>商店只收購素材，裝備、卡片與消耗品無法出售。</p>
       <ul class="shop-list" aria-label="賣出">
-        {materialCatalog.map(({ id, name, salePrice }) => (
+        {materials.map(({ id, name, salePrice, count }) => (
           <li key={id}>
             <span>
-              {name} · {salePrice} 金／個 · 持有 {character.inventory.materials[id] ?? 0}
+              {name} · {salePrice} 金／個 · 持有 {count}
             </span>
             <button
               type="button"

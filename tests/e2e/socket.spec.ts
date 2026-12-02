@@ -1,5 +1,11 @@
 import { devices, expect, type Page, test } from "@playwright/test";
-import { grassRatCard, mineBlade, oldBlade, redPotion } from "../../src/domain/items";
+import {
+  grassRatCard,
+  mineBlade,
+  oldBlade,
+  oreBeetleCard,
+  redPotion,
+} from "../../src/domain/items";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
 
 const socketSave = {
@@ -23,10 +29,10 @@ const socketSave = {
   nextEquipmentId: 4,
 } satisfies CharacterSaveV2;
 
-async function openSocketSave(page: Page) {
+async function openSocketSave(page: Page, save: CharacterSaveV2 = socketSave) {
   await page.addInitScript((stored) => {
     if (!localStorage.getItem("fakero:save")) localStorage.setItem("fakero:save", stored);
-  }, JSON.stringify(socketSave));
+  }, JSON.stringify(save));
   await page.goto("./");
 }
 
@@ -75,6 +81,21 @@ test("鍵盤可取消或免費插入指定同款礦刀，重開仍保留裝備�
   await expect(page.getByText("這個洞已有草鼠卡。")).toBeVisible();
   await page.getByRole("button", { name: "背包", exact: true }).click();
   await expect(page.getByRole("region", { name: "未插卡片" })).toContainText("無");
+});
+
+test("選擇空洞礦刀時，背包已有的甲蟲卡會顯示適用部位", async ({ page }) => {
+  await openSocketSave(page, {
+    ...socketSave,
+    inventory: { ...socketSave.inventory, cards: { [oreBeetleCard.id]: 1 } },
+  });
+  await page.getByRole("button", { name: "裝備工作桌" }).click();
+
+  const incompatible = page.getByRole("button", { name: "插入甲蟲卡" });
+  await expect(incompatible).toBeDisabled({ timeout: 3000 });
+  await expect(incompatible).toHaveAccessibleDescription("甲蟲卡只能插在防具上。");
+  await incompatible.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "插入甲蟲卡" })).toBeHidden();
 });
 
 test.describe("手機橫向", () => {

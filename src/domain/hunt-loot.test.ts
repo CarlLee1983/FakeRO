@@ -69,13 +69,11 @@ test("角色在 64px 內自動拾取，且同一件掉落只拾取一次", () =>
   expect(inside.events).toMatchObject([
     {
       type: "pickup",
-      item: { category: "material", id: "rat-tail", name: "鼠尾" },
-      position: fallen,
+      drop: { item: { category: "material", id: "rat-tail", name: "鼠尾" }, position: fallen },
     },
     {
       type: "pickup",
-      item: { category: "card", id: "grass-rat-card", name: "草鼠卡" },
-      position: fallen,
+      drop: { item: { category: "card", id: "grass-rat-card", name: "草鼠卡" }, position: fallen },
     },
   ]);
   expect(inside.state.groundDrops).toEqual([]);

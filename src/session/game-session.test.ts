@@ -164,9 +164,15 @@ test("掉落的素材要等拾取才入帳，同種素材累加並保留回城",
   });
   expect(session.getSnapshot().character.inventory.materials).toEqual({});
 
-  const pickup = { type: "pickup", item: { category: "material", ...ratTail }, position } as const;
-  session.dispatch({ type: "hunt-events", events: [pickup] });
-  session.dispatch({ type: "hunt-events", events: [pickup] });
+  const drop = { item: { category: "material", ...ratTail }, position } as const;
+  session.dispatch({ type: "hunt-events", events: [{ type: "pickup", drop }] });
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      { type: "pickup", drop },
+      { type: "pickup", drop: { ...drop } },
+    ],
+  });
   session.dispatch({ type: "return-to-town" });
 
   expect(session.getSnapshot().character.inventory.materials).toEqual({ "rat-tail": 2 });

@@ -4,7 +4,8 @@ import { sweepCharge } from "./charge-sweep";
 const from = { x: 100, y: 100 };
 const to = { x: 260, y: 100 };
 const monster = { halfWidth: 11, halfHeight: 9 };
-const player = { center: { x: 193, y: 100 }, halfWidth: 13, halfHeight: 13 };
+const playerCenter = { x: 193, y: 100 };
+const player = { from: playerCenter, to: playerCenter, halfWidth: 13, halfHeight: 13 };
 const world = { width: 400, height: 400 };
 
 test.each([
@@ -18,11 +19,13 @@ test.each([
     expect(sweepCharge(from, to, monster, player, { obstacles, world })).toEqual({
       position: { x, y: 100 },
       contact,
+      ...(contact === "player" ? { playerAtContact: playerCenter } : {}),
     });
   },
 );
 
 test("側移到碰撞體外後不會被衝鋒命中", () => {
-  const moved = { ...player, center: { x: 193, y: 123 } };
+  const side = { x: 193, y: 123 };
+  const moved = { ...player, from: side, to: side };
   expect(sweepCharge(from, to, monster, moved, { obstacles: [], world })).toEqual({ position: to });
 });

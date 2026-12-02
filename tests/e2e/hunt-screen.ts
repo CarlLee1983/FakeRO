@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
 import type { Point } from "../../src/domain/meadow";
 
-export interface BeetleOnScreen extends Point {
+export interface MonsterOnScreen extends Point {
   readonly curled: boolean;
   readonly injured: boolean;
 }
 
-export async function readMineScreen(page: Page) {
+export async function readHuntScreen(page: Page) {
   const image = await page.locator("canvas").screenshot({ scale: "css" });
   // Sample the actual scene colors in canvas coordinates, independent of layout and pixel ratio.
   return page.evaluate(
@@ -20,7 +20,7 @@ export async function readMineScreen(page: Page) {
       const { data } = context.getImageData(0, 0, width, height);
       const sx = width / 960;
       const sy = height / 540;
-      const tracks = [0xffedb0, 0x8857ab, 0x563667, 0x31574a, 0xe9bdff, 0xffc64b];
+      const tracks = [0xffedb0, 0x8857ab, 0x563667, 0x31574a, 0xe9bdff, 0xffc64b, 0xb4594b];
       const masks = new Uint8Array(width * height);
 
       function color(pixel: number) {
@@ -39,7 +39,7 @@ export async function readMineScreen(page: Page) {
         const blue = rgb & 0xff;
         // The thin charge line is antialiased when the canvas fits a phone viewport.
         const gold = red >= 180 && green >= 130 && blue <= 105 && green - blue >= 55;
-        masks[pixel] = track || (gold ? tracks.length : 0);
+        masks[pixel] = track || (gold ? tracks.indexOf(0xffc64b) + 1 : 0);
       }
       for (let start = 0; start < masks.length; start += 1) {
         const value = masks[start] ?? 0;
@@ -92,28 +92,46 @@ export async function readMineScreen(page: Page) {
         }
         if (playerPixels > 160 * sx * sy) return { x: 480, y: 270 };
 
-        const x = Math.round(488 * sx);
-        let run = 0;
-        for (let y = 0; y <= height; y += 1) {
-          if (color(y * width + x) === 0xffedb0) {
-            run += 1;
-          } else {
-            if (run > 23 * sy && run < 30 * sy) return { x: 480, y: (y - run / 2) / sy };
-            run = 0;
+        // Recover the center from the player's visible rows if a label splits its rectangle.
+        let top = 0;
+        for (let y = Math.round(245 * sy); y <= height; y += 1) {
+          let filled = 0;
+          for (let x = Math.round(470 * sx); x <= Math.round(490 * sx); x += 1) {
+            if (color(y * width + x) === 0xffedb0) filled += 1;
+          }
+          if (filled >= 6 * sx) {
+            top ||= y;
+          } else if (top > 0) {
+            const rows = y - top;
+            if (rows >= 15 * sy && rows < 30 * sy) return { x: 480, y: (top + y) / (2 * sy) };
+            top = 0;
           }
         }
         return undefined;
       }
 
-      const [characters = [], standing = [], curled = [], safe = [], drops = [], arrows = []] =
-        shapes;
+      const [
+        characters = [],
+        standing = [],
+        curled = [],
+        safe = [],
+        drops = [],
+        arrows = [],
+        rats = [],
+      ] = shapes;
       const player =
         characters.find(({ w, h }) => w > 23 && w < 30 && h > 23 && h < 30) ?? trackedPlayer();
-      const onScreen = ({ x, y }: Point, curled: boolean): BeetleOnScreen => ({
+      const onScreen = (
+        { x, y }: Point,
+        curled: boolean,
+        healthProbeOffset = 11,
+      ): MonsterOnScreen => ({
         x,
         y,
         curled,
-        injured: color(Math.round((y - 15) * sy) * width + Math.round((x + 11) * sx)) === 0x354b39,
+        injured:
+          color(Math.round((y - 15) * sy) * width + Math.round((x + healthProbeOffset) * sx)) ===
+          0x354b39,
       });
       const beetles = [
         ...standing
@@ -133,6 +151,9 @@ export async function readMineScreen(page: Page) {
         player,
         healthBar,
         beetles,
+        rats: rats
+          .filter(({ w, h }) => w > 10 && w <= 24 && h > 10 && h <= 20)
+          .map((point) => onScreen(point, false, 7)),
         safe: safe.find(({ w, h }) => w > 140 && h > 30),
         drop: drops.find(({ w, h }) => w > 8 && h > 8),
         // A gold mark beyond the windup ring distinguishes the line from the ring itself.

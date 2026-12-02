@@ -1,15 +1,14 @@
 import { useId, useState } from "preact/hooks";
-import { unsocketCardFee } from "../domain/town-transaction";
 import type { ConfirmationOutcome, GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
 import { TransactionDialog } from "./transaction-dialog";
 
 type Equipment = TownDetails["workbench"]["equipment"][number];
 
-function describeRemoval(outcome: ConfirmationOutcome, cardName: string): string {
+function describeRemoval(outcome: ConfirmationOutcome, cardName: string, fee: number): string {
   switch (outcome.type) {
     case "unsocketed-card":
-      return `已拔回${cardName}，花費 ${unsocketCardFee} 金。`;
+      return `已拔回${cardName}，花費 ${fee} 金。`;
     case "insufficient-money":
       return `還差 ${outcome.missing} 金。`;
     case "missing-equipment":
@@ -30,17 +29,19 @@ function describeRemoval(outcome: ConfirmationOutcome, cardName: string): string
 export function UnsocketCard({
   item,
   equipmentLabel,
+  fee,
   session,
   saveWarning,
 }: {
   item: Equipment;
   equipmentLabel: string;
+  fee: number;
   session: GameSession;
   saveWarning: string | null;
 }) {
   const actionId = useId();
   const [pending, setPending] = useState<{
-    card: NonNullable<Equipment["sockets"][number]>;
+    card: NonNullable<Equipment["sockets"][number]["card"]>;
     equipmentLabel: string;
     socketIndex: number;
     trigger: HTMLButtonElement;
@@ -48,7 +49,7 @@ export function UnsocketCard({
 
   return (
     <>
-      {item.sockets.map((card, socketIndex) => {
+      {item.sockets.map(({ card }, socketIndex) => {
         const reasonId = `${actionId}-${socketIndex}`;
         return (
           <div class="workbench-actions" key={reasonId}>
@@ -82,13 +83,14 @@ export function UnsocketCard({
                 cardId: pending.card.id,
               }),
               pending.card.name,
+              fee,
             )
           }
         >
           <p>
             {pending.equipmentLabel} · 第 {pending.socketIndex + 1} 洞
           </p>
-          <p>費用 {unsocketCardFee} 金</p>
+          <p>費用 {fee} 金</p>
         </TransactionDialog>
       )}
     </>

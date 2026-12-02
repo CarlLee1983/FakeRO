@@ -19,7 +19,7 @@ function settle(character: Character, transaction: TownTransaction) {
   });
 }
 
-function equippedBlades(money = 10) {
+function equippedBlades(money = 10): Character {
   const fresh = createCharacter();
   return {
     ...fresh,

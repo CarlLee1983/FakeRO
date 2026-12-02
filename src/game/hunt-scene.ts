@@ -11,11 +11,11 @@ import {
   spinAttack,
 } from "../domain/hunt";
 import { type HuntGround, isInside } from "../domain/hunting-ground";
-import { isRareDrop, meadow, type Point, thornBee } from "../domain/meadow";
+import { isRareDrop } from "../domain/items";
+import { meadow, type Point, thornBee } from "../domain/meadow";
 import { abandonedMine, caveBat, mineBeetle } from "../domain/mine";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
-import { sweepCharge } from "./charge-sweep";
 import { HuntHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPositions } from "./hunt-motion";
 import { SpinHud } from "./spin-hud";
@@ -40,6 +40,7 @@ export class HuntScene extends Phaser.Scene {
   >();
   private monsterHealth!: Phaser.GameObjects.Graphics;
   private drops!: Phaser.GameObjects.Graphics;
+  private pickupCandidates = new Set<GroundDrop>();
   private readonly dropLabels = new Map<GroundDrop, Phaser.GameObjects.Text>();
   private monsterTelegraphs!: Phaser.GameObjects.Graphics;
   private swing!: Phaser.GameObjects.Graphics;
@@ -99,7 +100,7 @@ export class HuntScene extends Phaser.Scene {
     }
 
     const arcadeWorld = this.physics.world;
-    arcadeWorld.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.keepWanderingMonstersInZone, this);
+    arcadeWorld.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.advancePhysics, this);
 
     this.clearControls();
     const keyboard = new AbortController();
@@ -107,11 +108,7 @@ export class HuntScene extends Phaser.Scene {
     this.game.events.on(Phaser.Core.Events.BLUR, this.clearControls, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, stopListening);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      arcadeWorld.off(
-        Phaser.Physics.Arcade.Events.WORLD_STEP,
-        this.keepWanderingMonstersInZone,
-        this,
-      );
+      arcadeWorld.off(Phaser.Physics.Arcade.Events.WORLD_STEP, this.advancePhysics, this);
       this.events.off(Phaser.Scenes.Events.DESTROY, stopListening);
       stopListening();
       this.game.events.off(Phaser.Core.Events.BLUR, this.clearControls, this);
@@ -119,6 +116,7 @@ export class HuntScene extends Phaser.Scene {
       this.hunt = null;
       this.monsterBodies.clear();
       this.dropLabels.clear();
+      this.pickupCandidates.clear();
     });
     // Accept input when the native event arrives. Phaser's queue can replay
     // events received while paused when the first key is released on resume.
@@ -155,8 +153,10 @@ export class HuntScene extends Phaser.Scene {
     this.setAtEntrance(isInside(arrival, ground.entrance));
   }
 
-  update(_time: number, dt: number): void {
-    if (!this.hunt) return;
+  private advancePhysics(dtSeconds: number): void {
+    if (!this.hunt || this.hunt.health <= 0) return;
+    // WORLD_STEP gives the player path for precisely the same elapsed time as this charge step.
+    this.keepWanderingMonstersInZone();
     const basicAttackPressed =
       this.touch.consume("basicAttack") ||
       this.touch.basicAttackHeld ||
@@ -182,15 +182,24 @@ export class HuntScene extends Phaser.Scene {
 
     const result = advanceHunt(
       this.hunt,
-      dt,
+      dtSeconds * 1000,
       {
         character: this.session.getSnapshot().character,
         positions,
-        sweepCharge: (target, from, to) => {
-          const monster = this.monsterBodies.get(target);
-          return monster
-            ? sweepCharge(from, to, monster.body, this.player.body, ground)
-            : { position: from };
+        pickupCandidates: this.pickupCandidates,
+        chargeGeometry: {
+          player: {
+            from: {
+              x: this.player.body.prev.x + this.player.body.halfWidth,
+              y: this.player.body.prev.y + this.player.body.halfHeight,
+            },
+            to: player,
+            halfWidth: this.player.body.halfWidth,
+            halfHeight: this.player.body.halfHeight,
+          },
+          monsters: Object.fromEntries(
+            Array.from(this.monsterBodies, ([id, { body }]) => [id, body]),
+          ),
         },
         intent: {
           movement: { x: this.direction.x, y: this.direction.y },
@@ -220,21 +229,31 @@ export class HuntScene extends Phaser.Scene {
       this.session.dispatch({ type: "hunt-events", events: result.events });
     }
 
-    if (hunt.health <= 0) {
+    for (const monster of hunt.monsters) {
+      const body = this.monsterBodies.get(monster.id);
+      if (body?.active && !result.monsterMoves.has(monster.id)) {
+        const velocity = huntMonsterVelocity(ground, monster, body, player);
+        body.setVelocity(velocity.x, velocity.y);
+      }
+    }
+  }
+
+  update(): void {
+    const hunt = this.hunt;
+    if (!hunt || hunt.health <= 0) {
       return;
     }
 
     this.monsterTelegraphs.clear();
     this.drawDrops(hunt.groundDrops);
+    // A slow render may cover several physics steps. Show each new drop before
+    // a later step can collect it, even if the killing blow was inside the pickup radius.
+    this.pickupCandidates = new Set(hunt.groundDrops);
 
     this.monsterHealth.clear();
     for (const monster of hunt.monsters) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active) {
-        if (!result.monsterMoves.has(monster.id)) {
-          const velocity = huntMonsterVelocity(ground, monster, body, player);
-          body.setVelocity(velocity.x, velocity.y);
-        }
         const { attackPattern } = monster.kind;
         const curling = attackPattern.type === "charge" && monster.dash?.phase === "windup";
         if (attackPattern.type === "charge") body.setAlpha(curling ? 0 : 1);
@@ -344,27 +363,36 @@ export class HuntScene extends Phaser.Scene {
           .get(event.target)
           ?.enableBody(true, event.position.x, event.position.y, true, true);
         break;
-      case "pickup": {
-        if (!isRareDrop(event.item)) {
-          const notice = this.add
-            .text(event.position.x, event.position.y - 24, `拾取 ${event.item.name}`, {
-              color: "#ffdf7a",
-              stroke: "#493920",
-              strokeThickness: 4,
-              fontFamily: "system-ui",
-              fontStyle: "bold",
-              fontSize: "19px",
-            })
-            .setOrigin(0.5)
-            .setDepth(3);
-          this.tweens.add({
-            targets: notice,
-            y: notice.y - 24,
-            alpha: 0,
-            duration: 1000,
-            onComplete: () => notice.destroy(),
-          });
-        }
+      case "pickup":
+      case "pickup-blocked": {
+        const { item, position } = event.drop;
+        if (event.type === "pickup" && isRareDrop(item)) break;
+
+        const text =
+          event.type === "pickup"
+            ? `拾取 ${item.name}`
+            : event.reason === "equipment-id-exhausted"
+              ? `無法拾取 ${item.name}（裝備編號已達上限）`
+              : `無法拾取 ${item.name}（堆疊已滿）`;
+        const offset = event.type === "pickup-blocked" && event.reason === "stack-full" ? 48 : 24;
+        const notice = this.add
+          .text(position.x, position.y - offset, text, {
+            color: event.type === "pickup" ? "#ffdf7a" : "#ffc0af",
+            stroke: "#493920",
+            strokeThickness: 4,
+            fontFamily: "system-ui",
+            fontStyle: "bold",
+            fontSize: "19px",
+          })
+          .setOrigin(0.5)
+          .setDepth(3);
+        this.tweens.add({
+          targets: notice,
+          y: notice.y - 24,
+          alpha: 0,
+          duration: event.type === "pickup" ? 1000 : 2300,
+          onComplete: () => notice.destroy(),
+        });
         break;
       }
     }

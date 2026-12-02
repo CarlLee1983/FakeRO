@@ -1,15 +1,21 @@
-import type { ChargeStep } from "../domain/dash";
-import type { HuntGround, Rectangle } from "../domain/hunting-ground";
-import type { Point } from "../domain/meadow";
+import type { HuntGround, Rectangle } from "./hunting-ground";
+import type { Point } from "./meadow";
 
-interface BodyExtents {
+export interface BodyExtents {
   readonly halfWidth: number;
   readonly halfHeight: number;
 }
 
-interface PlayerBody extends BodyExtents {
-  readonly center: Point;
+export interface BodyMotion extends BodyExtents {
+  readonly from: Point;
+  readonly to: Point;
 }
+
+type ChargeStep = { readonly position: Point } & (
+  | { readonly contact?: undefined }
+  | { readonly contact: "blocker" }
+  | { readonly contact: "player"; readonly playerAtContact: Point }
+);
 
 function axisTimes(
   start: number,
@@ -50,7 +56,7 @@ export function sweepCharge(
   from: Point,
   to: Point,
   monster: BodyExtents,
-  player: PlayerBody,
+  player: BodyMotion,
   { obstacles, world }: Pick<HuntGround, "obstacles" | "world">,
 ): ChargeStep {
   const delta = { x: to.x - from.x, y: to.y - from.y };
@@ -63,12 +69,13 @@ export function sweepCharge(
     blockerTime = Math.min(blockerTime, contactTime(from, delta, obstacle, monster));
   }
 
+  const playerDelta = { x: player.to.x - player.from.x, y: player.to.y - player.from.y };
   const playerTime = contactTime(
     from,
-    delta,
+    { x: delta.x - playerDelta.x, y: delta.y - playerDelta.y },
     {
-      x: player.center.x - player.halfWidth,
-      y: player.center.y - player.halfHeight,
+      x: player.from.x - player.halfWidth,
+      y: player.from.y - player.halfHeight,
       width: 2 * player.halfWidth,
       height: 2 * player.halfHeight,
     },
@@ -77,8 +84,14 @@ export function sweepCharge(
 
   const elapsed = Math.min(blockerTime, playerTime);
   if (!Number.isFinite(elapsed)) return { position: to };
+  const position = { x: from.x + delta.x * elapsed, y: from.y + delta.y * elapsed };
+  if (blockerTime <= playerTime) return { position, contact: "blocker" };
   return {
-    position: { x: from.x + delta.x * elapsed, y: from.y + delta.y * elapsed },
-    contact: blockerTime <= playerTime ? "blocker" : "player",
+    position,
+    contact: "player",
+    playerAtContact: {
+      x: player.from.x + playerDelta.x * elapsed,
+      y: player.from.y + playerDelta.y * elapsed,
+    },
   };
 }

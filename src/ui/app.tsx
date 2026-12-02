@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
 import type { GameSession } from "../session/game-session";
 import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
@@ -67,7 +66,8 @@ export function App({ session, touch, mountGame }: AppProps) {
     return () => clearTimeout(timeout);
   }, [rarePickups]);
 
-  const ground = map === "town" ? undefined : findHuntGround(map);
+  const groundName = session.huntGroundName(map);
+  const town = map === "town" ? townDetails(character) : undefined;
   const saveWarning = unsavedPlay
     ? "目前不存檔，離開網頁後此次進度會消失。"
     : saveFailed
@@ -80,25 +80,25 @@ export function App({ session, touch, mountGame }: AppProps) {
       <div hidden={portrait}>
         {loadProblem ? (
           <SaveRecovery problem={loadProblem} session={session} />
-        ) : map === "town" ? (
+        ) : town ? (
           <Town
-            details={townDetails(character)}
+            details={town}
             session={session}
-            grounds={huntingGroundPreviews}
+            grounds={session.huntingGroundPreviews}
             onEquipmentChange={(equipmentId, action) => {
               const previous = session.getSnapshot().character;
               session.dispatch({ type: "set-equipment", equipmentId, action });
               return session.getSnapshot().character !== previous;
             }}
             saveWarning={saveWarning}
-            shop={<Shop character={character} session={session} saveWarning={saveWarning} />}
+            shop={<Shop details={town} session={session} saveWarning={saveWarning} />}
             depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />
         ) : (
           <>
             <div class="hunt-controls">
               <div class="hunt-label">
-                <strong>{ground?.name}</strong>
+                <strong>{groundName}</strong>
                 <span>WASD 移動　空白鍵普攻　Q 迴旋斬　E 紅藥　X 坐下／起身</span>
               </div>
               <div class="hunt-menu-buttons">

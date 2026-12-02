@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { changeEquipment, createCharacter, gainEquipment, withCharacterStats } from "./character";
 import { hurtPlayer } from "./damage";
 import { advanceHunt, createHunt } from "./hunt";
+import type { RefineLevel } from "./inventory";
 import { grassRatCard, leatherArmor, mineBlade, oreBeetleCard } from "./items";
 import { meadow, thornBee } from "./meadow";
 import { abandonedMine } from "./mine";
@@ -68,7 +69,7 @@ test("草鼠卡只在穿戴的武器擊殺時回復 2 能量，29 點仍最多�
   expect(spin.state.energy).toBe(16);
 });
 
-function armoredCharacter(refine: number, inserted: boolean) {
+function armoredCharacter(refine: RefineLevel, inserted: boolean) {
   const adventurer = gainEquipment(createCharacter(), leatherArmor);
   return changeEquipment(
     {
@@ -91,7 +92,10 @@ test("礦甲蟲命中 7 點近戰傷害時，穿戴甲蟲卡結算為 5 點", ()
       character,
       positions: { player: { x: 800, y: 882 }, monsters: { 0: { x: 800, y: 850 } } },
       intent: {},
-      sweepCharge: () => ({ position: { x: 800, y: 882 }, contact: "player" as const }),
+      chargeGeometry: {
+        player: { from: { x: 800, y: 882 }, to: { x: 800, y: 882 }, halfWidth: 13, halfHeight: 13 },
+        monsters: { 0: { halfWidth: 11, halfHeight: 9 } },
+      },
     };
     const windup = advanceHunt(
       createHunt(character, abandonedMine),

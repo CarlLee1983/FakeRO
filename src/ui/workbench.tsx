@@ -1,8 +1,5 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { EquipmentAction } from "../domain/character";
-import { energyRules } from "../domain/hunt";
-import type { EquipmentInstanceId } from "../domain/inventory";
 import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
 import { InsertCard } from "./insert-card";
@@ -14,7 +11,8 @@ type WorkbenchDetails = TownDetails["workbench"];
 type Equipment = WorkbenchDetails["equipment"][number];
 type Stack = { id: string; name: string; count: number };
 
-const slotNames = { weapon: "武器", armor: "防具" } as const;
+type EquipmentAction = Parameters<WorkbenchDetails["previewEquipment"]>[1];
+type EquipmentInstanceId = Equipment["id"];
 
 function equipmentLabel({ name, id, refine }: Equipment) {
   return `+${refine} ${name} #${id}`;
@@ -101,18 +99,18 @@ function EquipmentColumn({ title, item }: { title: string; item: Equipment | und
             </div>
             <div>
               <dt>洞內卡片</dt>
-              <dd>{item.sockets.map((card) => card?.name ?? "空洞").join("、") || "無洞"}</dd>
+              <dd>{item.sockets.map(({ card }) => card?.name ?? "空洞").join("、") || "無洞"}</dd>
             </div>
             <div>
               <dt>效果</dt>
               <dd>
                 {item.sockets
-                  .flatMap((card) => {
+                  .flatMap(({ card }) => {
                     if (!card) return [];
                     const { effect } = card;
                     return effect.type === "kill-energy"
-                      ? `每次擊殺回復 ${effect.amount} 能量，上限 ${energyRules.maximum}`
-                      : `受到近戰傷害時，傷害乘 ${effect.multiplier}，向下取整，最低 1`;
+                      ? `每次擊殺回復 ${effect.amount} 能量，上限 ${effect.maximum}`
+                      : `受到近戰傷害時，傷害乘 ${effect.multiplier}，向下取整，最低 ${effect.minimum}`;
                   })
                   .join("、") || "無"}
               </dd>
@@ -252,10 +250,7 @@ export function Workbench({
             </dl>
             {selected && values && (
               <>
-                <section
-                  class="equipment-comparison"
-                  aria-label={`${slotNames[selected.slot]}比較`}
-                >
+                <section class="equipment-comparison" aria-label={`${selected.slotName}比較`}>
                   <EquipmentColumn
                     title="目前穿戴"
                     item={equipment.find(({ id }) => id === equipped[selected.slot])}
@@ -287,13 +282,13 @@ export function Workbench({
                   key={selected.id}
                   item={selected}
                   equipmentLabel={equipmentLabel(selected)}
-                  cards={details.cards}
                   session={session}
                   saveWarning={saveWarning}
                 />
                 <UnsocketCard
                   key={`unsocket-${selected.id}`}
                   item={selected}
+                  fee={details.unsocketCardFee}
                   equipmentLabel={equipmentLabel(selected)}
                   session={session}
                   saveWarning={saveWarning}

@@ -5,14 +5,57 @@ import {
   experienceRequired,
   levelCurves,
 } from "../domain/character";
+import { minimumDamage } from "../domain/damage";
+import { energyRules } from "../domain/hunt";
 import {
   countPotion,
   type EquipmentInstanceId,
   equipmentStats,
   type StackCounts,
 } from "../domain/inventory";
-import { cardCatalog, consumableCatalog, equipmentCatalog, materialCatalog } from "../domain/items";
+import {
+  type CardDefinition,
+  cardCatalog,
+  cardFitsEquipment,
+  consumableCatalog,
+  type EquipmentDefinition,
+  equipmentCatalog,
+  materialCatalog,
+  redPotion,
+} from "../domain/items";
 import type { Id } from "../domain/meadow";
+import { refinementStepFor, unsocketCardFee } from "../domain/town-transaction";
+
+const equipmentSlotNames = { weapon: "武器", armor: "防具" } as const;
+
+function socketDetails(
+  cardId: Id<"card"> | null,
+  equipment: EquipmentDefinition,
+  ownedCards: StackCounts<"card">,
+) {
+  const inserted = cardCatalog.find(({ id }) => id === cardId);
+  return {
+    card: inserted ? socketedCardDetails(inserted) : null,
+    options: cardCatalog.flatMap((card) => {
+      const fits = cardFitsEquipment(card, equipment);
+      const owned = Boolean(ownedCards[card.id]);
+      if (!owned && !fits) return [];
+      const issue = !fits ? "wrong-slot" : inserted ? "occupied" : !owned ? "missing" : undefined;
+      return [{ id: card.id, name: card.name, slotName: equipmentSlotNames[card.slot], issue }];
+    }),
+  };
+}
+
+function socketedCardDetails({ id, name, effect }: CardDefinition) {
+  return {
+    id,
+    name,
+    effect:
+      effect.type === "kill-energy"
+        ? { ...effect, maximum: energyRules.maximum }
+        : { ...effect, minimum: minimumDamage },
+  };
+}
 
 function ownedStacks<Kind extends "material" | "consumable" | "card">(
   catalog: readonly { id: Id<Kind>; name: string }[],
@@ -35,6 +78,7 @@ function workbenchDetails(character: Character) {
       };
     },
     equipped,
+    unsocketCardFee,
     equipment: inventory.equipment.flatMap((item) => {
       const kind = equipmentCatalog.find(({ id }) => id === item.kindId);
       if (!kind) return [];
@@ -43,12 +87,12 @@ function workbenchDetails(character: Character) {
           id: item.id,
           name: kind.name,
           slot: kind.slot,
+          slotName: equipmentSlotNames[kind.slot],
           refine: item.refine,
+          refinement: refinementStepFor(item.refine),
           ...equipmentStats(item, kind),
           worn: equipped[kind.slot] === item.id,
-          sockets: item.sockets.map(
-            (cardId) => cardCatalog.find(({ id }) => id === cardId) ?? null,
-          ),
+          sockets: item.sockets.map((cardId) => socketDetails(cardId, kind, inventory.cards)),
         },
       ];
     }),
@@ -76,9 +120,11 @@ export function townDetails(character: Character) {
     money: character.money,
     potions: countPotion(character.inventory),
     workbench: workbenchDetails(character),
-    materials: materialCatalog.map(({ id, name }) => ({
+    redPotion: { name: redPotion.name, purchasePrice: redPotion.purchasePrice },
+    materials: materialCatalog.map(({ id, name, salePrice }) => ({
       id,
       name,
+      salePrice,
       count: character.inventory.materials[id] ?? 0,
     })),
   };

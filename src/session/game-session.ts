@@ -7,10 +7,11 @@ import {
   gainLoot,
   useRedPotion,
 } from "../domain/character";
-import type { HuntEvent, Rng } from "../domain/hunt";
-import { findHuntGround } from "../domain/hunting-grounds";
+import type { GroundDrop, HuntEvent, Rng } from "../domain/hunt";
+import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
 import type { EquipmentInstanceId } from "../domain/inventory";
-import { type Id, isRareDrop } from "../domain/meadow";
+import { isRareDrop } from "../domain/items";
+import type { Id } from "../domain/meadow";
 import {
   settleTownTransaction,
   type TownTransaction,
@@ -57,7 +58,10 @@ export class GameSession {
   private state: SessionSnapshot;
   private readonly listeners = new Set<() => void>();
   private readonly receipts = new Map<symbol, ConfirmationOutcome>();
+  private readonly pickedUpDrops = new WeakSet<GroundDrop>();
   private dirty = false;
+  private writing = false;
+  private pendingFlush = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private hidden = false;
 
@@ -66,6 +70,13 @@ export class GameSession {
     private readonly refineRng: Rng = { next: Math.random },
   ) {
     this.state = townSnapshot(saves?.load());
+  }
+
+  readonly huntingGroundPreviews: readonly (typeof huntingGroundPreviews)[number][] =
+    huntingGroundPreviews;
+
+  huntGroundName(map: SessionSnapshot["map"]): string | undefined {
+    return map === "town" ? undefined : findHuntGround(map)?.name;
   }
 
   readonly getSnapshot = (): SessionSnapshot => this.state;
@@ -77,31 +88,56 @@ export class GameSession {
 
   private scheduleSave(): void {
     if (this.saves && this.dirty && this.timer === undefined && !this.hidden) {
-      this.timer = setTimeout(() => {
-        const saveFailed = this.flushSave(this.state.character);
-        if (saveFailed !== this.state.saveFailed) {
-          this.publish({ ...this.state, saveFailed });
-        }
-      }, saveIntervalMs);
+      this.timer = setTimeout(() => this.commit(this.state, true), saveIntervalMs);
     }
   }
 
-  private flushSave(character: Character): boolean {
+  private flushSave(): void {
+    if (!this.saves || !this.dirty) return;
+    if (this.writing) {
+      this.pendingFlush = true;
+      return;
+    }
+
     clearTimeout(this.timer);
     this.timer = undefined;
-    if (this.dirty && this.saves) {
-      this.dirty = !this.saves.write(character);
-      this.scheduleSave();
-      return this.dirty;
+    this.writing = true;
+    try {
+      // A write can synchronously commit another command. Finish the current write before
+      // saving the newer snapshot, even if the newer command requires an immediate save.
+      do {
+        this.pendingFlush = false;
+        this.dirty = false;
+        const saveFailed = !this.saves.write(this.state.character);
+        this.dirty ||= saveFailed;
+        if (saveFailed !== this.state.saveFailed) {
+          this.state = { ...this.state, saveFailed };
+        }
+      } while (this.pendingFlush);
+    } finally {
+      this.writing = false;
     }
-    return this.state.saveFailed;
+  }
+
+  private commit(next: SessionSnapshot, forceSave: boolean): void {
+    const previous = this.state;
+    this.state = next;
+    if (!next.unsavedPlay && next.character !== previous.character) this.dirty = true;
+    if (forceSave) this.flushSave();
+    if (this.writing) return;
+    this.scheduleSave();
+    if (this.state !== previous) this.notify();
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) {
+      listener();
+    }
   }
 
   private publish(next: SessionSnapshot): void {
     this.state = next;
-    for (const listener of this.listeners) {
-      listener();
-    }
+    this.notify();
   }
 
   private resolveLoadProblem(command: SessionCommand): void {
@@ -146,12 +182,7 @@ export class GameSession {
     // A storage callback or subscriber can submit the same confirmation synchronously.
     this.receipts.set(confirmationId, outcome);
     if (character !== previous.character) {
-      let { saveFailed } = previous;
-      if (!previous.unsavedPlay) {
-        this.dirty = true;
-        saveFailed = this.flushSave(character);
-      }
-      this.publish({ ...this.state, character, saveFailed });
+      this.commit({ ...previous, character }, true);
     }
     return outcome;
   }
@@ -165,7 +196,7 @@ export class GameSession {
       return;
     }
 
-    let { map, character, saveFailed } = this.state;
+    let { map, character } = this.state;
     let forceSave = false;
     const pickedUp: string[] = [];
     switch (command.type) {
@@ -190,10 +221,14 @@ export class GameSession {
           for (const event of command.events) {
             if (event.type === "kill") {
               character = gainHuntReward(character, event.reward);
-            } else if (event.type === "pickup") {
-              const next = gainLoot(character, event.item);
-              if (next !== character && isRareDrop(event.item)) pickedUp.push(event.item.name);
-              character = next;
+            } else if (event.type === "pickup" && !this.pickedUpDrops.has(event.drop)) {
+              const { item } = event.drop;
+              const next = gainLoot(character, item);
+              if (next !== character) {
+                this.pickedUpDrops.add(event.drop);
+                if (isRareDrop(item)) pickedUp.push(item.name);
+                character = next;
+              }
             } else if (event.type === "potion-used") {
               character = useRedPotion(character);
             } else if (event.type === "player-death") {
@@ -207,22 +242,8 @@ export class GameSession {
         return;
     }
 
-    if (!this.state.unsavedPlay && character !== this.state.character) {
-      this.dirty = true;
-    }
-    if (forceSave) {
-      saveFailed = this.flushSave(character);
-    } else {
-      this.scheduleSave();
-    }
-
-    if (
-      map !== this.state.map ||
-      character !== this.state.character ||
-      saveFailed !== this.state.saveFailed
-    ) {
-      const rarePickups = map === "town" || pickedUp.length > 0 ? pickedUp : this.state.rarePickups;
-      this.publish({ ...this.state, map, character, saveFailed, rarePickups });
-    }
+    const changed = map !== this.state.map || character !== this.state.character;
+    const rarePickups = map === "town" || pickedUp.length > 0 ? pickedUp : this.state.rarePickups;
+    this.commit(changed ? { ...this.state, map, character, rarePickups } : this.state, forceSave);
   }
 }

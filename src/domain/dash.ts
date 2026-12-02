@@ -1,3 +1,4 @@
+import { type BodyMotion, sweepCharge } from "./charge-sweep";
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntMonster, HuntState } from "./hunt";
 import { advanceMonsterReturn } from "./hunt-return";
@@ -9,23 +10,29 @@ export type Dash =
   | { readonly phase: "windup" | "dashing"; readonly remainingMs: number; readonly facing: Point }
   | { readonly phase: "cooldown"; readonly remainingMs: number };
 
-export interface ChargeStep {
-  readonly position: Point;
-  readonly contact?: "blocker" | "player";
-}
-
-export type ChargeSweep = (target: number, from: Point, to: Point) => ChargeStep;
-
 type ChargeRules = Extract<MonsterDefinition["attackPattern"], { type: "charge" }>;
 
 function chargeDuration({ durationMs, maxDistance, speed }: ChargeRules): number {
   return Math.min(durationMs, (maxDistance / speed) * 1000);
 }
 
+function playerDuringCharge(
+  player: BodyMotion,
+  startFraction: number,
+  endFraction: number,
+): BodyMotion {
+  const { from, to } = player;
+  const sample = (fraction: number): Point => ({
+    x: from.x + (to.x - from.x) * fraction,
+    y: from.y + (to.y - from.y) * fraction,
+  });
+  return { ...player, from: sample(startFraction), to: sample(endFraction) };
+}
+
 export function advanceDash(
   state: HuntState,
   dtMs: number,
-  { character, positions, sweepCharge }: HuntFrame,
+  { character, positions, chargeGeometry }: HuntFrame,
 ): { state: HuntState; events: readonly HuntEvent[]; monsterMoves: ReadonlyMap<number, Point> } {
   const events: HuntEvent[] = [];
   const monsterMoves = new Map<number, Point>();
@@ -55,22 +62,33 @@ export function advanceDash(
       dash &&
       (dash.phase === "dashing" || (dash.phase === "windup" && remainingMs <= 0))
     ) {
-      // Spend only the part of this frame after the windup and before the charge's cap.
+      // Sweep only the time after the windup and before the charge's cap.
       const budget = dash.phase === "dashing" ? dash.remainingMs : chargeDuration(rules);
-      const elapsed = Math.min(budget, dash.phase === "dashing" ? dtMs : -remainingMs);
+      const startMs = dash.phase === "windup" ? dash.remainingMs : 0;
+      const elapsed = Math.min(budget, dtMs - startMs);
       const distance = (elapsed * rules.speed) / 1000;
       const to = {
         x: position.x + dash.facing.x * distance,
         y: position.y + dash.facing.y * distance,
       };
-      const step = distance > 0 ? sweepCharge?.(monster.id, position, to) : undefined;
+      const body = chargeGeometry?.monsters[monster.id];
+      const step =
+        distance > 0 && body && chargeGeometry
+          ? sweepCharge(
+              position,
+              to,
+              body,
+              playerDuringCharge(chargeGeometry.player, startMs / dtMs, (startMs + elapsed) / dtMs),
+              state.ground,
+            )
+          : undefined;
       const stop = step?.position ?? to;
       if (distance > 0) monsterMoves.set(monster.id, stop);
       // A charge can cross its own leash during this step, before the next frame samples it.
       const afterLeash = advanceMonsterReturn(monster, stop, state.ground);
       if (afterLeash.returnTarget) return afterLeash;
 
-      if (!atEntrance && step?.contact === "player") {
+      if (step?.contact === "player" && !isInside(step.playerAtContact, state.ground.entrance)) {
         const hit = hurtPlayer(health, character, {
           type: "melee",
           damage: damageFor(monster.kind.attack, rules.multiplier, character.defense),

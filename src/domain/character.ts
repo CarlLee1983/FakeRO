@@ -8,13 +8,14 @@ import {
 } from "./inventory";
 import {
   cardCatalog,
+  type DropItem,
   type EquipmentDefinition,
   type EquipmentSlot,
   equipmentCatalog,
   oldBlade,
   redPotion,
 } from "./items";
-import type { DropItem, Id } from "./meadow";
+import type { Id } from "./meadow";
 
 export interface Character {
   readonly baseLevel: number;

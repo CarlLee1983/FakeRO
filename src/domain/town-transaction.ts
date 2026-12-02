@@ -1,19 +1,61 @@
 import { type Character, withCharacterStats } from "./character";
 import type { Rng } from "./hunt";
-import { changeStackCount, type EquipmentInstanceId } from "./inventory";
-import { cardCatalog, equipmentCatalog, materialCatalog, ore, redPotion } from "./items";
+import {
+  changeStackCount,
+  type EquipmentInstance,
+  type EquipmentInstanceId,
+  type Inventory,
+  type RefineLevel,
+} from "./inventory";
+import {
+  cardCatalog,
+  cardFitsEquipment,
+  equipmentCatalog,
+  materialCatalog,
+  ore,
+  redPotion,
+} from "./items";
 import type { Id } from "./meadow";
 
-export const refinementSteps = [
-  { to: 1, ores: 1, money: 5, chance: 1 },
-  { to: 2, ores: 2, money: 10, chance: 0.8 },
-  { to: 3, ores: 3, money: 15, chance: 0.6 },
-] as const;
+type UpgradeLevel = Exclude<RefineLevel, 0>;
+
+interface RefinementTerms {
+  readonly ores: number;
+  readonly money: number;
+  readonly chance: number;
+}
+
+function refinementStageId(to: UpgradeLevel): Id<"refinement-stage"> {
+  return `standard-refinement-${to}` as Id<"refinement-stage">;
+}
+
+function refinementStage<To extends UpgradeLevel>(to: To, terms: RefinementTerms) {
+  return { id: refinementStageId(to), to, ...terms };
+}
+
+const refinementSteps = Object.values({
+  1: refinementStage(1, { ores: 1, money: 5, chance: 1 }),
+  2: refinementStage(2, { ores: 2, money: 10, chance: 0.8 }),
+  3: refinementStage(3, { ores: 3, money: 15, chance: 0.6 }),
+} satisfies { [To in UpgradeLevel]: ReturnType<typeof refinementStage<To>> });
+
+const nextRefinement = {
+  0: 1,
+  1: 2,
+  2: 3,
+  3: null,
+} as const satisfies Record<RefineLevel, UpgradeLevel | null>;
+
+export function refinementStepFor(level: RefineLevel) {
+  const to = nextRefinement[level];
+  if (to === null) return undefined;
+  return refinementSteps.find(({ id }) => id === refinementStageId(to));
+}
 
 export interface RefineTransaction {
   readonly type: "refine";
   readonly equipmentId: EquipmentInstanceId;
-  readonly from: number;
+  readonly from: RefineLevel;
 }
 
 type InsertCard = {
@@ -57,7 +99,7 @@ export type TownTransactionOutcome =
   | { readonly type: "not-for-sale" }
   | { readonly type: "missing-material" }
   | { readonly type: "money-capacity" }
-  | { readonly type: "refined" | "refine-no-upgrade"; readonly refine: number }
+  | { readonly type: "refined" | "refine-no-upgrade"; readonly refine: RefineLevel }
   | { readonly type: "refine-quote-changed" }
   | { readonly type: "refine-cap" }
   | { readonly type: "insufficient-ore"; readonly missing: number };
@@ -121,7 +163,7 @@ export function settleTownTransaction(
       if (!item || item.refine !== transaction.from) {
         return { character, outcome: { type: "refine-quote-changed" } };
       }
-      const step = refinementSteps[item.refine];
+      const step = refinementStepFor(item.refine);
       if (!step) return { character, outcome: { type: "refine-cap" } };
 
       const missingMoney = step.money - character.money;
@@ -155,6 +197,16 @@ export function settleTownTransaction(
   }
 }
 
+function replaceSocket(
+  inventory: Inventory,
+  item: EquipmentInstance,
+  socketIndex: number,
+  cardId: Id<"card"> | null,
+) {
+  const sockets = item.sockets.map((current, index) => (index === socketIndex ? cardId : current));
+  return inventory.equipment.map((entry) => (entry.id === item.id ? { ...entry, sockets } : entry));
+}
+
 function insertCard(
   character: Character,
   { equipmentId, socketIndex, cardId }: InsertCard,
@@ -170,7 +222,7 @@ function insertCard(
   if (!card || cards === inventory.cards) {
     return { character, outcome: { type: "missing-card" } };
   }
-  if (card.slot !== equipment.slot) {
+  if (!cardFitsEquipment(card, equipment)) {
     return { character, outcome: { type: "incompatible-card" } };
   }
   const socket = item.sockets[socketIndex];
@@ -181,16 +233,13 @@ function insertCard(
     return { character, outcome: { type: "occupied-socket" } };
   }
 
-  const sockets = item.sockets.map((current, index) => (index === socketIndex ? cardId : current));
   return {
     character: {
       ...character,
       inventory: {
         ...inventory,
         cards,
-        equipment: inventory.equipment.map((entry) =>
-          entry.id === equipmentId ? { ...entry, sockets } : entry,
-        ),
+        equipment: replaceSocket(inventory, item, socketIndex, cardId),
       },
     },
     outcome: { type: "inserted-card" },
@@ -228,7 +277,6 @@ function unsocketCard(
   if (cards === inventory.cards) {
     return { character, outcome: { type: "card-capacity" } };
   }
-  const sockets = item.sockets.map((current, index) => (index === socketIndex ? null : current));
   return {
     character: {
       ...character,
@@ -236,9 +284,7 @@ function unsocketCard(
       inventory: {
         ...inventory,
         cards,
-        equipment: inventory.equipment.map((entry) =>
-          entry.id === equipmentId ? { ...entry, sockets } : entry,
-        ),
+        equipment: replaceSocket(inventory, item, socketIndex, null),
       },
     },
     outcome: { type: "unsocketed-card" },

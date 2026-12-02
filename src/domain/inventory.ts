@@ -3,10 +3,13 @@ import type { Id } from "./meadow";
 
 export type EquipmentInstanceId = number;
 
+export const refineLevels = [0, 1, 2, 3] as const;
+export type RefineLevel = (typeof refineLevels)[number];
+
 export interface EquipmentInstance {
   readonly id: EquipmentInstanceId;
   readonly kindId: Id<"equipment">;
-  readonly refine: number;
+  readonly refine: RefineLevel;
   readonly sockets: readonly (Id<"card"> | null)[];
 }
 
@@ -21,8 +24,6 @@ export interface Inventory {
   readonly cards: StackCounts<"card">;
   readonly equipment: readonly EquipmentInstance[];
 }
-
-export const maxRefine = 3;
 
 export function createEquipment(
   id: EquipmentInstanceId,

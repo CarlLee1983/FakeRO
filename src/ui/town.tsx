@@ -1,7 +1,5 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { HuntGroundPreview } from "../domain/hunting-ground";
-import type { Id } from "../domain/meadow";
 import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
 import { type EquipmentChange, Workbench } from "./workbench";
@@ -40,12 +38,12 @@ export function Town({
   saveWarning,
 }: {
   details: TownDetails;
-  grounds: readonly HuntGroundPreview[];
+  grounds: GameSession["huntingGroundPreviews"];
   onEquipmentChange: EquipmentChange;
   session: GameSession;
   saveWarning: string | null;
   shop: ComponentChildren;
-  depart: (groundId: Id<"hunting-ground">) => void;
+  depart: (groundId: GameSession["huntingGroundPreviews"][number]["id"]) => void;
 }) {
   const [showWorkbench, setShowWorkbench] = useState(false);
   const workbenchEntry = useRef<HTMLButtonElement>(null);

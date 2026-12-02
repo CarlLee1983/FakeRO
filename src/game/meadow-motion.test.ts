@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "../domain/character";
 import { advanceHunt, createHunt, type HuntState } from "../domain/hunt";
-import { meadow, type Point } from "../domain/meadow";
+import { eastBeesZoneId, meadow, type Point } from "../domain/meadow";
 import { huntMonsterVelocity, huntPositions } from "./hunt-motion";
 
 const character = createCharacter();
@@ -13,7 +13,7 @@ function spriteAt(position: Point, center = position) {
 }
 
 function eastBee(hunt: HuntState) {
-  const bee = hunt.monsters.find(({ spawnZoneId }) => spawnZoneId === "east-bees");
+  const bee = hunt.monsters.find(({ spawnZoneId }) => spawnZoneId === eastBeesZoneId);
   if (!bee) throw new Error("找不到東側刺蜂");
   return bee;
 }

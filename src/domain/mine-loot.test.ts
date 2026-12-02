@@ -73,11 +73,33 @@ test("礦石和甲蟲卡走進 64 px 才拾取，兩者各自疊入背包", () =
   expect(outside.state.groundDrops).toHaveLength(2);
 
   const inside = walk(outside.state, 824);
-  const loot = inside.events.flatMap((event) => (event.type === "pickup" ? [event.item] : []));
+  const loot = inside.events.flatMap((event) => (event.type === "pickup" ? [event.drop.item] : []));
   expect(loot.map(({ id }) => id)).toEqual(["ore", "ore-beetle-card"]);
   const beforePickup = loot.reduce(gainLoot, character);
   const afterPickup = loot.reduce(gainLoot, beforePickup);
   expect(afterPickup.inventory.materials).toEqual({ [ore.id]: 2 });
   expect(afterPickup.inventory.cards).toEqual({ [oreBeetleCard.id]: 2 });
   expect(walk(inside.state, 823).events).toEqual([]);
+});
+
+test("同一次畫面更新內的後續物理步，保留還沒顯示的掉落", () => {
+  const killed = killBeetle({ roll: (_monster, item) => (item.id === mineBlade.id ? 0 : 1) });
+  const frame = { character, positions: { player: fallen, monsters: {} }, intent: {} };
+  const sameRender = advanceHunt(
+    killed.state,
+    16,
+    { ...frame, pickupCandidates: new Set() },
+    worldRng,
+  );
+  expect(sameRender.events).toEqual([]);
+  expect(sameRender.state.groundDrops).toEqual(killed.state.groundDrops);
+
+  const afterRender = advanceHunt(
+    sameRender.state,
+    16,
+    { ...frame, pickupCandidates: new Set(sameRender.state.groundDrops) },
+    worldRng,
+  );
+  expect(afterRender.events).toEqual([{ type: "pickup", drop: killed.state.groundDrops[0] }]);
+  expect(afterRender.state.groundDrops).toEqual([]);
 });

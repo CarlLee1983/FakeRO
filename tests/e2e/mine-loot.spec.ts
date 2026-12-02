@@ -1,10 +1,13 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { mineBlade, ore } from "../../src/domain/items";
 import { stickMove, stickRadius } from "./hunt-clock";
+import { readHuntScreen } from "./hunt-screen";
 import {
   huntMineBeetle,
+  initialMineSave,
   keyActivate,
   type MineControls,
+  mineKeyboard,
   openMineFixture,
 } from "./mine-playthrough";
 
@@ -97,7 +100,7 @@ async function playMineRoute(
     await checkLooseCards(0);
   }
 
-  await openMineFixture(page, mobile ? [0.1, 0.9, 0.1] : [0.1, 0.1]);
+  await openMineFixture(page, { refineRolls: mobile ? [0.1, 0.9, 0.1] : [0.1, 0.1] });
   await expect(stats.getByText("Base 等級 3")).toBeVisible();
   await expect(stats.getByText("Job 等級 1")).toBeVisible();
   await expect(stats.getByRole("progressbar", { name: "Base 經驗" })).toHaveAttribute("value", "0");
@@ -232,6 +235,64 @@ test("桌面以鍵盤狩獵、精煉並穿戴新礦刀 #3，重整後保留卡�
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1200, height: 800 });
   await playMineRoute(page, (target) => keyActivate(page, target));
+});
+
+test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得礦刀", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await openMineFixture(page, {
+    save: {
+      ...initialMineSave,
+      baseLevel: 15,
+      jobLevel: 5,
+      equipped: { weapon: 2, armor: null },
+      inventory: {
+        ...initialMineSave.inventory,
+        equipment: initialMineSave.inventory.equipment.map((item) =>
+          item.id === 2 ? { ...item, refine: 3 } : item,
+        ),
+      },
+    },
+  });
+  await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
+  await page.clock.runFor(100);
+
+  const { move } = mineKeyboard(page);
+  const axis = (distance: number) => (distance < -6 ? -1 : distance > 6 ? 1 : 0);
+  let positioned = false;
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const { player, beetles } = await readHuntScreen(page);
+    if (!player) throw new Error("找不到角色");
+    const [nearest] = beetles
+      .map(({ x, y }) => ({ dx: x - player.x, dy: y - player.y }))
+      .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+    if (!nearest) throw new Error("找不到礦甲蟲");
+    const { dx, dy } = nearest;
+    const distance = Math.hypot(dx, dy);
+    if (distance >= 70 && distance <= 76) {
+      positioned = true;
+      break;
+    }
+    const toward = distance > 76 ? 1 : -1;
+    await move({
+      x: axis(dx * toward),
+      y: axis(dy * toward),
+      ms: Math.max(34, Math.min(180, (Math.abs(distance - 73) * 1000) / 220)),
+    });
+  }
+  expect(positioned, "角色停在 64 px 外、80 px 技能半徑內").toBe(true);
+  await page.keyboard.press("q");
+  await page.clock.runFor(450);
+
+  const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀" });
+  const { player, drop } = await readHuntScreen(page);
+  if (!player || !drop) throw new Error("站定後應仍看到角色與尚未拾取的礦刀");
+  const dx = drop.x - player.x;
+  const dy = drop.y - player.y;
+  expect(Math.hypot(dx, dy)).toBeGreaterThan(64);
+  await expect(pickup).toBeHidden();
+  await move({ x: axis(dx), y: axis(dy), ms: 170 });
+  await expect(pickup).toHaveText("拾取稀有物品 礦刀");
+  expect((await readHuntScreen(page)).drop).toBeUndefined();
 });
 
 test.describe("手機橫向", () => {

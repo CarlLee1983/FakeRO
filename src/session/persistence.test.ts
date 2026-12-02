@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { advanceHunt, createHunt, type HuntState } from "../domain/hunt";
+import { advanceHunt, createHunt, type GroundDrop, type HuntState } from "../domain/hunt";
 import {
   beeStinger,
   grassRatCard,
@@ -13,6 +13,7 @@ import {
   shortBlade,
 } from "../domain/items";
 import { grassRat, meadow, thornBee } from "../domain/meadow";
+import { abandonedMine } from "../domain/mine";
 import type { CharacterSaveV2 } from "../domain/save-format";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
@@ -105,7 +106,10 @@ test.each(["return-to-town", "death", "hidden"] as const)(
         events: [
           { type: "player-death" },
           { type: "potion-used" },
-          { type: "pickup", item: { category: "material", ...ratTail }, position: { x: 0, y: 0 } },
+          {
+            type: "pickup",
+            drop: { item: { category: "material", ...ratTail }, position: { x: 0, y: 0 } },
+          },
         ],
       });
     } else {
@@ -647,6 +651,73 @@ test("下一號用到安全整數上限，仍可保存及重開", () => {
   expect(storage.getItem(backup)).toBe(stored);
 });
 
+test.each([0, 1])("容量剩 %i 時，同一步的掉落只會拾取可入帳的物品", (remaining) => {
+  const maximum = Number.MAX_SAFE_INTEGER;
+  const storage = memoryStorage({
+    [primary]: JSON.stringify({
+      ...savedProgress,
+      inventory: { ...savedProgress.inventory, materials: { [ore.id]: maximum - remaining } },
+      nextEquipmentId: maximum - remaining,
+    }),
+  });
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+  expect(session.getSnapshot().loadProblem).toBeNull();
+  session.dispatch({ type: "depart", groundId: abandonedMine.id });
+
+  const position = { x: 800, y: 925 };
+  const groundDrops: readonly GroundDrop[] = [
+    { item: { category: "equipment", ...mineBlade }, position },
+    { item: { category: "material", ...ore }, position },
+    { item: { category: "equipment", ...mineBlade }, position: { x: 810, y: 920 } },
+    { item: { category: "material", ...ore }, position: { x: 810, y: 920 } },
+  ];
+  const initial = session.getSnapshot().character;
+  const hunt = { ...createHunt(initial, abandonedMine), groundDrops };
+  const advance = (previous: HuntState) => {
+    const result = advanceHunt(
+      previous,
+      16,
+      {
+        character: session.getSnapshot().character,
+        positions: { player: position, monsters: {} },
+        intent: {},
+      },
+      { next: () => 0.5 },
+    );
+    session.dispatch({ type: "hunt-events", events: result.events });
+    return result;
+  };
+
+  const first = advance(hunt);
+  const unaccepted = groundDrops.slice(remaining * 2);
+  expect(first.state.groundDrops).toEqual(unaccepted);
+  for (const [index, drop] of unaccepted.entries()) {
+    expect(first.state.groundDrops[index]).toBe(drop);
+  }
+  expect(first.events.filter(({ type }) => type === "pickup")).toHaveLength(remaining * 2);
+  expect(first.events).toContainEqual(
+    expect.objectContaining({ type: "pickup-blocked", reason: "equipment-id-exhausted" }),
+  );
+  expect(first.events).toContainEqual(
+    expect.objectContaining({ type: "pickup-blocked", reason: "stack-full" }),
+  );
+  const latest = session.getSnapshot().character;
+  expect(latest.inventory.equipment).toHaveLength(initial.inventory.equipment.length + remaining);
+  if (remaining > 0) expect(latest.inventory.equipment.at(-1)?.id).toBe(maximum - 1);
+  expect(latest.inventory.materials[ore.id]).toBe(maximum);
+  expect(latest.nextEquipmentId).toBe(maximum);
+  expect(session.getSnapshot().rarePickups).toEqual(remaining ? [mineBlade.name] : []);
+
+  const stillNearby = advance(first.state);
+  expect(stillNearby.state.groundDrops).toEqual(unaccepted);
+  expect(stillNearby.events).toEqual([]);
+  session.dispatch({ type: "hunt-events", events: first.events });
+  expect(session.getSnapshot().character).toBe(latest);
+  session.dispatch({ type: "return-to-town" });
+  expect(new GameSession(saves).getSnapshot().character).toEqual(latest);
+});
+
 test("要寫入的角色資料驗證失敗時，保留現有主檔和備份", () => {
   const storage = memoryStorage({ [primary]: validBackup, [backup]: legacySave });
   const saves = createCharacterSave(() => storage);
@@ -658,9 +729,14 @@ test("要寫入的角色資料驗證失敗時，保留現有主檔和備份", ()
 });
 
 test("以實例換裝後立即存檔，保留同款裝備各自的精煉與卡片", () => {
-  const equippedBlade = { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] };
-  const spareBlade = { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] };
-  const armor = { id: 4, kindId: leatherArmor.id, refine: 0, sockets: [null] };
+  const equippedBlade = {
+    id: 2,
+    kindId: mineBlade.id,
+    refine: 2,
+    sockets: [grassRatCard.id],
+  } as const;
+  const spareBlade = { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] } as const;
+  const armor = { id: 4, kindId: leatherArmor.id, refine: 0, sockets: [null] } as const;
   const equipment = [spareBlade, armor, equippedBlade];
   const storage = memoryStorage({
     [primary]: JSON.stringify({

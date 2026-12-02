@@ -1,10 +1,12 @@
-import { type Character, equippedCardEffects } from "./character";
+import { type Character, equippedCardEffects, gainLoot, useRedPotion } from "./character";
+import type { BodyExtents, BodyMotion } from "./charge-sweep";
 import { damageFor } from "./damage";
-import { advanceDash, type ChargeSweep, type Dash } from "./dash";
+import { advanceDash, type Dash } from "./dash";
 import { advanceMonsterReturn } from "./hunt-return";
 import { type HuntGround, isInside } from "./hunting-ground";
 import { countPotion } from "./inventory";
-import type { DropItem, Id, MonsterDefinition, Point } from "./meadow";
+import type { DropItem } from "./items";
+import type { Id, MonsterDefinition, Point } from "./meadow";
 import { advanceMelee, type Melee } from "./melee";
 import { advancePotion } from "./potion";
 import { advanceWander, canEngage, canWander, type Wander, wanderVelocity } from "./wander";
@@ -77,6 +79,7 @@ export interface HuntState {
   readonly energy: number;
   readonly monsters: readonly HuntMonster[];
   readonly groundDrops: readonly GroundDrop[];
+  readonly blockedPickups: ReadonlySet<GroundDrop>;
 }
 
 export interface HuntPositions {
@@ -85,13 +88,15 @@ export interface HuntPositions {
 }
 
 export interface HuntFrame {
-  readonly character: Pick<
-    Character,
-    "attack" | "defense" | "jobLevel" | "maxHealth" | "equipped" | "inventory"
-  >;
+  readonly character: Character;
   readonly positions: HuntPositions;
-  /** Reads the first contact along a charge segment using this frame's collision geometry. */
-  readonly sweepCharge?: ChargeSweep;
+  /** Ground markers already presented when advancing several physics steps per render. */
+  readonly pickupCandidates?: ReadonlySet<GroundDrop>;
+  /** Collision-resolved player movement and body shapes for this physics step. */
+  readonly chargeGeometry?: {
+    readonly player: BodyMotion;
+    readonly monsters: Readonly<Partial<Record<number, BodyExtents>>>;
+  };
   readonly intent: {
     readonly movement?: Point;
     readonly basicAttack?: boolean;
@@ -103,7 +108,12 @@ export interface HuntFrame {
 
 export type HuntEvent =
   | { readonly type: "respawn"; readonly target: number; readonly position: Point }
-  | ({ readonly type: "pickup" } & GroundDrop)
+  | { readonly type: "pickup"; readonly drop: GroundDrop }
+  | {
+      readonly type: "pickup-blocked";
+      readonly drop: GroundDrop;
+      readonly reason: "equipment-id-exhausted" | "stack-full";
+    }
   | { readonly type: "player-hurt"; readonly damage: number }
   | { readonly type: "player-death" }
   | { readonly type: "potion-used" }
@@ -153,6 +163,7 @@ export function createHunt(
     energy: energyRules.maximum,
     monsters,
     groundDrops: [],
+    blockedPickups: new Set(),
   };
 }
 
@@ -278,7 +289,14 @@ export function advanceHunt(
     return advanceNotice(afterLeash, position, frame.positions.player, previous.ground);
   });
   const potion = advancePotion({ ...previous, monsters: monstersAfterLeash }, dtMs, frame);
-  const attacks = advancePlayerAttacks(potion.state, dtMs, attackFrame, lootRng);
+  const attacks = advancePlayerAttacks(
+    potion.state,
+    dtMs,
+    potion.events.length
+      ? { ...attackFrame, character: useRedPotion(frame.character) }
+      : attackFrame,
+    lootRng,
+  );
   const melee = advanceMelee(attacks.state, dtMs, frame);
   const dash = advanceDash(melee.state, dtMs, frame);
   const wandering = advanceWander(dash.state, dtMs, frame, rng);
@@ -310,7 +328,7 @@ export function advanceHunt(
 function advancePlayerAttacks(
   previous: HuntState,
   dtMs: number,
-  { character, positions, intent }: HuntFrame,
+  { character, positions, intent, pickupCandidates }: HuntFrame,
   lootRng: LootRng,
 ): { state: HuntState; events: readonly HuntEvent[] } {
   const movement = intent.movement;
@@ -324,14 +342,41 @@ function advancePlayerAttacks(
   );
   const events: HuntEvent[] = [];
   const groundDrops: GroundDrop[] = [];
+  const blockedPickups = new Set<GroundDrop>();
+  let recipient = character;
   for (const drop of previous.groundDrops) {
-    if (distanceSquared(drop.position, positions.player) <= previous.ground.pickupRadius ** 2) {
-      events.push({ type: "pickup", ...drop });
-    } else {
+    if (
+      (pickupCandidates && !pickupCandidates.has(drop)) ||
+      distanceSquared(drop.position, positions.player) > previous.ground.pickupRadius ** 2
+    ) {
       groundDrops.push(drop);
+      continue;
+    }
+
+    // Earlier pickups in this step may already have taken the last available capacity.
+    const next = gainLoot(recipient, drop.item);
+    if (next !== recipient) {
+      recipient = next;
+      events.push({ type: "pickup", drop });
+      continue;
+    }
+
+    groundDrops.push(drop);
+    blockedPickups.add(drop);
+    if (!previous.blockedPickups.has(drop)) {
+      const reason = drop.item.category === "equipment" ? "equipment-id-exhausted" : "stack-full";
+      events.push({ type: "pickup-blocked", drop, reason });
     }
   }
-  let state = { ...previous, lastMovement, basicCooldownMs, spinCooldownMs, energy, groundDrops };
+  let state = {
+    ...previous,
+    lastMovement,
+    basicCooldownMs,
+    spinCooldownMs,
+    energy,
+    groundDrops,
+    blockedPickups,
+  };
   let kills = 0;
 
   function hit(monster: HuntMonster, position: Point, multiplier: number): HuntMonster {

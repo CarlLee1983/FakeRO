@@ -17,13 +17,34 @@ export interface EquipmentDefinition {
   readonly socketCount: number;
 }
 
-interface CardDefinition {
+export interface CardDefinition {
   readonly id: Id<"card">;
   readonly name: string;
   readonly slot: EquipmentSlot;
   readonly effect:
     | { readonly type: "kill-energy"; readonly amount: number }
     | { readonly type: "melee-damage"; readonly multiplier: number };
+}
+
+type DropCategory = "material" | "consumable" | "card" | "equipment";
+
+export type DropItem = {
+  [Category in DropCategory]: {
+    readonly category: Category;
+    readonly id: Id<Category>;
+    readonly name: string;
+  };
+}[DropCategory];
+
+export function isRareDrop(item: DropItem): boolean {
+  return item.category === "card" || item.category === "equipment";
+}
+
+export function cardFitsEquipment(
+  card: CardDefinition | undefined,
+  equipment: EquipmentDefinition,
+) {
+  return card?.slot === equipment.slot;
 }
 
 export const ratTail = { id: "rat-tail" as Id<"material">, name: "鼠尾", salePrice: 1 } as const;

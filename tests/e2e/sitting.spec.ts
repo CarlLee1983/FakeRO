@@ -1,6 +1,7 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { hudPixel } from "./hud-sampler";
 import { keyboardMove, type Move, pauseHuntClock, stickMove } from "./hunt-clock";
+import { readHuntScreen } from "./hunt-screen";
 
 // This point is filled at 99/100 HP and empty at 97/100 HP.
 const recoveryPixel = (page: Page) => hudPixel(page, 220, 123);
@@ -60,6 +61,36 @@ test("桌面按 X 坐下後，狩獵受傷的角色回復生命", async ({ page 
   await enterMeadow(page, (button) => button.click());
   await approachRat(keyboardMove(page, (ms) => page.clock.runFor(ms)));
   await takeOneHit(page, () => page.keyboard.press("Space"));
+
+  await sitAndRecover(page, () => page.keyboard.press("x"));
+});
+
+test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await enterMeadow(page, (button) => button.click());
+  const move = keyboardMove(page, (ms) => page.clock.runFor(ms));
+  await approachRat(move);
+  await page.keyboard.press("Space");
+  await page.clock.runFor(625);
+  expect(await recoveryPixel(page)).toEqual(emptyBar);
+
+  // Run east along the south bank, stopping short of the southeast bee's notice range.
+  await move({ x: 1, y: -1, ms: 160 });
+  await move({ x: 1, y: 0, ms: 2730 });
+  const samples: number[] = [];
+  for (let step = 0; step < 14; step += 1) {
+    const { rats } = await readHuntScreen(page);
+    const rat = rats.find(({ injured }) => injured);
+    if (rat) samples.push(rat.x);
+    await page.clock.runFor(150);
+  }
+  const first = samples[0];
+  const peak = Math.max(...samples);
+  const last = samples.at(-1);
+  if (first === undefined || last === undefined) throw new Error("找不到受傷但仍存活的草鼠");
+  expect(peak - first, `活著的草鼠持續右移追擊 ${samples}`).toBeGreaterThan(35);
+  expect(peak - last, `角色停住後草鼠轉向左方的補生區 ${samples}`).toBeGreaterThan(35);
+  expect(await recoveryPixel(page)).toEqual(emptyBar);
 
   await sitAndRecover(page, () => page.keyboard.press("x"));
 });

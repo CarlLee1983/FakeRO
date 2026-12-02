@@ -1,6 +1,6 @@
-import type { HuntGround, SpawnZone } from "./hunting-ground";
+import { type HuntGround, type SpawnZone, standardHuntRules } from "./hunting-ground";
 import { leatherArmor, mineBlade, ore, oreBeetleCard } from "./items";
-import { type Id, type MonsterDefinition, meadow } from "./meadow";
+import type { Id, MonsterDefinition } from "./meadow";
 
 export const mineBeetle = {
   id: "mine-beetle" as Id<"monster">,
@@ -76,6 +76,8 @@ function mineZone(
   };
 }
 
+export const southBeetlesZoneId = "south-beetles" as Id<"spawn-zone">;
+
 export const abandonedMine = {
   id: "abandoned-mine" as Id<"hunting-ground">,
   name: "廢棄礦坑",
@@ -88,12 +90,9 @@ export const abandonedMine = {
     { x: 424, y: 474, width: 112, height: 112 },
     { x: 1064, y: 474, width: 112, height: 112 },
   ],
-  playerMovementSpeed: meadow.playerMovementSpeed,
-  pickupRadius: meadow.pickupRadius,
-  pursuitLeashDistance: meadow.pursuitLeashDistance,
-  respawn: meadow.respawn,
+  ...standardHuntRules,
   spawnZones: [
-    mineZone("south-beetles" as Id<"spawn-zone">, mineBeetle, 2, 800, 850),
+    mineZone(southBeetlesZoneId, mineBeetle, 2, 800, 850),
     mineZone("west-beetles" as Id<"spawn-zone">, mineBeetle, 2, 520, 700),
     mineZone("east-beetles" as Id<"spawn-zone">, mineBeetle, 2, 1080, 700),
     mineZone("north-beetles" as Id<"spawn-zone">, mineBeetle, 2, 800, 220),

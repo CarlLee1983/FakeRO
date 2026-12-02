@@ -1,5 +1,5 @@
-import type { HuntGround } from "./hunting-ground";
-import { beeStinger, grassRatCard, ratTail, shortBlade } from "./items";
+import { type HuntGround, standardHuntRules } from "./hunting-ground";
+import { beeStinger, type DropItem, grassRatCard, ratTail, shortBlade } from "./items";
 
 export { beeStinger, ratTail } from "./items";
 
@@ -9,20 +9,6 @@ export type Id<Kind extends string> = string & { readonly [idBrand]: Kind };
 export interface Point {
   readonly x: number;
   readonly y: number;
-}
-
-type DropCategory = "material" | "consumable" | "card" | "equipment";
-
-export type DropItem = {
-  [Category in DropCategory]: {
-    readonly category: Category;
-    readonly id: Id<Category>;
-    readonly name: string;
-  };
-}[DropCategory];
-
-export function isRareDrop(item: DropItem): boolean {
-  return item.category === "card" || item.category === "equipment";
 }
 
 interface DropTable {
@@ -151,6 +137,8 @@ export const thornBee = {
   },
 } as const satisfies MonsterDefinition;
 
+export const eastBeesZoneId = "east-bees" as Id<"spawn-zone">;
+
 export const meadow = {
   id: "windmill-meadow" as Id<"hunting-ground">,
   name: "風車草原",
@@ -162,10 +150,7 @@ export const meadow = {
     { x: 1088, y: 280, width: 108, height: 96 },
   ],
   entrance: { x: 80, y: 506, width: 240, height: 188 },
-  playerMovementSpeed: 220,
-  pickupRadius: 64,
-  pursuitLeashDistance: 480,
-  respawn: { delayMs: 10_000, clearance: 200 },
+  ...standardHuntRules,
   spawnZones: [
     {
       id: "northwest-rats" as Id<"spawn-zone">,
@@ -204,7 +189,7 @@ export const meadow = {
       count: 2,
     },
     {
-      id: "east-bees" as Id<"spawn-zone">,
+      id: eastBeesZoneId,
       kind: thornBee,
       x: 1250,
       y: 420,

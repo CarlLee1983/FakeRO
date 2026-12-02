@@ -14,9 +14,11 @@ const backupKey = "fakero:save-backup";
 function startShop() {
   const stored = new Map<string, string>();
   let blockedKey: string | undefined;
+  let beforeWrite: (() => void) | undefined;
   const saves = createCharacterSave(() => ({
     getItem: (key) => stored.get(key) ?? null,
     setItem(key, value) {
+      if (key === primaryKey) beforeWrite?.();
       if (key === blockedKey) throw new Error("QuotaExceededError");
       stored.set(key, value);
     },
@@ -31,6 +33,12 @@ function startShop() {
     session: new GameSession(saves),
     reload: () => new GameSession(saves).getSnapshot().character,
     stored,
+    beforeNextWrite: (callback: () => void) => {
+      beforeWrite = () => {
+        beforeWrite = undefined;
+        callback();
+      };
+    },
     blockWritesTo: (key?: string) => {
       blockedKey = key;
     },
@@ -72,6 +80,38 @@ test("訂閱通知期間重送 A 或成交 B 後再重送 A，仍取回 A 原收
   expect(persisted.inventory.materials).toEqual({});
 });
 
+test.each([false, true])("存檔期間兩筆確認依序成交，寫入暫時失敗=%s", (writesFail) => {
+  vi.useFakeTimers();
+  const { session, reload, stored, beforeNextWrite, blockWritesTo } = startShop();
+  const a = Symbol();
+  const b = Symbol();
+  let receiptB: ReturnType<GameSession["confirmTransaction"]> | undefined;
+
+  beforeNextWrite(() => {
+    receiptB = session.confirmTransaction(b, buy);
+    if (writesFail) blockWritesTo(primaryKey);
+  });
+  const receiptA = session.confirmTransaction(a, buy);
+
+  expect(receiptA).toEqual({ type: "bought-red-potion" });
+  expect(receiptB).toEqual({ type: "bought-red-potion" });
+  const latest = session.getSnapshot().character;
+  expect(latest.money).toBe(0);
+  expect(countPotion(latest.inventory)).toBe(5);
+  if (writesFail) {
+    expect(session.getSnapshot().saveFailed).toBe(true);
+    expect(reload().money).toBe(10);
+    blockWritesTo();
+    vi.advanceTimersByTime(2000);
+  }
+  expect(session.getSnapshot().saveFailed).toBe(false);
+  expect(reload()).toEqual(latest);
+  const afterBoth = new Map(stored);
+  expect(session.confirmTransaction(a, buy)).toBe(receiptA);
+  expect(session.confirmTransaction(b, buy)).toBe(receiptB);
+  expect(stored).toEqual(afterBoth);
+});
+
 test.each([backupKey, primaryKey])("買藥後 %s 寫入失敗，重送與重試皆不會扣第二次", (failedKey) => {
   vi.useFakeTimers();
   const { session, reload, stored, blockWritesTo } = startShop();
@@ -95,7 +135,12 @@ test.each([backupKey, primaryKey])("買藥後 %s 寫入失敗，重送與重試�
   session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
     type: "hunt-events",
-    events: [{ type: "pickup", item: { category: "material", ...ore }, position: { x: 0, y: 0 } }],
+    events: [
+      {
+        type: "pickup",
+        drop: { item: { category: "material", ...ore }, position: { x: 0, y: 0 } },
+      },
+    ],
   });
   blockWritesTo();
   vi.advanceTimersByTime(2000);
@@ -125,7 +170,10 @@ test("不成立的確認會保留原收據，之後照最新庫存開新確認�
   session.dispatch({
     type: "hunt-events",
     events: [
-      { type: "pickup", item: { category: "material", ...ratTail }, position: { x: 0, y: 0 } },
+      {
+        type: "pickup",
+        drop: { item: { category: "material", ...ratTail }, position: { x: 0, y: 0 } },
+      },
     ],
   });
   session.dispatch({ type: "return-to-town" });

@@ -1,7 +1,7 @@
 import { startApp } from "../../../src/bootstrap";
 import type { LootRng } from "../../../src/domain/hunt";
 import { mineBlade, ore, oreBeetleCard } from "../../../src/domain/items";
-import { mineBeetle } from "../../../src/domain/mine";
+import { mineBeetle, southBeetlesZoneId } from "../../../src/domain/mine";
 import { GameSession } from "../../../src/session/game-session";
 import { createCharacterSave } from "../../../src/storage/character-save";
 
@@ -14,7 +14,7 @@ function oneEntranceBeetle(): LootRng {
   let selected: number | undefined;
   return {
     roll(monster, item) {
-      if (monster.kind.id === mineBeetle.id && monster.spawnZoneId === "south-beetles") {
+      if (monster.kind.id === mineBeetle.id && monster.spawnZoneId === southBeetlesZoneId) {
         selected ??= monster.id;
         const roll = rolls.get(item.id);
         if (monster.id === selected && roll !== undefined) {

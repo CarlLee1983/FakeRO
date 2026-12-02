@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { type Character, levelCurves } from "../domain/character";
-import { maxRefine } from "../domain/inventory";
+import { refineLevels } from "../domain/inventory";
 import {
   cardCatalog,
+  cardFitsEquipment,
   consumableCatalog,
   type EquipmentSlot,
   equipmentCatalog,
@@ -45,7 +46,7 @@ function stackCounts<KindId extends string>(catalog: readonly { id: KindId }[]) 
 const equipmentInstance = z.strictObject({
   id: equipmentId,
   kindId: equipmentKind,
-  refine: count.max(maxRefine),
+  refine: z.literal(refineLevels),
   sockets: z.array(cardKind.nullable()),
 });
 
@@ -60,7 +61,11 @@ function hasValidSavedEquipment({ inventory, equipped, nextEquipmentId }: Charac
       item.sockets.length !== kind.socketCount ||
       item.sockets.some(
         (cardId) =>
-          cardId !== null && cardCatalog.find(({ id }) => id === cardId)?.slot !== kind.slot,
+          cardId !== null &&
+          !cardFitsEquipment(
+            cardCatalog.find(({ id }) => id === cardId),
+            kind,
+          ),
       )
     ) {
       return false;

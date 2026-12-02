@@ -5,9 +5,9 @@ import { grassRatCard, mineBlade, oldBlade, ore, redPotion } from "../../src/dom
 import type { Point } from "../../src/domain/meadow";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
 import { keyboardMove, type Move, pauseHuntClock } from "./hunt-clock";
-import { readMineScreen } from "./mine-screen";
+import { readHuntScreen } from "./hunt-screen";
 
-const initialSave = {
+export const initialMineSave = {
   schemaVersion: 2,
   baseLevel: 3,
   baseExperience: 0,
@@ -29,7 +29,16 @@ const initialSave = {
 
 let fixtureBundle: Buffer | undefined;
 
-export async function openMineFixture(page: Page, refineRolls?: readonly number[]) {
+export async function openMineFixture(
+  page: Page,
+  {
+    refineRolls,
+    save = initialMineSave,
+  }: {
+    refineRolls?: readonly number[];
+    save?: CharacterSaveV2;
+  } = {},
+) {
   fixtureBundle ??= execFileSync(
     "bun",
     [
@@ -44,7 +53,7 @@ export async function openMineFixture(page: Page, refineRolls?: readonly number[
   );
   await page.addInitScript((save) => {
     if (localStorage.getItem("fakero:save") === null) localStorage.setItem("fakero:save", save);
-  }, JSON.stringify(initialSave));
+  }, JSON.stringify(save));
   await pauseHuntClock(page);
   await page.goto(refineRolls ? `./?refine-rolls=${refineRolls.join(",")}` : "./");
   await page.clock.runFor(100);
@@ -83,13 +92,13 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
   const startedAt = await page.evaluate(() => performance.now());
   await advance(100);
   await expect(entrance).toBeVisible();
-  const initialHealthBar = (await readMineScreen(page)).healthBar;
+  const initialHealthBar = (await readHuntScreen(page)).healthBar;
 
   let dodged = false;
-  let dropSeen = false;
-  let lastFrame: Awaited<ReturnType<typeof readMineScreen>> | undefined;
+  let approachDistance: number | undefined;
+  let lastFrame: Awaited<ReturnType<typeof readHuntScreen>> | undefined;
   for (let step = 0; step < 48 && !(await pickup.isVisible()); step += 1) {
-    const frame = await readMineScreen(page);
+    const frame = await readHuntScreen(page);
     lastFrame = frame;
     const { player, beetles } = frame;
     if (!player) {
@@ -118,7 +127,7 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
       });
       await advance(850);
       expect(frame.healthBar, "前搖時生命條可見").toBeGreaterThan(0);
-      expect((await readMineScreen(page)).healthBar, "側移避開直衝").toBe(frame.healthBar);
+      expect((await readHuntScreen(page)).healthBar, "側移避開直衝").toBe(frame.healthBar);
       dodged = true;
       continue;
     }
@@ -129,10 +138,26 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
       // on the kill frame, then move toward it before advancing the pickup update.
       for (let frame = 0; frame < 3; frame += 1) {
         await advance(15);
-        const { drop } = await readMineScreen(page);
-        if (drop) {
-          dropSeen = true;
-          await move({ x: axis(drop.x - player.x), y: axis(drop.y - player.y), ms: 33 });
+        const before = await readHuntScreen(page);
+        if (before.drop) {
+          expect(await pickup.isVisible(), "看見礦刀掉落時還沒有拾取提示").toBe(false);
+          const from = before.player ?? player;
+          const dx = before.drop.x - from.x;
+          const dy = before.drop.y - from.y;
+          await move({ x: axis(dx), y: axis(dy), ms: 105 });
+          const after = await readHuntScreen(page);
+          if (!before.safe || !after.safe) {
+            throw new Error(`無法從南側入口量測拾取時的位移 ${JSON.stringify({ before, after })}`);
+          }
+          // The camera tracks x through this stretch even if the combat text
+          // covers the sprite. The entrance is a stationary world reference.
+          const movedX = before.safe.x - after.safe.x;
+          const screenY = before.player && after.player ? after.player.y - before.player.y : 0;
+          const beforeTop = before.safe.y - before.safe.h / 2;
+          const afterTop = after.safe.y - after.safe.h / 2;
+          const movedY = screenY + beforeTop - afterTop;
+          approachDistance = Math.max(axis(dx) * movedX, axis(dy) * movedY);
+          expect(approachDistance, "玩家往地面礦刀的方向移動").toBeGreaterThan(4);
           break;
         }
       }
@@ -147,21 +172,22 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
     }
   }
   expect(dodged, `礦甲蟲縮殼並亮出方向後才側移 ${JSON.stringify(lastFrame)}`).toBe(true);
-  expect(dropSeen, "礦刀先顯示為稀有地面掉落").toBe(true);
+  expect(approachDistance, "看見稀有掉落後以原生輸入朝它移動").toBeDefined();
   expect(await pickup.isVisible(), JSON.stringify(lastFrame)).toBe(true);
   await expect(pickup).toHaveText("拾取稀有物品 礦刀");
   const pickedUpAt = await page.evaluate(() => performance.now());
 
   for (let step = 0; step < 16 && !(await entrance.isVisible()); step += 1) {
-    const { safe } = await readMineScreen(page);
+    const { safe } = await readHuntScreen(page);
     // The camera follows the player's x on this route, even when a pickup label covers the sprite.
     const dx = safe ? safe.x - 480 : 0;
     await move({ x: Math.abs(dx) > 60 ? axis(dx) : 0, y: 1, ms: 150 });
   }
   await expect(entrance).toBeVisible();
   const returnedAt = await page.evaluate(() => performance.now());
-  const { healthBar } = await readMineScreen(page);
+  const { healthBar } = await readHuntScreen(page);
   return {
+    approachDistance,
     pickupMs: pickedUpAt - startedAt,
     returnMs: returnedAt - startedAt,
     remainingHealthPercent: Math.round((healthBar / initialHealthBar) * 100),

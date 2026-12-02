@@ -1,12 +1,11 @@
 import { useId, useState } from "preact/hooks";
-import { cardCatalog } from "../domain/items";
 import type { ConfirmationOutcome, GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
 import { TransactionDialog } from "./transaction-dialog";
 
 type WorkbenchDetails = TownDetails["workbench"];
 type Equipment = WorkbenchDetails["equipment"][number];
-type Card = (typeof cardCatalog)[number];
+type Card = Equipment["sockets"][number]["options"][number];
 
 function describeInsertion(outcome: ConfirmationOutcome, cardName: string): string {
   switch (outcome.type) {
@@ -30,13 +29,11 @@ function describeInsertion(outcome: ConfirmationOutcome, cardName: string): stri
 export function InsertCard({
   item,
   equipmentLabel,
-  cards,
   session,
   saveWarning,
 }: {
   item: Equipment;
   equipmentLabel: string;
-  cards: WorkbenchDetails["cards"];
   session: GameSession;
   saveWarning: string | null;
 }) {
@@ -49,16 +46,18 @@ export function InsertCard({
 
   if (item.sockets.length === 0) return <p>這件裝備沒有洞。</p>;
 
-  const compatibleCards = cardCatalog.filter(({ slot }) => slot === item.slot);
   return (
     <>
-      {item.sockets.map((inserted, socketIndex) =>
-        compatibleCards.map((card) => {
-          const reason = inserted
-            ? `這個洞已有${inserted.name}。`
-            : cards.some(({ id }) => id === card.id)
-              ? undefined
-              : `背包沒有${card.name}。`;
+      {item.sockets.map(({ card: inserted, options }, socketIndex) =>
+        options.map((card) => {
+          const reason =
+            card.issue === "wrong-slot"
+              ? `${card.name}只能插在${card.slotName}上。`
+              : card.issue === "occupied"
+                ? `這個洞已有${inserted?.name}。`
+                : card.issue === "missing"
+                  ? `背包沒有${card.name}。`
+                  : undefined;
           const reasonId = `${actionId}-${socketIndex}-${card.id}`;
           return (
             <div class="workbench-actions" key={reasonId}>

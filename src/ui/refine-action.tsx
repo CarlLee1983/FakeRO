@@ -1,5 +1,4 @@
 import { useState } from "preact/hooks";
-import { refinementSteps } from "../domain/town-transaction";
 import type { ConfirmationOutcome, GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
 import { TransactionDialog } from "./transaction-dialog";
@@ -35,7 +34,7 @@ export function RefineAction({
   saveWarning: string | null;
 }) {
   const [pending, setPending] = useState<{ item: Equipment; trigger: HTMLButtonElement }>();
-  const step = pending && refinementSteps[pending.item.refine];
+  const step = pending?.item.refinement;
   return (
     <>
       <button
@@ -71,7 +70,8 @@ export function RefineAction({
               </p>
               <p>
                 未升階時保留同一件裝備、+{pending.item.refine} 精煉和原有洞內卡片 （
-                {pending.item.sockets.map((card) => card?.name ?? "空洞").join("、") || "無洞"}）。
+                {pending.item.sockets.map(({ card }) => card?.name ?? "空洞").join("、") || "無洞"}
+                ）。
               </p>
             </>
           ) : (

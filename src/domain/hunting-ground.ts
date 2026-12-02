@@ -26,6 +26,13 @@ export interface HuntGround {
   readonly respawn: { readonly delayMs: number; readonly clearance: number };
 }
 
+export const standardHuntRules = {
+  playerMovementSpeed: 220,
+  pickupRadius: 64,
+  pursuitLeashDistance: 480,
+  respawn: { delayMs: 10_000, clearance: 200 },
+} as const;
+
 export function isInside({ x, y }: Point, area: Rectangle): boolean {
   return x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height;
 }

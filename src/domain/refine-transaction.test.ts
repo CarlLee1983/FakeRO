@@ -1,9 +1,10 @@
 import { expect, test, vi } from "vitest";
 import { changeEquipment, createCharacter, withCharacterStats } from "./character";
+import type { RefineLevel } from "./inventory";
 import { grassRatCard, leatherArmor, mineBlade, ore } from "./items";
 import { settleTownTransaction } from "./town-transaction";
 
-function withMineBlade(refine = 1, money = 25, ores = 4) {
+function withMineBlade(refine: RefineLevel = 1, money = 25, ores = 4) {
   const character = createCharacter();
   return withCharacterStats({
     ...character,
@@ -85,7 +86,7 @@ test.each([
     from: 1,
     outcome: { type: "refine-quote-changed" },
   },
-])("$scenario 時保留原狀且不擲骰", ({ character, equipmentId, from, outcome }) => {
+] as const)("$scenario 時保留原狀且不擲骰", ({ character, equipmentId, from, outcome }) => {
   const next = vi.fn(() => 0);
   const settlement = settleTownTransaction(
     character,
