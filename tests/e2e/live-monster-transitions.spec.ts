@@ -1,0 +1,300 @@
+import { expect, type Page, test } from "@playwright/test";
+import { leatherArmor, oreBeetleCard, redPotion, tideBlade } from "../../src/domain/items";
+import type { MonsterDefinition, Point } from "../../src/domain/meadow";
+import { abandonedMine, mineBeetle } from "../../src/domain/mine";
+import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import { sunkenTemple, templeGatekeeper, templePriest, tideGuard } from "../../src/domain/temple";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { type Leg, pauseHuntClock } from "./hunt-clock";
+import { readHuntProbe } from "./hunt-probe";
+import { expectLiveMonster } from "./live-monster";
+import { seedTempleWandering, templeTouchControls } from "./temple-playthrough";
+
+const save = {
+  schemaVersion: 2,
+  baseLevel: 5,
+  baseExperience: 0,
+  jobLevel: 4,
+  jobExperience: 0,
+  money: 0,
+  equipped: { weapon: 1, armor: 2 },
+  nextEquipmentId: 3,
+  inventory: {
+    materials: {},
+    consumables: { [redPotion.id]: 10 },
+    cards: {},
+    equipment: [
+      { id: 1, kindId: tideBlade.id, refine: 3, sockets: [null] },
+      { id: 2, kindId: leatherArmor.id, refine: 3, sockets: [oreBeetleCard.id] },
+    ],
+  },
+} satisfies CharacterSaveV2;
+
+const scenarios = [
+  { ground: abandonedMine, kind: mineBeetle, home: { x: 800, y: 850 }, approach: [] },
+  { ground: sunkenTemple, kind: tideGuard, home: { x: 800, y: 860 }, approach: [] },
+  {
+    ground: sunkenTemple,
+    kind: templePriest,
+    home: { x: 360, y: 860 },
+    approach: [
+      { x: 660, y: 1080 },
+      { x: 365, y: 1080 },
+    ],
+  },
+  {
+    ground: sunkenTemple,
+    kind: templeGatekeeper,
+    home: { x: 800, y: 230 },
+    approach: [935, 745, 555, 345].map((y) => ({ x: 800, y })),
+  },
+];
+
+type Snapshot = Awaited<ReturnType<typeof readHuntProbe>>;
+type Monster = Snapshot["monsters"][number];
+
+function displacement(from: Point, to: Point): Point {
+  return { x: to.x - from.x, y: to.y - from.y };
+}
+
+function facing({ x, y }: Point) {
+  return Math.abs(x) > Math.abs(y) ? (x > 0 ? "east" : "west") : y > 0 ? "south" : "north";
+}
+
+function distance(a: Point, b: Point) {
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+function steer(a: Point, b: Point): Leg {
+  const { x, y } = displacement(a, b);
+  const axis = (delta: number) => (delta < -4 ? -1 : delta > 4 ? 1 : 0);
+  return { x: axis(x), y: axis(y), ms: Math.min(120, (Math.hypot(x, y) / 220) * 1000) };
+}
+
+function visible({ onScreen, canvas }: Monster) {
+  return onScreen && canvas.x > 95 && canvas.x < 865 && canvas.y > 120 && canvas.y < 430;
+}
+
+async function observePoses(page: Page, kind: MonsterDefinition, home: Point) {
+  const initial = await readHuntProbe(page);
+  const [subject] = initial.monsters
+    .filter((monster) => monster.kind === kind.id)
+    .sort((left, right) => distance(home, left.world) - distance(home, right.world));
+  if (!subject) throw new Error(`找不到 ${kind.name}`);
+
+  const states = new Set<string>();
+  expect(subject.animation).toEqual({ key: "idle", frame: 0 });
+  states.add("idle");
+  let previous = subject;
+  let lastWindup: Monster["windup"] = null;
+  let fallen: { monster: Monster; timeMs: number } | undefined;
+  const last = (frame: Snapshot) => {
+    const monster = frame.monsters.find(({ id }) => id === subject.id);
+    if (!monster) throw new Error(`找不到 ${kind.name} #${subject.id}`);
+    return monster;
+  };
+
+  async function observe() {
+    const frame = await readHuntProbe(page);
+    const monster = last(frame);
+    const delta = displacement(previous.world, monster.world);
+    const stableDirection =
+      Math.hypot(delta.x, delta.y) > 0.4 && Math.abs(Math.abs(delta.x) - Math.abs(delta.y)) > 0.2;
+    const sample = visible(monster) && !monster.flashing;
+    const { animation, windup } = monster;
+    if (windup) lastWindup = windup;
+    if (
+      sample &&
+      animation.key === "idle" &&
+      previous.animation.key === "idle" &&
+      Math.hypot(delta.x, delta.y) < 0.01 &&
+      !states.has("idle-pixels")
+    ) {
+      await expectLiveMonster(page, monster);
+      states.add("idle-pixels");
+    }
+    if (
+      sample &&
+      stableDirection &&
+      animation.key === "move" &&
+      previous.animation.key === "move" &&
+      !states.has("move")
+    ) {
+      expect(monster.facing, "移動朝向隨同一隻魔物的世界座標位移").toBe(facing(delta));
+      await expectLiveMonster(page, monster);
+      states.add("move");
+    }
+    if (windup && !states.has("windup")) {
+      const pattern = kind.attackPattern.type;
+      expect(windup.kind).toBe(pattern);
+      expect(monster.facing, "前搖朝向鎖定目標").toBe(facing(windup.facing));
+      expect(animation).toEqual({ key: "attack", frame: 0 });
+      states.add("windup");
+    }
+    if (
+      sample &&
+      !windup &&
+      lastWindup &&
+      animation.key === "attack" &&
+      animation.frame === 1 &&
+      !states.has("attack")
+    ) {
+      expect(monster.facing, "出手仍朝向前搖鎖定的方向").toBe(facing(lastWindup.facing));
+      await expectLiveMonster(page, monster);
+      states.add("attack");
+    }
+    if (animation.key === "death") {
+      expect(monster.facing).toBe(fallen?.monster.facing ?? previous.facing);
+      fallen ??= { monster, timeMs: frame.timeMs };
+      expect(monster.world).toEqual(fallen.monster.world);
+      expect(windup).toBeNull();
+      states.add(`death-${animation.frame}`);
+      // The boss's defeat notice draws across its sprite while rising.
+      const noticeCleared = kind !== templeGatekeeper || frame.timeMs - fallen.timeMs > 1800;
+      if (sample && animation.frame === 2 && noticeCleared && !states.has("fallen")) {
+        await expectLiveMonster(page, monster);
+        states.add("fallen");
+      }
+    }
+    previous = monster;
+    return { frame, monster };
+  }
+
+  return { states, observe };
+}
+
+for (const { viewport, mobile } of [
+  { viewport: { width: 960, height: 540 }, mobile: false },
+  { viewport: { width: 844, height: 390 }, mobile: true },
+]) {
+  test.describe(mobile ? "橫向觸控" : "桌面", () => {
+    test.use({ viewport, isMobile: mobile, hasTouch: mobile, locale: "zh-TW" });
+
+    for (const { ground, kind, home, approach } of scenarios) {
+      test(`${kind.name}在實際狩獵中待機、移動、出手與倒下`, async ({ page, context }) => {
+        test.setTimeout(60_000);
+        await pauseHuntClock(page);
+        await seedTempleWandering(page);
+        await page.addInitScript((character) => {
+          window.localStorage.setItem("fakero:save", JSON.stringify(character));
+        }, save);
+        await page.goto("./?e2e");
+        await page.clock.runFor(500);
+        const depart = page.getByRole("button", { name: `出發前往${ground.name}`, exact: true });
+        if (mobile) await depart.tap();
+        else await depart.click();
+        await page.clock.runFor(100);
+
+        const controls = mobile ? await templeTouchControls(page, context) : undefined;
+        const { states, observe } = await observePoses(page, kind, home);
+        let current = await observe();
+        const tick = async (ms: number) => {
+          for (let left = ms; left > 0; left -= 32) {
+            await page.clock.runFor(Math.min(32, left));
+            current = await observe();
+          }
+        };
+
+        if (kind !== templeGatekeeper && kind !== templePriest) await tick(3600);
+        for (const [index, point] of approach.entries()) {
+          const player = current.frame.player.world;
+          if (controls) {
+            const leg = steer(player, point);
+            await controls.move({ ...leg, ms: Math.round((distance(player, point) / 220) * 1000) });
+            current = await observe();
+          } else {
+            await clickWorldPoint(page, ground, player, point);
+            await tick(Math.ceil((distance(player, point) / 220) * 1000) + 50);
+          }
+          if (kind === templePriest && index === 0) await tick(3800);
+        }
+
+        let sidestepped = false;
+        let locked = false;
+        let usedSpin = false;
+        let clearedCorpse = false;
+        for (let step = 0; step < 410 && !states.has("fallen"); step += 1) {
+          const {
+            frame: { player, healthRatio },
+            monster,
+          } = current;
+          if (monster.animation.key === "death") {
+            // Step beside the fallen sprite so the hero cannot cover its final cel.
+            if (!clearedCorpse) {
+              clearedCorpse = true;
+              const x = player.world.x >= monster.world.x ? 1 : -1;
+              if (controls) await controls.move({ x, y: 0, ms: 95 });
+              else
+                await clickWorldPoint(page, ground, player.world, {
+                  x: player.world.x + x * 65,
+                  y: player.world.y,
+                });
+            }
+            await tick(32);
+          } else if (healthRatio < 0.55) {
+            if (controls) await controls.potion();
+            else await page.keyboard.press("F2");
+            await tick(32);
+          } else if (
+            !sidestepped &&
+            ((kind === tideGuard && monster.injured) ||
+              (kind === mineBeetle && monster.windup?.kind === "charge"))
+          ) {
+            sidestepped = true;
+            locked = false;
+            if (controls) await controls.move({ x: 1, y: 0, ms: 325 });
+            else
+              await clickWorldPoint(page, ground, player.world, {
+                x: player.world.x + 72,
+                y: player.world.y,
+              });
+            await tick(controls ? 32 : 360);
+          } else if (
+            kind === templeGatekeeper &&
+            states.has("attack") &&
+            !usedSpin &&
+            distance(player.world, monster.world) < 65
+          ) {
+            usedSpin = true;
+            if (controls) await controls.spin();
+            else await page.keyboard.press("F1");
+            await tick(32);
+          } else if (!states.has("attack") && monster.injured) {
+            // Give the enemy time to complete its first attack before finishing the kill.
+            if (locked && !controls) {
+              await clickWorldPoint(page, ground, player.world, player.world);
+              locked = false;
+            }
+            await tick(32);
+          } else if (controls && distance(player.world, monster.world) > 44) {
+            await controls.move(steer(player.world, monster.world));
+            current = await observe();
+          } else if (controls) {
+            await controls.attack(32);
+            current = await observe();
+          } else {
+            if (!locked) {
+              await clickCanvas(page, monster.canvas);
+              locked = true;
+            }
+            await tick(32);
+          }
+        }
+        expect(
+          [...states].sort(),
+          JSON.stringify({ player: current.frame.player.world, monster: current.monster }),
+        ).toEqual([
+          "attack",
+          "death-0",
+          "death-1",
+          "death-2",
+          "fallen",
+          "idle",
+          "idle-pixels",
+          "move",
+          "windup",
+        ]);
+      });
+    }
+  });
+}
