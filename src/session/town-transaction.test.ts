@@ -6,12 +6,12 @@ import { meadow } from "../domain/meadow";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
 
-const buy = { type: "buy-red-potion" } as const;
-const sellOre = { type: "sell-item", itemId: ore.id } as const;
+const buy = { type: "buy-red-potion", quantity: 1 } as const;
+const sellOre = { type: "sell-item", itemId: ore.id, quantity: 1 } as const;
 const primaryKey = "fakero:save";
 const backupKey = "fakero:save-backup";
 
-function startShop() {
+function startShop({ money = 10, oreCount = 1 } = {}) {
   const stored = new Map<string, string>();
   let blockedKey: string | undefined;
   let beforeWrite: (() => void) | undefined;
@@ -26,8 +26,8 @@ function startShop() {
   const fresh = createCharacter();
   saves.write({
     ...fresh,
-    money: 10,
-    inventory: { ...fresh.inventory, materials: { [ore.id]: 1 } },
+    money,
+    inventory: { ...fresh.inventory, materials: { [ore.id]: oreCount } },
   });
   return {
     session: new GameSession(saves),
@@ -56,6 +56,23 @@ test("買紅藥整筆立即存檔，重新開啟有第 4 瓶和扣完的金錢",
   expect(persisted.money).toBe(5);
   expect(countPotion(persisted.inventory)).toBe(4);
   expect(session.getSnapshot().character).toEqual(persisted);
+});
+
+test("重送同一筆賣兩個礦石的確認後，只成交並存檔一次", () => {
+  const { session, reload, stored } = startShop({ money: 25, oreCount: 4 });
+  const id = Symbol();
+  const transaction = { ...sellOre, quantity: 2 };
+  const initialSave = stored.get(primaryKey);
+
+  const receipt = session.confirmTransaction(id, transaction);
+  expect(session.confirmTransaction(id, transaction)).toBe(receipt);
+
+  expect(receipt).toEqual({ type: "sold-material" });
+  const persisted = reload();
+  expect(persisted.money).toBe(35);
+  expect(persisted.inventory.materials[ore.id]).toBe(2);
+  expect(session.getSnapshot().character).toEqual(persisted);
+  expect(stored.get(backupKey)).toBe(initialSave);
 });
 
 test("訂閱通知期間重送 A 或成交 B 後再重送 A，仍取回 A 原收據", () => {
@@ -159,7 +176,7 @@ test("不成立的確認會保留原收據，之後照最新庫存開新確認�
   const previous = session.getSnapshot().character;
   const initial = new Map(stored);
   const id = Symbol();
-  const sellRatTail = { type: "sell-item", itemId: ratTail.id } as const;
+  const sellRatTail = { type: "sell-item", itemId: ratTail.id, quantity: 1 } as const;
   const missing = session.confirmTransaction(id, sellRatTail);
 
   expect(missing).toEqual({ type: "missing-material" });

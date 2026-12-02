@@ -24,7 +24,12 @@ import {
   redPotion,
 } from "../domain/items";
 import type { Id } from "../domain/meadow";
-import { refinementStepFor, unsocketCardFee } from "../domain/town-transaction";
+import {
+  maxRedPotionPurchase,
+  refinementStepFor,
+  shopTotal,
+  unsocketCardFee,
+} from "../domain/town-transaction";
 
 const equipmentSlotNames = { weapon: "武器", armor: "防具" } as const;
 
@@ -103,6 +108,7 @@ function workbenchDetails(character: Character) {
 }
 
 export function townDetails(character: Character) {
+  const potions = countPotion(character.inventory);
   return {
     base: {
       level: character.baseLevel,
@@ -118,14 +124,20 @@ export function townDetails(character: Character) {
     attack: character.attack,
     defense: character.defense,
     money: character.money,
-    potions: countPotion(character.inventory),
+    potions,
     workbench: workbenchDetails(character),
-    redPotion: { name: redPotion.name, purchasePrice: redPotion.purchasePrice },
+    redPotion: {
+      name: redPotion.name,
+      purchasePrice: redPotion.purchasePrice,
+      purchaseMaximum: maxRedPotionPurchase(character.money, potions),
+      totalFor: (quantity: number) => shopTotal(redPotion.purchasePrice, quantity),
+    },
     materials: materialCatalog.map(({ id, name, salePrice }) => ({
       id,
       name,
       salePrice,
       count: character.inventory.materials[id] ?? 0,
+      totalFor: (quantity: number) => shopTotal(salePrice, quantity),
     })),
   };
 }

@@ -41,6 +41,13 @@
 
 流程依據見 [裝備與存檔 v2](https://github.com/CarlLee1983/FakeRO/issues/15#issuecomment-7328304148)、[鐵匠交易](https://github.com/CarlLee1983/FakeRO/issues/18#issuecomment-7328586975)、[裝備工作桌](https://github.com/CarlLee1983/FakeRO/issues/19#issuecomment-7329196820)及[廢棄礦坑](https://github.com/CarlLee1983/FakeRO/issues/20#issuecomment-7328903855)。
 
+## 商店批量交易
+
+另從共同起點開一份存檔，進入裝備工作桌的商店。桌面用 Tab 移焦、Enter 操作，手機橫向直接點選。買紅藥和賣素材都預設 1，可用「−」「+」「最大」調整數量。一次確認就結算並儲存整筆交易。[批量交易規格 #39](https://github.com/CarlLee1983/FakeRO/issues/39)
+
+1. 選「賣礦石」再選「最大」。核對「賣出 4 個礦石，獲得 20 金，剩下 0 個。」確認後按「完成」，檢查餘額為 45 金。礦石售罄後，「賣礦石」按鈕隨清單項目消失，此時焦點回到「商店」標題。
+2. 選「買紅藥」，用「+」加到 2 瓶。核對總價 10 金後確認。按「完成」回到買紅藥按鈕，重新整理後應有 35 金、5 瓶紅藥。
+
 ## 實測紀錄
 
 執行 `bun run build` 後，用 `bun run test:e2e -- mine-loot.spec.ts` 驗證兩條路線。手機採 Playwright 的 iPhone 13 橫向尺寸與 Chromium 原生觸控事件。狩獵時鐘按遊戲幀推進並取樣畫面。兩端看見礦甲蟲縮殼及方向提示、側移後生命條維持原長、地上出現礦刀後，以鍵盤或搖桿朝標記移動，再看見稀有拾取提示。舊刀 #1 穿戴到確認換裝為止。桌面回城後立即確認 v2 存檔已記錄 28 金、5 礦石、擊殺經驗及兩把各有一個空洞的 +0 礦刀。接著維持同一頁完成加工。
