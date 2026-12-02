@@ -173,7 +173,7 @@ for (const { name, viewport, hasTouch } of [
               .filter(({ id, animation }) => id !== visibleMonster.id && animation.key !== "death")
               .map(distanceTo);
             expect(distanceToTarget, "礦甲蟲在普攻範圍內").toBeLessThan(basicAttack.range);
-            expect(distanceToTarget + 6, "普攻目標比其他魔物至少近 6 px").toBeLessThan(
+            expect(distanceToTarget + 6, "普攻目標比其他怪物至少近 6 px").toBeLessThan(
               Math.min(...otherDistances),
             );
             await page.getByRole("button", { name: "普攻", exact: true }).tap();
