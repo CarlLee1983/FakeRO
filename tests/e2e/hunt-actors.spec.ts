@@ -33,6 +33,68 @@ for (const { name, viewport, hasTouch } of [
   test.describe(name, () => {
     test.use({ viewport, hasTouch });
 
+    if (hasTouch) {
+      test("角色在物理步進之間持續播放行走動畫，撞邊界後待機", async ({ page, context }) => {
+        await pauseHuntClock(page);
+        await page.goto("./?e2e");
+        await page.clock.runFor(100);
+        await page.getByRole("button", { name: "出發前往風車草原" }).tap();
+        await page.clock.runFor(100);
+
+        // 8 ms render frames exercise the gaps between Arcade's fixed 60 Hz physics steps.
+        await page.evaluate(() => {
+          window.requestAnimationFrame = (callback) =>
+            window.setTimeout(() => callback(performance.now()), 8);
+          window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+        });
+        const stick = page.getByRole("button", { name: "移動搖桿" });
+        const touch = await context.newCDPSession(page);
+        const box = await stick.boundingBox();
+        if (!box) throw new Error("找不到觸控搖桿");
+        const thumb = {
+          x: box.x + box.width / 2,
+          y: box.y + box.height / 2,
+          id: 1,
+        };
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [thumb] });
+
+        const { player: start } = await readHuntProbe(page);
+        const steer = stickMove(page, touch, thumb, await stickRadius(stick));
+        await steer({ x: -1, y: 0, ms: 64 });
+        let previous = await readHuntProbe(page);
+        expect(previous.player.world.x).toBeLessThan(start.world.x);
+
+        const walkCels = new Set<number>();
+        let framesWithoutDisplacement = 0;
+        for (let frame = 0; frame < 24; frame += 1) {
+          await page.clock.runFor(8);
+          const current = await readHuntProbe(page);
+          expect(current.timeMs).toBeGreaterThan(previous.timeMs);
+          expect(
+            current.player.animation.key,
+            JSON.stringify({ previous: previous.player, current: current.player }),
+          ).toBe("move");
+          expect(current.player.facing).toBe("west");
+          expect(current.player.world.x).toBeLessThanOrEqual(previous.player.world.x);
+          if (current.player.world.x === previous.player.world.x) framesWithoutDisplacement += 1;
+          walkCels.add(current.player.animation.frame);
+          previous = current;
+        }
+        expect(previous.player.world.x).toBeLessThan(start.world.x - 32);
+        expect(framesWithoutDisplacement).toBeGreaterThan(0);
+        expect(walkCels.size).toBeGreaterThan(1);
+
+        await page.clock.runFor(960);
+        const blocked = (await readHuntProbe(page)).player;
+        expect(blocked.world.x).toBeCloseTo(13, 1);
+        await page.clock.runFor(64);
+        const stopped = (await readHuntProbe(page)).player;
+        expect(stopped.world).toEqual(blocked.world);
+        expect(stopped.animation.key).toBe("idle");
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      });
+    }
+
     test("角色八向行走，草鼠四向移動，畫面與探針觀察同一場狩獵", async ({
       page,
       context,

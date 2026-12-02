@@ -120,7 +120,7 @@ async function observePoses(page: Page, kind: MonsterDefinition, home: Point) {
       previous.animation.key === "move" &&
       !states.has("move")
     ) {
-      expect(monster.facing, "移動朝向隨同一隻魔物的世界座標位移").toBe(facing(delta));
+      expect(monster.facing, "移動朝向隨同一隻怪物的世界座標位移").toBe(facing(delta));
       await expectLiveMonster(page, monster);
       states.add("move");
     }

@@ -51,6 +51,7 @@ export class HuntActor {
   readonly sprite: Phaser.GameObjects.Sprite;
   private readonly shadow: Phaser.GameObjects.Ellipse;
   private readonly hero: boolean;
+  private movement: Point = { x: 0, y: 0 };
   private facing: Facing = "south";
   private key: AnimationKey = "idle";
   private stateSince = 0;
@@ -143,8 +144,9 @@ export class HuntActor {
     this.update(now);
   }
 
-  update(now: number, moving: Point = { x: 0, y: 0 }, holdAttack = false): void {
-    const walking = Math.abs(moving.x) > 1e-6 || Math.abs(moving.y) > 1e-6;
+  update(now: number, movement = this.movement, holdAttack = false): void {
+    this.movement = movement;
+    const walking = Math.abs(movement.x) > 1e-6 || Math.abs(movement.y) > 1e-6;
     // A later windup must preserve contacts already queued for the next rendered frames.
     while ((this.pendingContacts[0] ?? Infinity) <= now) {
       this.pendingContacts.shift();
@@ -164,7 +166,7 @@ export class HuntActor {
       this.key = key;
       this.stateSince = now;
     }
-    if (key === "move") this.face(moving);
+    if (key === "move") this.face(movement);
 
     const elapsed = now - this.stateSince;
     const index =

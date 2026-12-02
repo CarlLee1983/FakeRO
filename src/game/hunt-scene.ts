@@ -398,7 +398,9 @@ export class HuntScene extends Phaser.Scene {
       return;
     }
 
-    const movement = this.playerActor.syncAnchor(this.player.body.center);
+    // A render can fall between Arcade's fixed steps. Only a step can measure a stop.
+    const stepped = this.physics.world.stepsLastFrame > 0;
+    const movement = stepped ? this.playerActor.syncAnchor(this.player.body.center) : undefined;
     this.playerActor.update(this.presentationTimeMs, movement);
     this.monsterTelegraphs.clear();
     this.drawDrops(hunt.groundDrops);
@@ -411,8 +413,8 @@ export class HuntScene extends Phaser.Scene {
       const body = this.monsterBodies.get(monster.id);
       const actor = this.monsterActors.get(monster.id);
       if (!body || !actor) continue;
-      const displacement = body.active ? actor.syncAnchor(body.body.center) : undefined;
-      actor.update(this.presentationTimeMs, displacement, monster.dash?.phase === "dashing");
+      const movement = stepped && body.active ? actor.syncAnchor(body.body.center) : undefined;
+      actor.update(this.presentationTimeMs, movement, monster.dash?.phase === "dashing");
       if (body.active) {
         const { attackPattern } = monster.kind;
         const { aimedAttack } = monster;
