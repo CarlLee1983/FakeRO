@@ -151,8 +151,10 @@ export async function huntMineBeetle(page: Page, controls = mineKeyboard(page)) 
           }
           // The camera tracks x through this stretch even if the combat text
           // covers the sprite. The entrance is a stationary world reference.
+          // y is read from the sprite; when damage text hides it on the kill
+          // frame, `from` holds its position from before the attack.
           const movedX = before.safe.x - after.safe.x;
-          const screenY = before.player && after.player ? after.player.y - before.player.y : 0;
+          const screenY = after.player ? after.player.y - from.y : 0;
           const beforeTop = before.safe.y - before.safe.h / 2;
           const afterTop = after.safe.y - after.safe.h / 2;
           const movedY = screenY + beforeTop - afterTop;
