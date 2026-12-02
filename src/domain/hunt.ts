@@ -126,7 +126,7 @@ export type HuntEvent =
   | { readonly type: "player-death" }
   | { readonly type: "potion-used" }
   | { readonly type: "swing"; readonly facing: Point }
-  | { readonly type: "spin" }
+  | { readonly type: "spin"; readonly radius: number }
   | { readonly type: "hit"; readonly target: number; readonly damage: number }
   | {
       readonly type: "kill";
@@ -443,7 +443,11 @@ function advancePlayerAttacks(
   }
 
   if (intent.spinAttack && spinCooldownMs === 0 && energy >= spinAttack.energyCost) {
-    events.push({ type: "spin" });
+    const radius = equippedCardEffects(character, "weapon").reduce<number>(
+      (total, effect) => total + (effect.type === "spin-radius" ? effect.amount : 0),
+      spinAttack.radius,
+    );
+    events.push({ type: "spin", radius });
     state = {
       ...state,
       spinCooldownMs: spinAttack.cooldownMs,
@@ -455,7 +459,7 @@ function advancePlayerAttacks(
       const position = positions.monsters[monster.id];
       return monster.health > 0 &&
         position &&
-        distanceSquared(position, positions.player) <= spinAttack.radius ** 2
+        distanceSquared(position, positions.player) <= radius ** 2
         ? hit(monster, position, multiplier)
         : monster;
     });

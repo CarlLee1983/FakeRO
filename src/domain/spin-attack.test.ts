@@ -39,7 +39,7 @@ test("能量從 30 開始，迴旋斬扣 8 並冷卻 3 秒，能量每秒回 1",
   expect(initial.energy).toBe(30);
 
   const first = advanceHunt(initial, 0, frame, noDrop);
-  expect(first.events).toEqual([{ type: "spin" }]);
+  expect(first.events).toEqual([{ type: "spin", radius: 80 }]);
   expect(first.state.energy).toBe(22);
   expect(first.state.spinCooldownMs).toBe(3000);
 
@@ -49,7 +49,7 @@ test("能量從 30 開始，迴旋斬扣 8 並冷卻 3 秒，能量每秒回 1",
   expect(cooling.state.spinCooldownMs).toBe(1);
 
   const ready = advanceHunt(cooling.state, 1, frame, noDrop);
-  expect(ready.events).toEqual([{ type: "spin" }]);
+  expect(ready.events).toEqual([{ type: "spin", radius: 80 }]);
   expect(ready.state.energy).toBeCloseTo(17);
 });
 
@@ -72,7 +72,7 @@ test("能量不足時無法施放，能量回復至 8 時可以再施放，能�
   expect(insufficient.state.spinCooldownMs).toBe(0);
 
   const enough = advanceHunt(insufficient.state, 3000, frame, noDrop);
-  expect(enough.events).toEqual([{ type: "spin" }]);
+  expect(enough.events).toEqual([{ type: "spin", radius: 80 }]);
   expect(enough.state.energy).toBe(0);
 
   const full = advanceHunt(enough.state, 60_000, { ...frame, intent: {} }, noDrop);
