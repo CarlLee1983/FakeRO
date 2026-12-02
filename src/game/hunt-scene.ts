@@ -114,6 +114,7 @@ export class HuntScene extends Phaser.Scene {
       this.clearControls();
       this.hunt = null;
       this.monsterBodies.clear();
+      this.dropLabels.clear();
     });
     // Accept input when the native event arrives. Phaser's queue can replay
     // events received while paused when the first key is released on resume.
@@ -138,7 +139,6 @@ export class HuntScene extends Phaser.Scene {
     });
 
     this.drops = this.add.graphics();
-    this.dropLabels.clear();
     this.monsterTelegraphs = this.add.graphics().setDepth(1);
     this.monsterHealth = this.add.graphics().setDepth(2);
     this.swing = this.add.graphics().setDepth(2);

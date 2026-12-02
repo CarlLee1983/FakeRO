@@ -281,6 +281,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   const picked = advance(session, outside, 1236, 405);
   expect(picked.groundDrops).toEqual([]);
   expect(session.getSnapshot().character.nextEquipmentId).toBe(5);
+  expect(session.getSnapshot().rarePickups).toEqual(["短刀"]);
   const oneShortBlade = { id: 4, kindId: shortBlade.id, refine: 0, sockets: [] };
   expect(session.getSnapshot().character.inventory.equipment).toEqual([
     ...equipment,
@@ -307,7 +308,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   session.dispatch({ type: "hunt-events", events: unpicked.events });
   expect(unpicked.state.groundDrops).toHaveLength(2);
   session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }] });
-  expect(session.getSnapshot().map).toBe("town");
+  expect(session.getSnapshot()).toMatchObject({ map: "town", rarePickups: [] });
 
   const reloaded = new GameSession(saves);
   expect(reloaded.getSnapshot()).toMatchObject({

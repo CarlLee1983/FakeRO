@@ -24,7 +24,7 @@ const save = {
 } satisfies CharacterSaveV2;
 
 test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發號", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await pauseHuntClock(page);
   // Reproduce drops without installing a production test hook.
   await page.addInitScript(() => {
@@ -58,20 +58,32 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
 
   await expect(meadow.getByText("鼠尾、草鼠卡、蜂針、短刀")).toBeVisible();
   await huntBee();
-  // The second bee remains alive. Leave it in range until combat returns the character to town.
-  await move({ x: 1, y: 0, ms: 1450 });
-  await move({ x: 0, y: -1, ms: 1850 });
-  await page.clock.runFor(43_000);
-  await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
+  await test.step("回城後到礦坑，讓入口外的兩隻礦甲蟲擊倒角色", async () => {
+    await move({ x: -1, y: 0, ms: 4060 });
+    await move({ x: 0, y: -1, ms: 1450 });
+    await page.getByRole("button", { name: "返回城鎮" }).click();
+    await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
+    await page.clock.runFor(100);
+    await move({ x: 0, y: -1, ms: 1050 });
+    await page.keyboard.press("q");
+    const town = page.getByRole("heading", { name: "風車鎮" });
+    for (let tick = 0; tick < 4 && !(await town.isVisible()); tick += 1) {
+      await page.clock.runFor(6000);
+    }
+    await expect(town).toBeVisible();
+  });
   await page.reload();
 
   async function expectBag(blades: string[]) {
     await page.getByRole("button", { name: "裝備工作桌" }).click();
     const worn = page.getByRole("region", { name: "+2 礦刀 #2" });
-    await expect(worn.getByText("草鼠卡")).toBeVisible();
+    await expect(worn.getByRole("region", { name: "目前穿戴" }).getByText("草鼠卡")).toBeVisible();
     await page.getByRole("button", { name: "+0 礦刀 #3", exact: true }).click();
     const spare = page.getByRole("region", { name: "+0 礦刀 #3" });
-    await expect(spare.getByText("空洞")).toBeVisible();
+    await expect(spare.getByRole("region", { name: "換穿後" }).getByText("空洞")).toBeVisible();
+    await page.getByRole("button", { name: blades[0], exact: true }).click();
+    const picked = page.getByRole("region", { name: blades[0] });
+    await expect(picked.getByRole("region", { name: "換穿後" }).getByText("無洞")).toBeVisible();
     await page.getByRole("button", { name: "背包", exact: true }).click();
     await expect(page.getByRole("list", { name: "裝備" }).getByRole("listitem")).toHaveText([
       "+2 礦刀 #2 穿戴中",
