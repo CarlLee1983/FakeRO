@@ -1,5 +1,10 @@
 import Phaser from "phaser";
-import { assetTimeoutMs, runtimeAssetsManifest } from "./runtime-assets";
+import {
+  assetManifestFingerprint,
+  assetManifestMeta,
+  assetTimeoutMs,
+  runtimeAssetsManifest,
+} from "./runtime-assets";
 
 export type AssetLoadStatus =
   | { readonly type: "loading"; readonly progress?: number }
@@ -37,7 +42,14 @@ export class AssetLoadingScene extends Phaser.Scene {
     try {
       const response = await fetch(url("runtime-assets.json"), { signal });
       if (!response.ok) throw new Error("無法取得素材清單");
-      const { atlases, images, sounds } = runtimeAssetsManifest.parse(await response.json());
+      const manifest = runtimeAssetsManifest.parse(await response.json());
+      const expected = document.querySelector<HTMLMetaElement>(
+        `meta[name="${assetManifestMeta}"]`,
+      )?.content;
+      if (expected !== undefined && expected !== assetManifestFingerprint(manifest)) {
+        throw new Error("素材清單與頁面版本不符");
+      }
+      const { atlases, images, sounds } = manifest;
       if (signal.aborted) return;
 
       this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, fail);

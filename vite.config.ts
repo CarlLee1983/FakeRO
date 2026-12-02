@@ -1,7 +1,11 @@
 import { globSync, readFileSync } from "node:fs";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
-import { runtimeAssetsManifest } from "./src/game/runtime-assets";
+import {
+  assetManifestFingerprint,
+  assetManifestMeta,
+  runtimeAssetsManifest,
+} from "./src/game/runtime-assets";
 
 const runtimeManifest = "runtime-assets.json";
 
@@ -34,6 +38,14 @@ function runtimeAssets(base: string): Plugin {
 
   return {
     name: "fakero-runtime-assets",
+    transformIndexHtml() {
+      return [
+        {
+          tag: "meta",
+          attrs: { name: assetManifestMeta, content: assetManifestFingerprint(manifest()) },
+        },
+      ];
+    },
     configureServer(server) {
       server.middlewares.use(`${base}${runtimeManifest}`, (_request, response) => {
         response.setHeader("Content-Type", "application/json");

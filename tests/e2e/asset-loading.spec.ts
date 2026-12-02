@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { pauseHuntClock } from "./hunt-clock";
 
 function gate() {
@@ -66,21 +66,62 @@ for (const { path, failure, body, status } of [
       { times: 1 },
     );
 
-    await page.goto("./");
-    const error = page.getByText("素材載入失敗", { exact: true });
-    const town = page.getByRole("heading", { name: "風車鎮" });
-    await expect(error).toHaveRole("alert");
-    await expect(error).toBeVisible();
-    await expect(town).toHaveCount(0);
+    await expectAssetFailureAndReload(page);
+  });
+}
 
-    const reloaded = page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame());
-    await page.getByRole("button", { name: "重新載入" }).click();
-    await reloaded;
-    expect(
-      await page.evaluate(() => performance.getEntriesByType("navigation")[0]?.toJSON().type),
-    ).toBe("reload");
-    await expect(town).toBeVisible();
-    await expect(error).toHaveCount(0);
+async function expectAssetFailureAndReload(page: Page) {
+  await page.goto("./");
+  const error = page.getByText("素材載入失敗", { exact: true });
+  const town = page.getByRole("heading", { name: "風車鎮" });
+  await expect(error).toHaveRole("alert");
+  await expect(error).toBeVisible();
+  await expect(town).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: "wait" });
+  const reloaded = page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame());
+  await page.getByRole("button", { name: "重新載入" }).click();
+  await reloaded;
+  expect(
+    await page.evaluate(() => performance.getEntriesByType("navigation")[0]?.toJSON().type),
+  ).toBe("reload");
+  await expect(town).toBeVisible();
+  await expect(error).toHaveCount(0);
+}
+
+for (const truncated of ["素材清單漏列角色與音效", "素材清單與 atlas 同時只保留一幀"]) {
+  test(`${truncated}時顯示錯誤，重新載入後可以進城鎮`, async ({ page }) => {
+    const missingAssets = truncated === "素材清單漏列角色與音效";
+    await page.route(
+      "**/runtime-assets.json",
+      async (route) => {
+        const response = await route.fetch();
+        const manifest = await response.json();
+        if (missingAssets) {
+          manifest.atlases = manifest.atlases.filter(({ key }: { key: string }) => key === "hero");
+          manifest.sounds = ["pickup"];
+        } else {
+          const hero = manifest.atlases.find(({ key }: { key: string }) => key === "hero");
+          hero.frames = hero.frames.slice(0, 1);
+        }
+        await route.fulfill({ response, json: manifest });
+      },
+      { times: 1 },
+    );
+    if (!missingAssets) {
+      await page.route(
+        "**/assets/art/atlases/hero.json",
+        async (route) => {
+          const response = await route.fetch();
+          const atlas = await response.json();
+          atlas.frames = Object.fromEntries(Object.entries(atlas.frames).slice(0, 1));
+          await route.fulfill({ response, json: atlas });
+        },
+        { times: 1 },
+      );
+    }
+
+    await expectAssetFailureAndReload(page);
   });
 }
 
