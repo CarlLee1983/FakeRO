@@ -4,7 +4,8 @@ import type { Point } from "../domain/meadow";
 const flashMs = 120;
 const scaleMs = 120;
 const riseMs = 320;
-export const damageNumberLifetimeMs = 900;
+const damageNumberLifetimeMs = 900;
+const monsterNumberColor = "#fff4bd";
 
 type Sprite = Phaser.GameObjects.Sprite;
 type SoundKey = "attack-hit" | "player-hurt" | "pickup";
@@ -31,9 +32,23 @@ interface ActiveNumber {
   readonly drift: number;
 }
 
-export interface HeroDamage {
+interface OverlayNumber {
   readonly image: HTMLCanvasElement;
+  readonly origin: Point;
   readonly drift: number;
+  readonly startMs: number;
+}
+
+interface OverlayFlash {
+  readonly draw: (context: CanvasRenderingContext2D) => void;
+  readonly startMs: number;
+  readonly endMs: number;
+}
+
+export interface DeathHitFeedback {
+  readonly durationMs: number;
+  drawFlashes(context: CanvasRenderingContext2D, age: number): void;
+  drawNumbers(context: CanvasRenderingContext2D, age: number): void;
 }
 
 function whiteFrame(sprite: Sprite): Phaser.Textures.Frame {
@@ -98,19 +113,54 @@ function numberPose(origin: Point, drift: number, age: number) {
   };
 }
 
-export function drawHeroDamage(
+function drawDamageNumber(
   context: CanvasRenderingContext2D,
-  { image, drift }: HeroDamage,
-  anchor: Point,
+  { image, origin, drift }: OverlayNumber,
   age: number,
 ): void {
-  const { x, y, scale, alpha } = numberPose(numberOrigin(anchor), drift, age);
+  const { x, y, scale, alpha } = numberPose(origin, drift, age);
   const width = image.width * scale;
   const height = image.height * scale;
   context.save();
   context.globalAlpha = alpha;
   context.drawImage(image, x - width / 2, y - height / 2, width, height);
   context.restore();
+}
+
+function copyTextCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  // Phaser releases the text's pooled canvas when the hunt shuts down.
+  const image = document.createElement("canvas");
+  image.width = canvas.width;
+  image.height = canvas.height;
+  image.getContext("2d")?.drawImage(canvas, 0, 0);
+  return image;
+}
+
+function captureWhiteSprite(sprite: Sprite, { x, y }: Point): OverlayFlash["draw"] | undefined {
+  if (!sprite.scene || !sprite.visible) return undefined;
+  const { cutX, cutY, cutWidth, cutHeight, source, x: offsetX, y: offsetY } = whiteFrame(sprite);
+  const image = source.image;
+  if (!image) return undefined;
+  const { displayOriginX, displayOriginY, rotation, flipX } = sprite;
+  return (context) => {
+    context.save();
+    context.imageSmoothingEnabled = false;
+    context.translate(x, y);
+    context.rotate(rotation);
+    if (flipX) context.scale(-1, 1);
+    context.drawImage(
+      image,
+      cutX,
+      cutY,
+      cutWidth,
+      cutHeight,
+      offsetX - displayOriginX,
+      offsetY - displayOriginY,
+      cutWidth,
+      cutHeight,
+    );
+    context.restore();
+  };
 }
 
 export class HitFeedback {
@@ -145,7 +195,7 @@ export class HitFeedback {
       this.showNumber(
         hit.at,
         { target: hit.target, value: hit.value, appearedAtMs: nowMs },
-        "#fff4bd",
+        monsterNumberColor,
       );
       if (hit.basicAttack) this.playSound("attack-hit");
     }
@@ -167,20 +217,68 @@ export class HitFeedback {
     }
   }
 
-  captureLethalDamage(nowMs: number): HeroDamage | undefined {
-    const last = Array.from(this.numbers)
+  captureDeath(nowMs: number, toCanvas: (world: Point) => Point): DeathHitFeedback {
+    const numbers: OverlayNumber[] = [];
+    const flashes: OverlayFlash[] = [];
+    const sounds: number[] = [];
+
+    const captureFlash = (sprite: Sprite, startMs: number, endMs: number) => {
+      const draw = captureWhiteSprite(sprite, toCanvas(sprite));
+      if (draw) flashes.push({ draw, startMs, endMs });
+    };
+    const liveNumbers = Array.from(this.numbers);
+    const lethal = liveNumbers
+      .slice()
       .reverse()
       .find(({ damage }) => damage.target === "player" && damage.appearedAtMs === nowMs);
-    if (!last) return undefined;
-    // The text's pooled canvas is released when the hunt shuts down.
-    const { canvas } = last.text;
-    const image = document.createElement("canvas");
-    image.width = canvas.width;
-    image.height = canvas.height;
-    const context = image.getContext("2d");
-    if (!context) return undefined;
-    context.drawImage(canvas, 0, 0);
-    return { image, drift: last.drift };
+    for (const number of liveNumbers) {
+      const { damage, text, origin, drift } = number;
+      if (damage.target === "player" && number !== lethal) continue;
+      numbers.push({
+        image: copyTextCanvas(text.canvas),
+        origin: toCanvas(origin),
+        drift,
+        startMs: damage.appearedAtMs - nowMs,
+      });
+    }
+    for (const [sprite, expiresAt] of this.flashes) {
+      captureFlash(sprite, 0, expiresAt - nowMs);
+    }
+    for (const hit of this.pending) {
+      const startMs = Math.max(0, hit.deadlineMs - nowMs);
+      const origin = numberOrigin(toCanvas(hit.at));
+      const text = this.createText(origin, hit.value, monsterNumberColor);
+      numbers.push({
+        image: copyTextCanvas(text.canvas),
+        origin,
+        drift: this.driftRng.between(-28, 28),
+        startMs,
+      });
+      text.destroy();
+      if (hit.sprite) captureFlash(hit.sprite, startMs, startMs + flashMs);
+      if (hit.basicAttack) sounds.push(startMs);
+    }
+
+    return {
+      durationMs: Math.max(0, ...numbers.map(({ startMs }) => startMs + damageNumberLifetimeMs)),
+      drawFlashes(context, age) {
+        for (const { draw, startMs, endMs } of flashes) {
+          if (age >= startMs && age < endMs) draw(context);
+        }
+      },
+      drawNumbers: (context, age) => {
+        while (sounds[0] !== undefined && age >= sounds[0]) {
+          sounds.shift();
+          this.playSound("attack-hit");
+        }
+        for (const number of numbers) {
+          const numberAge = age - number.startMs;
+          if (numberAge >= 0 && numberAge < damageNumberLifetimeMs) {
+            drawDamageNumber(context, number, numberAge);
+          }
+        }
+      },
+    };
   }
 
   readDamageNumbers(): DamageNumber[] {
@@ -212,8 +310,13 @@ export class HitFeedback {
 
   private showNumber(at: Point, damage: DamageNumber, color: string): void {
     const origin = numberOrigin(at);
-    const text = this.scene.add
-      .text(origin.x, origin.y, String(damage.value), {
+    const text = this.createText(origin, damage.value, color).setScale(1.6).setDepth(3);
+    this.numbers.add({ damage, text, origin, drift: this.driftRng.between(-28, 28) });
+  }
+
+  private createText(origin: Point, value: number, color: string): Phaser.GameObjects.Text {
+    return this.scene.add
+      .text(origin.x, origin.y, String(value), {
         color,
         stroke: "#462b23",
         strokeThickness: 5,
@@ -221,10 +324,7 @@ export class HitFeedback {
         fontStyle: "bold",
         fontSize: "26px",
       })
-      .setOrigin(0.5)
-      .setScale(1.6)
-      .setDepth(3);
-    this.numbers.add({ damage, text, origin, drift: this.driftRng.between(-28, 28) });
+      .setOrigin(0.5);
   }
 
   private playSound(key: SoundKey): void {

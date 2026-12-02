@@ -19,7 +19,7 @@ import { templeGatekeeper } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import type { TouchAction } from "../session/touch-controls";
-import { type HeroDamage, HitFeedback } from "./hit-feedback";
+import { type DeathHitFeedback, HitFeedback } from "./hit-feedback";
 import { attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
 import { HuntHotbar, hotbarAction } from "./hunt-hotbar";
 import { EnergyHud, GatekeeperHud, HuntHud } from "./hunt-hud";
@@ -85,7 +85,7 @@ export class HuntScene extends Phaser.Scene {
     private readonly setAtEntrance: (value: boolean) => void,
     private readonly touch: TouchInput,
     private readonly lootRng?: LootRng,
-    private readonly showHeroDeath?: (death: HeroDeath, damage?: HeroDamage) => void,
+    private readonly showHeroDeath?: (death: HeroDeath, feedback: DeathHitFeedback) => void,
   ) {
     super(huntSceneKey);
   }
@@ -768,11 +768,11 @@ export class HuntScene extends Phaser.Scene {
       case "player-death": {
         this.playerActor.die(this.presentationTimeMs, positions.player);
         const { scrollX, scrollY } = this.cameras.main;
-        const death = this.playerActor.deathPresentation({
-          x: positions.player.x - scrollX,
-          y: positions.player.y - scrollY,
-        });
-        this.showHeroDeath?.(death, this.hitFeedback.captureLethalDamage(this.presentationTimeMs));
+        const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
+        this.showHeroDeath?.(
+          this.playerActor.deathPresentation(toCanvas(positions.player)),
+          this.hitFeedback.captureDeath(this.presentationTimeMs, toCanvas),
+        );
         break;
       }
       case "kill":

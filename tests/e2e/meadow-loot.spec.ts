@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { grassRatCard, mineBlade, redPotion } from "../../src/domain/items";
 import { meadow as meadowGround, type Point, thornBee } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
@@ -27,8 +27,7 @@ const save = {
   },
 } satisfies CharacterSaveV2;
 
-test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發號", async ({ page }, info) => {
-  test.setTimeout(120_000);
+async function openHuntPlaytest(page: Page) {
   await pauseHuntClock(page);
   // Reproduce drops without installing a production test hook.
   await page.addInitScript(() => {
@@ -41,6 +40,11 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
   await page.goto("./?e2e");
   await page.evaluate((data) => localStorage.setItem("fakero:save", data), JSON.stringify(save));
   await page.reload();
+}
+
+test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發號", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await openHuntPlaytest(page);
 
   const meadow = page.getByRole("region", { name: "風車草原" });
   const pickup = page.getByRole("status");
@@ -100,12 +104,40 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     await clickWorldPoint(page, abandonedMine, abandonedMine.arrival, { x: 800, y: 870 });
     await page.clock.runFor(1200);
     await page.keyboard.press("F1");
+    let frame = await readHuntProbe(page);
+    for (let elapsed = 0; elapsed < 24_000 && frame.healthRatio > 0.01; elapsed += 100) {
+      await page.clock.runFor(100);
+      frame = await readHuntProbe(page);
+    }
+    expect(frame.healthRatio).toBeLessThanOrEqual(0.01);
+
+    // Both injured beetles are already close enough to connect at the end of their windup.
+    for (
+      let elapsed = 0;
+      elapsed < 1_300 && !frame.monsters.some(({ windup }) => windup);
+      elapsed += 16
+    ) {
+      await page.clock.runFor(16);
+      frame = await readHuntProbe(page);
+    }
+    expect(frame.monsters.some(({ windup }) => windup?.kind === "charge")).toBe(true);
+    await page.clock.runFor(768);
+    await page.keyboard.press("F1");
+    const castAt = await page.evaluate(() => performance.now());
+    await page.clock.runFor(16);
+    const cast = await readHuntProbe(page);
+    expect(cast.player.animation).toEqual({ key: "attack", frame: 0 });
+    expect(cast.healthRatio).toBeLessThanOrEqual(0.01);
+    expect(cast.damageNumbers).toHaveLength(0);
+
     const town = page.getByRole("heading", { name: "風車鎮" });
-    for (let elapsed = 0; elapsed < 24_000 && !(await town.isVisible()); ) {
-      const { healthRatio } = await readHuntProbe(page);
-      const step = healthRatio <= 0.3 ? 24 : 100;
-      await page.clock.runFor(step);
-      elapsed += step;
+    const atCastAge = async (age: number) => {
+      const now = await page.evaluate(() => performance.now());
+      await page.clock.runFor(age - (now - castAt));
+    };
+    // Observe the first town frame after the last live hunt frame.
+    for (let elapsed = 16; elapsed < 96 && !(await town.isVisible()); elapsed += 16) {
+      await page.clock.runFor(16);
     }
     await expect(town).toBeVisible();
     expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
@@ -117,29 +149,62 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
         if (!context) throw new Error("無法取樣倒地畫面");
         const { data } = context.getImageData(0, 0, element.width, element.height);
         let damagePixels = 0;
+        let hitPixels = 0;
+        let flashPixels = 0;
+        let visiblePixels = 0;
         const posePixels: number[] = [];
         for (let pixel = 0; pixel < data.length; pixel += 4) {
           const [r, g, b, a] = data.subarray(pixel, pixel + 4);
+          if (a) visiblePixels += 1;
           if (a !== 255) continue;
           if (r === 255 && g === 192 && b === 175) damagePixels += 1;
+          if (r === 255 && g === 244 && b === 189) hitPixels += 1;
+          if (r === 255 && g === 255 && b === 255) flashPixels += 1;
           // These outline colors belong to the hero atlas and cannot come from the number.
           if ((r === 34 && g === 11 && b === 32) || (r === 39 && g === 0 && b === 43)) {
             posePixels.push(pixel);
           }
         }
-        return { damagePixels, pose: posePixels.join(",") };
+        return { damagePixels, hitPixels, flashPixels, visiblePixels, pose: posePixels.join(",") };
       });
-    expect((await sampleOverlay()).damagePixels).toBeGreaterThan(12);
+    const first = await sampleOverlay();
+    expect(first.damagePixels).toBeGreaterThan(12);
+    expect(first.hitPixels).toBe(0);
+    expect(first.flashPixels).toBe(0);
     const cels = new Set<string>();
-    for (let cel = 0; cel < 3; cel += 1) {
-      if (cel > 0) await page.clock.runFor(140);
+    async function recordCel(index: number, pose: string) {
+      cels.add(pose);
       const image = await overlay.screenshot({ scale: "css" });
-      cels.add((await sampleOverlay()).pose);
-      await info.attach(`hero-death-${cel}`, { body: image, contentType: "image/png" });
+      await info.attach(`hero-death-${index}`, { body: image, contentType: "image/png" });
     }
+    await recordCel(0, first.pose);
+    await atCastAge(96);
+    expect((await sampleOverlay()).hitPixels).toBe(0);
+    await atCastAge(128);
+    const hit = await sampleOverlay();
+    expect(hit.hitPixels).toBeGreaterThan(20);
+    expect(hit.flashPixels).toBeGreaterThan(100);
+    await info.attach("final-monster-hit", {
+      body: await overlay.screenshot({ scale: "css" }),
+      contentType: "image/png",
+    });
+    await atCastAge(208);
+    expect((await sampleOverlay()).flashPixels).toBeGreaterThan(100);
+    await atCastAge(260);
+    const afterFlash = await sampleOverlay();
+    expect(afterFlash.hitPixels).toBeGreaterThan(20);
+    expect(afterFlash.flashPixels).toBe(0);
+    await recordCel(1, afterFlash.pose);
+    await atCastAge(380);
+    await recordCel(2, (await sampleOverlay()).pose);
     expect(cels.size).toBe(3);
 
-    // Town accepts a fresh departure while the last death cel is still visible.
+    // The last monster numbers outlive the hero's immediate lethal number.
+    await atCastAge(976);
+    expect((await sampleOverlay()).visiblePixels).toBeGreaterThan(20);
+    await atCastAge(1040);
+    await expect(overlay).toHaveCount(0);
+
     await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
     await page.clock.runFor(50);
     await expect(overlay).toHaveCount(0);
@@ -170,4 +235,32 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
   await huntBee();
   await page.reload();
   await expectBag(["+0 短刀 #4", "+0 短刀 #5"]);
+});
+
+test("城鎮在倒地動畫播放時接受出發並清除上一趟畫面", async ({ page }) => {
+  await openHuntPlaytest(page);
+  const depart = page.getByRole("button", { name: "出發前往廢棄礦坑" });
+  await depart.click();
+  await page.clock.runFor(100);
+  const entry = await readHuntProbe(page);
+  const beetle = entry.monsters.find(({ id }) => id === 0);
+  if (!beetle) throw new Error("找不到入口外的礦甲蟲");
+  await clickWorldPoint(page, abandonedMine, entry.player.world, {
+    x: beetle.world.x,
+    y: beetle.world.y + 35,
+  });
+  await page.clock.runFor(1400);
+  await page.keyboard.press("F1");
+
+  for (let elapsed = 0; elapsed < 24_000 && !(await depart.isVisible()); elapsed += 100) {
+    await page.clock.runFor(100);
+  }
+  await expect(depart).toBeVisible();
+  expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
+  const overlay = page.locator("canvas.hero-death-overlay");
+  await expect(overlay).toBeVisible();
+  await depart.click();
+  await page.clock.runFor(50);
+  await expect(overlay).toHaveCount(0);
+  expect((await readHuntProbe(page)).healthRatio).toBe(1);
 });
