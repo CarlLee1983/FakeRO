@@ -4,7 +4,15 @@ import type { LootRng } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
 import type { GameSession, SessionSnapshot } from "../session/game-session";
 import type { DeathHitFeedback } from "./hit-feedback";
-import { deathCelCount, deathCelMs, drawHeroDeath, type HeroDeath } from "./hunt-actor";
+import {
+  type ActorCel,
+  attackRecoveryMs,
+  deathCelCount,
+  deathCelMs,
+  drawActorCel,
+  drawHeroDeath,
+  type HeroDeath,
+} from "./hunt-actor";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
 import { AssetLoadingScene } from "./load-assets";
 import { assetTimeoutMs } from "./runtime-assets";
@@ -32,7 +40,11 @@ export function createGame(
   });
 
   let clearDeathOverlay: (() => void) | undefined;
-  function showHeroDeath(death: HeroDeath, feedback: DeathHitFeedback) {
+  function showHeroDeath(
+    death: HeroDeath,
+    feedback: DeathHitFeedback,
+    contacts: readonly ActorCel[],
+  ) {
     clearDeathOverlay?.();
     const overlay = document.createElement("canvas");
     overlay.className = "hero-death-overlay";
@@ -45,9 +57,12 @@ export function createGame(
     parent.append(overlay);
     const draw = (age: number) => {
       context.clearRect(0, 0, overlay.width, overlay.height);
-      feedback.drawFlashes(context, age);
       const index = Math.floor(age / deathCelMs);
       if (index < deathCelCount) drawHeroDeath(context, death, index);
+      if (age < attackRecoveryMs) {
+        for (const contact of contacts) drawActorCel(context, contact);
+      }
+      feedback.drawFlashes(context, age);
       feedback.drawNumbers(context, age);
     };
     draw(0);

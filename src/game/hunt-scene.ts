@@ -20,7 +20,7 @@ import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import type { TouchAction } from "../session/touch-controls";
 import { type DeathHitFeedback, HitFeedback } from "./hit-feedback";
-import { attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
+import { type ActorCel, attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
 import { HuntHotbar, hotbarAction } from "./hunt-hotbar";
 import { EnergyHud, GatekeeperHud, HuntHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPlayerVelocity, huntPositions } from "./hunt-motion";
@@ -85,7 +85,11 @@ export class HuntScene extends Phaser.Scene {
     private readonly setAtEntrance: (value: boolean) => void,
     private readonly touch: TouchInput,
     private readonly lootRng?: LootRng,
-    private readonly showHeroDeath?: (death: HeroDeath, feedback: DeathHitFeedback) => void,
+    private readonly showHeroDeath?: (
+      death: HeroDeath,
+      feedback: DeathHitFeedback,
+      contacts: readonly ActorCel[],
+    ) => void,
   ) {
     super(huntSceneKey);
   }
@@ -362,12 +366,7 @@ export class HuntScene extends Phaser.Scene {
       const basicHit = event.type === "hit" && result.events[index - 1]?.type === "swing";
       this.showHuntEvent(event, positions, basicHit);
     }
-    if (result.events.length > 0) {
-      // The probe can see the terminal pose during the overlay handoff, before returning to town.
-      if (hunt.health <= 0) this.hunt = null;
-      this.session.dispatch({ type: "hunt-events", events: result.events });
-    }
-
+    const contacts: HuntActor[] | undefined = hunt.health <= 0 ? [] : undefined;
     for (const [index, monster] of hunt.monsters.entries()) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active && !result.monsterMoves.has(monster.id)) {
@@ -386,9 +385,31 @@ export class HuntScene extends Phaser.Scene {
         monster.dash?.phase !== "dashing"
       ) {
         // A dash or charge may settle only after traveling, or on the first step of a charge.
-        if (monster.returnTarget) actor?.cancelWindup();
-        else actor?.release(this.presentationTimeMs);
+        if (monster.returnTarget) {
+          actor?.cancelWindup();
+        } else if (actor) {
+          actor.release(this.presentationTimeMs);
+          if (contacts) {
+            actor.syncAnchor(body.body.center);
+            actor.update(this.presentationTimeMs);
+            contacts.push(actor);
+          }
+        }
       }
+    }
+    if (contacts) {
+      // The hunt will stop before its next render. Carry this step's contact cels into the overlay.
+      const { scrollX, scrollY } = this.cameras.main;
+      const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
+      this.showHeroDeath?.(
+        this.playerActor.deathPresentation(toCanvas(player)),
+        this.hitFeedback.captureDeath(this.presentationTimeMs, toCanvas),
+        contacts.map((actor) => actor.captureCel(toCanvas(actor.anchor))),
+      );
+      this.hunt = null;
+    }
+    if (result.events.length > 0) {
+      this.session.dispatch({ type: "hunt-events", events: result.events });
     }
   }
 
@@ -772,16 +793,9 @@ export class HuntScene extends Phaser.Scene {
       case "player-hurt":
         this.hitFeedback.playerHurt(positions.player, event.damage, this.presentationTimeMs);
         break;
-      case "player-death": {
+      case "player-death":
         this.playerActor.die(this.presentationTimeMs, positions.player);
-        const { scrollX, scrollY } = this.cameras.main;
-        const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
-        this.showHeroDeath?.(
-          this.playerActor.deathPresentation(toCanvas(positions.player)),
-          this.hitFeedback.captureDeath(this.presentationTimeMs, toCanvas),
-        );
         break;
-      }
       case "kill":
         this.monsterActors.get(event.target)?.die(this.presentationTimeMs, event.position);
         if (event.kind === templeGatekeeper.id) {

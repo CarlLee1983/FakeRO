@@ -160,7 +160,9 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
       };
     });
     // Observe the first town frame after the last live hunt frame.
+    let beforeHandoff = cast;
     for (let elapsed = 16; elapsed < 96 && !(await town.isVisible()); elapsed += 16) {
+      beforeHandoff = await readHuntProbe(page);
       await page.clock.runFor(16);
     }
     await expect(town).toBeVisible();
@@ -171,6 +173,16 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     const terminal = JSON.parse(
       (await overlay.getAttribute("data-terminal-hunt-probe")) ?? "null",
     ) as HuntSceneSnapshot | null;
+    const attackers = beforeHandoff.monsters.filter(
+      ({ id, windup }) =>
+        windup?.kind === "charge" &&
+        terminal?.monsters.some((monster) => monster.id === id && monster.windup === null),
+    );
+    expect(attackers).toHaveLength(1);
+    const attacker = terminal?.monsters.find(({ id }) => id === attackers[0]?.id);
+    if (!attacker) throw new Error("找不到致死攻擊的礦甲蟲");
+    expect(attacker.animation).toEqual({ key: "attack", frame: 1 });
+    expect(attacker.facing).toBe(attackers[0]?.facing);
     expect(terminal?.player.animation).toEqual({ key: "death", frame: 0 });
     expect(terminal?.damageNumbers).toContainEqual({
       target: "player",
@@ -201,7 +213,53 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
         }
         return { damagePixels, hitPixels, flashPixels, visiblePixels, pose: posePixels.join(",") };
       });
+    const contactPixels = await overlay.evaluate(
+      async (element: HTMLCanvasElement, { canvas, facing }) => {
+        const context = element.getContext("2d");
+        if (!context) throw new Error("無法取樣倒地畫面");
+        const atlas = "assets/art/atlases/mine-beetle";
+        const [metadata, image] = await Promise.all([
+          fetch(`${atlas}.json`).then((response) => response.json()),
+          fetch(`${atlas}.png`).then(async (response) => createImageBitmap(await response.blob())),
+        ]);
+        const reference = document.createElement("canvas");
+        reference.width = element.width;
+        reference.height = element.height;
+        const painter = reference.getContext("2d");
+        if (!painter) throw new Error("無法取樣礦甲蟲圖集");
+        const row = facing === "north" ? "north" : "south";
+        const pixels = (surface: CanvasRenderingContext2D) =>
+          new Uint32Array(surface.getImageData(0, 0, element.width, element.height).data.buffer);
+        const drawCel = (index: number) => {
+          const { frame, pivot } = metadata.frames[`${row}/attack/${index}`];
+          painter.clearRect(0, 0, reference.width, reference.height);
+          painter.save();
+          painter.imageSmoothingEnabled = false;
+          painter.translate(canvas.x, canvas.y);
+          painter.rotate(facing === "east" ? 0.22 : facing === "west" ? -0.22 : 0);
+          if (facing === "west") painter.scale(-1, 1);
+          const { x, y, w, h } = frame;
+          painter.drawImage(image, x, y, w, h, -pivot.x * w, -pivot.y * h, w, h);
+          painter.restore();
+          return pixels(painter);
+        };
+        const windup = drawCel(0);
+        const contact = drawCel(1);
+        const rendered = pixels(context);
+        image.close();
+        // Match opaque pixels that distinguish the contact cel from windup.
+        const matches: [number, number][] = [];
+        for (const [index, pixel] of contact.entries()) {
+          if (pixel >>> 24 === 255 && pixel !== windup[index] && pixel === rendered[index]) {
+            matches.push([index, pixel]);
+          }
+        }
+        return matches;
+      },
+      attacker,
+    );
     const first = await sampleOverlay();
+    expect(contactPixels.length).toBeGreaterThan(15);
     expect(first.damagePixels).toBeGreaterThan(12);
     expect(first.hitPixels).toBe(0);
     expect(first.flashPixels).toBe(0);
@@ -226,6 +284,17 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     expect((await sampleOverlay()).flashPixels).toBeGreaterThan(100);
     await atCastAge(260);
     const afterFlash = await sampleOverlay();
+    const remainingContactPixels = await overlay.evaluate(
+      (element: HTMLCanvasElement, contactPixels) => {
+        const context = element.getContext("2d");
+        if (!context) throw new Error("無法取樣倒地畫面");
+        const { data } = context.getImageData(0, 0, element.width, element.height);
+        const pixels = new Uint32Array(data.buffer);
+        return contactPixels.filter(([index, pixel]) => pixels[index] === pixel).length;
+      },
+      contactPixels,
+    );
+    expect(remainingContactPixels).toBe(0);
     expect(afterFlash.hitPixels).toBeGreaterThan(20);
     expect(afterFlash.flashPixels).toBe(0);
     await recordCel(1, afterFlash.pose);
