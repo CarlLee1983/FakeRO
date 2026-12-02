@@ -5,6 +5,7 @@ import { energyRules } from "../domain/hunt";
 import type { EquipmentInstanceId } from "../domain/inventory";
 import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
+import { InsertCard } from "./insert-card";
 import { RefineAction } from "./refine-action";
 import { TransactionDialog } from "./transaction-dialog";
 
@@ -148,18 +149,18 @@ function EquipmentTotals({ attack, defense }: EquipmentPreview) {
 }
 
 export function Workbench({
-  session,
   details,
   onBack,
   shop,
   onEquipmentChange,
+  session,
   saveWarning,
 }: {
-  session: GameSession;
   details: WorkbenchDetails;
   onBack: () => void;
   shop: ComponentChildren;
   onEquipmentChange: EquipmentChange;
+  session: GameSession;
   saveWarning: string | null;
 }) {
   const { equipment, equipped } = details;
@@ -281,6 +282,14 @@ export function Workbench({
                   </button>
                   <RefineAction item={selected} session={session} saveWarning={saveWarning} />
                 </div>
+                <InsertCard
+                  key={selected.id}
+                  item={selected}
+                  equipmentLabel={equipmentLabel(selected)}
+                  cards={details.cards}
+                  session={session}
+                  saveWarning={saveWarning}
+                />
               </>
             )}
           </section>

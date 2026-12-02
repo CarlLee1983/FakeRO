@@ -76,8 +76,8 @@ export function App({ session, touch, mountGame }: AppProps) {
           <SaveRecovery problem={loadProblem} session={session} />
         ) : map === "town" ? (
           <Town
-            session={session}
             details={townDetails(character)}
+            session={session}
             grounds={huntingGroundPreviews}
             onEquipmentChange={(equipmentId, action) => {
               const previous = session.getSnapshot().character;

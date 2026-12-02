@@ -1,0 +1,176 @@
+import { expect, test } from "vitest";
+import { changeEquipment, createCharacter, gainEquipment, withCharacterStats } from "./character";
+import { hurtPlayer } from "./damage";
+import { advanceHunt, createHunt } from "./hunt";
+import { grassRatCard, leatherArmor, mineBlade, oreBeetleCard } from "./items";
+import { meadow, thornBee } from "./meadow";
+import { abandonedMine } from "./mine";
+
+const rng = { next: () => 0.999 };
+const closeToRat = { player: { x: 368, y: 400 }, monsters: { 0: { x: 400, y: 400 } } };
+
+test("草鼠卡只在穿戴的武器擊殺時回復 2 能量，29 點仍最多回到 30", () => {
+  const adventurer = withCharacterStats({ ...createCharacter(), baseLevel: 11 });
+  const gained = gainEquipment(gainEquipment(adventurer, mineBlade), mineBlade);
+  const withCards = {
+    ...gained,
+    inventory: {
+      ...gained.inventory,
+      cards: { [grassRatCard.id]: 1 },
+      equipment: gained.inventory.equipment.map((item) =>
+        item.id === 3 ? { ...item, sockets: [grassRatCard.id] } : item,
+      ),
+    },
+  };
+  const emptyBlade = changeEquipment(withCards, 2, "equip");
+  const cardBlade = changeEquipment(emptyBlade, 3, "equip");
+  const hunt = (character: typeof cardBlade, energy: number) =>
+    advanceHunt(
+      { ...createHunt(character, meadow), energy },
+      0,
+      { character, positions: closeToRat, intent: { basicAttack: true } },
+      rng,
+    );
+
+  const plainKill = hunt(emptyBlade, 20);
+  expect(plainKill.events).toContainEqual(expect.objectContaining({ type: "kill" }));
+  expect(plainKill.state.energy).toBe(20);
+  const cardKill = hunt(cardBlade, 20);
+  expect(cardKill.events).toContainEqual(expect.objectContaining({ type: "kill" }));
+  expect(cardKill.state.energy).toBe(22);
+  expect(hunt(cardBlade, 29).state.energy).toBe(30);
+  const withoutCard = {
+    ...emptyBlade,
+    inventory: { ...emptyBlade.inventory, cards: {}, equipment: gained.inventory.equipment },
+  };
+  expect(hunt(withoutCard, 20).state.energy).toBe(20);
+
+  const noKill = hunt(withCharacterStats({ ...cardBlade, baseLevel: 1 }), 20);
+  expect(noKill.events).toContainEqual(expect.objectContaining({ type: "hit" }));
+  expect(noKill.events).not.toContainEqual(expect.objectContaining({ type: "kill" }));
+  expect(noKill.state.energy).toBe(20);
+
+  const unworn = hunt(changeEquipment(cardBlade, 3, "unequip"), 20);
+  expect(unworn.events).toContainEqual(expect.objectContaining({ type: "kill" }));
+  expect(unworn.state.energy).toBe(20);
+
+  const spin = advanceHunt(
+    { ...createHunt(cardBlade, meadow), energy: 20 },
+    0,
+    {
+      character: cardBlade,
+      positions: { ...closeToRat, monsters: { ...closeToRat.monsters, 1: { x: 400, y: 425 } } },
+      intent: { spinAttack: true },
+    },
+    rng,
+  );
+  expect(spin.events.filter(({ type }) => type === "kill")).toHaveLength(2);
+  expect(spin.state.energy).toBe(16);
+});
+
+function armoredCharacter(refine: number, inserted: boolean) {
+  const adventurer = gainEquipment(createCharacter(), leatherArmor);
+  return changeEquipment(
+    {
+      ...adventurer,
+      inventory: {
+        ...adventurer.inventory,
+        equipment: adventurer.inventory.equipment.map((item) =>
+          item.id === 2 ? { ...item, refine, sockets: [inserted ? oreBeetleCard.id : null] } : item,
+        ),
+      },
+    },
+    2,
+    "equip",
+  );
+}
+
+test("礦甲蟲命中 7 點近戰傷害時，穿戴甲蟲卡結算為 5 點", () => {
+  const charge = (character: ReturnType<typeof createCharacter>) => {
+    const frame = {
+      character,
+      positions: { player: { x: 800, y: 882 }, monsters: { 0: { x: 800, y: 850 } } },
+      intent: {},
+      sweepCharge: () => ({ position: { x: 800, y: 882 }, contact: "player" as const }),
+    };
+    const windup = advanceHunt(
+      createHunt(character, abandonedMine),
+      0,
+      { ...frame, intent: { basicAttack: true } },
+      rng,
+    );
+    return advanceHunt(windup.state, 880, frame, rng);
+  };
+
+  expect(charge(armoredCharacter(1, false)).events).toContainEqual({
+    type: "player-hurt",
+    damage: 7,
+  });
+  expect(charge(armoredCharacter(1, true)).events).toContainEqual({
+    type: "player-hurt",
+    damage: 5,
+  });
+});
+
+test("甲蟲卡保留 1 點傷害下限，非近戰與卸下的卡皆維持原傷害", () => {
+  const character = armoredCharacter(1, true);
+  expect(hurtPlayer(100, character, { type: "melee", damage: 1 })).toEqual({
+    health: 99,
+    events: [{ type: "player-hurt", damage: 1 }],
+  });
+  expect(hurtPlayer(100, character, { type: "non-melee", damage: 7 })).toEqual({
+    health: 93,
+    events: [{ type: "player-hurt", damage: 7 }],
+  });
+  expect(
+    hurtPlayer(100, changeEquipment(character, 2, "unequip"), { type: "melee", damage: 7 }),
+  ).toEqual({
+    health: 93,
+    events: [{ type: "player-hurt", damage: 7 }],
+  });
+});
+
+test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
+  const character = armoredCharacter(0, true);
+  const ratAttack = {
+    character,
+    positions: closeToRat,
+    intent: {},
+  };
+  const rats = createHunt(character, meadow);
+  const strongerRat = {
+    ...rats,
+    monsters: rats.monsters.map((monster) =>
+      monster.id === 0 ? { ...monster, kind: { ...monster.kind, attack: 8 } } : monster,
+    ),
+  };
+  const ratWindup = advanceHunt(
+    strongerRat,
+    0,
+    {
+      ...ratAttack,
+      intent: { basicAttack: true },
+    },
+    rng,
+  );
+  expect(advanceHunt(ratWindup.state, 500, ratAttack, rng).events).toContainEqual({
+    type: "player-hurt",
+    damage: 2,
+  });
+
+  const bees = createHunt(character, meadow);
+  const bee = bees.monsters.find(({ kind }) => kind.id === thornBee.id);
+  if (!bee) throw new Error("風車草原缺少刺蜂");
+  const inside = { x: bee.spawnPosition.x - 20, y: bee.spawnPosition.y };
+  const beeAttack = {
+    character,
+    positions: { player: inside, monsters: { [bee.id]: bee.spawnPosition } },
+    intent: {},
+  };
+  const beeWindup = advanceHunt(bees, 0, beeAttack, rng);
+  const beeDashes = advanceHunt(beeWindup.state, 600, beeAttack, rng);
+  expect(advanceHunt(beeDashes.state, 180, beeAttack, rng).events).toContainEqual({
+    type: "player-hurt",
+    damage: 2,
+  });
+});

@@ -6,7 +6,14 @@ import {
   equipmentStats,
   type Inventory,
 } from "./inventory";
-import { type EquipmentDefinition, equipmentCatalog, oldBlade, redPotion } from "./items";
+import {
+  cardCatalog,
+  type EquipmentDefinition,
+  type EquipmentSlot,
+  equipmentCatalog,
+  oldBlade,
+  redPotion,
+} from "./items";
 import type { Id } from "./meadow";
 
 export interface Character {
@@ -64,6 +71,18 @@ export function withCharacterStats(character: CharacterProgress): Character {
     }
   }
   return { ...character, ...stats };
+}
+
+export function equippedCardEffects(
+  character: Pick<Character, "inventory" | "equipped">,
+  slot: EquipmentSlot,
+) {
+  const equippedId = character.equipped[slot];
+  const item = character.inventory.equipment.find(({ id }) => id === equippedId);
+  return (item?.sockets ?? []).flatMap((cardId) => {
+    const card = cardCatalog.find(({ id }) => id === cardId);
+    return card ? [card.effect] : [];
+  });
 }
 
 export type EquipmentAction = "equip" | "unequip";

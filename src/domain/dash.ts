@@ -71,10 +71,10 @@ export function advanceDash(
       if (afterLeash.returnTarget) return afterLeash;
 
       if (!atEntrance && step?.contact === "player") {
-        const hit = hurtPlayer(
-          health,
-          damageFor(monster.kind.attack, rules.multiplier, character.defense),
-        );
+        const hit = hurtPlayer(health, character, {
+          type: "melee",
+          damage: damageFor(monster.kind.attack, rules.multiplier, character.defense),
+        });
         health = hit.health;
         events.push(...hit.events);
       }
@@ -101,7 +101,7 @@ export function advanceDash(
     if (dash?.phase === "dashing") {
       if (rules.type === "dash" && !atEntrance && distance <= rules.hitRadius) {
         const damage = damageFor(monster.kind.attack, rules.multiplier, character.defense);
-        const hit = hurtPlayer(health, damage);
+        const hit = hurtPlayer(health, character, { type: "melee", damage });
         health = hit.health;
         events.push(...hit.events);
       }

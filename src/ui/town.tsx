@@ -31,18 +31,18 @@ function Experience({
 }
 
 export function Town({
-  session,
   details,
   grounds,
   shop,
   depart,
   onEquipmentChange,
+  session,
   saveWarning,
 }: {
-  session: GameSession;
   details: TownDetails;
   grounds: readonly HuntGroundPreview[];
   onEquipmentChange: EquipmentChange;
+  session: GameSession;
   saveWarning: string | null;
   shop: ComponentChildren;
   depart: (groundId: Id<"hunting-ground">) => void;
@@ -65,9 +65,9 @@ export function Town({
       </header>
       {showWorkbench ? (
         <Workbench
-          session={session}
           details={details.workbench}
           onEquipmentChange={onEquipmentChange}
+          session={session}
           saveWarning={saveWarning}
           shop={shop}
           onBack={() => {
