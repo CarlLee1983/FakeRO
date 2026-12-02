@@ -60,6 +60,7 @@ test("鍵盤開工作桌與背包，可辨認穿戴、同款裝備和堆疊", as
   await page.keyboard.press("Enter");
   await expect(bag).toBeHidden();
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
   await expect(workbench.getByRole("button", { name: "返回風車鎮" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeFocused();

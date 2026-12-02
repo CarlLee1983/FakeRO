@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { HuntGroundPreview } from "../domain/hunting-ground";
 import type { Id } from "../domain/meadow";
@@ -31,10 +32,12 @@ function Experience({
 export function Town({
   details,
   grounds,
+  shop,
   depart,
 }: {
   details: TownDetails;
   grounds: readonly HuntGroundPreview[];
+  shop: ComponentChildren;
   depart: (groundId: Id<"hunting-ground">) => void;
 }) {
   const [showWorkbench, setShowWorkbench] = useState(false);
@@ -56,6 +59,7 @@ export function Town({
       {showWorkbench ? (
         <Workbench
           details={details.workbench}
+          shop={shop}
           onBack={() => {
             restoreEntryFocus.current = true;
             setShowWorkbench(false);
