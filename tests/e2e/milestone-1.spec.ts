@@ -1,5 +1,6 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { hudPixel } from "./hud-sampler";
+import { clickCanvas } from "./hunt-canvas";
 import {
   approachMeadowRats,
   nearestMeadowRat,
@@ -12,7 +13,6 @@ import {
   walkHomeUntil,
   walkToRats,
 } from "./hunt-clock";
-import { clickCanvas } from "./hunt-screen";
 
 function townStat(page: Page, name: string) {
   return page

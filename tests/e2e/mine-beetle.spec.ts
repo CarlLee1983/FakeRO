@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
+import { clickCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { clickCanvas } from "./hunt-screen";
 
 test("新角色可從城鎮選廢棄礦坑，自南側安全區入場並原路回城", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });

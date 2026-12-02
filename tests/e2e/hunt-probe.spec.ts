@@ -1,51 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
-import { meadow, type Point } from "../../src/domain/meadow";
+import { meadow } from "../../src/domain/meadow";
 import { sunkenTemple } from "../../src/domain/temple";
-import { hudPixel, hudRegion } from "./hud-sampler";
+import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-
-import { clickCanvas, clickWorldPoint, readHuntScreen } from "./hunt-screen";
 import { seedTempleWandering } from "./temple-playthrough";
-
-function expectNear(observed: Point, drawn: Point) {
-  expect(Math.hypot(observed.x - drawn.x, observed.y - drawn.y)).toBeLessThan(3);
-}
-
-async function hasRatWindupRing(page: Page, point: Point) {
-  const clip = await hudRegion(page, point.x - 43, point.y - 43, 86, 86);
-  const png = await page.screenshot({ scale: "css", clip });
-  return page.evaluate(async (image) => {
-    const bitmap = await createImageBitmap(
-      await (await fetch(`data:image/png;base64,${image}`)).blob(),
-    );
-    const { width, height } = bitmap;
-    const context = new OffscreenCanvas(width, height).getContext("2d");
-    if (!context) throw new Error("無法讀取獵場畫面");
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    const { data } = context.getImageData(0, 0, width, height);
-    let ringPixels = 0;
-    for (let offset = 0; offset < data.length; offset += 4) {
-      const pixel = offset / 4;
-      const radius = Math.hypot(
-        (pixel % width) - width / 2,
-        Math.floor(pixel / width) - height / 2,
-      );
-      if (
-        radius > 36 &&
-        radius < 43 &&
-        data[offset] === 255 &&
-        data[offset + 1] === 163 &&
-        data[offset + 2] === 83
-      )
-        ringPixels += 1;
-    }
-    return ringPixels > 10;
-  }, png.toString("base64"));
-}
 
 test("場景探針只在網址帶 e2e 時開啟", async ({ page }) => {
   await pauseHuntClock(page);
@@ -78,7 +39,7 @@ test("場景探針只在網址帶 e2e 時開啟", async ({ page }) => {
   expect(reentry.damageNumbers).toHaveLength(0);
 });
 
-test("灰盒探針與風車草原的角色、怪物及前搖畫面一致", async ({ page }) => {
+test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 540 });
   await pauseHuntClock(page);
   await page.addInitScript(() => {
@@ -106,28 +67,23 @@ test("灰盒探針與風車草原的角色、怪物及前搖畫面一致", async
   expect(Math.abs(moving.timeMs - start.timeMs - 200)).toBeLessThan(17);
   await page.clock.runFor(1100);
 
-  const { player, rats } = await readHuntScreen(page);
-  if (!player) throw new Error("灰盒畫面沒有找到角色");
-  const [rat] = rats
-    .filter(({ y }) => y > 236 && y < 460)
-    .sort(
-      (a, b) =>
-        Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y),
-    );
-  if (!rat) throw new Error("灰盒畫面沒有找到草鼠");
   const before = await readHuntProbe(page);
-  expectNear(before.player.canvas, player);
-  const observed = before.monsters.find(
-    (monster) =>
-      monster.kind === "grass-rat" &&
-      monster.onScreen &&
-      Math.hypot(monster.canvas.x - rat.x, monster.canvas.y - rat.y) < 3,
-  );
+  expect(before.player.world.x).toBeCloseTo(415, 0);
+  expect(before.player.world.y).toBeCloseTo(750, 0);
+  expect(before.player.canvas.x).toBeCloseTo(415, 0);
+  expect(before.player.canvas.y).toBeCloseTo(270, 0);
+  const distance = ({ canvas }: (typeof before.monsters)[number]) =>
+    Math.hypot(canvas.x - before.player.canvas.x, canvas.y - before.player.canvas.y);
+  const [observed] = before.monsters
+    .filter(
+      ({ kind, onScreen, canvas }) =>
+        kind === "grass-rat" && onScreen && canvas.y > 236 && canvas.y < 460,
+    )
+    .sort((a, b) => distance(a) - distance(b));
   if (!observed) throw new Error("探針沒有找到畫面上的草鼠");
   expect(observed.windup).toBeNull();
-  expect(await hasRatWindupRing(page, rat)).toBe(false);
 
-  await clickCanvas(page, rat);
+  await clickCanvas(page, observed.canvas);
   let frame = await readHuntProbe(page);
   for (
     let tick = 0;
@@ -141,7 +97,6 @@ test("灰盒探針與風車草原的角色、怪物及前搖畫面一致", async
   if (!attacking) throw new Error("探針沒有找到鎖定的草鼠");
   expect(attacking.animation.key).toBe("attack");
   expect(attacking.windup?.kind).toBe("melee");
-  expect(await hasRatWindupRing(page, attacking.canvas)).toBe(true);
   expect(attacking.flashing).toBe(false);
   expect(frame.player.animation.key).toBe("attack");
   const hit = frame.damageNumbers.find(({ target }) => target === observed.id);
@@ -172,7 +127,7 @@ test("灰盒探針與風車草原的角色、怪物及前搖畫面一致", async
   ).toBe(false);
 });
 
-test("祭司的直射可見時仍維持出手動畫與鎖定朝向", async ({ page }) => {
+test("祭司完成前搖後維持出手動畫與鎖定朝向", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 540 });
   await pauseHuntClock(page);
   await seedTempleWandering(page);
@@ -194,7 +149,6 @@ test("祭司的直射可見時仍維持出手動畫與鎖定朝向", async ({ pa
   }
   if (!priest?.windup) throw new Error("找不到祭司的前搖");
   expect(priest.windup.kind).toBe("beam");
-  const locked = priest.windup.facing;
   const facing = priest.facing;
 
   for (let tick = 0; tick < 45 && priest?.windup; tick += 1) {
@@ -203,17 +157,10 @@ test("祭司的直射可見時仍維持出手動畫與鎖定朝向", async ({ pa
   }
   if (!priest) throw new Error("找不到祭司");
   expect(priest.windup).toBeNull();
-  const beamX = priest.canvas.x + locked.x * 50;
-  const beamY = priest.canvas.y + locked.y * 50;
-  const [red, , blue] = await hudPixel(page, beamX, beamY);
-  // Permit the first frame of fading while still recognizing the cream-colored beam.
-  expect(red).toBeGreaterThan(230);
-  expect(blue).toBeGreaterThan(175);
   expect(priest.animation.key).toBe("attack");
   expect(priest.facing).toBe(facing);
   await page.clock.runFor(210);
   expect((await southwestPriest())?.animation.key).not.toBe("attack");
-  expect((await hudPixel(page, beamX, beamY))[2]).toBeLessThan(175);
 });
 
 async function routeProbeFixture(
@@ -236,6 +183,85 @@ async function routeProbeFixture(
         <script type="module" src="./hunt-probe-fixture.js"></script>`,
     }),
   );
+}
+
+for (const { name, viewport, hasTouch } of [
+  { name: "桌面", viewport: { width: 960, height: 540 }, hasTouch: false },
+  { name: "橫向觸控", viewport: { width: 844, height: 390 }, hasTouch: true },
+]) {
+  test.describe(name, () => {
+    test.use({ viewport, hasTouch });
+
+    test("前搖、扇掃範圍與直射確實畫在獵場", async ({ page }) => {
+      await routeProbeFixture(
+        page,
+        "temple-overlays",
+        "ts",
+        `<style>
+        body { margin: 0; }
+        #game { width: 100vw; height: 100vh; }
+        #controls { position: absolute; z-index: 1; }
+      </style>
+      <div id="controls">
+        <button data-frames="18">前搖</button>
+        <button data-frames="45">直射</button>
+        <button data-frames="13">淡出</button>
+        <button data-frames="59">再推進</button>
+      </div>
+      <div id="game"></div>`,
+      );
+      await page.goto("./hunt-probe-fixture.html");
+      await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
+
+      // With fixed positions in the fixture, the caster is at (355, 210)
+      // and aims right. All samples are beyond the caster and away from the player.
+      const pixel = async (x: number, y: number) =>
+        page.screenshot({
+          scale: "css",
+          clip: { ...(await pointOnCanvas(page, { x, y })), width: 1, height: 1 },
+        });
+      const line = () => pixel(435, 210);
+      const besideLine = () => pixel(435, 234);
+      const insideSweep = () => pixel(475, 280);
+      const pastSweepRange = () => pixel(500, 290);
+      const pastSweepAngle = () => pixel(415, 300);
+      const floor = {
+        line: await line(),
+        besideLine: await besideLine(),
+        insideSweep: await insideSweep(),
+        pastSweepRange: await pastSweepRange(),
+        pastSweepAngle: await pastSweepAngle(),
+      };
+
+      const advance = (name: string) => {
+        const control = page.getByRole("button", { name, exact: true });
+        return hasTouch ? control.tap() : control.click();
+      };
+      await test.step("前搖線亮起", async () => {
+        await advance("前搖");
+        expect(await line()).not.toEqual(floor.line);
+        expect(await besideLine()).toEqual(floor.besideLine);
+      });
+      await test.step("直射出現後淡出", async () => {
+        const windup = await line();
+        await advance("直射");
+        expect(await line()).not.toEqual(floor.line);
+        expect(await line()).not.toEqual(windup);
+        expect(await besideLine()).toEqual(floor.besideLine);
+
+        await advance("淡出");
+        expect(await line()).toEqual(floor.line);
+      });
+      await test.step("扇掃只填滿扇形範圍", async () => {
+        await advance("再推進");
+        expect(await insideSweep()).not.toEqual(floor.insideSweep);
+        expect(await pastSweepRange()).toEqual(floor.pastSweepRange);
+        expect(await pastSweepAngle()).toEqual(floor.pastSweepAngle);
+        await advance("再推進");
+        expect(await insideSweep()).toEqual(floor.insideSweep);
+      });
+    });
+  });
 }
 
 test.describe("手動推進衝鋒場景", () => {

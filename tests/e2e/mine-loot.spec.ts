@@ -1,8 +1,8 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { mineBlade, ore } from "../../src/domain/items";
+import { clickCanvas } from "./hunt-canvas";
 import { stickMove, stickRadius } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { clickCanvas } from "./hunt-screen";
 import {
   huntMineBeetle,
   huntMineBeetleWithMouse,

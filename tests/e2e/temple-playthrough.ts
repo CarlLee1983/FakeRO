@@ -8,9 +8,9 @@ import {
 import type { Point } from "../../src/domain/meadow";
 import { sunkenTemple, templeGatekeeper, templePriest } from "../../src/domain/temple";
 import { hudPixel } from "./hud-sampler";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Move, stickMove, stickRadius } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { clickCanvas, clickWorldPoint } from "./hunt-screen";
 
 async function center(button: Locator, id: number) {
   const box = await button.boundingBox();

@@ -3,6 +3,7 @@ import { grassRat, type Point } from "../../src/domain/meadow";
 import { mineBeetle } from "../../src/domain/mine";
 import { templeGatekeeper } from "../../src/domain/temple";
 import { hudPixel } from "./hud-sampler";
+import { clickCanvas } from "./hunt-canvas";
 import {
   approachMeadowRats,
   type Leg,
@@ -12,7 +13,6 @@ import {
   walkHomeUntil,
 } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { clickCanvas } from "./hunt-screen";
 import {
   lockGatekeeper,
   templeTouchControls,

@@ -1,7 +1,7 @@
 import { type CDPSession, expect, type Locator, type Page } from "@playwright/test";
 import { grassRat, meadow, type Point } from "../../src/domain/meadow";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { readHuntProbe } from "./hunt-probe";
-import { clickCanvas, clickWorldPoint } from "./hunt-screen";
 
 export interface Leg {
   readonly x: -1 | 0 | 1;

@@ -2,6 +2,7 @@ import { devices, expect, type Locator, type Page, test } from "@playwright/test
 import { oldBlade, redPotion } from "../../src/domain/items";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
 import { hudPixel } from "./hud-sampler";
+import { clickCanvas } from "./hunt-canvas";
 import {
   approachMeadowRats,
   nearestMeadowRat,
@@ -13,7 +14,6 @@ import {
   walkHomeUntil,
   walkToRats,
 } from "./hunt-clock";
-import { clickCanvas } from "./hunt-screen";
 
 async function delayAutosave(page: Page) {
   await page.addInitScript(() => {

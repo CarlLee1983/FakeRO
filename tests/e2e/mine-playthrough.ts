@@ -5,9 +5,9 @@ import { grassRatCard, mineBlade, oldBlade, ore, redPotion } from "../../src/dom
 import type { Point } from "../../src/domain/meadow";
 import { mineBeetle } from "../../src/domain/mine";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import { clickCanvas } from "./hunt-canvas";
 import { type Move, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { clickCanvas } from "./hunt-screen";
 
 export const initialMineSave = {
   schemaVersion: 2,

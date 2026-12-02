@@ -3,9 +3,9 @@ import { createCharacter } from "../../src/domain/character";
 import { grassRat } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
 import { hudPixel } from "./hud-sampler";
+import { clickCanvas } from "./hunt-canvas";
 import { type Move, moveBesideRat, pauseHuntClock, stickMove } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { clickCanvas } from "./hunt-screen";
 
 // This point is filled at 99/100 HP and empty at 97/100 HP.
 const recoveryPixel = (page: Page, touchMode = false) => hudPixel(page, 210, touchMode ? 317 : 421);

@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { grassRat, meadow } from "../../src/domain/meadow";
 import { hudPixel, hudRegion } from "./hud-sampler";
+import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
 import {
   approachMeadowRats,
   moveBesideRat,
@@ -11,7 +12,6 @@ import {
   stickRadius,
 } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-screen";
 import { initialMineSave } from "./mine-playthrough";
 
 const fullEnergy = [79, 143, 216, 255];

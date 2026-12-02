@@ -3,9 +3,9 @@ import { grassRatCard, mineBlade, redPotion } from "../../src/domain/items";
 import { meadow as meadowGround, type Point, thornBee } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
 import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { clickCanvas, clickWorldPoint } from "./hunt-screen";
 
 const save = {
   schemaVersion: 2,
