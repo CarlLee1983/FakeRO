@@ -230,12 +230,11 @@ test("Base 5 穿 +0 皮甲時，甲蟲卡只減守門者扇掃，隔小柱扇掃
   const baseFive = withCharacterStats({ ...character, baseLevel: 5 });
   const empty = changeEquipment(gainEquipment(baseFive, leatherArmor), 2, "equip");
   const ready = gainLoot(empty, { category: "card", ...oreBeetleCard });
-  const carded = settleTownTransaction(ready, {
-    type: "insert-card",
-    equipmentId: 2,
-    socketIndex: 0,
-    cardId: oreBeetleCard.id,
-  }).character;
+  const carded = settleTownTransaction(
+    ready,
+    { type: "insert-card", equipmentId: 2, socketIndex: 0, cardId: oreBeetleCard.id },
+    rng,
+  ).character;
 
   function damageTaken(hunter: Character) {
     const {
