@@ -111,11 +111,30 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
     const overlay = page.locator("canvas.hero-death-overlay");
     await expect(overlay).toBeVisible();
+    const sampleOverlay = () =>
+      overlay.evaluate((element: HTMLCanvasElement) => {
+        const context = element.getContext("2d");
+        if (!context) throw new Error("無法取樣倒地畫面");
+        const { data } = context.getImageData(0, 0, element.width, element.height);
+        let damagePixels = 0;
+        const posePixels: number[] = [];
+        for (let pixel = 0; pixel < data.length; pixel += 4) {
+          const [r, g, b, a] = data.subarray(pixel, pixel + 4);
+          if (a !== 255) continue;
+          if (r === 255 && g === 192 && b === 175) damagePixels += 1;
+          // These outline colors belong to the hero atlas and cannot come from the number.
+          if ((r === 34 && g === 11 && b === 32) || (r === 39 && g === 0 && b === 43)) {
+            posePixels.push(pixel);
+          }
+        }
+        return { damagePixels, pose: posePixels.join(",") };
+      });
+    expect((await sampleOverlay()).damagePixels).toBeGreaterThan(12);
     const cels = new Set<string>();
     for (let cel = 0; cel < 3; cel += 1) {
       if (cel > 0) await page.clock.runFor(140);
       const image = await overlay.screenshot({ scale: "css" });
-      cels.add(image.toString("base64"));
+      cels.add((await sampleOverlay()).pose);
       await info.attach(`hero-death-${cel}`, { body: image, contentType: "image/png" });
     }
     expect(cels.size).toBe(3);
