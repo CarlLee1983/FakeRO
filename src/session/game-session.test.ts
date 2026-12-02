@@ -218,3 +218,21 @@ test("較早畫面的拾取確認不會清掉後續步驟尚未顯示的通知",
   expect(session.getSnapshot().pickupNotices).toEqual([]);
   expect(session.getSnapshot().character).toBe(current.character);
 });
+
+test("Base 1 角色可以從城鎮預覽沉沒神殿並出發", () => {
+  const session = new GameSession();
+  const preview = session.huntingGroundPreviews.find(({ name }) => name === "沉沒神殿");
+  expect(preview).toMatchObject({
+    id: "sunken-temple",
+    recommendedLevel: 5,
+    monsters: expect.arrayContaining(["潮衛"]),
+    drops: expect.arrayContaining(["皮甲", "潮紋刀"]),
+  });
+  if (!preview) throw new Error("城鎮缺少沉沒神殿的預覽");
+
+  expect(session.getSnapshot().character.baseLevel).toBe(1);
+  session.dispatch({ type: "depart", groundId: preview.id });
+  expect(session.getSnapshot().map).toBe("sunken-temple");
+  session.dispatch({ type: "return-to-town" });
+  expect(session.getSnapshot().map).toBe("town");
+});
