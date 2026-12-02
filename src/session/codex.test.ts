@@ -66,7 +66,11 @@ test("城鎮圖鑑從獵場與物品定義產生雙向來源，開局可看未�
   expect(codex.items.find(({ name }) => name === "紅藥")).toMatchObject({
     category: "consumable",
     soldInShop: true,
+    starting: true,
     owned: true,
+    drops: [
+      { monsterId: "temple-priest", monsterName: "祭司", groundName: "沉沒神殿", chance: 0.2 },
+    ],
   });
 });
 
@@ -156,4 +160,13 @@ test("圖鑑在開局提供每張卡片的效果和適用情境", () => {
       },
     },
   ]);
+});
+
+test("圖鑑標示刺蜂突進與礦甲蟲衝撞為近戰，列出守門者的兩種傷害", () => {
+  const { codex } = townDetails(createCharacter());
+  const attacks = (name: string) =>
+    codex.monsters.find((monster) => monster.name === name)?.attackTypes;
+  expect(attacks("刺蜂")).toEqual(["melee"]);
+  expect(attacks("礦甲蟲")).toEqual(["melee"]);
+  expect(attacks("守門者")).toEqual(["non-melee", "melee"]);
 });

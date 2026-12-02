@@ -11,6 +11,7 @@ export interface SpawnZone extends Rectangle {
   readonly count: number;
   readonly respawnDelayMs?: number;
   readonly pursuitLeashDistance?: number;
+  readonly pursuitBounds?: Rectangle;
 }
 
 export interface HuntGround {
@@ -37,6 +38,15 @@ export const standardHuntRules = {
 
 export function isInside({ x, y }: Point, area: Rectangle): boolean {
   return x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height;
+}
+
+export function isWithinPursuitBounds(
+  ground: HuntGround,
+  zoneId: SpawnZone["id"],
+  point: Point,
+): boolean {
+  const bounds = ground.spawnZones.find(({ id }) => id === zoneId)?.pursuitBounds;
+  return !bounds || isInside(point, bounds);
 }
 
 function crossingTimes(start: number, end: number, min: number, max: number): [number, number] {

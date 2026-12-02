@@ -172,21 +172,21 @@ function tick(
 }
 
 test.each([
-  { x: 814, y: 750, hits: true },
-  { x: 815, y: 750, hits: false },
-  { x: 800, y: 751, hits: false },
+  { x: 1320, y: 194, hits: true },
+  { x: 1320, y: 195, hits: false },
+  { x: 1321, y: 180, hits: false },
 ])("守門者直射寬 28 px、射程 520 px（$x, $y）", ({ x, y, hits }) => {
   const {
     state,
     gatekeeper: { id },
   } = gatekeeperEncounter();
-  const position = { x: 800, y: 230 };
-  const cast = tick(state, 0, id, position, { x: 800, y: 370 });
+  const position = { x: 800, y: 180 };
+  const cast = tick(state, 0, id, position, { x: 940, y: 180 });
   const fired = tick(cast.state, 1000, id, position, { x, y });
   expect(fired.events).toContainEqual({
     type: "beam-fired",
     origin: position,
-    end: { x: 800, y: 750 },
+    end: { x: 1320, y: 180 },
     width: 28,
   });
   expect(fired.events.some(({ type }) => type === "player-hurt")).toBe(hits);
@@ -309,16 +309,44 @@ test("守門者距補生區中心超過 240 px 放棄追擊並保留所受傷害
       monster.id === id ? { ...monster, health: 125 } : monster,
     ),
   };
-  const player = { x: 800, y: 650 };
-  const atLimit = tick(wounded, 0, id, { x: 800, y: 470 }, player);
+  const player = { x: 1280, y: 230 };
+  const atLimit = tick(wounded, 0, id, { x: 1040, y: 230 }, player);
   expect(atLimit.state.monsters[id]?.returnTarget).toBeUndefined();
 
-  const beyond = { x: 800, y: 471 };
+  const beyond = { x: 1041, y: 230 };
   const returning = tick(atLimit.state, 1000, id, beyond, player);
   expect(returning.events).toEqual([]);
   expect(returning.state.monsters[id]).toMatchObject({
     health: 125,
     returnTarget: { x: 800, y: 230 },
   });
-  expect(pursuitVelocity(returning.state, id, beyond, player)).toEqual({ x: 0, y: -80 });
+  expect(pursuitVelocity(returning.state, id, beyond, player)).toEqual({ x: -80, y: 0 });
+});
+
+test("守門者追到門口，角色退出後放棄追擊且不會從補生區再次追出", () => {
+  const {
+    state,
+    gatekeeper: { id },
+  } = gatekeeperEncounter();
+  const doorway = { x: 800, y: 400 };
+  const position = { x: 800, y: 395 };
+  const outside = { x: 800, y: 450 };
+  const center = { x: 800, y: 230 };
+  const tracking = tick(state, 0, id, position, doorway);
+  expect(tracking.state.monsters[id]?.tracking).toBe(true);
+
+  const returning = tick(tracking.state, 1000, id, position, outside);
+  expect(returning.events).toEqual([]);
+  expect(returning.state.monsters[id]).toMatchObject({ returnTarget: center });
+  expect(pursuitVelocity(returning.state, id, position, outside)).toEqual({ x: 0, y: -80 });
+
+  const stopped = tick(returning.state, 1000, id, center, { x: 800, y: 401 });
+  expect(stopped.state.monsters[id]?.returnTarget).toBeUndefined();
+  expect(stopped.state.monsters[id]?.tracking).toBeUndefined();
+  expect(stopped.state.monsters[id]?.aimedAttack?.phase).not.toBe("windup");
+  expect(pursuitVelocity(stopped.state, id, center, { x: 800, y: 401 })).toEqual({ x: 0, y: 0 });
+
+  const reentered = tick(stopped.state, 1000, id, center, doorway);
+  expect(reentered.state.monsters[id]?.tracking).toBe(true);
+  expect(reentered.state.monsters[id]?.aimedAttack?.phase).toBe("windup");
 });

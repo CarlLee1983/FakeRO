@@ -1,24 +1,9 @@
+import { type AimedAttackType, type BeamRules, damageTypeForAttack } from "./attack-pattern";
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
 import { crossesInterior, firstInteriorFraction, isInside, type Rectangle } from "./hunting-ground";
 import type { Point } from "./meadow";
 import { canEngage } from "./wander";
-
-export interface BeamRules {
-  readonly type: "beam";
-  readonly range: number;
-  readonly width: number;
-  readonly intervalMs: number;
-  readonly windupMs: number;
-  readonly multiplier: number;
-  readonly sweep?: {
-    readonly range: number;
-    readonly halfAngle: number;
-    readonly multiplier: number;
-  };
-}
-
-type AimedAttackType = "beam" | "sweep";
 
 export type AimedAttack =
   | {
@@ -38,18 +23,19 @@ export function hasSight(from: Point, to: Point, obstacles: readonly Rectangle[]
   return !obstacles.some((obstacle) => crossesInterior(from, to, obstacle));
 }
 
-export function lockedBeamReach(
+export function lockedBeamPath(
   origin: Point,
   facing: Point,
   range: number,
   obstacles: readonly Rectangle[],
-): number {
-  const end = { x: origin.x + facing.x * range, y: origin.y + facing.y * range };
+): { reach: number; end: Point } {
+  const farEnd = { x: origin.x + facing.x * range, y: origin.y + facing.y * range };
   let fraction = 1;
   for (const obstacle of obstacles) {
-    fraction = Math.min(fraction, firstInteriorFraction(origin, end, obstacle) ?? 1);
+    fraction = Math.min(fraction, firstInteriorFraction(origin, farEnd, obstacle) ?? 1);
   }
-  return fraction * range;
+  const reach = fraction * range;
+  return { reach, end: { x: origin.x + facing.x * reach, y: origin.y + facing.y * reach } };
 }
 
 export function beamHits(
@@ -120,19 +106,16 @@ export function advanceAimedAttack(
       if (sweep) {
         hits = sweepHits(position, attack.facing, player, sweep);
       } else {
-        const reach = lockedBeamReach(position, attack.facing, rules.range, obstacles);
         const { facing } = attack;
-        events.push({
-          type: "beam-fired",
-          origin: position,
-          end: { x: position.x + facing.x * reach, y: position.y + facing.y * reach },
-          width: rules.width,
-        });
-        hits = beamHits(position, facing, reach, rules.width, player);
+        const { reach, end } = lockedBeamPath(position, facing, rules.range, obstacles);
+        events.push({ type: "beam-fired", origin: position, end, width: rules.width });
+        hits =
+          beamHits(position, facing, reach, rules.width, player) &&
+          hasSight(position, player, obstacles);
       }
       if (!atEntrance && hits) {
         const hit = hurtPlayer(health, character, {
-          type: sweep ? "melee" : "non-melee",
+          type: damageTypeForAttack(sweep ? "sweep" : "beam"),
           damage: damageFor(monster.kind.attack, (sweep ?? rules).multiplier, character.defense),
         });
         health = hit.health;
@@ -156,7 +139,7 @@ export function advanceAimedAttack(
       !monster.returnTarget &&
       !atEntrance &&
       distance <= (sweep ?? rules).range &&
-      canEngage(monster, distance) &&
+      canEngage(monster, distance, state.ground, player) &&
       (sweep || hasSight(position, player, obstacles))
     ) {
       const facing = distance === 0 ? { x: 1, y: 0 } : { x: x / distance, y: y / distance };

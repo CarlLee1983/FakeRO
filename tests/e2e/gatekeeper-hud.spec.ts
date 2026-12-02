@@ -40,7 +40,7 @@ for (const { name, viewport, isMobile } of [
   test.describe(name, () => {
     test.use({ viewport, isMobile, hasTouch: isMobile });
 
-    test("守門者條隨所在位置、血量和重生進度更新", async ({ page }, testInfo) => {
+    test("守門者條隨所在位置、血量和補生進度更新", async ({ page }, testInfo) => {
       // Playwright renders the whole 60-second countdown, including under parallel CI load.
       test.setTimeout(180_000);
       await pauseHuntClock(page);

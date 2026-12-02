@@ -53,7 +53,7 @@ function MonsterDetails({ monster, select }: { monster: Monster; select: (entry:
       </ul>
       <p>
         {monster.temperament === "passive" ? "被動" : "主動"} ·{" "}
-        {[...new Set(monster.attackTypes)].map((type) => attackNames[type]).join("／")}
+        {monster.attackTypes.map((type) => attackNames[type]).join("／")}
       </p>
       <h3>掉落物</h3>
       <ul class="codex-list">
@@ -91,7 +91,7 @@ function ItemDetails({ item, select }: { item: Item; select: (entry: Entry) => v
           </li>
         ))}
         {item.soldInShop && <li>商店販售</li>}
-        {item.starting && <li>開局裝備</li>}
+        {item.starting && <li>{item.category === "consumable" ? "開局補給" : "開局裝備"}</li>}
       </ul>
     </>
   );

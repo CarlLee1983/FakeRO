@@ -1,4 +1,6 @@
+import { attackTypesFor } from "../domain/attack-pattern";
 import { startingEquipment } from "../domain/character";
+import type { AttackType } from "../domain/damage";
 import { type HuntGround, huntGroundMonsters } from "../domain/hunting-ground";
 import { huntingGrounds } from "../domain/hunting-grounds";
 import type { Inventory } from "../domain/inventory";
@@ -8,7 +10,6 @@ import {
   type DropItem,
   equipmentCatalog,
   materialCatalog,
-  redPotion,
 } from "../domain/items";
 import type { Id, MonsterDefinition } from "../domain/meadow";
 import { cardDetails } from "./card-details";
@@ -34,7 +35,7 @@ interface CodexMonster {
   readonly id: Id<"monster">;
   readonly name: string;
   readonly temperament: MonsterDefinition["temperament"];
-  readonly attackTypes: MonsterDefinition["attackTypes"];
+  readonly attackTypes: readonly AttackType[];
   readonly grounds: Pick<HuntGround, "id" | "name" | "recommendedLevel">[];
   readonly drops: readonly { key: CodexItemKey; name: string; chance: number }[];
 }
@@ -44,14 +45,14 @@ function describeMonstersAndDrops() {
   const sources = new Map<CodexItemKey, DropSource[]>();
 
   for (const ground of huntingGrounds) {
-    for (const { id, name, temperament, attackTypes, drops } of huntGroundMonsters(ground)) {
+    for (const { id, name, temperament, attackPattern, drops } of huntGroundMonsters(ground)) {
       let monster = monsters.get(id);
       if (!monster) {
         monster = {
           id,
           name,
           temperament,
-          attackTypes,
+          attackTypes: attackTypesFor(attackPattern),
           grounds: [],
           drops: drops.entries.map(({ item, chance }) => ({
             key: codexItemKey(item.category, item.id),
@@ -89,7 +90,13 @@ const items = [
     card: cardDetails(definition),
   })),
   ...equipmentCatalog.map(({ id, name }) => ({ category: "equipment" as const, id, name })),
-  ...consumableCatalog.map(({ id, name }) => ({ category: "consumable" as const, id, name })),
+  ...consumableCatalog.map(({ id, name, initialCount, purchasePrice }) => ({
+    category: "consumable" as const,
+    id,
+    name,
+    initialCount,
+    purchasePrice,
+  })),
 ];
 
 function ownsItem(inventory: Inventory, item: DropItem) {
@@ -120,8 +127,9 @@ export function codexDetails(inventory: Inventory) {
         owned: ownsItem(inventory, item),
         card: item.category === "card" ? item.card : undefined,
         drops: sources.get(key) ?? [],
-        soldInShop: item.id === redPotion.id,
-        starting: item.id === startingEquipment.id,
+        soldInShop: item.category === "consumable" && item.purchasePrice !== undefined,
+        starting:
+          item.category === "consumable" ? item.initialCount > 0 : item.id === startingEquipment.id,
       };
     }),
   };

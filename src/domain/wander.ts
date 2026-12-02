@@ -1,12 +1,18 @@
 import type { HuntFrame, HuntMonster, HuntState, Rng } from "./hunt";
-import type { HuntGround } from "./hunting-ground";
+import { type HuntGround, isWithinPursuitBounds } from "./hunting-ground";
 import type { Point } from "./meadow";
 
 export type Wander =
   | { readonly phase: "walk"; readonly remainingMs: number; readonly direction: Point }
   | { readonly phase: "pause"; readonly remainingMs: number };
 
-export function canEngage(monster: HuntMonster, distance: number): boolean {
+export function canEngage(
+  monster: HuntMonster,
+  distance: number,
+  ground: HuntGround,
+  player: Point,
+): boolean {
+  if (!isWithinPursuitBounds(ground, monster.spawnZoneId, player)) return false;
   const { kind } = monster;
   return kind.temperament === "passive"
     ? monster.provoked === true

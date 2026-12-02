@@ -71,6 +71,22 @@ test("祭司鎖定直射方向，射線截斷在路徑中的第一根立柱", ()
   expect(fired.state.health).toBe(state.health);
 });
 
+test("角色移到立柱後方，即使仍在未遮擋的直射邊緣也不受傷", () => {
+  const { state, priest } = priestEncounter();
+  const position = { x: 360, y: 540 };
+  const frame = (y: number) => ({
+    character,
+    positions: { player: { x: 620, y }, monsters: { [priest.id]: position } },
+    intent: {},
+  });
+  const casting = advanceHunt(state, 0, frame(488), rng);
+  const exposed = advanceHunt(casting.state, 1000, frame(488), rng);
+  const covered = advanceHunt(casting.state, 1000, frame(494), rng);
+
+  expect(exposed.events).toContainEqual({ type: "player-hurt", damage: 16 });
+  expect(covered.events).toEqual(exposed.events.filter(({ type }) => type === "beam-fired"));
+});
+
 test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 2000 ms", () => {
   const { state, priest, position } = priestEncounter();
   const armoured = changeEquipment(gainEquipment(character, leatherArmor), 2, "equip");

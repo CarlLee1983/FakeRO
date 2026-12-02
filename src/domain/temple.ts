@@ -24,7 +24,6 @@ export const tideGuard = {
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { stopDistance: 40, speed: 100 },
-  attackTypes: ["melee"],
   attackPattern: { type: "melee", range: 40, intervalMs: 1500, windupMs: 600, multiplier: 1 },
 } as const satisfies MonsterDefinition;
 
@@ -43,7 +42,6 @@ export const templePriest = {
     ],
   },
   temperament: "aggressive",
-  attackTypes: ["non-melee"],
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { noticeRadius: 360 },
   attackPattern: {
@@ -71,7 +69,6 @@ export const templeGatekeeper = {
     ],
   },
   temperament: "aggressive",
-  attackTypes: ["non-melee", "melee"],
   pursuit: { noticeRadius: 200, stopDistance: 0, speed: 80 },
   attackPattern: {
     type: "beam",
@@ -107,6 +104,7 @@ function priestZone(id: Id<"spawn-zone">, x: number, y: number): SpawnZone {
 }
 
 const arrival = { x: 800, y: 1080 } as const;
+const world = { width: 1600, height: 1200 } as const;
 const partitionY = 380;
 const partitionHeight = 40;
 export const gatekeeperHallSouthEdge = partitionY + partitionHeight / 2;
@@ -115,7 +113,7 @@ export const sunkenTemple = {
   id: "sunken-temple" as Id<"hunting-ground">,
   name: "沉沒神殿",
   recommendedLevel: 5,
-  world: { width: 1600, height: 1200 },
+  world,
   arrival,
   entrance: centeredRectangle(arrival.x, arrival.y, 240, 160),
   obstacles: [
@@ -144,6 +142,7 @@ export const sunkenTemple = {
       ...centeredRectangle(800, 230, 200, 120),
       respawnDelayMs: 60_000,
       pursuitLeashDistance: 240,
+      pursuitBounds: { x: 0, y: 0, width: world.width, height: gatekeeperHallSouthEdge },
     },
   ],
 } as const satisfies HuntGround;

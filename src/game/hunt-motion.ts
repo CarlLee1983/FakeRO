@@ -1,3 +1,4 @@
+import { followsTargetAroundObstacles } from "../domain/attack-pattern";
 import { type HuntMonster, type HuntPositions, monsterPursuit } from "../domain/hunt";
 import type { HuntGround } from "../domain/hunting-ground";
 import type { Point } from "../domain/meadow";
@@ -38,8 +39,8 @@ export function huntMonsterVelocity(
   const { attackPattern } = monster.kind;
   const needsRoute =
     monster.returnTarget ||
-    (attackPattern.type === "beam" && monster.tracking) ||
-    (attackPattern.type === "melee" && attackPattern.requiresSight);
+    (followsTargetAroundObstacles(attackPattern) &&
+      (attackPattern.type !== "beam" || monster.tracking));
   const waypoint = needsRoute
     ? routeWaypoint(ground.obstacles, center, monster.returnTarget ?? player, halfWidth, halfHeight)
     : player;

@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { lockedBeamReach } from "../domain/beam";
+import { lockedBeamPath } from "../domain/beam";
 import {
   advanceHunt,
   basicAttack,
@@ -278,8 +278,7 @@ export class HuntScene extends Phaser.Scene {
             this.drawSweepWindup(origin, facing, range, halfAngle, progress);
           } else {
             const { range, width } = attackPattern;
-            const reach = lockedBeamReach(origin, facing, range, hunt.ground.obstacles);
-            const end = { x: origin.x + facing.x * reach, y: origin.y + facing.y * reach };
+            const { end } = lockedBeamPath(origin, facing, range, hunt.ground.obstacles);
             this.drawBeamWindup(origin, end, width, progress);
           }
         }

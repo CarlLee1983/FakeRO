@@ -1,10 +1,11 @@
+import { followsTargetAroundObstacles } from "./attack-pattern";
 import { type AimedAttack, advanceAimedAttack } from "./beam";
 import { type Character, equippedCardEffects, gainLoot, useRedPotion } from "./character";
 import type { BodyExtents, BodyMotion } from "./charge-sweep";
 import { damageFor } from "./damage";
 import { advanceDash, type Dash } from "./dash";
 import { advanceMonsterReturn } from "./hunt-return";
-import { type HuntGround, isInside } from "./hunting-ground";
+import { type HuntGround, isInside, isWithinPursuitBounds } from "./hunting-ground";
 import { countPotion } from "./inventory";
 import type { DropItem } from "./items";
 import type { Id, MonsterDefinition, Point } from "./meadow";
@@ -202,7 +203,7 @@ export function monsterPursuit(
     monster.melee?.phase === "windup" ||
     monster.dash?.phase === "windup" ||
     isInside(player, ground.entrance) ||
-    !canEngage(monster, distance) ||
+    !canEngage(monster, distance, ground, player) ||
     // A detour remains useful in bite range when a pillar blocked the bite.
     (distance <= stopDistance && waypoint === player)
   ) {
@@ -231,13 +232,10 @@ function advanceNotice(
 ): HuntMonster {
   const { kind } = monster;
   const { attackPattern, pursuit } = kind;
-  const followsTarget =
-    attackPattern.type === "beam" ||
-    (attackPattern.type === "melee" && attackPattern.requiresSight);
   if (
     kind.temperament !== "aggressive" ||
     !("speed" in pursuit) ||
-    !followsTarget ||
+    !followsTargetAroundObstacles(attackPattern) ||
     monster.health <= 0 ||
     !position ||
     monster.returnTarget
@@ -247,6 +245,7 @@ function advanceNotice(
   // Notice range acquires the target; the entrance and leash end pursuit.
   const canTrack =
     !isInside(player, ground.entrance) &&
+    isWithinPursuitBounds(ground, monster.spawnZoneId, player) &&
     (monster.tracking || distanceSquared(position, player) <= kind.pursuit.noticeRadius ** 2);
   const tracking = canTrack ? true : undefined;
   return tracking === monster.tracking ? monster : { ...monster, tracking };
@@ -298,7 +297,12 @@ export function advanceHunt(
   const attackFrame = previous.sitting || sitting ? { ...frame, intent: {} } : frame;
   const monstersAfterLeash = previous.monsters.map((monster) => {
     const position = frame.positions.monsters[monster.id];
-    const afterLeash = advanceMonsterReturn(monster, position, previous.ground);
+    const afterLeash = advanceMonsterReturn(
+      monster,
+      position,
+      previous.ground,
+      frame.positions.player,
+    );
     return advanceNotice(afterLeash, position, frame.positions.player, previous.ground);
   });
   const potion = advancePotion({ ...previous, monsters: monstersAfterLeash }, dtMs, frame);

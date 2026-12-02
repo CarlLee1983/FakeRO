@@ -1,5 +1,4 @@
-import type { BeamRules } from "./beam";
-import type { AttackType } from "./damage";
+import type { AttackPattern } from "./attack-pattern";
 import { type HuntGround, standardHuntRules } from "./hunting-ground";
 import { beeStinger, type DropItem, grassRatCard, ratTail, shortBlade } from "./items";
 
@@ -50,37 +49,7 @@ interface MonsterBase {
     readonly money: number;
   };
   readonly drops: DropTable;
-  readonly attackTypes: readonly [AttackType, ...AttackType[]];
-  readonly attackPattern:
-    | BeamRules
-    | {
-        readonly type: "melee";
-        readonly range: number;
-        readonly intervalMs: number;
-        readonly requiresSight?: true;
-        readonly windupMs: number;
-        readonly multiplier: number;
-      }
-    | {
-        readonly type: "dash";
-        readonly triggerRange: number;
-        readonly windupMs: number;
-        readonly durationMs: number;
-        readonly speed: number;
-        readonly hitRadius: number;
-        readonly cooldownMs: number;
-        readonly multiplier: number;
-      }
-    | {
-        readonly type: "charge";
-        readonly triggerRange: number;
-        readonly windupMs: number;
-        readonly durationMs: number;
-        readonly speed: number;
-        readonly maxDistance: number;
-        readonly cooldownMs: number;
-        readonly multiplier: number;
-      };
+  readonly attackPattern: AttackPattern;
 }
 
 interface WanderRules {
@@ -125,7 +94,6 @@ export const grassRat = {
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { stopDistance: 32, speed: 135 },
-  attackTypes: ["melee"],
   attackPattern: { type: "melee", range: 40, intervalMs: 1500, windupMs: 500, multiplier: 1 },
 } as const satisfies MonsterDefinition;
 
@@ -139,7 +107,6 @@ export const thornBee = {
   drops: beeDrops,
   temperament: "aggressive",
   pursuit: { noticeRadius: 320, stopDistance: 64, speed: 150 },
-  attackTypes: ["melee"],
   attackPattern: {
     type: "dash",
     triggerRange: 72,
