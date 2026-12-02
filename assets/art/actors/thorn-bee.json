@@ -1,0 +1,24 @@
+{
+  "kind": "monster",
+  "height": 42,
+  "directions": {
+    "south": {
+      "sheet": "thorn-bee.png",
+      "row": 0,
+      "rows": 2,
+      "cuts": {
+        "5": 918,
+        "10": 1798
+      }
+    },
+    "north": {
+      "sheet": "thorn-bee.png",
+      "row": 1,
+      "rows": 2,
+      "cuts": {
+        "5": 918,
+        "10": 1798
+      }
+    }
+  }
+}

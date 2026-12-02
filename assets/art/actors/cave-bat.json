@@ -1,0 +1,30 @@
+{
+  "kind": "monster",
+  "height": 44,
+  "directions": {
+    "south": {
+      "sheet": "cave-bat.png",
+      "row": 0,
+      "rows": 2,
+      "cuts": {
+        "1": 188,
+        "3": 519,
+        "4": 741,
+        "8": 1434,
+        "11": 1973
+      }
+    },
+    "north": {
+      "sheet": "cave-bat.png",
+      "row": 1,
+      "rows": 2,
+      "cuts": {
+        "1": 188,
+        "3": 519,
+        "4": 741,
+        "8": 1434,
+        "11": 1973
+      }
+    }
+  }
+}
