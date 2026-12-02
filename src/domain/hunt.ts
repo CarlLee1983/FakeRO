@@ -57,6 +57,7 @@ export interface HuntMonster {
   readonly health: number;
   /** 被動怪被角色命中後為 true（激怒）；補生後回到未激怒。 */
   readonly provoked?: boolean;
+  readonly tracking?: true;
   readonly returnTarget?: Point;
   readonly wander?: Wander;
   readonly melee?: Melee;
@@ -160,16 +161,11 @@ export function monsterPursuit(
   from: Point,
   player: Point,
   ground: HuntGround,
-  returnWaypoint = monster.returnTarget,
+  waypoint = monster.returnTarget ?? player,
 ): Point {
   if (monster.health <= 0) return noMovement;
-  if (returnWaypoint) {
-    const x = returnWaypoint.x - from.x;
-    const y = returnWaypoint.y - from.y;
-    const distance = Math.hypot(x, y);
-    const speed = monster.kind.pursuit.speed;
-    return distance > 0 ? { x: (x / distance) * speed, y: (y / distance) * speed } : noMovement;
-  }
+  const { stopDistance, speed } = monster.kind.pursuit;
+  if (monster.returnTarget) return velocityToward(from, waypoint, speed);
   const { attackPattern } = monster.kind;
   if (monster.dash?.phase === "dashing") {
     if (attackPattern.type === "charge") return noMovement;
@@ -181,25 +177,55 @@ export function monsterPursuit(
   if (canWander(monster)) {
     return wanderVelocity(monster);
   }
-  const { stopDistance, speed } = monster.kind.pursuit;
-  const x = player.x - from.x;
-  const y = player.y - from.y;
-  const distance = Math.hypot(x, y);
+  const distance = Math.hypot(player.x - from.x, player.y - from.y);
   if (
     monster.melee?.phase === "windup" ||
     monster.dash?.phase === "windup" ||
     isInside(player, ground.entrance) ||
     !canEngage(monster, distance) ||
-    distance <= stopDistance
+    // A detour remains useful in bite range when a pillar blocked the bite.
+    (distance <= stopDistance && waypoint === player)
   ) {
-    return { x: 0, y: 0 };
+    return noMovement;
   }
 
-  return { x: (x / distance) * speed, y: (y / distance) * speed };
+  return velocityToward(from, waypoint, speed);
+}
+
+function velocityToward(from: Point, to: Point, speed: number): Point {
+  const x = to.x - from.x;
+  const y = to.y - from.y;
+  const distance = Math.hypot(x, y);
+  return distance > 0 ? { x: (x / distance) * speed, y: (y / distance) * speed } : noMovement;
 }
 
 function distanceSquared(from: Point, to: Point): number {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
+}
+
+function advanceNotice(
+  monster: HuntMonster,
+  position: Point | undefined,
+  player: Point,
+  ground: HuntGround,
+): HuntMonster {
+  const { kind } = monster;
+  if (
+    kind.temperament !== "aggressive" ||
+    kind.attackPattern.type !== "melee" ||
+    !kind.attackPattern.requiresSight ||
+    monster.health <= 0 ||
+    !position ||
+    monster.returnTarget
+  ) {
+    return monster;
+  }
+  // Notice range acquires the target; the entrance and leash end pursuit.
+  const canTrack =
+    !isInside(player, ground.entrance) &&
+    (monster.tracking || distanceSquared(position, player) <= kind.pursuit.noticeRadius ** 2);
+  const tracking = canTrack ? true : undefined;
+  return tracking === monster.tracking ? monster : { ...monster, tracking };
 }
 
 function nearestBasicTarget(monsters: readonly HuntMonster[], positions: HuntPositions) {
@@ -246,9 +272,11 @@ export function advanceHunt(
   // Moving or attacking from a seated posture only stands the character up on this frame.
   const movement = previous.sitting || sitting ? noMovement : requestedMovement;
   const attackFrame = previous.sitting || sitting ? { ...frame, intent: {} } : frame;
-  const monstersAfterLeash = previous.monsters.map((monster) =>
-    advanceMonsterReturn(monster, frame.positions.monsters[monster.id], previous.ground),
-  );
+  const monstersAfterLeash = previous.monsters.map((monster) => {
+    const position = frame.positions.monsters[monster.id];
+    const afterLeash = advanceMonsterReturn(monster, position, previous.ground);
+    return advanceNotice(afterLeash, position, frame.positions.player, previous.ground);
+  });
   const potion = advancePotion({ ...previous, monsters: monstersAfterLeash }, dtMs, frame);
   const attacks = advancePlayerAttacks(potion.state, dtMs, attackFrame, lootRng);
   const melee = advanceMelee(attacks.state, dtMs, frame);

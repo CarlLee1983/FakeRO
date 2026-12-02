@@ -1,6 +1,6 @@
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
-import { isInside } from "./hunting-ground";
+import { crossesInterior, isInside } from "./hunting-ground";
 import type { Point } from "./meadow";
 import { canEngage } from "./wander";
 
@@ -36,7 +36,11 @@ export function advanceMelee(
       return { ...monster, melee: { ...melee, remainingMs } };
     }
     if (melee?.phase === "windup") {
-      if (inRange) {
+      if (
+        inRange &&
+        (!rules.requiresSight ||
+          !state.ground.obstacles.some((obstacle) => crossesInterior(position, player, obstacle)))
+      ) {
         const damage = damageFor(monster.kind.attack, rules.multiplier, character.defense);
         const hit = hurtPlayer(health, character, { type: "melee", damage });
         health = hit.health;

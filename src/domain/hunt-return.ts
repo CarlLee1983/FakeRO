@@ -23,6 +23,7 @@ export function advanceMonsterReturn(
     ...monster,
     returnTarget: center,
     provoked: undefined,
+    tracking: undefined,
     wander: undefined,
     melee: undefined,
     dash: undefined,

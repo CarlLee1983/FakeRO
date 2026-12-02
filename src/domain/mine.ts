@@ -1,5 +1,5 @@
 import type { HuntGround, SpawnZone } from "./hunting-ground";
-import { mineBlade, ore, oreBeetleCard } from "./items";
+import { leatherArmor, mineBlade, ore, oreBeetleCard } from "./items";
 import { type Id, type MonsterDefinition, meadow } from "./meadow";
 
 export const mineBeetle = {
@@ -32,15 +32,47 @@ export const mineBeetle = {
   },
 } as const satisfies MonsterDefinition;
 
-function beetleZone(id: Id<"spawn-zone">, centerX: number, centerY: number): SpawnZone {
+export const caveBat = {
+  id: "cave-bat" as Id<"monster">,
+  name: "穴蝠",
+  health: 30,
+  attack: 9,
+  defense: 1,
+  reward: { baseExperience: 8, jobExperience: 4, money: 2 },
+  drops: {
+    id: "cave-bat-drops" as Id<"drop-table">,
+    entries: [
+      { item: { category: "material", ...ore }, chance: 0.2 },
+      { item: { category: "equipment", ...leatherArmor }, chance: 0.1 },
+    ],
+  },
+  temperament: "aggressive",
+  pursuit: { noticeRadius: 240, stopDistance: 40, speed: 160 },
+  attackPattern: {
+    type: "melee",
+    range: 40,
+    intervalMs: 1500,
+    windupMs: 400,
+    multiplier: 1,
+    requiresSight: true,
+  },
+} as const satisfies MonsterDefinition;
+
+function mineZone(
+  id: Id<"spawn-zone">,
+  kind: MonsterDefinition,
+  count: number,
+  centerX: number,
+  centerY: number,
+): SpawnZone {
   return {
     id,
-    kind: mineBeetle,
+    kind,
     x: centerX - 80,
     y: centerY - 60,
     width: 160,
     height: 120,
-    count: 2,
+    count,
   };
 }
 
@@ -61,9 +93,13 @@ export const abandonedMine = {
   pursuitLeashDistance: meadow.pursuitLeashDistance,
   respawn: meadow.respawn,
   spawnZones: [
-    beetleZone("south-beetles" as Id<"spawn-zone">, 800, 850),
-    beetleZone("west-beetles" as Id<"spawn-zone">, 520, 700),
-    beetleZone("east-beetles" as Id<"spawn-zone">, 1080, 700),
-    beetleZone("north-beetles" as Id<"spawn-zone">, 800, 220),
+    mineZone("south-beetles" as Id<"spawn-zone">, mineBeetle, 2, 800, 850),
+    mineZone("west-beetles" as Id<"spawn-zone">, mineBeetle, 2, 520, 700),
+    mineZone("east-beetles" as Id<"spawn-zone">, mineBeetle, 2, 1080, 700),
+    mineZone("north-beetles" as Id<"spawn-zone">, mineBeetle, 2, 800, 220),
+    mineZone("west-bat" as Id<"spawn-zone">, caveBat, 1, 400, 350),
+    mineZone("east-bat" as Id<"spawn-zone">, caveBat, 1, 1200, 350),
+    mineZone("northwest-bat" as Id<"spawn-zone">, caveBat, 1, 500, 150),
+    mineZone("northeast-bat" as Id<"spawn-zone">, caveBat, 1, 1100, 150),
   ],
 } as const satisfies HuntGround;

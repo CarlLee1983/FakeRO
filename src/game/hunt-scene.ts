@@ -12,7 +12,7 @@ import {
 } from "../domain/hunt";
 import { type HuntGround, isInside } from "../domain/hunting-ground";
 import { isRareDrop, meadow, type Point, thornBee } from "../domain/meadow";
-import { abandonedMine, mineBeetle } from "../domain/mine";
+import { abandonedMine, caveBat, mineBeetle } from "../domain/mine";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import { sweepCharge } from "./charge-sweep";
@@ -22,6 +22,11 @@ import { SpinHud } from "./spin-hud";
 import type { TouchInput } from "./touch-input";
 
 const rng: Rng = { next: Math.random };
+const monsterTints = new Map([
+  [thornBee.id, 0xf0c451],
+  [mineBeetle.id, 0x8857ab],
+  [caveBat.id, 0x66bdb5],
+]);
 const { W, A, S, D, SPACE, Q, E, X } = Phaser.Input.Keyboard.KeyCodes;
 const heldKeys = new Set([W, A, S, D, SPACE]);
 
@@ -77,11 +82,10 @@ export class HuntScene extends Phaser.Scene {
     this.monsterBodies.clear();
     for (const monster of this.hunt.monsters) {
       const bee = monster.kind.id === thornBee.id;
-      const beetle = monster.kind.id === mineBeetle.id;
       const body = this.physics.add
         .image(monster.spawnPosition.x, monster.spawnPosition.y, "__WHITE")
         .setDisplaySize(bee ? 26 : 22, 18)
-        .setTint(bee ? 0xf0c451 : beetle ? 0x8857ab : 0xb4594b)
+        .setTint(monsterTints.get(monster.kind.id) ?? 0xb4594b)
         .setDepth(1);
       this.monsterBodies.set(monster.id, body);
       monsters.add(body);

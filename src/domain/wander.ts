@@ -10,7 +10,7 @@ export function canEngage(monster: HuntMonster, distance: number): boolean {
   const { kind } = monster;
   return kind.temperament === "passive"
     ? monster.provoked === true
-    : distance <= kind.pursuit.noticeRadius;
+    : monster.tracking === true || distance <= kind.pursuit.noticeRadius;
 }
 
 export function canWander(monster: HuntMonster): boolean {

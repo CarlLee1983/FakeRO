@@ -30,6 +30,21 @@ export function isInside({ x, y }: Point, area: Rectangle): boolean {
   return x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height;
 }
 
+function crossingTimes(start: number, end: number, min: number, max: number): [number, number] {
+  if (start === end) {
+    return start > min && start < max ? [-Infinity, Infinity] : [Infinity, -Infinity];
+  }
+  const first = (min - start) / (end - start);
+  const last = (max - start) / (end - start);
+  return [Math.min(first, last), Math.max(first, last)];
+}
+
+export function crossesInterior(start: Point, end: Point, area: Rectangle): boolean {
+  const [enterX, leaveX] = crossingTimes(start.x, end.x, area.x, area.x + area.width);
+  const [enterY, leaveY] = crossingTimes(start.y, end.y, area.y, area.y + area.height);
+  return Math.max(0, enterX, enterY) < Math.min(1, leaveX, leaveY);
+}
+
 export function previewHuntGround(ground: HuntGround) {
   const monsters = new Map<Id<"monster">, MonsterDefinition>();
   for (const { kind, count } of ground.spawnZones) {
