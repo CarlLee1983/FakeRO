@@ -1,4 +1,4 @@
-import type { Character } from "./character";
+import { type Character, equippedCardEffects } from "./character";
 import { damageFor } from "./damage";
 import { advanceDash, type ChargeSweep, type Dash } from "./dash";
 import { advanceMonsterReturn } from "./hunt-return";
@@ -84,7 +84,10 @@ export interface HuntPositions {
 }
 
 export interface HuntFrame {
-  readonly character: Pick<Character, "attack" | "defense" | "jobLevel" | "maxHealth">;
+  readonly character: Pick<
+    Character,
+    "attack" | "defense" | "jobLevel" | "maxHealth" | "equipped" | "inventory"
+  >;
   readonly positions: HuntPositions;
   /** Reads the first contact along a charge segment using this frame's collision geometry. */
   readonly sweepCharge?: ChargeSweep;
@@ -301,12 +304,14 @@ function advancePlayerAttacks(
     }
   }
   let state = { ...previous, lastMovement, basicCooldownMs, spinCooldownMs, energy, groundDrops };
+  let kills = 0;
 
   function hit(monster: HuntMonster, position: Point, multiplier: number): HuntMonster {
     const damage = damageFor(character.attack, multiplier, monster.kind.defense);
     const health = Math.max(0, monster.health - damage);
     events.push({ type: "hit", target: monster.id, damage });
     if (health === 0) {
+      kills += 1;
       const drops = monster.kind.drops.entries.flatMap(({ item, chance }) =>
         lootRng.roll(monster, item) < chance ? [item] : [],
       );
@@ -359,6 +364,14 @@ function advancePlayerAttacks(
         ? hit(monster, position, multiplier)
         : monster;
     });
+  }
+
+  if (kills > 0) {
+    const recoveryPerKill = equippedCardEffects(character, "weapon").reduce(
+      (total, effect) => total + (effect.type === "kill-energy" ? effect.amount : 0),
+      0,
+    );
+    state.energy = Math.min(energyRules.maximum, state.energy + kills * recoveryPerKill);
   }
 
   return { state, events };

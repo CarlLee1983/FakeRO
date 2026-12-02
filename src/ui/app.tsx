@@ -83,6 +83,7 @@ export function App({ session, touch, mountGame }: AppProps) {
         ) : map === "town" ? (
           <Town
             details={townDetails(character)}
+            session={session}
             grounds={huntingGroundPreviews}
             onEquipmentChange={(equipmentId, action) => {
               const previous = session.getSnapshot().character;

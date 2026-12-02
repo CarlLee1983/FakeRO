@@ -38,7 +38,7 @@ export function advanceMelee(
     if (melee?.phase === "windup") {
       if (inRange) {
         const damage = damageFor(monster.kind.attack, rules.multiplier, character.defense);
-        const hit = hurtPlayer(health, damage);
+        const hit = hurtPlayer(health, character, { type: "melee", damage });
         health = hit.health;
         events.push(...hit.events);
       }
