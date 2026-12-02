@@ -157,7 +157,12 @@ function calibrate(parameters: GrowthParameters, durationMs: number) {
   const clock = calibrationClock(parameters, durationMs, observedHuntingMs);
   const calibrationMs = snapInteger(clock.stopMs * clock.scale);
   const huntingMs = observedHuntingMs * clock.scale;
-  let activeHuntingMs = calibrationMs > 0 ? (huntingMs / calibrationMs) * durationMs : 0;
+  // Exports without returns schedule their non-hunting time before the first hunt.
+  const initialTownMs =
+    playtest.townVisits === 0 ? Math.max(0, clock.stopMs - observedHuntingMs) * clock.scale : 0;
+  // Keep the exact observed hunt budget when stop-time normalization reaches the horizon.
+  let activeHuntingMs =
+    durationMs === calibrationMs ? huntingMs : Math.max(0, durationMs - initialTownMs);
   let town: TownSchedule | null = null;
   if (playtest.townVisits > 0 && huntingMs > 0) {
     const periodMs = calibrationMs / playtest.townVisits;
@@ -187,7 +192,7 @@ function calibrate(parameters: GrowthParameters, durationMs: number) {
     (sum, hunt) => sum + Math.floor(snapInteger(hunt.durationMs / hunt.intervalMs)),
     0,
   );
-  return { hunts, town, killsPerTrial, clock };
+  return { hunts, town, initialTownMs, killsPerTrial, clock };
 }
 
 function* scheduledMonsters(segment: HuntSegment) {
@@ -209,6 +214,7 @@ function* scheduledMonsters(segment: HuntSegment) {
 function trial(
   hunts: readonly HuntSegment[],
   town: TownSchedule | null,
+  initialTownMs: number,
   durationMs: number,
   rng: Rng,
 ) {
@@ -246,9 +252,8 @@ function trial(
       const activeMs = groundStartMs + Math.min(index * hunt.intervalMs, hunt.durationMs);
       // A kill at the return boundary can contribute its loot to that town visit.
       const visit = town ? Math.max(1, Math.ceil(snapInteger(activeMs / town.huntPerPeriodMs))) : 0;
-      const timeMs = snapInteger(
-        Math.min(durationMs, activeMs + (visit - 1) * (town?.townPerPeriodMs ?? 0)),
-      );
+      const townMs = town ? (visit - 1) * town.townPerPeriodMs : initialTownMs;
+      const timeMs = snapInteger(Math.min(durationMs, activeMs + townMs));
       if (visit > lastVisit) refineAtReturn(lastVisit);
       lastVisit = visit;
       const previousBaseLevel = character.baseLevel;
@@ -308,7 +313,10 @@ function milestoneDistribution(
   } else if (snapInteger(value * clock.scale) > durationMs) {
     observed = { status: "outside-window", value, percentileAtLeast: atLeast(durationMs) };
   } else {
-    observed = { ...rank(sorted, snapInteger(value * clock.scale), results.length), value };
+    // Compare on the export clock so rounding during normalization cannot split ties.
+    const samples =
+      clock.scale === 1 ? sorted : sorted.map((sample) => snapInteger(sample / clock.scale));
+    observed = rank(samples, value, results.length);
   }
   return {
     reachedRate: sorted.length / results.length,
@@ -350,13 +358,15 @@ export function simulateGrowth(parameters: GrowthParameters, seed: number): Grow
   ) {
     throw new RangeError("Job 封頂時間必須為遊玩時間內的整數毫秒");
   }
-  const { hunts, town, killsPerTrial, clock } = calibrate(parameters, durationMs);
+  const { hunts, town, initialTownMs, killsPerTrial, clock } = calibrate(parameters, durationMs);
   // Do not silently alter the observed kill interval when a file implies excessive work.
   if (killsPerTrial * runs > 10_000_000) {
     throw new RangeError("試玩紀錄推算的擊殺數過高，無法在此模擬次數內執行");
   }
   const rng = seededRng(seed);
-  const results = Array.from({ length: runs }, () => trial(hunts, town, durationMs, rng));
+  const results = Array.from({ length: runs }, () =>
+    trial(hunts, town, initialTownMs, durationMs, rng),
+  );
   const first = (key: keyof PlaytestExport["firsts"]) =>
     milestoneDistribution(
       results.map(({ firsts }) => firsts[key]),
