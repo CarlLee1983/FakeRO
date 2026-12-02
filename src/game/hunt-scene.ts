@@ -467,8 +467,9 @@ export class HuntScene extends Phaser.Scene {
     this.hotbar.setVisible(!this.touchMode);
     if (this.touchMode) return;
 
+    // Keep the entrance walkable as the hotbar clears the full, foot-anchored sprite.
     const avatar = isInside(this.player, hunt.ground.entrance)
-      ? this.player.getBounds()
+      ? Phaser.Geom.Rectangle.Union(this.player.getBounds(), this.playerActor.bounds)
       : undefined;
     if (avatar) {
       avatar.x -= this.cameras.main.scrollX;
@@ -642,7 +643,6 @@ export class HuntScene extends Phaser.Scene {
       worldPoint,
       mode,
       this.pickupCandidates,
-      (id, candidate) => this.monsterActors.get(id)?.containsPixel(candidate) ?? false,
       (id) =>
         hunt.monsters.some(
           (monster) =>

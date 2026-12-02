@@ -21,25 +21,6 @@ export const deathCelCount = 3;
 const shadowColor = 0x141c15;
 const shadowOpacity = 0.38;
 
-const atlasPixels = new WeakMap<Phaser.Textures.TextureSource, ImageData>();
-
-function readAtlasPixels(source: Phaser.Textures.TextureSource): ImageData | undefined {
-  const cached = atlasPixels.get(source);
-  if (cached) return cached;
-  if (!source.image) return undefined;
-
-  const canvas = document.createElement("canvas");
-  canvas.width = source.width;
-  canvas.height = source.height;
-  const context = canvas.getContext("2d");
-  if (!context) return undefined;
-
-  context.drawImage(source.image, 0, 0);
-  const pixels = context.getImageData(0, 0, source.width, source.height);
-  atlasPixels.set(source, pixels);
-  return pixels;
-}
-
 function frameName(facing: Facing, hero: boolean, key: AnimationKey, index: number): string {
   const row = hero
     ? {
@@ -103,26 +84,6 @@ export class HuntActor {
 
   get visible(): boolean {
     return this.sprite.visible;
-  }
-
-  containsPixel({ x, y }: Point): boolean {
-    const { sprite } = this;
-    if (!sprite.visible) return false;
-
-    // Phaser mirrors custom-pivot frames around the facing-independent foot anchor.
-    const { frame } = sprite;
-    const local = sprite.getLocalPoint(x, y);
-    const unflippedX = sprite.flipX ? 2 * sprite.displayOriginX - local.x : local.x;
-    const frameX = Math.floor(unflippedX - frame.x);
-    const frameY = Math.floor(local.y - frame.y);
-    if (frameX < 0 || frameX >= frame.cutWidth || frameY < 0 || frameY >= frame.cutHeight) {
-      return false;
-    }
-
-    const pixels = readAtlasPixels(frame.source);
-    if (!pixels) return false;
-    const index = ((frame.cutY + frameY) * pixels.width + frame.cutX + frameX) * 4 + 3;
-    return (pixels.data[index] ?? 0) > 0;
   }
 
   readPose() {

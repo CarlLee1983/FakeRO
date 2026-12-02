@@ -167,7 +167,7 @@ test("暫停選單開啟時點擊地面，繼續狩獵後仍留在入口", async
   await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
 });
 
-test("點草鼠身體上半部會鎖定，透明角落仍是地面", async ({ page }) => {
+test("草鼠只在身體和點擊邊距內可以鎖定", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 540 });
   await enterMeadow(page);
   await approachMeadowRats(page);
@@ -190,9 +190,18 @@ test("點草鼠身體上半部會鎖定，透明角落仍是地面", async ({ pa
   const head = await pointOnCanvas(page, forehead);
   await page.mouse.move(head.x, head.y);
   await page.clock.runFor(20);
-  await expect(page.locator("canvas")).toHaveCSS("cursor", "crosshair", { timeout: 500 });
+  await expect(page.locator("canvas")).toHaveCSS("cursor", "auto", { timeout: 500 });
   await page.mouse.click(head.x, head.y);
-  await page.clock.runFor(800);
+  await page.clock.runFor(900);
+  const afterGroundClick = await readHuntProbe(page);
+  const ratOnScreen = afterGroundClick.monsters.find(({ id }) => id === target.id);
+  if (!ratOnScreen) throw new Error("找不到畫面中的草鼠");
+  expect(afterGroundClick.player.world.x).toBeCloseTo(target.world.x, 0);
+  expect(afterGroundClick.player.world.y).toBeCloseTo(target.world.y - 23, 0);
+  expect(ratOnScreen.injured).toBe(false);
+
+  await clickCanvas(page, ratOnScreen.canvas);
+  await page.clock.runFor(600);
   const hit = (await readHuntProbe(page)).monsters.find(({ id }) => id === target.id);
   expect(hit?.injured).toBe(true);
 });
@@ -374,6 +383,11 @@ test("入口安全區下緣的角色仍完整可見，快捷列也能點選", as
   await walkTo(380);
   const upperTerrain = await footPatch(420);
   await walkTo(460);
+  const { player } = await readHuntProbe(page);
+  expect(player).toMatchObject({ facing: "south", animation: { key: "idle", frame: 0 } });
+  // Opaque pixels of the south idle cel lie under the old raised hotbar at this foot position.
+  expect(await hudPixel(page, 476, 415)).toEqual([229, 143, 102, 255]);
+  expect(await hudPixel(page, 480, 429)).toEqual([244, 169, 137, 255]);
   await walkTo(420);
   expect(await footPatch(420)).not.toEqual(upperTerrain);
 
@@ -383,7 +397,7 @@ test("入口安全區下緣的角色仍完整可見，快捷列也能點選", as
   expect(await footPatch(493)).not.toEqual(lowerTerrain);
 
   // The lifted F1 slot follows its rendered position for mouse activation.
-  await clickCanvas(page, { x: 264, y: 406 });
+  await clickCanvas(page, { x: 264, y: 365 });
   await page.clock.runFor(100);
   expect(await energy(page)).toEqual([201, 180, 138, 255]);
 });

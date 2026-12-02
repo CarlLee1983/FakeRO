@@ -7,7 +7,6 @@ import { standablePoint } from "./hunt-navigation";
 
 const monsterHitPadding = 8;
 export const groundDropStrokeWidth = 2;
-type SpriteHitTest = (id: number, point: Point) => boolean;
 
 export function groundDropRadius(item: DropItem): number {
   return isRareDrop(item) ? 9 : 6;
@@ -22,7 +21,6 @@ function monsterAtPoint(
   point: Point,
   monsterBodies: ReadonlyMap<number, HuntBody>,
   overDrop: boolean,
-  hitsSprite?: SpriteHitTest,
   isCurled?: (id: number) => boolean,
 ): number | undefined {
   const padding = overDrop ? 0 : monsterHitPadding;
@@ -36,7 +34,7 @@ function monsterAtPoint(
       overDrop && isCurled?.(id)
         ? isOverCurledMonster(dx, dy)
         : Math.abs(dx) <= body.halfWidth + padding && Math.abs(dy) <= body.halfHeight + padding;
-    if (!hit && (overDrop || !hitsSprite?.(id, point))) continue;
+    if (!hit) continue;
     const distance = Math.hypot(dx, dy);
     if (distance < nearest) {
       target = id;
@@ -61,18 +59,11 @@ export function resolveHuntPointer(
   point: Point,
   mode: "click" | "follow" = "click",
   groundDrops: Iterable<GroundDrop> = [],
-  hitsSprite?: SpriteHitTest,
   isCurled?: (id: number) => boolean,
 ): { lockTarget: number } | { moveTo: Point } {
   if (mode === "click") {
-    // The visible sprite extends the pointer hit area except where a ground drop has priority.
-    const target = monsterAtPoint(
-      point,
-      monsterBodies,
-      isOverDrop(point, groundDrops),
-      hitsSprite,
-      isCurled,
-    );
+    // Use the padded body footprint for targeting. Visible ground drops bypass the padding.
+    const target = monsterAtPoint(point, monsterBodies, isOverDrop(point, groundDrops), isCurled);
     if (target !== undefined) return { lockTarget: target };
   }
 
