@@ -16,7 +16,7 @@ export function canEngage(monster: HuntMonster, distance: number): boolean {
 export function canWander(monster: HuntMonster): boolean {
   return (
     monster.health > 0 &&
-    monster.kind.temperament === "passive" &&
+    monster.kind.wander !== undefined &&
     !monster.provoked &&
     !monster.returnTarget
   );
@@ -41,7 +41,7 @@ export function confineWanderingMonster(
 }
 
 export function wanderVelocity(monster: HuntMonster): Point {
-  if (monster.kind.temperament !== "passive" || monster.wander?.phase !== "walk") {
+  if (!monster.kind.wander || monster.wander?.phase !== "walk") {
     return { x: 0, y: 0 };
   }
   const { speed } = monster.kind.wander;
@@ -50,7 +50,7 @@ export function wanderVelocity(monster: HuntMonster): Point {
 }
 
 function startPause(monster: HuntMonster, rng: Rng): HuntMonster {
-  if (monster.kind.temperament !== "passive") {
+  if (!monster.kind.wander) {
     return monster;
   }
   const rules = monster.kind.wander;
@@ -65,7 +65,7 @@ function startWalk(
   ground: HuntGround,
 ): HuntMonster {
   const zone = ground.spawnZones.find(({ id }) => id === monster.spawnZoneId);
-  if (monster.kind.temperament !== "passive" || !zone) {
+  if (!monster.kind.wander || !zone) {
     return monster;
   }
   const rules = monster.kind.wander;
@@ -97,14 +97,14 @@ export function advanceWander(
   rng: Rng,
 ): HuntState {
   const monsters = state.monsters.map((monster) => {
-    if (monster.kind.temperament !== "passive") {
+    if (!monster.kind.wander) {
       return monster;
     }
     const position = positions.monsters[monster.id];
     if (!canWander(monster)) {
       return monster.wander ? { ...monster, wander: undefined } : monster;
     }
-    if (!position) {
+    if (!position || monster.beam?.phase === "windup") {
       return monster;
     }
 

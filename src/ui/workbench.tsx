@@ -108,9 +108,13 @@ function EquipmentColumn({ title, item }: { title: string; item: Equipment | und
                   .flatMap(({ card }) => {
                     if (!card) return [];
                     const { effect } = card;
-                    return effect.type === "kill-energy"
-                      ? `每次擊殺回復 ${effect.amount} 能量，上限 ${effect.maximum}`
-                      : `受到近戰傷害時，傷害乘 ${effect.multiplier}，向下取整，最低 ${effect.minimum}`;
+                    if (effect.type === "kill-energy") {
+                      return `每次擊殺回復 ${effect.amount} 能量，上限 ${effect.maximum}`;
+                    }
+                    if (effect.type === "melee-damage") {
+                      return `受到近戰傷害時，傷害乘 ${effect.multiplier}，向下取整，最低 ${effect.minimum}`;
+                    }
+                    return `迴旋半徑 +${effect.amount} px`;
                   })
                   .join("、") || "無"}
               </dd>

@@ -23,7 +23,8 @@ export interface CardDefinition {
   readonly slot: EquipmentSlot;
   readonly effect:
     | { readonly type: "kill-energy"; readonly amount: number }
-    | { readonly type: "melee-damage"; readonly multiplier: number };
+    | { readonly type: "melee-damage"; readonly multiplier: number }
+    | { readonly type: "spin-radius"; readonly amount: number };
 }
 
 type DropCategory = "material" | "consumable" | "card" | "equipment";
@@ -131,4 +132,11 @@ export const oreBeetleCard = {
   effect: { type: "melee-damage", multiplier: 0.8 },
 } as const satisfies CardDefinition;
 
-export const cardCatalog = [grassRatCard, oreBeetleCard] as const;
+export const tidePriestCard = {
+  id: "tide-priest-card" as Id<"card">,
+  name: "潮祭卡",
+  slot: "weapon",
+  effect: { type: "spin-radius", amount: 20 },
+} as const satisfies CardDefinition;
+
+export const cardCatalog = [grassRatCard, oreBeetleCard, tidePriestCard] as const;

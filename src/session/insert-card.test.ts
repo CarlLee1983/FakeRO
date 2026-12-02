@@ -1,10 +1,18 @@
 import { expect, test } from "vitest";
 import { createCharacter, gainEquipment, withCharacterStats } from "../domain/character";
 import { advanceHunt, createHunt } from "../domain/hunt";
-import { grassRatCard, leatherArmor, mineBlade, oreBeetleCard } from "../domain/items";
+import {
+  type DropItem,
+  grassRatCard,
+  leatherArmor,
+  mineBlade,
+  oreBeetleCard,
+} from "../domain/items";
 import { meadow } from "../domain/meadow";
+import { sunkenTemple } from "../domain/temple";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
+import { townDetails } from "./town-details";
 
 function startWorkbench(character: ReturnType<typeof createCharacter>) {
   const stored = new Map<string, string>();
@@ -128,4 +136,65 @@ test("為已穿戴的礦刀插卡後，下一次狩獵立即生效且存檔移�
 
   expect(attackWithWornBlade().state.energy).toBe(22);
   expect(reload().inventory.cards).toEqual({});
+});
+
+test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v2 後仍保留", () => {
+  const fresh = gainEquipment(
+    gainEquipment(withCharacterStats({ ...createCharacter(), baseLevel: 5 }), mineBlade),
+    leatherArmor,
+  );
+  const { session, reload, stored } = startWorkbench(fresh);
+  session.dispatch({ type: "depart", groundId: sunkenTemple.id });
+
+  const initial = createHunt(fresh, sunkenTemple);
+  const priest = initial.monsters.find(({ kind }) => kind.name === "祭司");
+  if (!priest) throw new Error("神殿缺少祭司");
+  const { x, y } = priest.spawnPosition;
+  const frame = {
+    character: fresh,
+    positions: { player: { x, y: y + 40 }, monsters: { [priest.id]: priest.spawnPosition } },
+    intent: { basicAttack: true },
+  };
+  const rng = { next: () => 0.5 };
+  const lootRng = {
+    roll: (_: unknown, item: DropItem) => (item.category === "card" ? 0.02999 : 0.19999),
+  };
+  let result = advanceHunt(initial, 0, frame, rng, lootRng);
+  for (let swing = 1; swing < 4; swing += 1) {
+    result = advanceHunt(result.state, 550, frame, rng, lootRng);
+  }
+  expect(result.events).toContainEqual(
+    expect.objectContaining({
+      type: "kill",
+      reward: { baseExperience: 16, jobExperience: 7, money: 4 },
+    }),
+  );
+  expect(result.state.groundDrops.map(({ item }) => item.id)).toEqual([
+    "red-potion",
+    "tide-priest-card",
+  ]);
+  const pickup = advanceHunt(result.state, 0, { ...frame, intent: {} }, rng);
+  session.dispatch({ type: "hunt-events", events: [...result.events, ...pickup.events] });
+  session.dispatch({ type: "return-to-town" });
+
+  const drop = result.state.groundDrops.find(({ item }) => item.category === "card")?.item;
+  if (drop?.category !== "card") throw new Error("祭司缺少卡片掉落");
+  expect(session.getSnapshot().character.inventory.cards).toEqual({ [drop.id]: 1 });
+  expect(townDetails(session.getSnapshot().character).workbench.cards).toContainEqual({
+    id: drop.id,
+    name: "潮祭卡",
+    count: 1,
+  });
+  expect(reload().inventory.cards).toEqual({ [drop.id]: 1 });
+
+  const insert = { type: "insert-card", socketIndex: 0, cardId: drop.id } as const;
+  expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 3 })).toEqual({
+    type: "incompatible-card",
+  });
+  expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 2 })).toEqual({
+    type: "inserted-card",
+  });
+  expect(reload().inventory.cards).toEqual({});
+  expect(reload().inventory.equipment.find(({ id }) => id === 2)?.sockets).toEqual([drop.id]);
+  expect(JSON.parse(stored.get("fakero:save") ?? "null").schemaVersion).toBe(2);
 });

@@ -48,10 +48,19 @@ function crossingTimes(start: number, end: number, min: number, max: number): [n
   return [Math.min(first, last), Math.max(first, last)];
 }
 
-export function crossesInterior(start: Point, end: Point, area: Rectangle): boolean {
+export function firstInteriorFraction(
+  start: Point,
+  end: Point,
+  area: Rectangle,
+): number | undefined {
   const [enterX, leaveX] = crossingTimes(start.x, end.x, area.x, area.x + area.width);
   const [enterY, leaveY] = crossingTimes(start.y, end.y, area.y, area.y + area.height);
-  return Math.max(0, enterX, enterY) < Math.min(1, leaveX, leaveY);
+  const entry = Math.max(0, enterX, enterY);
+  return entry < Math.min(1, leaveX, leaveY) ? entry : undefined;
+}
+
+export function crossesInterior(start: Point, end: Point, area: Rectangle): boolean {
+  return firstInteriorFraction(start, end, area) !== undefined;
 }
 
 export function previewHuntGround(ground: HuntGround) {

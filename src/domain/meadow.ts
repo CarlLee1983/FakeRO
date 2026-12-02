@@ -1,3 +1,4 @@
+import type { BeamRules } from "./beam";
 import { type HuntGround, standardHuntRules } from "./hunting-ground";
 import { beeStinger, type DropItem, grassRatCard, ratTail, shortBlade } from "./items";
 
@@ -48,6 +49,7 @@ interface MonsterBase {
   };
   readonly drops: DropTable;
   readonly attackPattern:
+    | BeamRules
     | {
         readonly type: "melee";
         readonly range: number;
@@ -78,26 +80,34 @@ interface MonsterBase {
       };
 }
 
+interface WanderRules {
+  readonly speed: number;
+  readonly pauseMinMs: number;
+  readonly pauseMaxMs: number;
+  readonly edgeMargin: number;
+}
+
 interface PassiveTemperament {
   readonly temperament: "passive";
-  readonly wander: {
-    readonly speed: number;
-    readonly pauseMinMs: number;
-    readonly pauseMaxMs: number;
-    readonly edgeMargin: number;
-  };
+  readonly wander: WanderRules;
   /** 被動怪激怒後不看距離，所以沒有察覺半徑。 */
   readonly pursuit: { readonly stopDistance: number; readonly speed: number };
 }
 
-interface AggressiveTemperament {
-  readonly temperament: "aggressive";
-  readonly pursuit: {
-    readonly noticeRadius: number;
-    readonly stopDistance: number;
-    readonly speed: number;
-  };
-}
+type AggressiveTemperament = { readonly temperament: "aggressive" } & (
+  | {
+      readonly pursuit: {
+        readonly noticeRadius: number;
+        readonly stopDistance: number;
+        readonly speed: number;
+      };
+      readonly wander?: never;
+    }
+  | {
+      readonly pursuit: { readonly noticeRadius: number };
+      readonly wander: WanderRules;
+    }
+);
 
 export type MonsterDefinition = MonsterBase & (PassiveTemperament | AggressiveTemperament);
 

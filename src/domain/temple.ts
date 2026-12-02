@@ -4,7 +4,7 @@ import {
   type SpawnZone,
   standardHuntRules,
 } from "./hunting-ground";
-import { leatherArmor, tideBlade } from "./items";
+import { leatherArmor, redPotion, tideBlade, tidePriestCard } from "./items";
 import type { Id, MonsterDefinition } from "./meadow";
 
 export const tideGuard = {
@@ -27,6 +27,33 @@ export const tideGuard = {
   attackPattern: { type: "melee", range: 40, intervalMs: 1500, windupMs: 600, multiplier: 1 },
 } as const satisfies MonsterDefinition;
 
+export const templePriest = {
+  id: "temple-priest" as Id<"monster">,
+  name: "祭司",
+  health: 42,
+  attack: 18,
+  defense: 1,
+  reward: { baseExperience: 16, jobExperience: 7, money: 4 },
+  drops: {
+    id: "temple-priest-drops" as Id<"drop-table">,
+    entries: [
+      { item: { category: "consumable", ...redPotion }, chance: 0.2 },
+      { item: { category: "card", ...tidePriestCard }, chance: 0.03 },
+    ],
+  },
+  temperament: "aggressive",
+  wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
+  pursuit: { noticeRadius: 360 },
+  attackPattern: {
+    type: "beam",
+    range: 420,
+    width: 16,
+    intervalMs: 2000,
+    windupMs: 1000,
+    multiplier: 1,
+  },
+} as const satisfies MonsterDefinition;
+
 function centeredRectangle(x: number, y: number, width: number, height: number): Rectangle {
   return { x: x - width / 2, y: y - height / 2, width, height };
 }
@@ -37,6 +64,15 @@ function tideGuardZone(id: Id<"spawn-zone">, centerY: number): SpawnZone {
     kind: tideGuard,
     count: 2,
     ...centeredRectangle(800, centerY, 160, 120),
+  };
+}
+
+function priestZone(id: Id<"spawn-zone">, x: number, y: number): SpawnZone {
+  return {
+    id,
+    kind: templePriest,
+    count: 1,
+    ...centeredRectangle(x, y, 120, 80),
   };
 }
 
@@ -64,5 +100,9 @@ export const sunkenTemple = {
     tideGuardZone("south-tide-guards" as Id<"spawn-zone">, 860),
     tideGuardZone("center-tide-guards" as Id<"spawn-zone">, 640),
     tideGuardZone("north-tide-guards" as Id<"spawn-zone">, 470),
+    priestZone("northwest-priest" as Id<"spawn-zone">, 360, 560),
+    priestZone("northeast-priest" as Id<"spawn-zone">, 1240, 560),
+    priestZone("southwest-priest" as Id<"spawn-zone">, 360, 860),
+    priestZone("southeast-priest" as Id<"spawn-zone">, 1240, 860),
   ],
 } as const satisfies HuntGround;

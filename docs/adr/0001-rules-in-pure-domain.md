@@ -9,6 +9,6 @@
 
 ## Consequences
 
-撞牆與投射物遮擋仍屬 Phaser，祭司直射被立柱擋下這類行為要靠場景整合或 Playwright 驗證。
+撞牆與飛行投射物的物理碰撞仍屬 Phaser。祭司直射在前搖結束的同一幀結算，domain 使用獵場障礙物判定視線和直射截斷，場景用同一份資料畫出前搖提示。
 
 **Falsified if:** `src/domain/` 出現任何對 `phaser` 的 import，或命中、傷害、冷卻的結算寫進 `src/game/` 的場景程式，而這樣做的理由不是效能量測結果。

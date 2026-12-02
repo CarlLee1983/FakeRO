@@ -1,3 +1,4 @@
+import { advanceBeam, type Beam } from "./beam";
 import { type Character, equippedCardEffects, gainLoot, useRedPotion } from "./character";
 import type { BodyExtents, BodyMotion } from "./charge-sweep";
 import { damageFor } from "./damage";
@@ -63,6 +64,7 @@ export interface HuntMonster {
   readonly returnTarget?: Point;
   readonly wander?: Wander;
   readonly melee?: Melee;
+  readonly beam?: Beam;
   readonly dash?: Dash;
 }
 
@@ -115,6 +117,12 @@ export type HuntEvent =
       readonly reason: "equipment-id-exhausted" | "stack-full";
     }
   | { readonly type: "player-hurt"; readonly damage: number }
+  | {
+      readonly type: "beam-fired";
+      readonly origin: Point;
+      readonly end: Point;
+      readonly width: number;
+    }
   | { readonly type: "player-death" }
   | { readonly type: "potion-used" }
   | { readonly type: "swing"; readonly facing: Point }
@@ -175,7 +183,11 @@ export function monsterPursuit(
   waypoint = monster.returnTarget ?? player,
 ): Point {
   if (monster.health <= 0) return noMovement;
-  const { stopDistance, speed } = monster.kind.pursuit;
+  if (monster.beam?.phase === "windup") return noMovement;
+  if (canWander(monster)) return wanderVelocity(monster);
+  const { pursuit } = monster.kind;
+  if (!("speed" in pursuit)) return noMovement;
+  const { stopDistance, speed } = pursuit;
   if (monster.returnTarget) return velocityToward(from, waypoint, speed);
   const { attackPattern } = monster.kind;
   if (monster.dash?.phase === "dashing") {
@@ -184,9 +196,6 @@ export function monsterPursuit(
       const { facing } = monster.dash;
       return { x: facing.x * attackPattern.speed, y: facing.y * attackPattern.speed };
     }
-  }
-  if (canWander(monster)) {
-    return wanderVelocity(monster);
   }
   const distance = Math.hypot(player.x - from.x, player.y - from.y);
   if (
@@ -299,12 +308,19 @@ export function advanceHunt(
   );
   const melee = advanceMelee(attacks.state, dtMs, frame);
   const dash = advanceDash(melee.state, dtMs, frame);
-  const wandering = advanceWander(dash.state, dtMs, frame, rng);
-  const events = [...potion.events, ...attacks.events, ...melee.events, ...dash.events];
+  const beam = advanceBeam(dash.state, dtMs, frame);
+  const wandering = advanceWander(beam.state, dtMs, frame, rng);
+  const events = [
+    ...potion.events,
+    ...attacks.events,
+    ...melee.events,
+    ...dash.events,
+    ...beam.events,
+  ];
   const monsters = wandering.monsters.map((monster) =>
     advanceRespawn(monster, dtMs, frame.positions.player, previous.ground, events),
   );
-  const nextSitting = sitting && dash.state.health === attacks.state.health;
+  const nextSitting = sitting && beam.state.health === attacks.state.health;
   const { maxHealth } = frame.character;
   const intervalMs = previous.sitting ? healthRecovery.sittingMs : healthRecovery.standingMs;
   const elapsedMs =

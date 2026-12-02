@@ -58,7 +58,9 @@ function socketedCardDetails({ id, name, effect }: CardDefinition) {
     effect:
       effect.type === "kill-energy"
         ? { ...effect, maximum: energyRules.maximum }
-        : { ...effect, minimum: minimumDamage },
+        : effect.type === "melee-damage"
+          ? { ...effect, minimum: minimumDamage }
+          : effect,
   };
 }
 

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { lockedBeamReach } from "../domain/beam";
 import {
   advanceHunt,
   basicAttack,
@@ -14,6 +15,7 @@ import { type HuntGround, isInside } from "../domain/hunting-ground";
 import { isRareDrop } from "../domain/items";
 import { meadow, type Point, thornBee } from "../domain/meadow";
 import { abandonedMine, caveBat, mineBeetle } from "../domain/mine";
+import { templePriest } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import { HuntHud } from "./hunt-hud";
@@ -26,6 +28,7 @@ const monsterTints = new Map([
   [thornBee.id, 0xf0c451],
   [mineBeetle.id, 0x8857ab],
   [caveBat.id, 0x66bdb5],
+  [templePriest.id, 0xb19ddb],
 ]);
 const { W, A, S, D, SPACE, Q, E, X } = Phaser.Input.Keyboard.KeyCodes;
 const heldKeys = new Set([W, A, S, D, SPACE]);
@@ -260,6 +263,14 @@ export class HuntScene extends Phaser.Scene {
         const { attackPattern } = monster.kind;
         const curling = attackPattern.type === "charge" && monster.dash?.phase === "windup";
         if (attackPattern.type === "charge") body.setAlpha(curling ? 0 : 1);
+        if (attackPattern.type === "beam" && monster.beam?.phase === "windup") {
+          const origin = body.body.center;
+          const { facing, remainingMs } = monster.beam;
+          const { range, width, windupMs } = attackPattern;
+          const reach = lockedBeamReach(origin, facing, range, hunt.ground.obstacles);
+          const end = { x: origin.x + facing.x * reach, y: origin.y + facing.y * reach };
+          this.drawBeamWindup(origin, end, width, 1 - remainingMs / windupMs);
+        }
         if (attackPattern.type === "melee" && monster.melee?.phase === "windup") {
           this.drawMeleeTelegraph(body, monster.melee.facing, attackPattern.range);
         }
@@ -353,6 +364,18 @@ export class HuntScene extends Phaser.Scene {
         if (body) {
           this.showDamage(body, event.damage, "#fff4bd");
         }
+        break;
+      }
+      case "beam-fired": {
+        const { origin, end, width } = event;
+        const flash = this.add.graphics().setDepth(1);
+        flash.lineStyle(width, 0xffedc6).lineBetween(origin.x, origin.y, end.x, end.y);
+        this.tweens.add({
+          targets: flash,
+          alpha: 0,
+          duration: 180,
+          onComplete: () => flash.destroy(),
+        });
         break;
       }
       case "player-hurt":
@@ -454,6 +477,14 @@ export class HuntScene extends Phaser.Scene {
         x + Math.cos(angle + 0.4) * (range - 14),
         y + Math.sin(angle + 0.4) * (range - 14),
       );
+  }
+
+  private drawBeamWindup(origin: Point, end: Point, width: number, progress: number): void {
+    this.monsterTelegraphs
+      .lineStyle(width, 0xfbb066, 0.25 + 0.4 * progress)
+      .lineBetween(origin.x, origin.y, end.x, end.y)
+      .lineStyle(2, 0xffdc94)
+      .lineBetween(origin.x, origin.y, end.x, end.y);
   }
 
   private drawDashTelegraph(

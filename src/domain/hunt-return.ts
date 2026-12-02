@@ -27,6 +27,7 @@ export function advanceMonsterReturn(
     tracking: undefined,
     wander: undefined,
     melee: undefined,
+    beam: undefined,
     dash: undefined,
   };
 }
