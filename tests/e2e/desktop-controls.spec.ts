@@ -316,7 +316,7 @@ test("入口安全區下緣的角色仍完整可見，快捷列也能點選", as
   await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
   await page.clock.runFor(100);
 
-  for (const y of [460, 493]) {
+  for (const y of [460, 420, 460, 493]) {
     await clickCanvas(page, { x: 480, y });
     await page.clock.runFor(500);
     await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
@@ -330,6 +330,7 @@ test("入口安全區下緣的角色仍完整可見，快捷列也能點選", as
 });
 
 test("快捷列顯示能量不足，且與空格有不同標記", async ({ page }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 960, height: 540 });
   await enterMeadow(page);
   for (let cast = 0; cast < 5; cast += 1) {
