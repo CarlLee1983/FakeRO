@@ -226,14 +226,7 @@ export class HitFeedback {
       const draw = captureWhiteSprite(sprite, toCanvas(sprite));
       if (draw) flashes.push({ draw, startMs, endMs });
     };
-    const liveNumbers = Array.from(this.numbers);
-    const lethal = liveNumbers
-      .slice()
-      .reverse()
-      .find(({ damage }) => damage.target === "player" && damage.appearedAtMs === nowMs);
-    for (const number of liveNumbers) {
-      const { damage, text, origin, drift } = number;
-      if (damage.target === "player" && number !== lethal) continue;
+    for (const { damage, text, origin, drift } of this.numbers) {
       numbers.push({
         image: copyTextCanvas(text.canvas),
         origin: toCanvas(origin),
