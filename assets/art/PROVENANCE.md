@@ -1,6 +1,8 @@
 # Image generation prompts
 
-All dates use the Asia/Taipei time zone. Each raw PNG is a copy of the built-in image tool’s saved generation.
+All dates use the Asia/Taipei time zone. Raw images come from the built-in image tool. The entries below describe the selected crops and color grades.
+
+Sound effect credits are in the [Kenney audio provenance](../audio/PROVENANCE.md).
 
 The actor manifests describe slicing adjustments. The pipeline removes the magenta background, crops each row to the union of its poses, resizes and binarizes alpha, quantizes to the fixed 32 colors, adds a 1px plum outline and packs the atlases. The colors in `palette.json` come from `art-prototype/out/palette.png` at prototype commit `1e294b0`.
 
@@ -132,4 +134,119 @@ Generated 2026-12-03 with the built-in image tool, using hero-south and hero-tur
 
 ```text
 Identity-preserving production animation sheet. The first reference is the approved character's twelve south-facing poses, the second reference is its approved five-view turnaround. Redraw all twelve distinct poses as seen facing due north, completely away from the viewer as in column FIVE of the turnaround, back view, no face visible, full back of hair and cape throughout. Keep this one identical original little adventurer's tousled chestnut hair and upturned forelock, teal belted tunic, apricot cape, brown boots and short blade, chibi proportions, plum outline, soft pixel-art shading. The angle stays fixed even through attack and collapse. Use ONE horizontal row of exactly 12 cels on a wide 3:1 canvas. Twelve equal-width invisible columns across the entire canvas, character pelvis horizontally centered in each cell. Make sprites small enough that the extended sword and fallen silhouette remain completely within their own cell, with wide clear margin on both sides and common ground baseline. From left to right show idle rest, breathing, walk left leads, passing step, right leads, opposite passing step, wind-up, clear sword contact, follow-through, knees buckle, falls over, lying flat. Boots visibly alternate for walking. Pure flat key magenta #FF00FF everywhere behind the sprites. Clear air between items. No floor, shadow, letters, labels, rules, borders, panels or typography.
+```
+
+## Terrain and obstacles for #113
+
+Generated 2026-12-03 with the built-in ImageGen tool. The style input for the obstacle sheets and the first meadow attempt was `art-prototype/out/scene-meadow.png` from prototype commit `1e294b0`.
+
+The three terrain manifests feed the square floor sources and the isolated magenta obstacle cels into `bun run art:build`. The pipeline resizes the floors to 32×32 with Lanczos and quantizes them to the frozen palette. It removes the obstacle backgrounds, trims the visible bounds, resizes to the collision dimensions with space for the 1px outline, and quantizes. The floor edges receive the same processing as the rest of the tile.
+
+The selected meadow and temple drafts got a whole-image color grade before the build so their original tufts and stone joints survive quantization. For each input pixel, apply `clamp(round(outputPivot + gain × (input - inputPivot)), 0, 255)` separately to the RGB channels. The three input assets are listed below. Runtime tint on meadow and temple brings out the intended terrain hues while the checked PNGs use the frozen palette.
+
+### [Windmill Meadow floor](raw/windmill-meadow-floor.png) · selected
+
+The graphical grass tufts stayed visible after a uniform grade from input pivot `(168, 162, 116)` to output pivot `(177, 171, 125)` with gain `(0.8, 2.25, 1)`. The grade is the checked-in pipeline input. ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-cdd19da4-04f7-45c7-a38c-e3c61a33e4ed.png`.
+
+```text
+Use case: stylized-concept. One seamless orthographic full-bleed square grass tile for a quiet original meadow. Large deliberately clustered pixel art drawn for 32×32 reduction. About six to ten little blade tufts with 2-4 blades each, visibly irregular in position and size and sticking up about 3-5 logical pixels, spread with breathing room over ground. Pixel art shapes with flat color. Base soil-turf color #B1AA7D, grass blades in lightly contrasting desaturated green #BDC484 and #86A369 accents. The lighter tufts occupy about 15%-25% of the square. Broad quiet fields of warm yellow-green as the base. Show some tufts cut by the edges and matched on the opposite edge. No bright green, textured grain, confetti, stipple, dots, central dirt patch, vignette, frame lines, lighting or objects above the grass. This is one production ground tile with no lettering, fully covered from corner to corner. The tile must look quiet beneath small pastel monsters and high-saturation attack indicators.
+```
+
+### [Abandoned Mine floor](raw/abandoned-mine-floor.png) · selected
+
+Selected the first draft for its quiet brown bedrock and low-contrast shale chips. The square generation is the pipeline input. ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-bba12633-8050-4bb9-880b-aa580af3536b.png`.
+
+```text
+Use case: stylized-concept. Original production raster asset for a fantasy action RPG. Top-down orthographic full-bleed floor tile. Whole image is one square tile, intended to be downsampled to a 32x32 pixel tile and repeated hundreds of times. Exactly continuous at both pairs of opposite edges. Keep a continuous, subdued base hue across the outer rows and columns and stable texture density all over; no border band, seam line, gradients, shadow, vignette, margins, glow, text, or distinct central motif. Draw low-frequency, low-contrast clustered pixel textures, with fewer than five tonal steps. Avoid fine noise as it will disappear on downsampling. Abandoned mine. Medium brown rock dust and worn earthen bedrock; tiny silt marks and a few diffuse flattish embedded darker stone chips suggest rock underfoot. Quiet dusty warm brown values around #a58569 with subtle low-contrast marks; no gold highlights, no wooden rails, no big rocks or isolated gravel piles.
+```
+
+### [Sunken Temple floor](raw/sunken-temple-floor.png) · selected
+
+Selected the draft with broad irregular slabs and sparse wet highlights. Applied a uniform grade from input pivot `(115, 121, 90)` to output pivot `(112, 127, 91)` with gain `(3.3, 4.4, 2.5)`. The grade is the checked-in pipeline input. ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-4eb45343-95ce-4be8-83a6-e3e6ca5a2697.png`.
+
+```text
+Use case: stylized-concept. Original seamless game floor tile at 1:1 square. IMPORTANT scale: imagine just 32x32 logical pixels, then upscale those very large flat clusters with crisp edges. Make a sample of worn blue-green wet temple stone paved with 5 to 9 offset irregular broad slabs in the entire square, about 8-13 logical pixels across each. Use wide plain interiors with a few tiny muted flat wet highlights spread sparsely. Joints are irregular and broken along offset running bond edges with low contrast, one logical pixel wide, as if centuries of wear nearly closed the joints; some cut out through the picture edge and should join up from the opposite edge. Use no per-pixel noise or checkerboard dithering. Use restrained hand-drawn outlined pixel motifs like weathered chibi RPG terrain, top-down orthographic with uniformly flat light. Retain almost equal overall darkness across the two seams so this texture does not show a repeating border. The three source tones approximate sage-gray #737c5d for middle slabs, #82a06d for occasional wet highlights, #677256 for softened seams, with close value and no purple or blue lines. The game will tint the asset green-blue after palette quantization. NO title, border frame, panels, perspective, centered big motif, rocks or objects above the surface. One fully covered square sample.
+```
+
+### Windmill Meadow obstacles
+
+Selected all three cels. Crop coordinates are zero-based left, top, width and height from the 1536×1024 sheet.
+
+- [448×280 outcrop](raw/windmill-meadow-448x280.png) uses `(0, 0, 879, 496)`.
+- [112×88 boulder cluster](raw/windmill-meadow-112x88.png) uses `(879, 0, 657, 496)`.
+- [108×96 boulder](raw/windmill-meadow-108x96.png) uses `(0, 496, 879, 528)`.
+
+ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-cdb843c7-061d-446e-927b-aceaf1c4a18b.png`.
+
+```text
+Use case: stylized-concept. Original production raster sprite sheet for a chibi fantasy action RPG played at 960x540. Match the reference's controlled outlined medium-resolution pixel clusters and elevated top-down three-quarter camera, with top and front planes visible, soft light from the upper left. Ignore all characters and foreground assets in the reference. Saturation restrained with strong simple silhouettes. Put each listed object alone in its own invisible cell on one completely flat opaque solid chroma-key magenta #FF00FF backdrop, separated by generous pure magenta. Each object must be complete, with squared broad base, nearly rectangular compact collision footprint filling the described proportions, object contact at base and no cast shadow or detail outside the footprint. No labels, grid lines, margins drawn inside the canvas, or existing game assets. Meadow obstacle sheet. 2x2 invisible cell layout, NO grid lines. Top left: broad 448:280 ratio massive moss-covered gray sandstone outcrop, three broad layered flat shelves on one joined squat rectangular rock base and tiny ochre wild grass clinging to top cracks. Top right: 112:88 ratio squat cluster of gray boulders fused into one broad compact rock slab, with pale meadow moss and short grass up top. Bottom left: 108:96 ratio one compact big weathered gray glacial boulder on its broad rock plinth, flatter upper left face and a little pale moss, visually distinct from the cluster. Bottom right completely magenta. Aim for the top plane in pale khaki and warm grays and dark desaturated olive sides. No scenery, flowers scattered on backdrop, or detached pixels.
+```
+
+### Abandoned Mine obstacles
+
+Selected both cels from the 1536×1024 sheet. The two matching collision rectangles share the same pillar.
+
+- [224×320 rock buttress](raw/abandoned-mine-224x320.png) uses `(0, 0, 917, 1024)`.
+- [112×112 pillar](raw/abandoned-mine-112x112.png) uses `(917, 0, 619, 1024)`.
+
+ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-d051d4da-5353-4be8-9243-89cf6fed2e04.png`.
+
+```text
+Use case: stylized-concept. Original production raster sprite sheet for a chibi fantasy action RPG played at 960x540. Match the reference's controlled outlined medium-resolution pixel clusters and elevated top-down three-quarter camera, with top and front planes visible, soft light from the upper left. Ignore all characters and foreground assets in the reference. Saturation restrained with strong simple silhouettes. Put each listed object alone in its own invisible cell on one completely flat opaque solid chroma-key magenta #FF00FF backdrop, separated by generous pure magenta. Each object must be complete, with squared broad base, nearly rectangular compact collision footprint filling the described proportions, object contact at base and no cast shadow or detail outside the footprint. No labels, grid lines, margins drawn inside the canvas, or existing game assets. Abandoned mine obstacle sheet, two objects side by side with ample pure magenta. Left: 224:320 tall footprint, big roofed wooden mine-support block, broad rock foundation spans entire width and depth beneath a timber construction braced against jagged rock core, read visually as a solid impassable rock buttress with squared timber braces, no open doorway or gaps. Right: 112:112 square footprint handsome single squared heavy timber mine pillar and its broad square stone foot, clearly distinct from the large buttress. Weathered brown wood with narrow ochre grain highlights and deep umber seams, a few gray worn rock facets.
+```
+
+### Sunken Temple obstacles
+
+Selected all three cels from the 1536×1024 sheet. Collision rectangles of the same size share the corresponding prop.
+
+- [96×96 column](raw/sunken-temple-96x96.png) uses `(0, 0, 768, 669)`.
+- [64×64 column stump](raw/sunken-temple-64x64.png) uses `(768, 0, 768, 669)`.
+- [588×40 partition](raw/sunken-temple-588x40.png) uses `(0, 669, 1536, 355)`.
+
+ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-ae5587fc-fcee-4e28-9965-0b4c9bd356cf.png`.
+
+```text
+Use case: stylized-concept. Original production raster sprite sheet for a chibi fantasy action RPG played at 960x540. Match the reference's controlled outlined medium-resolution pixel clusters and elevated top-down three-quarter camera, with top and front planes visible, soft light from the upper left. Ignore all characters and foreground assets in the reference. Saturation restrained with strong simple silhouettes. Put each listed object alone in its own invisible cell on one completely flat opaque solid chroma-key magenta #FF00FF backdrop, separated by generous pure magenta. Each object must be complete, with squared broad base, nearly rectangular compact collision footprint filling the described proportions, object contact at base and no cast shadow or detail outside the footprint. No labels, grid lines, margins drawn inside the canvas, or existing game assets. Sunken temple obstacle sheet. Draw two objects side by side in the top half and one wide object across the bottom half. Top left: 96:96 square footprint, squat chipped square temple column with two broad stepped square footings, luminous sea patina on the top, visible shaft and cap. Top right: 64:64 footprint, distinct smaller broken squat square column stump with one broad base and chipped top with worn engraved pattern. Bottom: one straight very wide horizontal 588:40 footprint solid weathered wet-stone temple wall with several chunky ashlar courses visible, essentially a long rectangular carved stone partition fifteen times wider than tall, stretches almost full width, no gaps or openings, squared sharp ends. Blue-green gray wet silvery stone and spare olive patina on the objects; strong silhouette and visible depth despite the strip's shallow dimensions.
+```
+
+### Other floor drafts
+
+#### Windmill Meadow · first draft
+
+Used the prototype as a style reference. The generation inherited its wide aspect ratio, so it was replaced by square drafts. ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-54157b3f-8ee7-47ae-bc3e-7a8af74332e1.png`.
+
+```text
+Use case: stylized-concept. Original production raster asset for a fantasy action RPG. Top-down orthographic full-bleed floor tile. Whole image is one square tile, intended to be downsampled to a 32x32 pixel tile and repeated hundreds of times. Exactly continuous at both pairs of opposite edges. Keep a continuous, subdued base hue across the outer rows and columns and stable texture density all over; no border band, seam line, gradients, shadow, vignette, margins, glow, text, or distinct central motif. Draw low-frequency, low-contrast clustered pixel textures, with fewer than five tonal steps. Avoid fine noise as it will disappear on downsampling. Meadow. Pale warm olive and muted yellow green short meadow turf, some subtle fine flattened straw grass clusters with very subdued tonal variation. The vivid green in the style reference is intentionally too saturated: aim for #b8be81 to #bec28b and soft low contrast. Use reference as visual vocabulary only, omit its characters and all objects.
+```
+
+#### Windmill Meadow · second draft
+
+This square tiled within tolerance. Its texture nearly disappeared at 32×32, so it was replaced by the draft with visible grass tufts. ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-57a90af4-268a-48cd-ba92-b5244195d402.png`.
+
+```text
+Use case: stylized-concept. SQUARE 1:1 image of an original production game tile for a fantasy action RPG, filling the entire square. One seamless orthographic floor tile for a quiet meadow. Warm light olive-yellow-green compact short turf, with soft flat sporadic pale straw clusters like restrained hand-drawn medium resolution game pixel art. Keep values in the close range #acb17c to #bec28b, low saturation and low contrast. Keep texture distributed evenly with opposite edges completely matching, no frame, margins, boundary color bands, lines, large isolated objects or dirt patches. Small clusters that survive downsampling to 32x32, leaving room for high-saturation battle overlays and pastel mobs. Render exactly square to maximize the size of the single usable tile. No perspective and no text.
+```
+
+#### Windmill Meadow · third draft
+
+Most of the final tile collapsed to one palette color, so it was set aside. ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-5d579d84-2b02-4918-838c-7473766e6316.png`.
+
+```text
+Use case: stylized-concept. Original one square game terrain tile. Draw a lively but subdued blanket of short meadow grass viewed directly from above, like medium-resolution hand-placed pixel art. Full-bleed continuous ground, tiled infinitely in both directions. Fine clusters of one to four pixels at 32x32 scale, scattered evenly over the entire square; no larger patches or isolated central motif. Colors are about 55% muted warm yellow-olive (#B1AA7D), 35% gentle pale olive (#BDC484), and 10% quiet tones between these. Deliberately arrange clearly legible light clustered marks all over the full square, including perimeter at uniform density. These two low-saturation tones should not blend into a single color when the tile is reduced to 32x32. Keep this square exactly 1:1, cover the edges completely and seamlessly, no border bands or line, no lighting gradient, shadow, perspective, characters or objects. The texture leaves room for bright combat indicators and pastel small sprites.
+```
+
+#### Abandoned Mine · alternate draft
+
+The alternate foreground texture was redder and more saturated than the first draft. ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-5a8472cd-b0f3-4834-ad78-a5e0ebef2580.png`.
+
+```text
+Use case: stylized-concept. Original square seamless game terrain tile of abandoned mine rocky loam. Draw in orthographic plan and full bleed at a native 32x32 pixel-art design enlarged for export. Medium brown #8C6454 packed earthen shale about 65% of the area, lighter warm gray-brown #9E866A flattish little exposed shale chips and abrasions for around 30%, plus intermediate tones only. Texture consists of small hand-drawn clustered stone marks a few finished pixels wide, distributed evenly in every part of the square including its edges so there is no gradient or blank band. Opposite edges join continuously in both axes, no frame, cut seams, large central stone, distinct objects, puddle, rails, labels or foreground. Surface stays quiet to keep saturated combat telegraphs readable.
+```
+
+#### Sunken Temple · first draft
+
+This tiled within tolerance but its uniform stipple was replaced by the slab draft. ImageGen saved `$CODEX_HOME/generated_images/01a237bd-828d-7212-99ed-3b6c152b419d/exec-f94fe732-b7be-4b02-bd23-881dbd02f53f.png`.
+
+```text
+Use case: stylized-concept. Original production raster asset for a fantasy action RPG. Top-down orthographic full-bleed floor tile. Whole image is one square tile, intended to be downsampled to a 32x32 pixel tile and repeated hundreds of times. Exactly continuous at both pairs of opposite edges. Keep a continuous, subdued base hue across the outer rows and columns and stable texture density all over; no border band, seam line, gradients, shadow, vignette, margins, glow, text, or distinct central motif. Draw low-frequency, low-contrast clustered pixel textures, with fewer than five tonal steps. Avoid fine noise as it will disappear on downsampling. Sunken temple. Quiet blue-green wet worn stone, slightly smoother than the mine. Very shallow, low-contrast, small engraved worn irregular hairlines and damp patches in nearby tones. Close cool values around #658b85, #6e938b, #77978c. Stone should read flat, with no puddle or island outline and no large structured criss-cross or tiling grid.
 ```

@@ -14,8 +14,8 @@ import {
 } from "../domain/hunt";
 import { type HuntGround, isInside, type Rectangle } from "../domain/hunting-ground";
 import { isRareDrop } from "../domain/items";
-import { meadow, type Point, thornBee } from "../domain/meadow";
-import { abandonedMine, caveBat, mineBeetle } from "../domain/mine";
+import { type Point, thornBee } from "../domain/meadow";
+import { caveBat, mineBeetle } from "../domain/mine";
 import { templeGatekeeper, templePriest } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
@@ -30,6 +30,7 @@ import {
   resolveHuntPointer,
 } from "./hunt-pointer";
 import { HuntProbe, type HuntSceneSnapshot, installHuntProbe, monsterWindup } from "./hunt-probe";
+import { drawHuntTerrain } from "./hunt-terrain";
 import type { TouchInput } from "./touch-input";
 
 interface FadingEffect {
@@ -104,7 +105,7 @@ export class HuntScene extends Phaser.Scene {
     const { world, arrival } = ground;
     this.physics.world.setBounds(0, 0, world.width, world.height);
     this.cameras.main.setBounds(0, 0, world.width, world.height);
-    this.drawGround(ground);
+    drawHuntTerrain(this.add, ground);
 
     this.player = this.physics.add
       .image(arrival.x, arrival.y, "__WHITE")
@@ -995,41 +996,5 @@ export class HuntScene extends Phaser.Scene {
       number.destroy();
       forgetDamage?.();
     });
-  }
-
-  private drawGround(ground: HuntGround): void {
-    const { world, entrance } = ground;
-    const mine = ground.id === abandonedMine.id;
-    const floorColor = mine ? 0x443a42 : 0x5d7954;
-    this.add.rectangle(0, 0, world.width, world.height, floorColor).setOrigin(0);
-
-    const terrain = this.add.graphics();
-    if (ground.id === meadow.id) {
-      terrain.fillStyle(0xa68e65).fillRoundedRect(112, 120, 1376, 960, 180);
-      terrain.fillStyle(0x718e5f).fillRoundedRect(288, 252, 1024, 696, 112);
-    }
-    terrain.fillStyle(mine ? 0x574953 : 0x8a9e68);
-    for (const { x, y, width, height } of ground.spawnZones) {
-      terrain.fillRoundedRect(x, y, width, height, 40);
-    }
-    terrain
-      .fillStyle(0x31574a)
-      .fillRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);
-    terrain
-      .lineStyle(3, 0xffedb0)
-      .strokeRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);
-
-    for (const { x, y, width, height } of ground.obstacles) {
-      terrain.fillStyle(mine ? 0x302631 : 0x354b39).fillRect(x, y, width, height);
-      terrain.fillStyle(mine ? 0x655063 : 0x456047).fillRect(x + 8, y + 8, width - 16, height - 16);
-    }
-
-    this.add
-      .text(entrance.x + entrance.width / 2, entrance.y + 34, "入口安全區", {
-        color: "#ffedb0",
-        fontFamily: "system-ui",
-        fontSize: "22px",
-      })
-      .setOrigin(0.5);
   }
 }

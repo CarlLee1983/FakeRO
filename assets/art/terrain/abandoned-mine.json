@@ -1,0 +1,15 @@
+{
+  "tiles": ["abandoned-mine-floor.png"],
+  "props": {
+    "224x320": {
+      "sheet": "abandoned-mine-224x320.png",
+      "width": 224,
+      "height": 320
+    },
+    "112x112": {
+      "sheet": "abandoned-mine-112x112.png",
+      "width": 112,
+      "height": 112
+    }
+  }
+}
