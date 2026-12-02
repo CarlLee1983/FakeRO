@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { basicAttack } from "../../src/domain/hunt";
 import { meadow, thornBee } from "../../src/domain/meadow";
 import { abandonedMine, caveBat, mineBeetle } from "../../src/domain/mine";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
@@ -143,24 +144,38 @@ for (const { name, viewport, hasTouch } of [
           await expectLiveMonster(page, breathing);
           if (withStick) {
             await withStick(async (steer) => {
-              // Circle the beetle to approach from the north, keeping the hero
-              // and the damage number above its cel at contact.
+              // Approach from the north and stay west of the second beetle so
+              // the nearest-target attack provokes the one we are observing.
+              const westOffset = 18;
               const { world: player } = (await readHuntProbe(page)).player;
               const travelMs = (distance: number) =>
                 Math.round((distance / ground.playerMovementSpeed) * 1000);
               await steer({ x: -1, y: 0, ms: travelMs(player.x - breathing.world.x + 48) });
               await steer({ x: 0, y: -1, ms: travelMs(player.y - breathing.world.y + 48) });
               const { world: flank } = (await readHuntProbe(page)).player;
-              await steer({ x: 1, y: 0, ms: travelMs(breathing.world.x - flank.x) });
+              await steer({ x: 1, y: 0, ms: travelMs(breathing.world.x - westOffset - flank.x) });
               for (let tick = 0; tick < 30; tick += 1) {
                 const frame = await readHuntProbe(page);
                 const beetle = sameMonster(frame);
                 const dx = beetle.world.x - frame.player.world.x;
                 const dy = beetle.world.y - frame.player.world.y;
-                if (Math.hypot(dx, dy) < 34) break;
-                await steer({ x: direction(dx), y: direction(dy), ms: 65 });
+                const inReach = Math.hypot(dx, dy) < 34;
+                const adjustX = direction(dx - westOffset);
+                if (inReach && !adjustX) break;
+                await steer({ x: adjustX, y: inReach ? 0 : direction(dy), ms: 65 });
               }
             });
+            const frame = await readHuntProbe(page);
+            const distanceTo = ({ world }: (typeof frame.monsters)[number]) =>
+              Math.hypot(world.x - frame.player.world.x, world.y - frame.player.world.y);
+            const distanceToTarget = distanceTo(sameMonster(frame));
+            const otherDistances = frame.monsters
+              .filter(({ id, animation }) => id !== visibleMonster.id && animation.key !== "death")
+              .map(distanceTo);
+            expect(distanceToTarget, "礦甲蟲在普攻範圍內").toBeLessThan(basicAttack.range);
+            expect(distanceToTarget + 6, "普攻目標比其他魔物至少近 6 px").toBeLessThan(
+              Math.min(...otherDistances),
+            );
             await page.getByRole("button", { name: "普攻", exact: true }).tap();
           } else {
             await clickCanvas(page, breathing.canvas);
