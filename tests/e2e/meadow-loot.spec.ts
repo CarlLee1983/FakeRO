@@ -253,24 +253,20 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
         };
         const beetleRow = attacker.facing === "north" ? "north" : "south";
         const rotation = attacker.facing === "east" ? 0.22 : attacker.facing === "west" ? -0.22 : 0;
-        drawCel(
-          beetle,
-          `${beetleRow}/attack/0`,
-          attacker.canvas,
-          rotation,
-          attacker.facing === "west",
-        );
-        const windup = pixels(painter);
-        painter.clearRect(0, 0, reference.width, reference.height);
-        drawCel(
-          beetle,
-          `${beetleRow}/attack/1`,
-          attacker.canvas,
-          rotation,
-          attacker.facing === "west",
-        );
-        const contact = pixels(painter);
-        painter.clearRect(0, 0, reference.width, reference.height);
+        const beetleCel = (index: number) => {
+          painter.clearRect(0, 0, reference.width, reference.height);
+          drawCel(
+            beetle,
+            `${beetleRow}/attack/${index}`,
+            attacker.canvas,
+            rotation,
+            attacker.facing === "west",
+          );
+          return pixels(painter);
+        };
+        const windup = beetleCel(0);
+        const contact = beetleCel(1);
+        const recovery = beetleCel(2);
         const heroRow = {
           south: "south",
           southeast: "south-east",
@@ -281,7 +277,8 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
           northeast: "north-east",
           northwest: "north-east",
         }[player.facing];
-        for (const index of [0, 1, 2]) {
+        const heroCels = [0, 1, 2].map((index) => {
+          painter.clearRect(0, 0, reference.width, reference.height);
           drawCel(
             hero,
             `${heroRow}/death/${index}`,
@@ -289,19 +286,20 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
             0,
             player.facing.endsWith("west"),
           );
-        }
-        const heroFootprint = pixels(painter);
+          return pixels(painter);
+        });
         const rendered = pixels(context);
         beetle.image.close();
         hero.image.close();
-        // The hero and beetle share a palette. Use contact pixels outside every death-cel footprint.
+        // A contact pixel can cover the fallen hero. Discard it only if another cel has the same color there.
         const matches: [number, number][] = [];
         for (const [index, pixel] of contact.entries()) {
           if (
             pixel >>> 24 === 255 &&
-            heroFootprint[index] === 0 &&
+            pixel === rendered[index] &&
             pixel !== windup[index] &&
-            pixel === rendered[index]
+            pixel !== recovery[index] &&
+            heroCels.every((cel) => pixel !== cel[index])
           ) {
             matches.push([index, pixel]);
           }
