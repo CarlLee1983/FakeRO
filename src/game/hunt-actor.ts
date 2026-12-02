@@ -15,7 +15,7 @@ type Facing = (typeof directions)[number];
 type AnimationKey = "idle" | "move" | "attack" | "death";
 
 export const attackContactMs = 110;
-const attackRecoveryMs = 80;
+export const attackRecoveryMs = 80;
 export const deathCelMs = 140;
 export const deathCelCount = 3;
 const shadowColor = 0x141c15;
@@ -37,6 +37,13 @@ function frameName(facing: Facing, hero: boolean, key: AnimationKey, index: numb
       ? "north"
       : "south";
   return `${row}/${key === "move" ? "walk" : key}/${index}`;
+}
+
+export interface ActorCel {
+  readonly anchor: Point;
+  readonly frame: Phaser.Textures.Frame;
+  readonly flipX: boolean;
+  readonly rotation: number;
 }
 
 export interface HeroDeath {
@@ -194,6 +201,11 @@ export class HuntActor {
     );
   }
 
+  captureCel(anchor: Point): ActorCel {
+    const { frame, flipX, rotation } = this.sprite;
+    return { anchor, frame, flipX, rotation };
+  }
+
   deathPresentation(anchor: Point): HeroDeath {
     const { sprite, shadow } = this;
 
@@ -220,18 +232,30 @@ export function drawHeroDeath(
   index: number,
 ): void {
   const frame = frames[index];
-  const image = frame?.source.image;
-  if (!frame || !image) return;
+  if (!frame) return;
 
   context.save();
-  context.imageSmoothingEnabled = false;
   context.translate(anchor.x, anchor.y);
   context.fillStyle = "#141c15";
   context.globalAlpha = shadowOpacity;
   context.beginPath();
   context.ellipse(0, 0, shadowWidth / 2, shadowHeight / 2, 0, 0, Math.PI * 2);
   context.fill();
-  context.globalAlpha = 1;
+  context.restore();
+  drawActorCel(context, { anchor, frame, flipX, rotation: 0 });
+}
+
+export function drawActorCel(
+  context: CanvasRenderingContext2D,
+  { anchor, frame, flipX, rotation }: ActorCel,
+): void {
+  const image = frame.source.image;
+  if (!image) return;
+
+  context.save();
+  context.imageSmoothingEnabled = false;
+  context.translate(anchor.x, anchor.y);
+  context.rotate(rotation);
   if (flipX) context.scale(-1, 1);
   context.drawImage(
     image,
