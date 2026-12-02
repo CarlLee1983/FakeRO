@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 interface TransactionDialogProps {
   title: string;
   children: ComponentChildren;
+  confirmationControls?: ComponentChildren;
   onConfirm: (confirmationId: symbol) => string;
   onClose: () => void;
   trigger: HTMLElement;
@@ -13,6 +14,7 @@ interface TransactionDialogProps {
 export function TransactionDialog({
   title,
   children,
+  confirmationControls,
   onConfirm,
   onClose,
   trigger,
@@ -47,7 +49,10 @@ export function TransactionDialog({
   return (
     <dialog ref={dialog} class="transaction-dialog" aria-labelledby={titleId} onCancel={close}>
       <h1 id={titleId}>{title}</h1>
-      <div class="transaction-preview">{children}</div>
+      <div class="transaction-preview">
+        {children}
+        {result === undefined && confirmationControls}
+      </div>
       <div role="status">{result}</div>
       {saveWarning && <p role="alert">{saveWarning}</p>}
       <form class="transaction-actions" method="dialog" onSubmit={close}>

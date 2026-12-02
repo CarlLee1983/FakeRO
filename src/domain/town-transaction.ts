@@ -2,6 +2,7 @@ import { type Character, withCharacterStats } from "./character";
 import type { Rng } from "./hunt";
 import {
   changeStackCount,
+  countPotion,
   type EquipmentInstance,
   type EquipmentInstanceId,
   type Inventory,
@@ -77,8 +78,8 @@ export const unsocketCardFee = 10;
 export type TownTransaction =
   | InsertCard
   | UnsocketCard
-  | { readonly type: "buy-red-potion" }
-  | { readonly type: "sell-item"; readonly itemId: string | number }
+  | { readonly type: "buy-red-potion"; readonly quantity: number }
+  | { readonly type: "sell-item"; readonly itemId: string | number; readonly quantity: number }
   | RefineTransaction;
 
 export type TownTransactionOutcome =
@@ -92,13 +93,14 @@ export type TownTransactionOutcome =
   | { readonly type: "incompatible-card" }
   | { readonly type: "missing-socket" }
   | { readonly type: "occupied-socket" }
+  | { readonly type: "invalid-quantity" }
   | { readonly type: "bought-red-potion" }
-  | { readonly type: "insufficient-money"; readonly missing: number }
-  | { readonly type: "potion-capacity" }
+  | { readonly type: "insufficient-money"; readonly missing: number | bigint }
+  | { readonly type: "potion-capacity"; readonly maximum: number }
   | { readonly type: "sold-material" }
   | { readonly type: "not-for-sale" }
   | { readonly type: "missing-material" }
-  | { readonly type: "money-capacity" }
+  | { readonly type: "money-capacity"; readonly maximum: number }
   | { readonly type: "refined" | "refine-no-upgrade"; readonly refine: RefineLevel }
   | { readonly type: "refine-quote-changed" }
   | { readonly type: "refine-cap" }
@@ -109,30 +111,63 @@ interface Settlement {
   readonly outcome: TownTransactionOutcome;
 }
 
+const maxShopMoney = BigInt(Number.MAX_SAFE_INTEGER);
+
+export function shopTotal(unitPrice: number, quantity: number): bigint {
+  return BigInt(unitPrice) * BigInt(quantity);
+}
+
+function redPotionSpace(potions: number): number {
+  return Number.MAX_SAFE_INTEGER - potions;
+}
+
+export function maxRedPotionPurchase(money: number, potions: number): number {
+  return Math.min(Math.floor(money / redPotion.purchasePrice), redPotionSpace(potions));
+}
+
 export function settleTownTransaction(
   character: Character,
   transaction: TownTransaction,
   refineRng: Rng,
 ): Settlement {
+  if (
+    (transaction.type === "buy-red-potion" || transaction.type === "sell-item") &&
+    (!Number.isSafeInteger(transaction.quantity) || transaction.quantity <= 0)
+  ) {
+    return { character, outcome: { type: "invalid-quantity" } };
+  }
+
   switch (transaction.type) {
     case "insert-card":
       return insertCard(character, transaction);
     case "unsocket-card":
       return unsocketCard(character, transaction);
     case "buy-red-potion": {
-      const missing = redPotion.purchasePrice - character.money;
-      if (missing > 0) {
-        return { character, outcome: { type: "insufficient-money", missing } };
+      const { money, inventory } = character;
+      const { quantity } = transaction;
+      const potions = countPotion(inventory);
+      const space = redPotionSpace(potions);
+      const cost = shopTotal(redPotion.purchasePrice, quantity);
+      const missing = cost - BigInt(money);
+      // When both limits prevent buying one bottle, keep the original price hint.
+      if (missing > 0n && (quantity === 1 || quantity <= space)) {
+        return {
+          character,
+          outcome: {
+            type: "insufficient-money",
+            missing: missing <= maxShopMoney ? Number(missing) : missing,
+          },
+        };
       }
-      const { inventory } = character;
-      const consumables = changeStackCount(inventory.consumables, redPotion.id, 1);
-      if (consumables === inventory.consumables) {
-        return { character, outcome: { type: "potion-capacity" } };
+      if (quantity > space) {
+        const maximum = maxRedPotionPurchase(money, potions);
+        return { character, outcome: { type: "potion-capacity", maximum } };
       }
+      const consumables = changeStackCount(inventory.consumables, redPotion.id, quantity);
       return {
         character: {
           ...character,
-          money: character.money - redPotion.purchasePrice,
+          money: money - Number(cost),
           inventory: { ...inventory, consumables },
         },
         outcome: { type: "bought-red-potion" },
@@ -144,16 +179,21 @@ export function settleTownTransaction(
         return { character, outcome: { type: "not-for-sale" } };
       }
       const { inventory } = character;
-      const materials = changeStackCount(inventory.materials, material.id, -1);
-      if (materials === inventory.materials) {
+      const { quantity } = transaction;
+      const held = inventory.materials[material.id] ?? 0;
+      const balance = BigInt(character.money);
+      const money = balance + shopTotal(material.salePrice, quantity);
+      if (money > maxShopMoney) {
+        const walletCapacity = Number((maxShopMoney - balance) / BigInt(material.salePrice));
+        const maximum = Math.min(held, walletCapacity);
+        return { character, outcome: { type: "money-capacity", maximum } };
+      }
+      if (quantity > held) {
         return { character, outcome: { type: "missing-material" } };
       }
-      const money = character.money + material.salePrice;
-      if (!Number.isSafeInteger(money)) {
-        return { character, outcome: { type: "money-capacity" } };
-      }
+      const materials = changeStackCount(inventory.materials, material.id, -quantity);
       return {
-        character: { ...character, money, inventory: { ...inventory, materials } },
+        character: { ...character, money: Number(money), inventory: { ...inventory, materials } },
         outcome: { type: "sold-material" },
       };
     }

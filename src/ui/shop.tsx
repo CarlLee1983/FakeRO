@@ -9,15 +9,18 @@ interface ShopProps {
   saveWarning: string | null;
 }
 
-interface PendingShopTransaction {
-  title: string;
-  terms: string;
-  success: string;
-  transaction: Parameters<GameSession["confirmTransaction"]>[1];
+type PendingShopTransaction = {
   trigger: HTMLButtonElement;
-}
+} & (
+  | { type: "buy-red-potion"; item: TownDetails["redPotion"] }
+  | { type: "sell-item"; item: TownDetails["materials"][number] }
+);
 
-function describeOutcome(outcome: ConfirmationOutcome, success: string): string {
+export function describeShopOutcome(
+  outcome: ConfirmationOutcome,
+  success: string,
+  quantity: number,
+): string {
   switch (outcome.type) {
     case "bought-red-potion":
     case "sold-material":
@@ -29,12 +32,76 @@ function describeOutcome(outcome: ConfirmationOutcome, success: string): string 
     case "not-for-sale":
       return "商店只收購素材。";
     case "potion-capacity":
-      return "紅藥數量已達上限。";
+      return quantity === 1
+        ? "紅藥數量已達上限。"
+        : `紅藥數量會超出上限，最多可買 ${outcome.maximum} 瓶。`;
     case "money-capacity":
-      return "金錢數量已達上限。";
+      return `金錢數量會超出上限，最多可賣 ${outcome.maximum} 個。`;
     default:
       return "目前無法在商店交易。";
   }
+}
+
+function ShopTransactionDialog({
+  pending,
+  session,
+  saveWarning,
+  onClose,
+}: Pick<ShopProps, "session" | "saveWarning"> & {
+  pending: PendingShopTransaction;
+  onClose: () => void;
+}) {
+  const [quantity, setQuantity] = useState(1);
+  const { name, totalFor } = pending.item;
+  const buying = pending.type === "buy-red-potion";
+  const maximum = buying ? Math.max(1, pending.item.purchaseMaximum) : pending.item.count;
+  const total = totalFor(quantity);
+  const terms = buying
+    ? `花 ${total} 金，買入 ${quantity} 瓶${name}。`
+    : `賣出 ${quantity} 個${name}，獲得 ${total} 金，剩下 ${pending.item.count - quantity} 個。`;
+  const success = buying
+    ? `已買入 ${quantity} 瓶${name}，花費 ${total} 金。`
+    : `已賣出 ${quantity} 個${name}，獲得 ${total} 金。`;
+
+  return (
+    <TransactionDialog
+      title={`${buying ? "買" : "賣"}${name}`}
+      trigger={pending.trigger}
+      saveWarning={saveWarning}
+      onClose={onClose}
+      onConfirm={(id) =>
+        describeShopOutcome(
+          session.confirmTransaction(
+            id,
+            buying
+              ? { type: pending.type, quantity }
+              : { type: pending.type, itemId: pending.item.id, quantity },
+          ),
+          success,
+          quantity,
+        )
+      }
+      confirmationControls={
+        <fieldset class="shop-quantity" aria-label="數量">
+          <button type="button" onClick={() => setQuantity((current) => Math.max(1, current - 1))}>
+            −
+          </button>
+          <span>{quantity}</span>
+          <button
+            type="button"
+            onClick={() => setQuantity((current) => Math.min(maximum, current + 1))}
+          >
+            +
+          </button>
+          <button type="button" onClick={() => setQuantity(maximum)}>
+            最大
+          </button>
+        </fieldset>
+      }
+    >
+      <p aria-live="polite">{terms}</p>
+    </TransactionDialog>
+  );
 }
 
 export function Shop({ session, details, saveWarning }: ShopProps) {
@@ -68,10 +135,8 @@ export function Shop({ session, details, saveWarning }: ShopProps) {
             type="button"
             onClick={({ currentTarget }) =>
               setPending({
-                title: `買${redPotion.name}`,
-                terms: `花 ${redPotion.purchasePrice} 金，買入 1 瓶${redPotion.name}。`,
-                success: `已買入 1 瓶${redPotion.name}。`,
-                transaction: { type: "buy-red-potion" },
+                type: "buy-red-potion",
+                item: redPotion,
                 trigger: currentTarget,
               })
             }
@@ -82,40 +147,38 @@ export function Shop({ session, details, saveWarning }: ShopProps) {
       </ul>
       <p>商店只收購素材，裝備、卡片與消耗品無法出售。</p>
       <ul class="shop-list" aria-label="賣出">
-        {materials.map(({ id, name, salePrice, count }) => (
-          <li key={id}>
-            <span>
-              {name} · {salePrice} 金／個 · 持有 {count}
-            </span>
-            <button
-              type="button"
-              onClick={({ currentTarget }) =>
-                setPending({
-                  title: `賣${name}`,
-                  terms: `賣出 1 個${name}，獲得 ${salePrice} 金。`,
-                  success: `已賣出 1 個${name}。`,
-                  transaction: { type: "sell-item", itemId: id },
-                  trigger: currentTarget,
-                })
-              }
-            >
-              賣{name}
-            </button>
-          </li>
-        ))}
+        {materials
+          .filter(({ count }) => count > 0)
+          .map((material) => (
+            <li key={material.id}>
+              <span>
+                {material.name} · {material.salePrice} 金／個 · 持有 {material.count}
+              </span>
+              <button
+                type="button"
+                onClick={({ currentTarget }) =>
+                  setPending({
+                    type: "sell-item",
+                    item: material,
+                    trigger: currentTarget,
+                  })
+                }
+              >
+                賣{material.name}
+              </button>
+            </li>
+          ))}
       </ul>
       {pending && (
-        <TransactionDialog
-          title={pending.title}
-          trigger={pending.trigger}
+        <ShopTransactionDialog
+          pending={pending}
+          session={session}
           saveWarning={saveWarning}
-          onClose={() => setPending(null)}
-          onConfirm={(id) =>
-            describeOutcome(session.confirmTransaction(id, pending.transaction), pending.success)
-          }
-        >
-          <p>{pending.terms}</p>
-        </TransactionDialog>
+          onClose={() => {
+            setPending(null);
+            if (!pending.trigger.isConnected) heading.current?.focus();
+          }}
+        />
       )}
     </section>
   );

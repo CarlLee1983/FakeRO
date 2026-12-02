@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { beeStinger, grassRatCard, ore, ratTail, redPotion } from "./items";
-import { settleTownTransaction, type TownTransaction } from "./town-transaction";
+import { settleTownTransaction, shopTotal, type TownTransaction } from "./town-transaction";
 
 function settleShopTransaction(
   character: ReturnType<typeof createCharacter>,
@@ -17,12 +17,30 @@ function settleShopTransaction(
 test("花 5 金買第 4 瓶紅藥，原角色保持原狀", () => {
   const previous = { ...createCharacter(), money: 5 };
 
-  const { character, outcome } = settleShopTransaction(previous, { type: "buy-red-potion" });
+  const { character, outcome } = settleShopTransaction(previous, {
+    type: "buy-red-potion",
+    quantity: 1,
+  });
 
   expect(character.money).toBe(0);
   expect(character.inventory.consumables[redPotion.id]).toBe(4);
   expect(outcome).toEqual({ type: "bought-red-potion" });
   expect(previous.money).toBe(5);
+  expect(previous.inventory.consumables[redPotion.id]).toBe(3);
+});
+
+test("23 金可以一次買 4 瓶紅藥，整筆扣 20 金", () => {
+  const previous = { ...createCharacter(), money: 23 };
+
+  const { character, outcome } = settleShopTransaction(previous, {
+    type: "buy-red-potion",
+    quantity: 4,
+  });
+
+  expect(outcome).toEqual({ type: "bought-red-potion" });
+  expect(character.money).toBe(3);
+  expect(character.inventory.consumables[redPotion.id]).toBe(7);
+  expect(previous.money).toBe(23);
   expect(previous.inventory.consumables[redPotion.id]).toBe(3);
 });
 
@@ -41,6 +59,7 @@ test.each([
   const { character, outcome } = settleShopTransaction(previous, {
     type: "sell-item",
     itemId: material.id,
+    quantity: 1,
   });
 
   expect(outcome).toEqual({ type: "sold-material" });
@@ -49,10 +68,30 @@ test.each([
   expect(previous.inventory.materials[material.id]).toBe(2);
 });
 
+test("一次賣完 4 個礦石，獲得 20 金並移除堆疊", () => {
+  const starting = createCharacter();
+  const previous = {
+    ...starting,
+    money: 25,
+    inventory: { ...starting.inventory, materials: { [ore.id]: 4 } },
+  };
+
+  const { character, outcome } = settleShopTransaction(previous, {
+    type: "sell-item",
+    itemId: ore.id,
+    quantity: 4,
+  });
+
+  expect(outcome).toEqual({ type: "sold-material" });
+  expect(character.money).toBe(45);
+  expect(character.inventory.materials).not.toHaveProperty(ore.id);
+  expect(previous.inventory.materials[ore.id]).toBe(4);
+});
+
 test("差 1 金時無法買紅藥，改變前的角色保持原狀", () => {
   const previous = { ...createCharacter(), money: 4 };
 
-  const result = settleShopTransaction(previous, { type: "buy-red-potion" });
+  const result = settleShopTransaction(previous, { type: "buy-red-potion", quantity: 1 });
 
   expect(result.outcome).toEqual({ type: "insufficient-money", missing: 1 });
   expect(result.character).toBe(previous);
@@ -65,7 +104,7 @@ test.each([1, grassRatCard.id, redPotion.id])("商店不收購非素材 %s", (it
     inventory: { ...starting.inventory, cards: { [grassRatCard.id]: 1 } },
   };
 
-  const result = settleShopTransaction(previous, { type: "sell-item", itemId });
+  const result = settleShopTransaction(previous, { type: "sell-item", itemId, quantity: 1 });
 
   expect(result.outcome).toEqual({ type: "not-for-sale" });
   expect(result.character).toBe(previous);
@@ -74,7 +113,11 @@ test.each([1, grassRatCard.id, redPotion.id])("商店不收購非素材 %s", (it
 test("缺少指定的素材就保持原狀", () => {
   const previous = createCharacter();
 
-  const result = settleShopTransaction(previous, { type: "sell-item", itemId: ore.id });
+  const result = settleShopTransaction(previous, {
+    type: "sell-item",
+    itemId: ore.id,
+    quantity: 1,
+  });
 
   expect(result.outcome).toEqual({ type: "missing-material" });
   expect(result.character).toBe(previous);
@@ -92,11 +135,142 @@ test("堆疊或金錢達存檔整數上限時，整筆交易保留原狀", () =>
     },
   };
 
-  const buy = settleShopTransaction(previous, { type: "buy-red-potion" });
-  const sell = settleShopTransaction(previous, { type: "sell-item", itemId: ore.id });
+  const buy = settleShopTransaction(previous, { type: "buy-red-potion", quantity: 1 });
+  const sell = settleShopTransaction(previous, { type: "sell-item", itemId: ore.id, quantity: 1 });
 
-  expect(buy.outcome).toEqual({ type: "potion-capacity" });
+  expect(buy.outcome).toEqual({ type: "potion-capacity", maximum: 0 });
   expect(buy.character).toBe(previous);
-  expect(sell.outcome).toEqual({ type: "money-capacity" });
+  expect(sell.outcome).toEqual({ type: "money-capacity", maximum: 0 });
   expect(sell.character).toBe(previous);
 });
+
+test("賣兩個鼠尾超出金錢上限時，提示最多賣一個並保留原狀", () => {
+  const starting = createCharacter();
+  const previous = {
+    ...starting,
+    money: Number.MAX_SAFE_INTEGER - 1,
+    inventory: { ...starting.inventory, materials: { [ratTail.id]: 2 } },
+  };
+
+  const result = settleShopTransaction(previous, {
+    type: "sell-item",
+    itemId: ratTail.id,
+    quantity: 2,
+  });
+
+  expect(result.outcome).toEqual({ type: "money-capacity", maximum: 1 });
+  expect(result.character).toBe(previous);
+});
+
+test.each([
+  [2, 5],
+  [3, 10],
+])("賣 %i 個礦石同時超出持有量與金錢上限（剩 %i 金），提示最多賣一個", (quantity, headroom) => {
+  const starting = createCharacter();
+  const previous = {
+    ...starting,
+    money: Number.MAX_SAFE_INTEGER - headroom,
+    inventory: { ...starting.inventory, materials: { [ore.id]: 1 } },
+  };
+
+  const result = settleShopTransaction(previous, {
+    type: "sell-item",
+    itemId: ore.id,
+    quantity,
+  });
+
+  expect(result.outcome).toEqual({ type: "money-capacity", maximum: 1 });
+  expect(result.character).toBe(previous);
+});
+
+test("買三瓶紅藥超出持有上限時，依空位和預算提示最多買一瓶", () => {
+  const starting = createCharacter();
+  const previous = {
+    ...starting,
+    money: 5,
+    inventory: {
+      ...starting.inventory,
+      consumables: { [redPotion.id]: Number.MAX_SAFE_INTEGER - 2 },
+    },
+  };
+
+  const result = settleShopTransaction(previous, { type: "buy-red-potion", quantity: 3 });
+
+  expect(result.outcome).toEqual({ type: "potion-capacity", maximum: 1 });
+  expect(result.character).toBe(previous);
+});
+
+test("買兩瓶紅藥但只剩一個空位且錢不夠時，提示最多買零瓶", () => {
+  const starting = createCharacter();
+  const previous = {
+    ...starting,
+    money: 4,
+    inventory: {
+      ...starting.inventory,
+      consumables: { [redPotion.id]: Number.MAX_SAFE_INTEGER - 1 },
+    },
+  };
+
+  const result = settleShopTransaction(previous, { type: "buy-red-potion", quantity: 2 });
+
+  expect(result.outcome).toEqual({ type: "potion-capacity", maximum: 0 });
+  expect(result.character).toBe(previous);
+});
+
+test("錢夠買一瓶時，買兩瓶仍須付足兩瓶的價格", () => {
+  const previous = { ...createCharacter(), money: 7 };
+
+  const result = settleShopTransaction(previous, { type: "buy-red-potion", quantity: 2 });
+
+  expect(result.outcome).toEqual({ type: "insufficient-money", missing: 3 });
+  expect(result.character).toBe(previous);
+});
+
+test("超出安全整數範圍的紅藥交易仍回報精確差額", () => {
+  const quantity = Number.MAX_SAFE_INTEGER - 4;
+  const previous = { ...createCharacter(), money: 2 };
+
+  const result = settleShopTransaction(previous, { type: "buy-red-potion", quantity });
+
+  expect(shopTotal(redPotion.purchasePrice, quantity)).toBe(45_035_996_273_704_935n);
+  expect(result.outcome).toEqual({
+    type: "insufficient-money",
+    missing: 45_035_996_273_704_933n,
+  });
+  expect(result.character).toBe(previous);
+});
+
+test("只持有一個礦石時，不能賣兩個", () => {
+  const starting = createCharacter();
+  const previous = {
+    ...starting,
+    inventory: { ...starting.inventory, materials: { [ore.id]: 1 } },
+  };
+
+  const result = settleShopTransaction(previous, {
+    type: "sell-item",
+    itemId: ore.id,
+    quantity: 2,
+  });
+
+  expect(result.outcome).toEqual({ type: "missing-material" });
+  expect(result.character).toBe(previous);
+});
+
+test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+  "不接受數量 %s，買賣皆保留原狀",
+  (quantity) => {
+    const starting = createCharacter();
+    const previous = {
+      ...starting,
+      money: 25,
+      inventory: { ...starting.inventory, materials: { [ore.id]: 4 } },
+    };
+
+    const buy = settleShopTransaction(previous, { type: "buy-red-potion", quantity });
+    const sell = settleShopTransaction(previous, { type: "sell-item", itemId: ore.id, quantity });
+
+    expect(buy).toEqual({ character: previous, outcome: { type: "invalid-quantity" } });
+    expect(sell).toEqual({ character: previous, outcome: { type: "invalid-quantity" } });
+  },
+);

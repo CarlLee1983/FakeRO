@@ -138,7 +138,7 @@ test("拔卡寫入失敗後仍可買藥，自動重試成功再重開會載入�
   await page.getByRole("button", { name: "買紅藥", exact: true }).click();
   const purchase = page.getByRole("dialog", { name: "買紅藥" });
   await purchase.getByRole("button", { name: "確認", exact: true }).click();
-  await expect(purchase.getByRole("status")).toHaveText("已買入 1 瓶紅藥。");
+  await expect(purchase.getByRole("status")).toHaveText("已買入 1 瓶紅藥，花費 5 金。");
   await expect(purchase.getByRole("alert")).toHaveText(saveWarning);
 
   await page.evaluate(() => sessionStorage.setItem("allow-save", "true"));
