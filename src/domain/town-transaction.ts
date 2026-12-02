@@ -1,10 +1,24 @@
-import type { Character } from "./character";
-import { changeStackCount } from "./inventory";
-import { materialCatalog, redPotion } from "./items";
+import { type Character, withCharacterStats } from "./character";
+import type { Rng } from "./hunt";
+import { changeStackCount, type EquipmentInstanceId } from "./inventory";
+import { materialCatalog, ore, redPotion } from "./items";
+
+export const refinementSteps = [
+  { to: 1, ores: 1, money: 5, chance: 1 },
+  { to: 2, ores: 2, money: 10, chance: 0.8 },
+  { to: 3, ores: 3, money: 15, chance: 0.6 },
+] as const;
+
+export interface RefineTransaction {
+  readonly type: "refine";
+  readonly equipmentId: EquipmentInstanceId;
+  readonly from: number;
+}
 
 export type TownTransaction =
   | { readonly type: "buy-red-potion" }
-  | { readonly type: "sell-item"; readonly itemId: string | number };
+  | { readonly type: "sell-item"; readonly itemId: string | number }
+  | RefineTransaction;
 
 export type TownTransactionOutcome =
   | { readonly type: "bought-red-potion" }
@@ -13,7 +27,11 @@ export type TownTransactionOutcome =
   | { readonly type: "sold-material" }
   | { readonly type: "not-for-sale" }
   | { readonly type: "missing-material" }
-  | { readonly type: "money-capacity" };
+  | { readonly type: "money-capacity" }
+  | { readonly type: "refined" | "refine-no-upgrade"; readonly refine: number }
+  | { readonly type: "refine-quote-changed" }
+  | { readonly type: "refine-cap" }
+  | { readonly type: "insufficient-ore"; readonly missing: number };
 
 interface Settlement {
   readonly character: Character;
@@ -23,6 +41,7 @@ interface Settlement {
 export function settleTownTransaction(
   character: Character,
   transaction: TownTransaction,
+  refineRng: Rng,
 ): Settlement {
   switch (transaction.type) {
     case "buy-red-potion": {
@@ -61,6 +80,43 @@ export function settleTownTransaction(
       return {
         character: { ...character, money, inventory: { ...inventory, materials } },
         outcome: { type: "sold-material" },
+      };
+    }
+    case "refine": {
+      const { inventory } = character;
+      const item = inventory.equipment.find(({ id }) => id === transaction.equipmentId);
+      if (!item || item.refine !== transaction.from) {
+        return { character, outcome: { type: "refine-quote-changed" } };
+      }
+      const step = refinementSteps[item.refine];
+      if (!step) return { character, outcome: { type: "refine-cap" } };
+
+      const missingMoney = step.money - character.money;
+      if (missingMoney > 0) {
+        return { character, outcome: { type: "insufficient-money", missing: missingMoney } };
+      }
+      const missingOre = step.ores - (inventory.materials[ore.id] ?? 0);
+      if (missingOre > 0) {
+        return { character, outcome: { type: "insufficient-ore", missing: missingOre } };
+      }
+
+      const upgraded = refineRng.next() < step.chance;
+      const refine = upgraded ? step.to : item.refine;
+      return {
+        character: withCharacterStats({
+          ...character,
+          money: character.money - step.money,
+          inventory: {
+            ...inventory,
+            materials: changeStackCount(inventory.materials, ore.id, -step.ores),
+            equipment: upgraded
+              ? inventory.equipment.map((instance) =>
+                  instance.id === item.id ? { ...instance, refine } : instance,
+                )
+              : inventory.equipment,
+          },
+        }),
+        outcome: { type: upgraded ? "refined" : "refine-no-upgrade", refine },
       };
     }
   }

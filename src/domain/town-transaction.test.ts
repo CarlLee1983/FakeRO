@@ -1,12 +1,23 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { beeStinger, grassRatCard, ore, ratTail, redPotion } from "./items";
-import { settleTownTransaction } from "./town-transaction";
+import { settleTownTransaction, type TownTransaction } from "./town-transaction";
+
+function settleShopTransaction(
+  character: ReturnType<typeof createCharacter>,
+  transaction: TownTransaction,
+) {
+  return settleTownTransaction(character, transaction, {
+    next: () => {
+      throw new Error("商店交易不需擲骰");
+    },
+  });
+}
 
 test("花 5 金買第 4 瓶紅藥，原角色保持原狀", () => {
   const previous = { ...createCharacter(), money: 5 };
 
-  const { character, outcome } = settleTownTransaction(previous, { type: "buy-red-potion" });
+  const { character, outcome } = settleShopTransaction(previous, { type: "buy-red-potion" });
 
   expect(character.money).toBe(0);
   expect(character.inventory.consumables[redPotion.id]).toBe(4);
@@ -27,7 +38,7 @@ test.each([
     inventory: { ...starting.inventory, materials: { [material.id]: 2 } },
   };
 
-  const { character, outcome } = settleTownTransaction(previous, {
+  const { character, outcome } = settleShopTransaction(previous, {
     type: "sell-item",
     itemId: material.id,
   });
@@ -41,7 +52,7 @@ test.each([
 test("差 1 金時無法買紅藥，改變前的角色保持原狀", () => {
   const previous = { ...createCharacter(), money: 4 };
 
-  const result = settleTownTransaction(previous, { type: "buy-red-potion" });
+  const result = settleShopTransaction(previous, { type: "buy-red-potion" });
 
   expect(result.outcome).toEqual({ type: "insufficient-money", missing: 1 });
   expect(result.character).toBe(previous);
@@ -54,7 +65,7 @@ test.each([1, grassRatCard.id, redPotion.id])("商店不收購非素材 %s", (it
     inventory: { ...starting.inventory, cards: { [grassRatCard.id]: 1 } },
   };
 
-  const result = settleTownTransaction(previous, { type: "sell-item", itemId });
+  const result = settleShopTransaction(previous, { type: "sell-item", itemId });
 
   expect(result.outcome).toEqual({ type: "not-for-sale" });
   expect(result.character).toBe(previous);
@@ -63,7 +74,7 @@ test.each([1, grassRatCard.id, redPotion.id])("商店不收購非素材 %s", (it
 test("缺少指定的素材就保持原狀", () => {
   const previous = createCharacter();
 
-  const result = settleTownTransaction(previous, { type: "sell-item", itemId: ore.id });
+  const result = settleShopTransaction(previous, { type: "sell-item", itemId: ore.id });
 
   expect(result.outcome).toEqual({ type: "missing-material" });
   expect(result.character).toBe(previous);
@@ -81,8 +92,8 @@ test("堆疊或金錢達存檔整數上限時，整筆交易保留原狀", () =>
     },
   };
 
-  const buy = settleTownTransaction(previous, { type: "buy-red-potion" });
-  const sell = settleTownTransaction(previous, { type: "sell-item", itemId: ore.id });
+  const buy = settleShopTransaction(previous, { type: "buy-red-potion" });
+  const sell = settleShopTransaction(previous, { type: "sell-item", itemId: ore.id });
 
   expect(buy.outcome).toEqual({ type: "potion-capacity" });
   expect(buy.character).toBe(previous);

@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { HuntGroundPreview } from "../domain/hunting-ground";
 import type { Id } from "../domain/meadow";
+import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
 import { type EquipmentChange, Workbench } from "./workbench";
 
@@ -30,6 +31,7 @@ function Experience({
 }
 
 export function Town({
+  session,
   details,
   grounds,
   shop,
@@ -37,6 +39,7 @@ export function Town({
   onEquipmentChange,
   saveWarning,
 }: {
+  session: GameSession;
   details: TownDetails;
   grounds: readonly HuntGroundPreview[];
   onEquipmentChange: EquipmentChange;
@@ -62,6 +65,7 @@ export function Town({
       </header>
       {showWorkbench ? (
         <Workbench
+          session={session}
           details={details.workbench}
           onEquipmentChange={onEquipmentChange}
           saveWarning={saveWarning}

@@ -3,7 +3,9 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { EquipmentAction } from "../domain/character";
 import { energyRules } from "../domain/hunt";
 import type { EquipmentInstanceId } from "../domain/inventory";
+import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
+import { RefineAction } from "./refine-action";
 import { TransactionDialog } from "./transaction-dialog";
 
 type WorkbenchDetails = TownDetails["workbench"];
@@ -146,12 +148,14 @@ function EquipmentTotals({ attack, defense }: EquipmentPreview) {
 }
 
 export function Workbench({
+  session,
   details,
   onBack,
   shop,
   onEquipmentChange,
   saveWarning,
 }: {
+  session: GameSession;
   details: WorkbenchDetails;
   onBack: () => void;
   shop: ComponentChildren;
@@ -275,6 +279,7 @@ export function Workbench({
                   >
                     {verb} {equipmentLabel(selected)}
                   </button>
+                  <RefineAction item={selected} session={session} saveWarning={saveWarning} />
                 </div>
               </>
             )}

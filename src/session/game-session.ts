@@ -7,7 +7,7 @@ import {
   gainMaterial,
   useRedPotion,
 } from "../domain/character";
-import type { HuntEvent } from "../domain/hunt";
+import type { HuntEvent, Rng } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
 import type { EquipmentInstanceId } from "../domain/inventory";
 import type { Id } from "../domain/meadow";
@@ -59,7 +59,10 @@ export class GameSession {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private hidden = false;
 
-  constructor(private readonly saves?: CharacterSave) {
+  constructor(
+    private readonly saves?: CharacterSave,
+    private readonly refineRng: Rng = { next: Math.random },
+  ) {
     this.state = townSnapshot(saves?.load());
   }
 
@@ -135,7 +138,7 @@ export class GameSession {
     const previous = this.state;
     const { character, outcome } =
       previous.map === "town" && !previous.loadProblem
-        ? settleTownTransaction(previous.character, transaction)
+        ? settleTownTransaction(previous.character, transaction, this.refineRng)
         : { character: previous.character, outcome: { type: "town-unavailable" } as const };
 
     // A storage callback or subscriber can submit the same confirmation synchronously.
