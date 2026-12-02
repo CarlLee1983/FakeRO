@@ -19,6 +19,7 @@ import { templeGatekeeper, templePriest } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import type { TouchAction } from "../session/touch-controls";
+import { mountSwitcher, playHit, showNumber } from "./hit-feedback-prototype";
 import { HuntHotbar, hotbarAction } from "./hunt-hotbar";
 import { EnergyHud, GatekeeperHud, HuntHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPlayerVelocity, huntPositions } from "./hunt-motion";
@@ -83,6 +84,7 @@ export class HuntScene extends Phaser.Scene {
   }
 
   create(ground: HuntGround): void {
+    mountSwitcher();
     const { world, arrival } = ground;
     this.physics.world.setBounds(0, 0, world.width, world.height);
     this.cameras.main.setBounds(0, 0, world.width, world.height);
@@ -605,7 +607,7 @@ export class HuntScene extends Phaser.Scene {
       case "hit": {
         const body = this.monsterBodies.get(event.target);
         if (body) {
-          this.showDamage(body, event.damage, "#fff4bd");
+          playHit(this, body, event.damage, "#fff4bd");
         }
         break;
       }
@@ -622,7 +624,7 @@ export class HuntScene extends Phaser.Scene {
         break;
       }
       case "player-hurt":
-        this.showDamage(this.player, event.damage, "#ffc0af");
+        showNumber(this, this.player, event.damage, "#ffc0af");
         break;
       case "kill":
         this.monsterBodies.get(event.target)?.disableBody(true, true);
