@@ -1,10 +1,5 @@
+import type { Rectangle } from "../domain/hunting-ground";
 import type { Point } from "../domain/meadow";
-
-export const meadowWalls = [
-  { x: 576, y: 460, width: 448, height: 280 },
-  { x: 1248, y: 786, width: 112, height: 88 },
-  { x: 1088, y: 280, width: 108, height: 96 },
-];
 
 function crossingTimes(start: number, end: number, min: number, max: number): [number, number] {
   if (start === end) {
@@ -15,13 +10,14 @@ function crossingTimes(start: number, end: number, min: number, max: number): [n
   return [Math.min(first, last), Math.max(first, last)];
 }
 
-export function meadowReturnWaypoint(
+export function routeWaypoint(
+  obstacles: readonly Rectangle[],
   from: Point,
   destination: Point,
   halfWidth: number,
   halfHeight: number,
 ): Point {
-  const barriers = meadowWalls.map(({ x, y, width, height }) => ({
+  const barriers = obstacles.map(({ x, y, width, height }) => ({
     // Keep wall contact legal even when Arcade leaves a small rounding error.
     left: x - halfWidth + 0.01,
     right: x + width + halfWidth - 0.01,

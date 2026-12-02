@@ -27,25 +27,25 @@ function runFor(state: HuntState, totalMs: number, stepMs: number, frame: HuntFr
 }
 
 test("未被命中的草鼠，角色站在旁邊十秒也不出手、不追上來", () => {
-  const rat = createHunt(character).monsters[0];
+  const rat = createHunt(character, meadow).monsters[0];
   if (!rat) throw new Error("缺少草鼠");
   const position = rat.spawnPosition;
   const frame = frameOf({ x: position.x + 10, y: position.y }, { 0: position });
-  const result = runFor(createHunt(character), 10_000, 100, frame);
+  const result = runFor(createHunt(character, meadow), 10_000, 100, frame);
 
   expect(result.events).toEqual([]);
   expect(result.state.health).toBe(100);
   expect(result.state.monsters[0]?.melee).toBeUndefined();
   expect(result.state.monsters[0]?.provoked).toBeUndefined();
   const speed = Math.hypot(
-    monsterPursuit(result.state.monsters[0] ?? rat, position, frame.positions.player).x,
-    monsterPursuit(result.state.monsters[0] ?? rat, position, frame.positions.player).y,
+    monsterPursuit(result.state.monsters[0] ?? rat, position, frame.positions.player, meadow).x,
+    monsterPursuit(result.state.monsters[0] ?? rat, position, frame.positions.player, meadow).y,
   );
   expect(speed).toBeLessThanOrEqual(40);
 });
 
 test("未激怒的草鼠不朝角色移動，激怒後同樣條件會逼近到停步距離", () => {
-  const start = createHunt(character).monsters[0];
+  const start = createHunt(character, meadow).monsters[0];
   if (!start) throw new Error("缺少草鼠");
   const player = { x: start.spawnPosition.x + 200, y: start.spawnPosition.y };
   const towardPlayer = (initial: HuntState) => {
@@ -54,21 +54,21 @@ test("未激怒的草鼠不朝角色移動，激怒後同樣條件會逼近到�
     for (let step = 0; step < 100; step += 1) {
       state = advanceHunt(state, 100, frameOf(player, { 0: position }), { next: () => 0 }).state;
       const rat = state.monsters[0] ?? start;
-      const velocity = monsterPursuit(rat, position, player);
+      const velocity = monsterPursuit(rat, position, player, meadow);
       position = { x: position.x + velocity.x * 0.1, y: position.y + velocity.y * 0.1 };
     }
     return Math.hypot(player.x - position.x, player.y - position.y);
   };
 
-  expect(towardPlayer(createHunt(character))).toBeGreaterThanOrEqual(200);
-  const angry = { ...createHunt(character), monsters: [{ ...start, provoked: true }] };
+  expect(towardPlayer(createHunt(character, meadow))).toBeGreaterThanOrEqual(200);
+  const angry = { ...createHunt(character, meadow), monsters: [{ ...start, provoked: true }] };
   expect(towardPlayer(angry)).toBeLessThanOrEqual(32);
 });
 
 test("閒晃的停頓時間由注入的 Rng 決定", () => {
   const frame = frameOf({ x: 900, y: 600 }, { 0: { x: 430, y: 223.33 } });
-  const short = advanceHunt(createHunt(character), 0, frame, { next: () => 0 });
-  const long = advanceHunt(createHunt(character), 0, frame, { next: () => 0.99 });
+  const short = advanceHunt(createHunt(character, meadow), 0, frame, { next: () => 0 });
+  const long = advanceHunt(createHunt(character, meadow), 0, frame, { next: () => 0.99 });
 
   expect(short.state.monsters[0]?.wander).toEqual({ phase: "pause", remainingMs: 1500 });
   expect(long.state.monsters[0]?.wander).toEqual({ phase: "pause", remainingMs: 3975 });
@@ -76,7 +76,7 @@ test("閒晃的停頓時間由注入的 Rng 決定", () => {
 
 test("停頓結束後由 Rng 選出補生區內的目標點，朝它走到抵達為止", () => {
   const frame = frameOf({ x: 900, y: 600 }, { 0: { x: 430, y: 223.33 } });
-  const paused = advanceHunt(createHunt(character), 0, frame, { next: () => 0 });
+  const paused = advanceHunt(createHunt(character, meadow), 0, frame, { next: () => 0 });
   const walking = advanceHunt(paused.state, 1500, frame, { next: () => 0.5 });
   const wander = walking.state.monsters[0]?.wander;
 
@@ -95,6 +95,7 @@ test("停頓結束後由 Rng 選出補生區內的目標點，朝它走到抵達
       y: 223.33,
     },
     frame.positions.player,
+    meadow,
   );
   expect(velocity.x).toBeCloseTo(35.3, 1);
   expect(velocity.y).toBeCloseTo(18.8, 1);
@@ -108,7 +109,7 @@ test("草鼠閒晃一百分鐘的模擬步進也不離開自己的補生區", ()
       return seed / 2 ** 32;
     },
   };
-  let state = createHunt(character);
+  let state = createHunt(character, meadow);
   const monster = state.monsters[0];
   const zone = meadow.spawnZones.find(({ id }) => id === monster?.spawnZoneId);
   if (!monster || !zone) throw new Error("缺少草鼠或補生區");
@@ -117,7 +118,12 @@ test("草鼠閒晃一百分鐘的模擬步進也不離開自己的補生區", ()
   for (let step = 0; step < 60_000; step += 1) {
     const result = advanceHunt(state, 100, frameOf({ x: 900, y: 600 }, { 0: position }), rng);
     state = result.state;
-    const velocity = monsterPursuit(state.monsters[0] ?? monster, position, { x: 900, y: 600 });
+    const velocity = monsterPursuit(
+      state.monsters[0] ?? monster,
+      position,
+      { x: 900, y: 600 },
+      meadow,
+    );
     position = { x: position.x + velocity.x * 0.1, y: position.y + velocity.y * 0.1 };
     moved += Math.hypot(velocity.x, velocity.y) > 0 ? 1 : 0;
     expect(position.x).toBeGreaterThanOrEqual(zone.x);
@@ -131,7 +137,7 @@ test("草鼠閒晃一百分鐘的模擬步進也不離開自己的補生區", ()
 test("碰撞推擠後，停頓的草鼠仍留在補生區，激怒後則能跨過邊界", () => {
   const displaced = { x: 379.3, y: 178 };
   const outsidePlayer = { x: 346, y: 178 };
-  const initial = createHunt(character);
+  const initial = createHunt(character, meadow);
   const paused = advanceHunt(
     initial,
     0,
@@ -142,7 +148,7 @@ test("碰撞推擠後，停頓的草鼠仍留在補生區，激怒後則能跨�
   if (!passiveRat) throw new Error("缺少草鼠");
 
   expect(passiveRat.wander?.phase).toBe("pause");
-  const confined = confineWanderingMonster(passiveRat, displaced);
+  const confined = confineWanderingMonster(passiveRat, displaced, meadow);
   expect(confined).toEqual({ x: 380, y: 178 });
 
   const hit = advanceHunt(
@@ -154,7 +160,7 @@ test("碰撞推擠後，停頓的草鼠仍留在補生區，激怒後則能跨�
   expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 10 });
   const provokedRat = hit.state.monsters[0];
   if (!provokedRat) throw new Error("缺少草鼠");
-  expect(confineWanderingMonster(provokedRat, displaced)).toEqual(displaced);
+  expect(confineWanderingMonster(provokedRat, displaced, meadow)).toEqual(displaced);
 });
 
 test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群其他草鼠不受影響", () => {
@@ -163,7 +169,7 @@ test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群�
     { 0: { x: 430, y: 400 }, 1: { x: 400, y: 430 } },
     { basicAttack: true },
   );
-  const hit = advanceHunt(createHunt(character), 0, frame, noDrop);
+  const hit = advanceHunt(createHunt(character, meadow), 0, frame, noDrop);
   expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 10 });
   expect(hit.state.monsters[0]?.provoked).toBe(true);
   expect(hit.state.monsters[1]?.provoked).toBeUndefined();
@@ -192,6 +198,7 @@ test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群�
     { ...rat, melee: undefined },
     { x: 1000, y: 400 },
     { x: 400, y: 400 },
+    meadow,
   );
   expect(farAway).toEqual({ x: -135, y: 0 });
 });
@@ -202,7 +209,7 @@ test("迴旋斬命中的每一隻草鼠都激怒，沒被打到的不連帶激�
     { 0: { x: 48, y: 64 }, 1: { x: -65, y: 0 }, 2: { x: 80.01, y: 0 } },
     { spinAttack: true },
   );
-  const result = advanceHunt(createHunt(character), 0, frame, noDrop);
+  const result = advanceHunt(createHunt(character, meadow), 0, frame, noDrop);
 
   expect(result.state.monsters.slice(0, 3).map(({ provoked }) => provoked)).toEqual([
     true,
@@ -213,7 +220,7 @@ test("迴旋斬命中的每一隻草鼠都激怒，沒被打到的不連帶激�
 
 test("被打死的草鼠補生後回到被動怪", () => {
   const killed = advanceHunt(
-    createHunt(character),
+    createHunt(character, meadow),
     0,
     frameOf({ x: 0, y: 0 }, { 0: { x: 30, y: 0 } }, { basicAttack: true }),
     noDrop,
@@ -232,11 +239,11 @@ test("被打死的草鼠補生後回到被動怪", () => {
 });
 
 test("刺蜂仍是主動怪：不必被打，進入察覺範圍就停頓 0.6 秒後衝刺", () => {
-  const bee = createHunt(character).monsters.find(({ kind }) => kind.id === thornBee.id);
+  const bee = createHunt(character, meadow).monsters.find(({ kind }) => kind.id === thornBee.id);
   if (!bee) throw new Error("缺少刺蜂");
   const position = { x: 1300, y: 500 };
   const frame = frameOf({ x: 1360, y: 500 }, { [bee.id]: position });
-  const warning = advanceHunt(createHunt(character), 0, frame, noDrop);
+  const warning = advanceHunt(createHunt(character, meadow), 0, frame, noDrop);
   expect(warning.state.monsters[bee.id]?.dash).toEqual({
     phase: "windup",
     remainingMs: 600,
@@ -244,26 +251,35 @@ test("刺蜂仍是主動怪：不必被打，進入察覺範圍就停頓 0.6 秒
   });
   const dashing = advanceHunt(warning.state, 600, frame, noDrop);
   expect(dashing.state.monsters[bee.id]?.dash?.phase).toBe("dashing");
-  expect(monsterPursuit(bee, { x: 1100, y: 500 }, { x: 1360, y: 500 })).toEqual({
+  expect(monsterPursuit(bee, { x: 1100, y: 500 }, { x: 1360, y: 500 }, meadow)).toEqual({
     x: 150,
     y: 0,
   });
 });
 
 test("資料表：草鼠 8、刺蜂 2，補生 10 秒，補生區散布全圖且不含入口安全區", () => {
-  const monsters = createHunt(character).monsters;
+  const monsters = createHunt(character, meadow).monsters;
   expect(monsters.filter(({ kind }) => kind.id === grassRat.id)).toHaveLength(8);
   expect(monsters.filter(({ kind }) => kind.id === thornBee.id)).toHaveLength(2);
   expect(meadow.respawn).toEqual({ delayMs: 10_000, clearance: 200 });
 
-  const { entrance } = meadow;
+  const { entrance, obstacles, world } = meadow;
   for (const zone of meadow.spawnZones) {
-    const apart =
-      zone.x + zone.width < entrance.x ||
-      zone.x > entrance.x + entrance.width ||
-      zone.y + zone.height < entrance.y ||
-      zone.y > entrance.y + entrance.height;
-    expect(apart, zone.id).toBe(true);
+    const halfWidth = zone.kind.id === thornBee.id ? 13 : 11;
+    const halfHeight = 9;
+    const footprint = {
+      x: zone.x - halfWidth,
+      y: zone.y - halfHeight,
+      width: zone.width + halfWidth * 2,
+      height: zone.height + halfHeight * 2,
+    };
+    expect(footprint.x, zone.id).toBeGreaterThanOrEqual(0);
+    expect(footprint.y, zone.id).toBeGreaterThanOrEqual(0);
+    expect(footprint.x + footprint.width, zone.id).toBeLessThanOrEqual(world.width);
+    expect(footprint.y + footprint.height, zone.id).toBeLessThanOrEqual(world.height);
+    for (const blocked of [entrance, ...obstacles]) {
+      expect(rectGap(footprint, blocked), zone.id).toBeGreaterThan(0);
+    }
   }
   const centers = meadow.spawnZones.map((zone) => ({
     x: zone.x + zone.width / 2,

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { meadowPreview, type TownDetails } from "../session/town-details";
+import type { HuntGroundPreview } from "../domain/hunting-ground";
+import type { Id } from "../domain/meadow";
+import type { TownDetails } from "../session/town-details";
 import { Workbench } from "./workbench";
 
 function Experience({
@@ -26,7 +28,15 @@ function Experience({
   );
 }
 
-export function Town({ details, depart }: { details: TownDetails; depart: () => void }) {
+export function Town({
+  details,
+  grounds,
+  depart,
+}: {
+  details: TownDetails;
+  grounds: readonly HuntGroundPreview[];
+  depart: (groundId: Id<"hunting-ground">) => void;
+}) {
   const [showWorkbench, setShowWorkbench] = useState(false);
   const workbenchEntry = useRef<HTMLButtonElement>(null);
   const restoreEntryFocus = useRef(false);
@@ -89,22 +99,25 @@ export function Town({ details, depart }: { details: TownDetails; depart: () => 
               裝備工作桌
             </button>
           </section>
-          <section class="town-panel hunting-ground" aria-labelledby="meadow-title">
-            <h2 id="meadow-title">{meadowPreview.name}</h2>
-            <dl>
-              <div>
-                <dt>主要怪物</dt>
-                <dd>{meadowPreview.monsters.join("、")}</dd>
-              </div>
-              <div>
-                <dt>可得素材</dt>
-                <dd>{meadowPreview.materials.join("、")}</dd>
-              </div>
-            </dl>
-            <button type="button" onClick={depart}>
-              出發前往風車草原
-            </button>
-          </section>
+          {grounds.map(({ id, name, monsters, drops, recommendedLevel }) => (
+            <section key={id} class="town-panel hunting-ground" aria-labelledby={`${id}-title`}>
+              <h2 id={`${id}-title`}>{name}</h2>
+              {recommendedLevel !== undefined && <p>建議 Base Lv.{recommendedLevel}</p>}
+              <dl>
+                <div>
+                  <dt>主要怪物</dt>
+                  <dd>{monsters.join("、")}</dd>
+                </div>
+                <div>
+                  <dt>可得物品</dt>
+                  <dd>{drops.join("、")}</dd>
+                </div>
+              </dl>
+              <button type="button" onClick={() => depart(id)}>
+                出發前往{name}
+              </button>
+            </section>
+          ))}
         </div>
       )}
     </section>

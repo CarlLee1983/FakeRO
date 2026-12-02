@@ -1,16 +1,16 @@
 import { expect, test } from "vitest";
 import { advanceHunt, createHunt } from "../domain/hunt";
 import { redPotion } from "../domain/items";
-import { grassRat } from "../domain/meadow";
+import { grassRat, meadow } from "../domain/meadow";
 import { GameSession } from "./game-session";
 
 const noDrop = { next: () => 0.5 };
 
 test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生命與能量全滿且草鼠重新生成", () => {
   const session = new GameSession();
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   const character = session.getSnapshot().character;
-  const hunt = createHunt(character);
+  const hunt = createHunt(character, meadow);
   const position = { x: 400, y: 400 };
   const frame = {
     character,
@@ -48,8 +48,8 @@ test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生�
     },
   });
 
-  session.dispatch({ type: "depart" });
-  const next = createHunt(session.getSnapshot().character);
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  const next = createHunt(session.getSnapshot().character, meadow);
   expect(next).toMatchObject({ health: 100, energy: 30, potions: 2, potionCooldownMs: 0 });
   expect(next.monsters[0]).toMatchObject({ kind: { id: grassRat.id }, health: 16 });
 });

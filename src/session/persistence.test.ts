@@ -10,7 +10,7 @@ import {
   ratTail,
   redPotion,
 } from "../domain/items";
-import { grassRat } from "../domain/meadow";
+import { grassRat, meadow } from "../domain/meadow";
 import type { CharacterSaveV2 } from "../domain/save-format";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
@@ -60,7 +60,7 @@ test("狩獵進度從首次變動起等兩秒，合併期間的擊殺", () => {
   const storage = memoryStorage();
   const session = new GameSession(createCharacterSave(() => storage));
 
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   killRat(session);
   vi.advanceTimersByTime(1000);
   killRat(session);
@@ -88,7 +88,7 @@ test.each(["return-to-town", "death", "hidden"] as const)(
     const storage = memoryStorage();
     const saves = createCharacterSave(() => storage);
     const session = new GameSession(saves);
-    session.dispatch({ type: "depart" });
+    session.dispatch({ type: "depart", groundId: meadow.id });
     killRat(session);
     vi.advanceTimersByTime(2000);
     const previous = storage.getItem(primary);
@@ -145,7 +145,7 @@ test.each([backup, primary])("寫入 %s 失敗時通知玩家，重試保存最�
   const session = new GameSession(saves);
   const notices: boolean[] = [];
   session.subscribe(() => notices.push(session.getSnapshot().saveFailed));
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   killRat(session);
   vi.advanceTimersByTime(2000);
   const previous = storage.getItem(primary);
@@ -182,7 +182,7 @@ test("切到背景時寫入失敗，回到前景後恢復儲存", () => {
   }));
   const session = new GameSession(saves);
 
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   killRat(session);
   session.dispatch({ type: "visibility-changed", hidden: true });
   expect(session.getSnapshot().saveFailed).toBe(true);
@@ -291,7 +291,7 @@ test.each([...invalidSaves, ["主存檔遺失", null] as const])(
       status: "recovery",
       backup: { money: 9 },
     });
-    session.dispatch({ type: "depart" });
+    session.dispatch({ type: "depart", groundId: meadow.id });
     killRat(session);
     session.dispatch({ type: "visibility-changed", hidden: true });
     vi.advanceTimersByTime(2000);
@@ -414,8 +414,8 @@ test("明確選擇不存檔後可狩獵，瀏覽器恢復存取也保留原檔",
     character: { money: 0, inventory: startingInventory },
   });
 
-  session.dispatch({ type: "depart" });
-  expect(session.getSnapshot().map).toBe("meadow");
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  expect(session.getSnapshot().map).toBe(meadow.id);
   killRat(session);
   canRead = true;
   vi.advanceTimersByTime(2000);
@@ -479,7 +479,7 @@ test("有效 v2 主檔可直接載入，備份為 v1 時仍保留穿戴、堆疊
     nextEquipmentId: 5,
   });
 
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   killRat(session);
   session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }] });
   expect(new GameSession(saves).getSnapshot().character).toEqual(session.getSnapshot().character);
@@ -509,7 +509,7 @@ test("用完最後一瓶紅藥會移除堆疊，重開後仍為零", () => {
   const saves = createCharacterSave(() => storage);
   const session = new GameSession(saves);
 
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({ type: "hunt-events", events: [{ type: "potion-used" }] });
   session.dispatch({ type: "return-to-town" });
 
@@ -524,7 +524,7 @@ test("下一號用到安全整數上限，仍可保存及重開", () => {
   const session = new GameSession(saves);
 
   expect(session.getSnapshot().loadProblem).toBeNull();
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   killRat(session);
   session.dispatch({ type: "return-to-town" });
 

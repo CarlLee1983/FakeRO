@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { oldBlade, ratTail, redPotion } from "../domain/items";
-import { grassRat } from "../domain/meadow";
+import { grassRat, meadow } from "../domain/meadow";
 import { GameSession } from "./game-session";
 import { townDetails } from "./town-details";
 
@@ -10,11 +10,11 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
   const unsubscribe = session.subscribe(() => observedMaps.push(session.getSnapshot().map));
 
   expect(session.getSnapshot().map).toBe("town");
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({ type: "return-to-town" });
   unsubscribe();
 
-  expect(observedMaps).toEqual(["meadow", "town"]);
+  expect(observedMaps).toEqual([meadow.id, "town"]);
   expect(session.getSnapshot()).toEqual({
     map: "town",
     saveFailed: false,
@@ -43,7 +43,7 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
 
 test("狩獵六隻草鼠後升到 Base 2 並保留進度回城", () => {
   const session = new GameSession();
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   for (let target = 0; target < 6; target += 1) {
     session.dispatch({
       type: "hunt-events",
@@ -75,7 +75,7 @@ test("狩獵六隻草鼠後升到 Base 2 並保留進度回城", () => {
 
 test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留溢出的經驗", () => {
   const session = new GameSession();
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
     type: "hunt-events",
     events: [
@@ -102,7 +102,7 @@ test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留�
 
 test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () => {
   const session = new GameSession();
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
     type: "hunt-events",
     events: [
@@ -147,7 +147,7 @@ test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () 
 test("掉落的素材要等拾取才入帳，同種素材累加並保留回城", () => {
   const session = new GameSession();
   const position = { x: 440, y: 365 };
-  session.dispatch({ type: "depart" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
     type: "hunt-events",
     events: [

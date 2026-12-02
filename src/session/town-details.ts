@@ -1,13 +1,7 @@
 import { type Character, experienceRequired, levelCurves } from "../domain/character";
 import { countPotion, equipmentStats, type StackCounts } from "../domain/inventory";
 import { cardCatalog, consumableCatalog, equipmentCatalog, materialCatalog } from "../domain/items";
-import { type Id, meadow } from "../domain/meadow";
-
-export const meadowPreview = {
-  name: meadow.name,
-  monsters: meadow.monsters.map(({ name }) => name),
-  materials: meadow.materials.map(({ name }) => name),
-} as const;
+import type { Id } from "../domain/meadow";
 
 function ownedStacks<Kind extends "material" | "consumable" | "card">(
   catalog: readonly { id: Id<Kind>; name: string }[],

@@ -1,13 +1,14 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt, damageFor, monsterPursuit } from "./hunt";
+import { meadow } from "./meadow";
 
 const noDrop = { next: () => 0.5 };
 
 test("普攻可命中剛好 48px 的草鼠", () => {
   const character = createCharacter();
   const result = advanceHunt(
-    createHunt(character),
+    createHunt(character, meadow),
     0,
     {
       character,
@@ -25,7 +26,7 @@ test("超出 48px 時沿最後的移動方向揮砍", () => {
   const character = createCharacter();
   const positions = { player: { x: 0, y: 0 }, monsters: { 0: { x: 48.01, y: 0 } } };
   const moving = advanceHunt(
-    createHunt(character),
+    createHunt(character, meadow),
     0,
     {
       character,
@@ -51,7 +52,7 @@ test("超出 48px 時沿最後的移動方向揮砍", () => {
 test("普攻自動轉向最近的活怪", () => {
   const character = createCharacter();
   const result = advanceHunt(
-    createHunt(character),
+    createHunt(character, meadow),
     0,
     {
       character,
@@ -74,7 +75,7 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
     positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 44, y: 0 } } },
     intent: { basicAttack: true },
   };
-  const initial = createHunt(character);
+  const initial = createHunt(character, meadow);
   const first = advanceHunt(initial, 0, frame, noDrop);
   const beforeReady = advanceHunt(first.state, 549, frame, noDrop);
   expect(initial.monsters[0]?.health).toBe(16);
@@ -101,7 +102,7 @@ test("傷害先取攻擊倍率的整數，再扣防禦，最低 1", () => {
 });
 
 test("八隻草鼠分布在四個補生區，激怒後不論距離都追擊，離開入口安全區前不追", () => {
-  const monsters = createHunt(createCharacter()).monsters.filter(
+  const monsters = createHunt(createCharacter(), meadow).monsters.filter(
     ({ kind }) => kind.id === "grass-rat",
   );
   expect(monsters).toHaveLength(8);
@@ -112,6 +113,12 @@ test("八隻草鼠分布在四個補生區，激怒後不論距離都追擊，�
     throw new Error("風車草原缺少草鼠");
   }
   const angry = { ...rat, provoked: true };
-  expect(monsterPursuit(angry, { x: 420, y: 600 }, { x: 200, y: 600 })).toEqual({ x: 0, y: 0 });
-  expect(monsterPursuit(angry, { x: 1000, y: 600 }, { x: 360, y: 600 })).toEqual({ x: -135, y: 0 });
+  expect(monsterPursuit(angry, { x: 420, y: 600 }, { x: 200, y: 600 }, meadow)).toEqual({
+    x: 0,
+    y: 0,
+  });
+  expect(monsterPursuit(angry, { x: 1000, y: 600 }, { x: 360, y: 600 }, meadow)).toEqual({
+    x: -135,
+    y: 0,
+  });
 });
