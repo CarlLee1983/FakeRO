@@ -45,7 +45,7 @@ for (const { name, viewport, mobile } of [
       );
       await pauseHuntClock(page);
       if (!mobile) await seedTempleWandering(page);
-      await page.goto("./");
+      await page.goto("./?e2e");
       await page.clock.runFor(100);
       const town = page.getByRole("region", { name: "角色狀態" });
       await expect(town.getByText("Base 等級 5")).toBeVisible();
