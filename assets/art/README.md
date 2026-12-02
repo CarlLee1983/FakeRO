@@ -1,0 +1,15 @@
+# 獵場美術素材
+
+執行 `bun run art:build` 從原圖產出素材。執行 `bun run art:check` 檢查已產出的圖與 atlas 資料，CI 透過 `bun run check` 執行同一個檢查。將原圖、描述檔、成品和 [來源紀錄](PROVENANCE.md) 一起提交。
+
+## 角色與怪物
+
+原始 PNG 放在 `raw/`。用 `actors/<id>.json` 指定素材類型（`hero`、`monster` 或 `boss`）、成品每幀高度 `height`，以及各個 `directions` 的 `sheet`、總列數 `rows` 和列索引 `row`（從 0 開始）。每列依順序有待機 2 幀、移動 4 幀、出手 3 幀、死亡 3 幀。若原圖姿勢越過等格切點，可用 `cuts` 指定切點（鍵為切點前的幀數，值為原圖 x 座標），沿該列的洋紅空白切開。
+
+成品為 `atlases/<id>.png` 及 Phaser JSON Hash 格式的 `atlases/<id>.json`。每幀使用「朝向／狀態／索引」鍵，例如 `south/attack/1` 代表南向的出手第 2 幀。角色提供 `south`、`south-east`、`east`、`north-east`、`north`，怪物提供 `south`、`north`。每幀的 `pivot` 記錄底部中心的錨點。
+
+## 地磚與障礙物
+
+地磚原圖為一張正方形 PNG，障礙物各用一張洋紅底 PNG 放入 `raw/`。在 `terrain/<map>.json` 的 `tiles` 依序寫入地磚檔名，並在 `props` 以障礙物 ID 指定 `sheet`、`width`、`height`。成品分別為 `terrain/<map>/tile-<index>.png` 與 `terrain/<map>/prop-<id>.png`。
+
+每張地磚為 32×32 px。檢查將同一獵場所有變體兩兩對接（含自身），相鄰兩個邊緣像素的 RGB 歐氏距離必須小於 48。成品共用 `palette.json` 的固定 32 色。

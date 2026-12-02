@@ -12,8 +12,10 @@
     "lint": "biome ci .",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "check": "bun run typecheck && bun run lint && bun run test && bun run build",
-    "test:coverage": "vitest run --coverage"
+    "check": "bun run typecheck && bun run lint && bun run art:check && bun run test && bun run build",
+    "test:coverage": "vitest run --coverage",
+    "art:build": "bun src/cli/art/pipeline.ts build",
+    "art:check": "bun src/cli/art/pipeline.ts check"
   },
   "dependencies": {
     "phaser": "4.2.1",
@@ -25,6 +27,7 @@
     "@playwright/test": "1.65.1",
     "@types/node": "^24.0.0",
     "@vitest/coverage-v8": "4.1.12",
+    "sharp": "0.35.6",
     "typescript": "~5.9.3",
     "vite": "^8.4.0",
     "vitest": "^4.0.0"
