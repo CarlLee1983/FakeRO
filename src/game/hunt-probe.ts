@@ -1,9 +1,8 @@
 import type { HuntMonster } from "../domain/hunt";
 import type { Point } from "../domain/meadow";
+import type { DamageNumber } from "./hit-feedback";
 
 import type { HuntActor } from "./hunt-actor";
-
-type ActorId = "player" | number;
 
 interface Windup {
   readonly kind: "melee" | "dash" | "charge" | "beam" | "sweep";
@@ -30,12 +29,6 @@ interface CanvasRectangle extends Point {
 
 interface GroundMarker extends Point {
   readonly rare: boolean;
-}
-
-interface DamageNumber {
-  readonly target: ActorId;
-  readonly value: number;
-  readonly appearedAtMs: number;
 }
 
 export interface HuntSceneSnapshot {
@@ -76,22 +69,4 @@ export function monsterWindup({ kind, dash, melee, aimedAttack }: HuntMonster): 
     return { kind: aimedAttack.type, facing: { ...aimedAttack.facing } };
   }
   return null;
-}
-
-export class HuntProbe {
-  private readonly damageNumbers = new Set<DamageNumber>();
-
-  clear(): void {
-    this.damageNumbers.clear();
-  }
-
-  showDamage(target: ActorId, value: number, appearedAtMs: number): () => void {
-    const damageNumber = { target, value, appearedAtMs };
-    this.damageNumbers.add(damageNumber);
-    return () => this.damageNumbers.delete(damageNumber);
-  }
-
-  readDamageNumbers(): readonly DamageNumber[] {
-    return Array.from(this.damageNumbers, (number) => ({ ...number }));
-  }
 }
