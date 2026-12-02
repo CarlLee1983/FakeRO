@@ -63,13 +63,18 @@ export function crossesInterior(start: Point, end: Point, area: Rectangle): bool
   return firstInteriorFraction(start, end, area) !== undefined;
 }
 
-export function previewHuntGround(ground: HuntGround) {
+export function huntGroundMonsters(ground: HuntGround) {
   const monsters = new Map<Id<"monster">, MonsterDefinition>();
   for (const { kind, count } of ground.spawnZones) {
     if (count > 0) monsters.set(kind.id, kind);
   }
+  return [...monsters.values()];
+}
+
+export function previewHuntGround(ground: HuntGround) {
+  const monsters = huntGroundMonsters(ground);
   const drops = new Map<string, string>();
-  for (const kind of monsters.values()) {
+  for (const kind of monsters) {
     for (const { item } of kind.drops.entries) {
       drops.set(`${item.category}:${item.id}`, item.name);
     }
@@ -78,7 +83,7 @@ export function previewHuntGround(ground: HuntGround) {
     id: ground.id,
     name: ground.name,
     recommendedLevel: ground.recommendedLevel,
-    monsters: [...monsters.values()].map(({ name }) => name),
+    monsters: monsters.map(({ name }) => name),
     drops: [...drops.values()],
   };
 }

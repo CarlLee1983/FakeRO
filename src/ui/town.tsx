@@ -1,7 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { CodexItemKey } from "../session/codex";
 import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
+import { Codex } from "./codex";
 import { type EquipmentChange, Workbench } from "./workbench";
 
 function Experience({
@@ -46,6 +48,7 @@ export function Town({
   depart: (groundId: GameSession["huntingGroundPreviews"][number]["id"]) => void;
 }) {
   const [showWorkbench, setShowWorkbench] = useState(false);
+  const [codex, setCodex] = useState<{ itemKey?: CodexItemKey; trigger: HTMLButtonElement }>();
   const workbenchEntry = useRef<HTMLButtonElement>(null);
   const restoreEntryFocus = useRef(false);
   useLayoutEffect(() => {
@@ -64,6 +67,7 @@ export function Town({
       {showWorkbench ? (
         <Workbench
           details={details.workbench}
+          onLookup={(itemKey, trigger) => setCodex({ itemKey, trigger })}
           onEquipmentChange={onEquipmentChange}
           session={session}
           saveWarning={saveWarning}
@@ -107,9 +111,17 @@ export function Town({
                 </div>
               ))}
             </dl>
-            <button ref={workbenchEntry} type="button" onClick={() => setShowWorkbench(true)}>
-              裝備工作桌
-            </button>
+            <div class="workbench-actions">
+              <button ref={workbenchEntry} type="button" onClick={() => setShowWorkbench(true)}>
+                裝備工作桌
+              </button>
+              <button
+                type="button"
+                onClick={({ currentTarget }) => setCodex({ trigger: currentTarget })}
+              >
+                圖鑑
+              </button>
+            </div>
           </section>
           {grounds.map(({ id, name, monsters, drops, recommendedLevel }) => (
             <section key={id} class="town-panel hunting-ground" aria-labelledby={`${id}-title`}>
@@ -132,6 +144,7 @@ export function Town({
           ))}
         </div>
       )}
+      {codex && <Codex details={details.codex} {...codex} onClose={() => setCodex(undefined)} />}
     </section>
   );
 }

@@ -144,6 +144,17 @@ test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v
     leatherArmor,
   );
   const { session, reload, stored } = startWorkbench(fresh);
+  expect(
+    townDetails(session.getSnapshot().character).codex.monsters.find(({ name }) => name === "祭司"),
+  ).toMatchObject({
+    temperament: "aggressive",
+    attackTypes: ["non-melee"],
+    grounds: [{ name: "沉沒神殿", recommendedLevel: 5 }],
+    drops: [
+      { key: "consumable:red-potion", name: "紅藥", chance: 0.2 },
+      { key: "card:tide-priest-card", name: "潮祭卡", chance: 0.03 },
+    ],
+  });
   session.dispatch({ type: "depart", groundId: sunkenTemple.id });
 
   const initial = createHunt(fresh, sunkenTemple);

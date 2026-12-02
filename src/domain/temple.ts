@@ -24,6 +24,7 @@ export const tideGuard = {
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { stopDistance: 40, speed: 100 },
+  attackTypes: ["melee"],
   attackPattern: { type: "melee", range: 40, intervalMs: 1500, windupMs: 600, multiplier: 1 },
 } as const satisfies MonsterDefinition;
 
@@ -42,6 +43,7 @@ export const templePriest = {
     ],
   },
   temperament: "aggressive",
+  attackTypes: ["non-melee"],
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { noticeRadius: 360 },
   attackPattern: {

@@ -50,7 +50,10 @@ async function playMineRoute(
     await activate(bagButton);
     const cards = page.getByRole("region", { name: "未插卡片" });
     if (count === 0) await expect(cards.getByText("無", { exact: true })).toBeVisible();
-    else await expect(value(cards, "草鼠卡")).toHaveText("1");
+    else {
+      await expect(cards.getByText("草鼠卡", { exact: true })).toBeVisible();
+      await expect(cards.getByRole("definition")).toHaveText("1");
+    }
     await activate(bagButton);
   }
 

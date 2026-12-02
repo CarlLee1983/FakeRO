@@ -31,6 +31,8 @@ import {
   unsocketCardFee,
 } from "../domain/town-transaction";
 
+import { codexDetails } from "./codex";
+
 const equipmentSlotNames = { weapon: "武器", armor: "防具" } as const;
 
 function socketDetails(
@@ -92,6 +94,7 @@ function workbenchDetails(character: Character) {
       return [
         {
           id: item.id,
+          kindId: kind.id,
           name: kind.name,
           slot: kind.slot,
           slotName: equipmentSlotNames[kind.slot],
@@ -128,6 +131,7 @@ export function townDetails(character: Character) {
     money: character.money,
     potions,
     workbench: workbenchDetails(character),
+    codex: codexDetails(character.inventory),
     redPotion: {
       name: redPotion.name,
       purchasePrice: redPotion.purchasePrice,

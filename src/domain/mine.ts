@@ -20,6 +20,7 @@ export const mineBeetle = {
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { stopDistance: 128, speed: 120 },
+  attackTypes: ["melee"],
   attackPattern: {
     type: "charge",
     triggerRange: 128,
@@ -48,6 +49,7 @@ export const caveBat = {
   },
   temperament: "aggressive",
   pursuit: { noticeRadius: 240, stopDistance: 40, speed: 160 },
+  attackTypes: ["melee"],
   attackPattern: {
     type: "melee",
     range: 40,
