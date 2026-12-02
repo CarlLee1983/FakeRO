@@ -143,13 +143,15 @@ for (const { name, viewport, hasTouch } of [
           await expectLiveMonster(page, breathing);
           if (withStick) {
             await withStick(async (steer) => {
-              // Approach from the west so the hero and damage number sit beside
-              // the beetle's cel when the charge connects.
+              // Circle the beetle to approach from the north, keeping the hero
+              // and the damage number above its cel at contact.
               const { world: player } = (await readHuntProbe(page)).player;
               const travelMs = (distance: number) =>
                 Math.round((distance / ground.playerMovementSpeed) * 1000);
               await steer({ x: -1, y: 0, ms: travelMs(player.x - breathing.world.x + 48) });
-              await steer({ x: 0, y: -1, ms: travelMs(player.y - breathing.world.y) });
+              await steer({ x: 0, y: -1, ms: travelMs(player.y - breathing.world.y + 48) });
+              const { world: flank } = (await readHuntProbe(page)).player;
+              await steer({ x: 1, y: 0, ms: travelMs(breathing.world.x - flank.x) });
               for (let tick = 0; tick < 30; tick += 1) {
                 const frame = await readHuntProbe(page);
                 const beetle = sameMonster(frame);
@@ -220,13 +222,15 @@ for (const { name, viewport, hasTouch } of [
           animation: { key: "attack", frame: 1 },
           windup: null,
         });
+        const contact = await page.screenshot({ scale: "css" });
         await info.attach("contact", {
-          body: await page.screenshot({ scale: "css" }),
+          body: contact,
           contentType: "image/png",
         });
         if (approach?.pattern !== "melee") {
           expect(before).toMatchObject({ windup: null, animation: { key: "attack", frame: 0 } });
           if (monster.id === mineBeetle.id) {
+            if (withStick) await expectLiveMonster(page, current, contact);
             const travelMs = frame.timeMs - windupEndedAt;
             expect(travelMs).toBeGreaterThan(80);
             expect(travelMs).toBeLessThan(mineBeetle.attackPattern.durationMs - 16);

@@ -29,14 +29,14 @@ async function atlasCel(monster: Monster) {
   return { name, rgba, w, h, pivot: cel.pivot };
 }
 
-export async function expectLiveMonster(page: Page, monster: Monster) {
+export async function expectLiveMonster(page: Page, monster: Monster, screenshot?: Buffer) {
   expect(monster.onScreen).toBe(true);
   expect(monster.flashing, "閃白時無法比對怪物原色").toBe(false);
   expect(["north", "south", "east", "west"]).toContain(monster.facing);
   const { name, rgba, w, h, pivot } = await atlasCel(monster);
   const box = await page.locator("canvas").boundingBox();
   if (!box) throw new Error("找不到遊戲畫面");
-  const screenshot = await page.screenshot({ scale: "css" });
+  screenshot ??= await page.screenshot({ scale: "css" });
   const { data, info } = await sharp(screenshot)
     .removeAlpha()
     .raw()
