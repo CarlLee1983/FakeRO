@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt, type HuntFrame, type HuntState } from "./hunt";
+import { meadow } from "./meadow";
 
 const noDrop = { next: () => 0.5 };
 const character = createCharacter();
@@ -15,7 +16,7 @@ function step(state: HuntState, dtMs = 0, frame = quiet) {
 }
 
 test("站著每 6 秒、坐下每 3 秒回復生命，能補多次且不超過上限", () => {
-  const wounded = { ...createHunt(character), health: 91 };
+  const wounded = { ...createHunt(character, meadow), health: 91 };
   const standing = step(wounded, 5999);
   expect(standing.state.health).toBe(91);
   expect(step(standing.state, 1).state.health).toBe(93);
@@ -36,7 +37,7 @@ test.each([
   { maxHealth: 30, health: 27, recovered: 28 },
 ])("自然回復是生命上限 $maxHealth 的 2%，至少 1 點", ({ maxHealth, health, recovered }) => {
   const frame = { ...quiet, character: { ...character, maxHealth } };
-  expect(step({ ...createHunt(frame.character), health }, 6000, frame).state.health).toBe(
+  expect(step({ ...createHunt(frame.character, meadow), health }, 6000, frame).state.health).toBe(
     recovered,
   );
 });
@@ -44,7 +45,7 @@ test.each([
 test.each([{ movement: { x: 1, y: 0 } }, { basicAttack: true }, { spinAttack: true }])(
   "坐下時的意圖 %j 會起身，並留到下一幀才移動或攻擊",
   (intent) => {
-    const seated = step(createHunt(character), 0, toggle).state;
+    const seated = step(createHunt(character, meadow), 0, toggle).state;
     const frame = { ...quiet, intent };
     const woke = step(seated, 16, frame);
     expect(woke.state.sitting).toBe(false);
@@ -60,12 +61,12 @@ test.each([{ movement: { x: 1, y: 0 } }, { basicAttack: true }, { spinAttack: tr
 
 test("坐下喝紅藥可補血，同時起身；滿血嘗試喝藥也會起身", () => {
   const frame = { ...quiet, intent: { potion: true } };
-  const seated = step({ ...createHunt(character), health: 45 }, 0, toggle).state;
+  const seated = step({ ...createHunt(character, meadow), health: 45 }, 0, toggle).state;
   const drank = step(seated, 0, frame);
   expect(drank.state).toMatchObject({ sitting: false, health: 85, potions: 2 });
   expect(drank.events).toEqual([{ type: "potion-used" }]);
 
-  const full = step(createHunt(character), 0, toggle).state;
+  const full = step(createHunt(character, meadow), 0, toggle).state;
   const tried = step(full, 0, frame);
   expect(tried.state).toMatchObject({ sitting: false, health: 100, potions: 3 });
   expect(tried.events).toEqual([]);
@@ -76,7 +77,7 @@ test("坐下受傷會起身，致死時即使坐滿 3 秒也不回血", () => {
     ...quiet,
     positions: { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } },
   };
-  const wounded = { ...createHunt(character), health: 4 };
+  const wounded = { ...createHunt(character, meadow), health: 4 };
   const warned = step(wounded, 0, { ...encounter, intent: { basicAttack: true } }).state;
   const seated = step(warned, 0, { ...encounter, intent: { toggleSitting: true } }).state;
   expect(seated.sitting).toBe(true);
@@ -93,7 +94,7 @@ test("坐下受傷會起身，致死時即使坐滿 3 秒也不回血", () => {
 });
 
 test("起身後重新計算站立回復時間，持續移動時不會坐下", () => {
-  const wounded = { ...createHunt(character), health: 97 };
+  const wounded = { ...createHunt(character, meadow), health: 97 };
   const seated = step(wounded, 0, toggle).state;
   const waiting = step(seated, 2999).state;
   const stood = step(waiting, 0, toggle).state;
@@ -113,7 +114,7 @@ test("同一幀喝紅藥補滿又受傷時，站立回復重新計時", () => {
     ...quiet,
     positions: { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } },
   };
-  const wounded = step({ ...createHunt(character), health: 97 }, 5500).state;
+  const wounded = step({ ...createHunt(character, meadow), health: 97 }, 5500).state;
   const warned = step(wounded, 0, { ...encounter, intent: { basicAttack: true } }).state;
   const result = step(warned, 500, { ...encounter, intent: { potion: true } });
 

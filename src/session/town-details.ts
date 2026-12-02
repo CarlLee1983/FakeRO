@@ -1,11 +1,5 @@
 import { type Character, experienceRequired, levelCurves } from "../domain/character";
-import { meadow } from "../domain/meadow";
-
-export const meadowPreview = {
-  name: meadow.name,
-  monsters: meadow.monsters.map(({ name }) => name),
-  materials: meadow.materials.map(({ name }) => name),
-} as const;
+import { materialCatalog } from "../domain/meadow";
 
 export function townDetails(character: Character) {
   return {
@@ -24,7 +18,7 @@ export function townDetails(character: Character) {
     defense: character.defense,
     money: character.money,
     potions: character.potions,
-    materials: meadow.materials.map(({ id, name }) => ({
+    materials: materialCatalog.map(({ id, name }) => ({
       id,
       name,
       count: character.materials[id] ?? 0,

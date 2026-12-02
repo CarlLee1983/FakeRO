@@ -1,9 +1,8 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "../domain/character";
 import { advanceHunt, createHunt, type HuntState } from "../domain/hunt";
-import type { Point } from "../domain/meadow";
-import { meadowMonsterVelocity, meadowPositions } from "./meadow-motion";
-import { meadowWalls } from "./meadow-navigation";
+import { meadow, type Point } from "../domain/meadow";
+import { huntMonsterVelocity, huntPositions } from "./hunt-motion";
 
 const character = createCharacter();
 const rng = { next: () => 0.5 };
@@ -20,7 +19,7 @@ function eastBee(hunt: HuntState) {
 }
 
 test("東側刺蜂衝出追擊範圍的同一幀就取消命中", () => {
-  const hunt = createHunt(character);
+  const hunt = createHunt(character, meadow);
   const bee = eastBee(hunt);
   const player = { x: 1300, y: 34 };
   const initial = {
@@ -40,7 +39,7 @@ test("東側刺蜂衝出追擊範圍的同一幀就取消命中", () => {
   // Arcade has stepped 400 px/s north, but POST_UPDATE has yet to move the sprite.
   const sprite = spriteAt({ x: 1300, y: 25 }, { x: 1300, y: 25 - (400 * frameMs) / 1000 });
   const playerSprite = spriteAt({ x: player.x - (220 * frameMs) / 1000, y: player.y }, player);
-  const positions = meadowPositions(playerSprite, new Map([[bee.id, sprite]]));
+  const positions = huntPositions(playerSprite, new Map([[bee.id, sprite]]));
   const crossed = advanceHunt(
     beforeCrossing.state,
     frameMs,
@@ -56,7 +55,7 @@ test("東側刺蜂衝出追擊範圍的同一幀就取消命中", () => {
 });
 
 test("東側刺蜂放棄追擊後逐幀繞過牆，回到補生區", () => {
-  let hunt = createHunt(character);
+  let hunt = createHunt(character, meadow);
   const bee = eastBee(hunt);
   let center = { x: 1320, y: 976 };
   let lastCenter = center;
@@ -64,13 +63,13 @@ test("東側刺蜂放棄追擊後逐幀繞過牆，回到補生區", () => {
   for (let frame = 0; frame < 240; frame += 1) {
     const sprite = spriteAt(lastCenter, center);
     const player = spriteAt(abandoned ? { x: 200, y: 600 } : { x: 1320, y: 1110 });
-    const positions = meadowPositions(player, new Map([[bee.id, sprite]]));
+    const positions = huntPositions(player, new Map([[bee.id, sprite]]));
     hunt = advanceHunt(hunt, frameMs, { character, positions, intent: {} }, rng).state;
     const monster = eastBee(hunt);
     abandoned ||= Boolean(monster.returnTarget);
     if (abandoned && !monster.returnTarget) break;
 
-    const velocity = meadowMonsterVelocity(monster, sprite, positions.player);
+    const velocity = huntMonsterVelocity(hunt.ground, monster, sprite, positions.player);
     lastCenter = center;
     center = {
       x: center.x + (velocity.x * frameMs) / 1000,
@@ -78,7 +77,7 @@ test("東側刺蜂放棄追擊後逐幀繞過牆，回到補生區", () => {
     };
     const { halfWidth, halfHeight } = sprite.body;
     expect(
-      meadowWalls.some(
+      meadow.obstacles.some(
         ({ x, y, width, height }) =>
           center.x + halfWidth > x &&
           center.x - halfWidth < x + width &&

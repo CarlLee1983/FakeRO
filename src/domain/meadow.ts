@@ -1,3 +1,5 @@
+import type { HuntGround } from "./hunting-ground";
+
 declare const idBrand: unique symbol;
 export type Id<Kind extends string> = string & { readonly [idBrand]: Kind };
 
@@ -15,22 +17,32 @@ export const ratTail = { id: "rat-tail" as Id<"material">, name: "鼠尾" } as c
 export const beeStinger = { id: "bee-stinger" as Id<"material">, name: "蜂針" } as const;
 export const materialCatalog = [ratTail, beeStinger] as const;
 
+type DropCategory = "material" | "consumable" | "card" | "equipment";
+
+export type DropItem = {
+  [Category in DropCategory]: {
+    readonly category: Category;
+    readonly id: Id<Category>;
+    readonly name: string;
+  };
+}[DropCategory];
+
 interface DropTable {
   readonly id: Id<"drop-table">;
   readonly entries: readonly {
-    readonly material: MaterialDefinition;
+    readonly item: DropItem;
     readonly chance: number;
   }[];
 }
 
 const ratDrops = {
   id: "grass-rat-drops" as Id<"drop-table">,
-  entries: [{ material: ratTail, chance: 0.5 }],
+  entries: [{ item: { category: "material", ...ratTail }, chance: 0.5 }],
 } as const satisfies DropTable;
 
 const beeDrops = {
   id: "thorn-bee-drops" as Id<"drop-table">,
-  entries: [{ material: beeStinger, chance: 0.4 }],
+  entries: [{ item: { category: "material", ...beeStinger }, chance: 0.4 }],
 } as const satisfies DropTable;
 
 interface MonsterBase {
@@ -45,21 +57,24 @@ interface MonsterBase {
     readonly money: number;
   };
   readonly drops: DropTable;
-  readonly melee?: {
-    readonly range: number;
-    readonly intervalMs: number;
-    readonly windupMs: number;
-    readonly multiplier: number;
-  };
-  readonly dash?: {
-    readonly triggerRange: number;
-    readonly windupMs: number;
-    readonly durationMs: number;
-    readonly speed: number;
-    readonly hitRadius: number;
-    readonly cooldownMs: number;
-    readonly multiplier: number;
-  };
+  readonly attackPattern:
+    | {
+        readonly type: "melee";
+        readonly range: number;
+        readonly intervalMs: number;
+        readonly windupMs: number;
+        readonly multiplier: number;
+      }
+    | {
+        readonly type: "dash";
+        readonly triggerRange: number;
+        readonly windupMs: number;
+        readonly durationMs: number;
+        readonly speed: number;
+        readonly hitRadius: number;
+        readonly cooldownMs: number;
+        readonly multiplier: number;
+      };
 }
 
 interface PassiveTemperament {
@@ -96,7 +111,7 @@ export const grassRat = {
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { stopDistance: 32, speed: 135 },
-  melee: { range: 40, intervalMs: 1500, windupMs: 500, multiplier: 1 },
+  attackPattern: { type: "melee", range: 40, intervalMs: 1500, windupMs: 500, multiplier: 1 },
 } as const satisfies MonsterDefinition;
 
 export const thornBee = {
@@ -109,7 +124,8 @@ export const thornBee = {
   drops: beeDrops,
   temperament: "aggressive",
   pursuit: { noticeRadius: 320, stopDistance: 64, speed: 150 },
-  dash: {
+  attackPattern: {
+    type: "dash",
     triggerRange: 72,
     windupMs: 600,
     durationMs: 180,
@@ -123,13 +139,18 @@ export const thornBee = {
 export const meadow = {
   id: "windmill-meadow" as Id<"hunting-ground">,
   name: "風車草原",
+  world: { width: 1600, height: 1200 },
+  arrival: { x: 200, y: 600 },
+  obstacles: [
+    { x: 576, y: 460, width: 448, height: 280 },
+    { x: 1248, y: 786, width: 112, height: 88 },
+    { x: 1088, y: 280, width: 108, height: 96 },
+  ],
   entrance: { x: 80, y: 506, width: 240, height: 188 },
   playerMovementSpeed: 220,
   pickupRadius: 64,
   pursuitLeashDistance: 480,
   respawn: { delayMs: 10_000, clearance: 200 },
-  monsters: [grassRat, thornBee],
-  materials: materialCatalog,
   spawnZones: [
     {
       id: "northwest-rats" as Id<"spawn-zone">,
@@ -186,14 +207,4 @@ export const meadow = {
       count: 1,
     },
   ],
-} as const;
-
-export function isAtEntrance({ x, y }: Point): boolean {
-  const entrance = meadow.entrance;
-  return (
-    x >= entrance.x &&
-    x <= entrance.x + entrance.width &&
-    y >= entrance.y &&
-    y <= entrance.y + entrance.height
-  );
-}
+} as const satisfies HuntGround;

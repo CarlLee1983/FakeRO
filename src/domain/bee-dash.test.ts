@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt, monsterPursuit } from "./hunt";
-import type { Point } from "./meadow";
+import { meadow, type Point } from "./meadow";
 
 const character = createCharacter();
 const rng = { next: () => 0.5 };
 
 test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短衝", () => {
-  const initial = createHunt(character);
+  const initial = createHunt(character, meadow);
   const bees = initial.monsters.filter(({ kind }) => kind.id === "thorn-bee");
   expect(bees).toHaveLength(2);
   const [bee] = bees;
@@ -30,7 +30,7 @@ test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短�
   if (!waitingBee) {
     throw new Error("前搖中的刺蜂消失");
   }
-  expect(monsterPursuit(waitingBee, position, sidestep)).toEqual({ x: 0, y: 0 });
+  expect(monsterPursuit(waitingBee, position, sidestep, meadow)).toEqual({ x: 0, y: 0 });
   expect(early.events).toEqual([]);
 
   const dash = advanceHunt(early.state, 1, frame(sidestep), rng);
@@ -38,7 +38,7 @@ test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短�
   if (!dashingBee) {
     throw new Error("短衝中的刺蜂消失");
   }
-  const velocity = monsterPursuit(dashingBee, position, sidestep);
+  const velocity = monsterPursuit(dashingBee, position, sidestep, meadow);
   expect(velocity.x).toBeGreaterThan(220);
   expect(velocity.y).toBe(0);
   expect(dash.events).toEqual([]);
@@ -48,7 +48,7 @@ test.each([
   { player: { x: 1368, y: 400 }, health: 94, damage: [{ type: "player-hurt", damage: 6 }] },
   { player: { x: 1350, y: 430 }, health: 100, damage: [] },
 ])("刺蜂只在短衝結束時判定命中（角色位於 $player）", ({ player, health, damage }) => {
-  const initial = createHunt(character);
+  const initial = createHunt(character, meadow);
   const bee = initial.monsters.find(({ kind }) => kind.id === "thorn-bee");
   if (!bee) {
     throw new Error("風車草原缺少刺蜂");
@@ -77,7 +77,7 @@ test.each([
   { roll: 0.3999, drops: ["bee-stinger"] },
   { roll: 0.4, drops: [] },
 ])("刺蜂承受三次普攻後結算經驗和錢，蜂針依 40% 掉率掉落（亂數 $roll）", ({ roll, drops }) => {
-  const initial = createHunt(character);
+  const initial = createHunt(character, meadow);
   const bee = initial.monsters.find(({ kind }) => kind.id === "thorn-bee");
   if (!bee) {
     throw new Error("風車草原缺少刺蜂");

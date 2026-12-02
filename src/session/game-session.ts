@@ -1,10 +1,12 @@
 import { type Character, createCharacter, gainHuntReward, gainMaterial } from "../domain/character";
 import type { HuntEvent } from "../domain/hunt";
+import { findHuntGround } from "../domain/hunting-grounds";
+import type { Id } from "../domain/meadow";
 import { consumePotion } from "../domain/potion";
 import type { CharacterSave, SaveLoadResult } from "../storage/character-save";
 
 export interface SessionSnapshot {
-  readonly map: "town" | "meadow";
+  readonly map: "town" | Id<"hunting-ground">;
   readonly character: Character;
   readonly saveFailed: boolean;
   readonly unsavedPlay: boolean;
@@ -12,7 +14,7 @@ export interface SessionSnapshot {
 }
 
 export type SessionCommand =
-  | { type: "depart" }
+  | { type: "depart"; groundId: Id<"hunting-ground"> }
   | { type: "return-to-town" }
   | { type: "hunt-events"; events: readonly HuntEvent[] }
   | { type: "visibility-changed"; hidden: boolean }
@@ -122,7 +124,7 @@ export class GameSession {
     let forceSave = false;
     switch (command.type) {
       case "depart":
-        map = "meadow";
+        if (map === "town" && findHuntGround(command.groundId)) map = command.groundId;
         break;
       case "return-to-town":
         map = "town";
@@ -132,7 +134,7 @@ export class GameSession {
         forceSave = command.hidden;
         break;
       case "hunt-events":
-        if (map === "meadow") {
+        if (map !== "town") {
           for (const event of command.events) {
             if (event.type === "kill") {
               character = gainHuntReward(character, event.reward);

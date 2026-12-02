@@ -67,15 +67,32 @@ async function startFromTown(page: Page, phone: boolean) {
   await expect(townStat(page, "錢")).toHaveText("0");
   await expect(townStat(page, "紅藥")).toHaveText("3");
 
-  const depart = page.getByRole("button", { name: "出發前往風車草原" });
+  const meadowPreview = page.getByRole("region", { name: "風車草原" });
+  await expect(meadowPreview.getByText("草鼠、刺蜂")).toBeVisible();
+  await expect(meadowPreview.getByText("鼠尾、蜂針")).toBeVisible();
+  const depart = meadowPreview.getByRole("button", { name: "出發前往風車草原" });
   const returnButton = page.getByRole("button", { name: "返回城鎮" });
-  const activate = (button: Locator) => (phone ? button.tap() : button.click());
   const departFromTown = async () => {
     await page.clock.runFor(100);
-    await activate(depart);
+    if (phone) {
+      await depart.tap();
+    } else {
+      await page.keyboard.press("Tab");
+      await expect(depart).toBeFocused();
+      await page.keyboard.press("Enter");
+    }
     await page.clock.runFor(100);
+    await expect(page.getByText("風車草原", { exact: true })).toBeVisible();
   };
-  const returnToTown = () => activate(returnButton);
+  const returnToTown = async () => {
+    if (phone) {
+      await returnButton.tap();
+    } else {
+      await page.keyboard.press("Tab");
+      await expect(returnButton).toBeFocused();
+      await page.keyboard.press("Enter");
+    }
+  };
   return { departFromTown, returnButton, returnToTown };
 }
 

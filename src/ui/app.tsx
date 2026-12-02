@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
 import type { GameSession } from "../session/game-session";
 import type { TouchControlInput } from "../session/touch-controls";
-import { meadowPreview, townDetails } from "../session/town-details";
+import { townDetails } from "../session/town-details";
 
 import { SaveRecovery } from "./save-recovery";
 import { TouchControls } from "./touch-controls";
@@ -59,6 +60,7 @@ export function App({ session, touch, mountGame }: AppProps) {
     }
   }, [map]);
 
+  const ground = map === "town" ? undefined : findHuntGround(map);
   const saveWarning = unsavedPlay
     ? "目前不存檔，離開網頁後此次進度會消失。"
     : saveFailed
@@ -74,13 +76,14 @@ export function App({ session, touch, mountGame }: AppProps) {
         ) : map === "town" ? (
           <Town
             details={townDetails(character)}
-            depart={() => session.dispatch({ type: "depart" })}
+            grounds={huntingGroundPreviews}
+            depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />
         ) : (
           <>
             <div class="hunt-controls">
               <div class="hunt-label">
-                <strong>{meadowPreview.name}</strong>
+                <strong>{ground?.name}</strong>
                 <span>WASD 移動　空白鍵普攻　Q 迴旋斬　E 紅藥　X 坐下／起身</span>
               </div>
               <div class="hunt-menu-buttons">

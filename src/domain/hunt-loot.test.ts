@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
 import { advanceHunt, createHunt, type HuntState, type Rng } from "./hunt";
+import { meadow } from "./meadow";
 
 const character = createCharacter();
 const player = { x: 410, y: 365 };
@@ -28,7 +29,7 @@ test("固定亂數依 50% 掉率判斷擊殺時原地掉落的鼠尾", () => {
       return roll.value;
     },
   };
-  const first = killRat(createHunt(character), 0, rng);
+  const first = killRat(createHunt(character, meadow), 0, rng);
   expect(first.events).toContainEqual(
     expect.objectContaining({ type: "kill", target: 0, drops: ["rat-tail"] }),
   );
@@ -56,7 +57,7 @@ test("固定亂數依 50% 掉率判斷擊殺時原地掉落的鼠尾", () => {
 
 test("角色在 64px 內自動拾取，且同一件素材只拾取一次", () => {
   const rng = { next: () => 0 };
-  const killed = killRat(createHunt(character), 0, rng);
+  const killed = killRat(createHunt(character, meadow), 0, rng);
   const advanceWalking = (state: HuntState, x: number) =>
     advanceHunt(
       state,
@@ -79,7 +80,7 @@ test("角色在 64px 內自動拾取，且同一件素材只拾取一次", () =>
 });
 
 test("草鼠死後滿 10 秒才補生，角色距原位置過近時改在同一區的安全位置補生", () => {
-  const killed = killRat(createHunt(character), 0, noDrop);
+  const killed = killRat(createHunt(character, meadow), 0, noDrop);
   const nearbyPlayer = { x: 400, y: 200 };
   const frame = { character, positions: { player: nearbyPlayer, monsters: {} }, intent: {} };
   const early = advanceHunt(killed.state, 9999, frame, noDrop);
@@ -103,7 +104,7 @@ test("草鼠死後滿 10 秒才補生，角色距原位置過近時改在同一�
 });
 
 test("整個補生區都在角色 200px 內時，保持死亡直到有安全位置", () => {
-  const killed = killRat(createHunt(character), 0, noDrop);
+  const killed = killRat(createHunt(character, meadow), 0, noDrop);
   const blocked = advanceHunt(
     killed.state,
     10_000,

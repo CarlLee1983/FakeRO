@@ -1,8 +1,9 @@
 import { type HuntMonster, type HuntPositions, monsterPursuit } from "../domain/hunt";
+import type { HuntGround } from "../domain/hunting-ground";
 import type { Point } from "../domain/meadow";
-import { meadowReturnWaypoint } from "./meadow-navigation";
+import { routeWaypoint } from "./hunt-navigation";
 
-interface MeadowSprite {
+interface HuntBody {
   readonly active: boolean;
   readonly body: {
     readonly center: Point;
@@ -11,9 +12,9 @@ interface MeadowSprite {
   };
 }
 
-export function meadowPositions(
-  player: MeadowSprite,
-  monsterBodies: ReadonlyMap<number, MeadowSprite>,
+export function huntPositions(
+  player: HuntBody,
+  monsterBodies: ReadonlyMap<number, HuntBody>,
 ): HuntPositions {
   // Arcade has already resolved movement and collisions. Sprites sync in POST_UPDATE.
   const monsters: Record<number, Point> = {};
@@ -27,10 +28,15 @@ export function meadowPositions(
   return { player: { x, y }, monsters };
 }
 
-export function meadowMonsterVelocity(monster: HuntMonster, sprite: MeadowSprite, player: Point) {
+export function huntMonsterVelocity(
+  ground: HuntGround,
+  monster: HuntMonster,
+  sprite: HuntBody,
+  player: Point,
+) {
   const { center, halfWidth, halfHeight } = sprite.body;
   const waypoint = monster.returnTarget
-    ? meadowReturnWaypoint(center, monster.returnTarget, halfWidth, halfHeight)
+    ? routeWaypoint(ground.obstacles, center, monster.returnTarget, halfWidth, halfHeight)
     : undefined;
-  return monsterPursuit(monster, center, player, waypoint);
+  return monsterPursuit(monster, center, player, ground, waypoint);
 }

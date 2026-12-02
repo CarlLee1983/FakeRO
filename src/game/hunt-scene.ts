@@ -8,24 +8,22 @@ import {
   type Rng,
   spinAttack,
 } from "../domain/hunt";
-import { isAtEntrance, meadow, type Point, thornBee } from "../domain/meadow";
+import { type HuntGround, isInside } from "../domain/hunting-ground";
+import { materialCatalog, meadow, type Point, thornBee } from "../domain/meadow";
 import { confineWanderingMonster } from "../domain/wander";
 import type { GameSession } from "../session/game-session";
 import { HuntHud } from "./hunt-hud";
-import { meadowMonsterVelocity, meadowPositions } from "./meadow-motion";
-import { meadowWalls } from "./meadow-navigation";
+import { huntMonsterVelocity, huntPositions } from "./hunt-motion";
 import { SpinHud } from "./spin-hud";
 import type { TouchInput } from "./touch-input";
 
-const world = { width: 1600, height: 1200 };
-const { entrance } = meadow;
 const rng: Rng = { next: Math.random };
 const { W, A, S, D, SPACE, Q, E, X } = Phaser.Input.Keyboard.KeyCodes;
 const heldKeys = new Set([W, A, S, D, SPACE]);
 
-export const meadowSceneKey = "meadow";
+export const huntSceneKey = "hunt";
 
-export class MeadowScene extends Phaser.Scene {
+export class HuntScene extends Phaser.Scene {
   private player!: Phaser.Types.Physics.Arcade.ImageWithDynamicBody;
   private readonly monsterBodies = new Map<
     number,
@@ -51,23 +49,24 @@ export class MeadowScene extends Phaser.Scene {
     private readonly setAtEntrance: (value: boolean) => void,
     private readonly touch: TouchInput,
   ) {
-    super(meadowSceneKey);
+    super(huntSceneKey);
   }
 
-  create(): void {
+  create(ground: HuntGround): void {
+    const { world, arrival } = ground;
     this.physics.world.setBounds(0, 0, world.width, world.height);
     this.cameras.main.setBounds(0, 0, world.width, world.height);
-    this.drawMeadow();
+    this.drawGround(ground);
 
     this.player = this.physics.add
-      .image(entrance.x + entrance.width / 2, entrance.y + entrance.height / 2, "__WHITE")
+      .image(arrival.x, arrival.y, "__WHITE")
       .setDisplaySize(26, 26)
       .setTint(0xffedb0)
       .setDepth(1)
       .setCollideWorldBounds(true);
 
     const character = this.session.getSnapshot().character;
-    this.hunt = createHunt(character);
+    this.hunt = createHunt(character, ground);
     const monsters = this.physics.add.group({ collideWorldBounds: true });
     this.monsterBodies.clear();
     for (const monster of this.hunt.monsters) {
@@ -82,7 +81,7 @@ export class MeadowScene extends Phaser.Scene {
     }
     this.physics.add.collider(monsters, monsters);
 
-    for (const { x, y, width, height } of meadowWalls) {
+    for (const { x, y, width, height } of ground.obstacles) {
       const wall = this.physics.add.staticBody(x, y, width, height);
       this.physics.add.collider(this.player, wall);
       this.physics.add.collider(monsters, wall);
@@ -141,7 +140,7 @@ export class MeadowScene extends Phaser.Scene {
     this.spinHud.update(this.hunt);
     this.hud.update(this.hunt, character);
     this.cameras.main.startFollow(this.player);
-    this.setAtEntrance(true);
+    this.setAtEntrance(isInside(arrival, ground.entrance));
   }
 
   update(_time: number, dt: number): void {
@@ -164,9 +163,10 @@ export class MeadowScene extends Phaser.Scene {
         this.touch.movement.y + Number(this.keysDown.has(S)) - Number(this.keysDown.has(W)),
       )
       .limit(1);
-    const positions = meadowPositions(this.player, this.monsterBodies);
+    const { ground } = this.hunt;
+    const positions = huntPositions(this.player, this.monsterBodies);
     const { player } = positions;
-    this.setAtEntrance(isAtEntrance(player));
+    this.setAtEntrance(isInside(player, ground.entrance));
 
     const result = advanceHunt(
       this.hunt,
@@ -187,8 +187,8 @@ export class MeadowScene extends Phaser.Scene {
     const hunt = result.state;
     this.hunt = hunt;
     this.player.setVelocity(
-      result.movement.x * meadow.playerMovementSpeed,
-      result.movement.y * meadow.playerMovementSpeed,
+      result.movement.x * ground.playerMovementSpeed,
+      result.movement.y * ground.playerMovementSpeed,
     );
     for (const event of result.events) {
       this.showHuntEvent(event);
@@ -213,15 +213,16 @@ export class MeadowScene extends Phaser.Scene {
     for (const monster of hunt.monsters) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active) {
-        const velocity = meadowMonsterVelocity(monster, body, player);
+        const velocity = huntMonsterVelocity(ground, monster, body, player);
         body.setVelocity(velocity.x, velocity.y);
-        if (monster.melee?.phase === "windup" && monster.kind.melee) {
-          this.drawRatTelegraph(body, monster.melee.facing, monster.kind.melee.range);
+        const { attackPattern } = monster.kind;
+        if (attackPattern.type === "melee" && monster.melee?.phase === "windup") {
+          this.drawMeleeTelegraph(body, monster.melee.facing, attackPattern.range);
         }
-        if (monster.kind.dash && monster.dash && monster.dash.phase !== "cooldown") {
-          const { speed, durationMs, windupMs } = monster.kind.dash;
+        if (attackPattern.type === "dash" && monster.dash && monster.dash.phase !== "cooldown") {
+          const { speed, durationMs, windupMs } = attackPattern;
           const { phase, facing, remainingMs } = monster.dash;
-          this.drawBeeTelegraph(
+          this.drawDashTelegraph(
             body,
             facing,
             phase === "windup" ? (speed * durationMs) / 1000 : (speed * remainingMs) / 1000,
@@ -255,7 +256,7 @@ export class MeadowScene extends Phaser.Scene {
       if (!body?.enable) continue;
 
       const { x, y } = body.center;
-      const confined = confineWanderingMonster(monster, body.center);
+      const confined = confineWanderingMonster(monster, body.center, this.hunt.ground);
       if (confined.x === x && confined.y === y) continue;
 
       // The step has resolved collisions. postUpdate applies this body delta to the sprite.
@@ -309,7 +310,7 @@ export class MeadowScene extends Phaser.Scene {
           ?.enableBody(true, event.position.x, event.position.y, true, true);
         break;
       case "pickup": {
-        const material = meadow.materials.find(({ id }) => id === event.material);
+        const material = materialCatalog.find(({ id }) => id === event.material);
         if (material) {
           const notice = this.add
             .text(event.position.x, event.position.y - 24, `拾取 ${material.name}`, {
@@ -335,7 +336,7 @@ export class MeadowScene extends Phaser.Scene {
     }
   }
 
-  private drawRatTelegraph({ x, y }: Point, facing: Point, range: number): void {
+  private drawMeleeTelegraph({ x, y }: Point, facing: Point, range: number): void {
     const angle = Math.atan2(facing.y, facing.x);
     this.monsterTelegraphs
       .fillStyle(0xff994d, 0.3)
@@ -353,7 +354,7 @@ export class MeadowScene extends Phaser.Scene {
       );
   }
 
-  private drawBeeTelegraph(
+  private drawDashTelegraph(
     { x, y }: Point,
     facing: Point,
     distance: number,
@@ -406,14 +407,17 @@ export class MeadowScene extends Phaser.Scene {
     });
   }
 
-  private drawMeadow(): void {
+  private drawGround(ground: HuntGround): void {
+    const { world, entrance } = ground;
     this.add.rectangle(0, 0, world.width, world.height, 0x5d7954).setOrigin(0);
 
     const terrain = this.add.graphics();
-    terrain.fillStyle(0xa68e65).fillRoundedRect(112, 120, 1376, 960, 180);
-    terrain.fillStyle(0x718e5f).fillRoundedRect(288, 252, 1024, 696, 112);
+    if (ground.id === meadow.id) {
+      terrain.fillStyle(0xa68e65).fillRoundedRect(112, 120, 1376, 960, 180);
+      terrain.fillStyle(0x718e5f).fillRoundedRect(288, 252, 1024, 696, 112);
+    }
     terrain.fillStyle(0x8a9e68);
-    for (const { x, y, width, height } of meadow.spawnZones) {
+    for (const { x, y, width, height } of ground.spawnZones) {
       terrain.fillRoundedRect(x, y, width, height, 40);
     }
     terrain
@@ -423,7 +427,7 @@ export class MeadowScene extends Phaser.Scene {
       .lineStyle(3, 0xffedb0)
       .strokeRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);
 
-    for (const { x, y, width, height } of meadowWalls) {
+    for (const { x, y, width, height } of ground.obstacles) {
       terrain.fillStyle(0x354b39).fillRect(x, y, width, height);
       terrain.fillStyle(0x456047).fillRect(x + 8, y + 8, width - 16, height - 16);
     }
