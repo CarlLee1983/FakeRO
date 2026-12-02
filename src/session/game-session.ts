@@ -1,12 +1,15 @@
 import {
   type Character,
+  changeEquipment,
   createCharacter,
+  type EquipmentAction,
   gainHuntReward,
   gainLoot,
   useRedPotion,
 } from "../domain/character";
 import type { HuntEvent } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
+import type { EquipmentInstanceId } from "../domain/inventory";
 import { type Id, isRareDrop } from "../domain/meadow";
 import {
   settleTownTransaction,
@@ -27,6 +30,7 @@ export interface SessionSnapshot {
 export type SessionCommand =
   | { type: "depart"; groundId: Id<"hunting-ground"> }
   | { type: "return-to-town" }
+  | { type: "set-equipment"; equipmentId: EquipmentInstanceId; action: EquipmentAction }
   | { type: "hunt-events"; events: readonly HuntEvent[] }
   | { type: "visibility-changed"; hidden: boolean }
   | { type: "retry-load" }
@@ -168,6 +172,12 @@ export class GameSession {
       case "return-to-town":
         map = "town";
         forceSave = true;
+        break;
+      case "set-equipment":
+        if (map === "town") {
+          character = changeEquipment(character, command.equipmentId, command.action);
+          forceSave = character !== this.state.character;
+        }
         break;
       case "visibility-changed":
         forceSave = command.hidden;

@@ -1,6 +1,7 @@
 import {
   changeStackCount,
   createEquipment,
+  type EquipmentInstanceId,
   type Equipped,
   equipmentStats,
   type Inventory,
@@ -63,6 +64,26 @@ export function withCharacterStats(character: CharacterProgress): Character {
     }
   }
   return { ...character, ...stats };
+}
+
+export type EquipmentAction = "equip" | "unequip";
+
+export function changeEquipment(
+  character: Character,
+  equipmentId: EquipmentInstanceId,
+  action: EquipmentAction,
+): Character {
+  const item = character.inventory.equipment.find(({ id }) => id === equipmentId);
+  const kind = equipmentCatalog.find(({ id }) => id === item?.kindId);
+  if (!kind) return character;
+
+  const worn = character.equipped[kind.slot] === equipmentId;
+  if (worn === (action === "equip")) return character;
+
+  return withCharacterStats({
+    ...character,
+    equipped: { ...character.equipped, [kind.slot]: action === "equip" ? equipmentId : null },
+  });
 }
 
 export function createCharacter(): Character {

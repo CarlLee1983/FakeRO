@@ -1,5 +1,16 @@
-import { type Character, experienceRequired, levelCurves } from "../domain/character";
-import { countPotion, equipmentStats, type StackCounts } from "../domain/inventory";
+import {
+  type Character,
+  changeEquipment,
+  type EquipmentAction,
+  experienceRequired,
+  levelCurves,
+} from "../domain/character";
+import {
+  countPotion,
+  type EquipmentInstanceId,
+  equipmentStats,
+  type StackCounts,
+} from "../domain/inventory";
 import { cardCatalog, consumableCatalog, equipmentCatalog, materialCatalog } from "../domain/items";
 import type { Id } from "../domain/meadow";
 
@@ -13,8 +24,16 @@ function ownedStacks<Kind extends "material" | "consumable" | "card">(
   });
 }
 
-function workbenchDetails({ inventory, equipped }: Character) {
+function workbenchDetails(character: Character) {
+  const { inventory, equipped } = character;
   return {
+    previewEquipment(equipmentId: EquipmentInstanceId, action: EquipmentAction) {
+      const after = changeEquipment(character, equipmentId, action);
+      return {
+        attack: { before: character.attack, after: after.attack },
+        defense: { before: character.defense, after: after.defense },
+      };
+    },
     equipped,
     equipment: inventory.equipment.flatMap((item) => {
       const kind = equipmentCatalog.find(({ id }) => id === item.kindId);

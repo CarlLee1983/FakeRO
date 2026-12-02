@@ -84,6 +84,12 @@ export function App({ session, touch, mountGame }: AppProps) {
           <Town
             details={townDetails(character)}
             grounds={huntingGroundPreviews}
+            onEquipmentChange={(equipmentId, action) => {
+              const previous = session.getSnapshot().character;
+              session.dispatch({ type: "set-equipment", equipmentId, action });
+              return session.getSnapshot().character !== previous;
+            }}
+            saveWarning={saveWarning}
             shop={<Shop character={character} session={session} saveWarning={saveWarning} />}
             depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />

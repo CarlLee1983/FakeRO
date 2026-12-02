@@ -1,6 +1,10 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { EquipmentAction } from "../domain/character";
+import { energyRules } from "../domain/hunt";
+import type { EquipmentInstanceId } from "../domain/inventory";
 import type { TownDetails } from "../session/town-details";
+import { TransactionDialog } from "./transaction-dialog";
 
 type WorkbenchDetails = TownDetails["workbench"];
 type Equipment = WorkbenchDetails["equipment"][number];
@@ -67,22 +71,110 @@ function Inventory({ details }: { details: WorkbenchDetails }) {
   );
 }
 
+function EquipmentColumn({ title, item }: { title: string; item: Equipment | undefined }) {
+  return (
+    <section aria-label={title}>
+      <h4>{title}</h4>
+      {item ? (
+        <>
+          <strong>{equipmentLabel(item)}</strong>
+          <dl class="equipment-details">
+            <div>
+              <dt>攻擊</dt>
+              <dd>+{item.attack}</dd>
+            </div>
+            <div>
+              <dt>防禦</dt>
+              <dd>+{item.defense}</dd>
+            </div>
+            <div>
+              <dt>精煉</dt>
+              <dd>+{item.refine}</dd>
+            </div>
+            <div>
+              <dt>洞數</dt>
+              <dd>{item.sockets.length}</dd>
+            </div>
+            <div>
+              <dt>洞內卡片</dt>
+              <dd>{item.sockets.map((card) => card?.name ?? "空洞").join("、") || "無洞"}</dd>
+            </div>
+            <div>
+              <dt>效果</dt>
+              <dd>
+                {item.sockets
+                  .flatMap((card) => {
+                    if (!card) return [];
+                    const { effect } = card;
+                    return effect.type === "kill-energy"
+                      ? `每次擊殺回復 ${effect.amount} 能量，上限 ${energyRules.maximum}`
+                      : `受到近戰傷害時，傷害乘 ${effect.multiplier}，向下取整，最低 1`;
+                  })
+                  .join("、") || "無"}
+              </dd>
+            </div>
+          </dl>
+        </>
+      ) : (
+        <p>未穿戴</p>
+      )}
+    </section>
+  );
+}
+
+export type EquipmentChange = (id: EquipmentInstanceId, action: EquipmentAction) => boolean;
+
+type EquipmentPreview = ReturnType<WorkbenchDetails["previewEquipment"]>;
+
+function EquipmentTotals({ attack, defense }: EquipmentPreview) {
+  return (
+    <dl class="stats">
+      <div>
+        <dt>總攻擊</dt>
+        <dd>
+          {attack.before} → {attack.after}
+        </dd>
+      </div>
+      <div>
+        <dt>總防禦</dt>
+        <dd>
+          {defense.before} → {defense.after}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 export function Workbench({
   details,
   onBack,
   shop,
+  onEquipmentChange,
+  saveWarning,
 }: {
   details: WorkbenchDetails;
   onBack: () => void;
   shop: ComponentChildren;
+  onEquipmentChange: EquipmentChange;
+  saveWarning: string | null;
 }) {
   const { equipment, equipped } = details;
   const [selectedId, select] = useState(
     () => equipped.weapon ?? equipped.armor ?? equipment[0]?.id,
   );
   const [panel, setPanel] = useState<"equipment" | "inventory" | "shop">("equipment");
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    equipmentId: EquipmentInstanceId;
+    action: EquipmentAction;
+    values: EquipmentPreview;
+    trigger: HTMLButtonElement;
+  }>();
   const title = useRef<HTMLHeadingElement>(null);
   const selected = equipment.find(({ id }) => id === selectedId);
+  const action = selected?.worn ? "unequip" : "equip";
+  const verb = action === "equip" ? "穿戴" : "卸下";
+  const values = selected && details.previewEquipment(selected.id, action);
 
   useLayoutEffect(() => title.current?.focus(), []);
 
@@ -152,30 +244,57 @@ export function Workbench({
                 <dd>{equipment.find(({ id }) => id === equipped.armor)?.name ?? "未穿戴"}</dd>
               </div>
             </dl>
-            {selected && (
-              <dl class="stats">
-                <div>
-                  <dt>部位</dt>
-                  <dd>{slotNames[selected.slot]}</dd>
+            {selected && values && (
+              <>
+                <section
+                  class="equipment-comparison"
+                  aria-label={`${slotNames[selected.slot]}比較`}
+                >
+                  <EquipmentColumn
+                    title="目前穿戴"
+                    item={equipment.find(({ id }) => id === equipped[selected.slot])}
+                  />
+                  <EquipmentColumn
+                    title={selected.worn ? "卸下後" : "換穿後"}
+                    item={selected.worn ? undefined : selected}
+                  />
+                </section>
+                <EquipmentTotals {...values} />
+                <div class="workbench-actions">
+                  <button
+                    type="button"
+                    onClick={(event) =>
+                      setConfirmation({
+                        title: `${verb} ${equipmentLabel(selected)}`,
+                        equipmentId: selected.id,
+                        action,
+                        values,
+                        trigger: event.currentTarget,
+                      })
+                    }
+                  >
+                    {verb} {equipmentLabel(selected)}
+                  </button>
                 </div>
-                <div>
-                  <dt>攻擊</dt>
-                  <dd>+{selected.attack}</dd>
-                </div>
-                <div>
-                  <dt>防禦</dt>
-                  <dd>+{selected.defense}</dd>
-                </div>
-                <div>
-                  <dt>洞</dt>
-                  <dd>
-                    {selected.sockets.map((card) => card?.name ?? "空洞").join("、") || "無洞"}
-                  </dd>
-                </div>
-              </dl>
+              </>
             )}
           </section>
         </div>
+      )}
+      {confirmation && (
+        <TransactionDialog
+          title={confirmation.title}
+          onConfirm={() =>
+            onEquipmentChange(confirmation.equipmentId, confirmation.action)
+              ? `已${confirmation.title}`
+              : `無法${confirmation.title}`
+          }
+          onClose={() => setConfirmation(undefined)}
+          trigger={confirmation.trigger}
+          saveWarning={saveWarning}
+        >
+          <EquipmentTotals {...confirmation.values} />
+        </TransactionDialog>
       )}
     </section>
   );

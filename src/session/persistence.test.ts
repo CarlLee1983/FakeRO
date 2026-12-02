@@ -655,3 +655,36 @@ test("要寫入的角色資料驗證失敗時，保留現有主檔和備份", ()
   expect(storage.getItem(primary)).toBe(validBackup);
   expect(storage.getItem(backup)).toBe(legacySave);
 });
+
+test("以實例換裝後立即存檔，保留同款裝備各自的精煉與卡片", () => {
+  const equippedBlade = { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] };
+  const spareBlade = { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] };
+  const armor = { id: 4, kindId: leatherArmor.id, refine: 0, sockets: [null] };
+  const equipment = [spareBlade, armor, equippedBlade];
+  const storage = memoryStorage({
+    [primary]: JSON.stringify({
+      ...savedProgress,
+      inventory: { ...savedProgress.inventory, equipment },
+      equipped: { weapon: 2, armor: 4 },
+      nextEquipmentId: 5,
+    } satisfies CharacterSaveV2),
+  });
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+
+  session.dispatch({ type: "set-equipment", equipmentId: 3, action: "equip" });
+  session.dispatch({ type: "set-equipment", equipmentId: 2, action: "unequip" });
+  session.dispatch({ type: "set-equipment", equipmentId: 99, action: "equip" });
+
+  expect(session.getSnapshot().character).toMatchObject({
+    attack: 15,
+    defense: 5,
+    equipped: { weapon: 3, armor: 4 },
+    inventory: { equipment },
+  });
+  expect(new GameSession(saves).getSnapshot().character).toEqual(session.getSnapshot().character);
+
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  session.dispatch({ type: "set-equipment", equipmentId: 3, action: "unequip" });
+  expect(session.getSnapshot().character.equipped).toEqual({ weapon: 3, armor: 4 });
+});

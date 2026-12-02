@@ -400,6 +400,37 @@ button:focus-visible {
   font-weight: 650;
 }
 
+.equipment-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.equipment-comparison section {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  padding: 0.6rem;
+  border: 1px solid #66775c;
+  overflow-wrap: anywhere;
+}
+
+.equipment-comparison h4 {
+  margin: 0;
+  color: #d6c395;
+  font-size: 0.875rem;
+}
+
+.equipment-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.equipment-details > :nth-child(n + 5) {
+  grid-column: 1 / -1;
+}
+
 @container workbench (max-width: 29rem) {
   .workbench-grid {
     grid-template-columns: 1fr;
