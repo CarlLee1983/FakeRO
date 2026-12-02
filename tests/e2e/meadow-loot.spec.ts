@@ -27,7 +27,7 @@ const save = {
   },
 } satisfies CharacterSaveV2;
 
-async function openHuntPlaytest(page: Page) {
+async function openHuntPlaytest(page: Page, character = save) {
   await pauseHuntClock(page);
   // Reproduce drops without installing a production test hook.
   await page.addInitScript(() => {
@@ -38,7 +38,10 @@ async function openHuntPlaytest(page: Page) {
     };
   });
   await page.goto("./?e2e");
-  await page.evaluate((data) => localStorage.setItem("fakero:save", data), JSON.stringify(save));
+  await page.evaluate(
+    (data) => localStorage.setItem("fakero:save", data),
+    JSON.stringify(character),
+  );
   await page.reload();
 }
 
@@ -237,8 +240,9 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
   await expectBag(["+0 短刀 #4", "+0 短刀 #5"]);
 });
 
-test("城鎮在倒地動畫播放時接受出發並清除上一趟畫面", async ({ page }) => {
-  await openHuntPlaytest(page);
+test("回城時較早的受傷數字繼續播放，並可立即出發", async ({ page }) => {
+  // The lower HP makes the second of two staggered charges lethal.
+  await openHuntPlaytest(page, { ...save, baseLevel: 1 });
   const depart = page.getByRole("button", { name: "出發前往廢棄礦坑" });
   await depart.click();
   await page.clock.runFor(100);
@@ -252,13 +256,47 @@ test("城鎮在倒地動畫播放時接受出發並清除上一趟畫面", async
   await page.clock.runFor(1400);
   await page.keyboard.press("F1");
 
-  for (let elapsed = 0; elapsed < 24_000 && !(await depart.isVisible()); elapsed += 100) {
-    await page.clock.runFor(100);
+  let last = await readHuntProbe(page);
+  for (let elapsed = 0; elapsed < 24_000; elapsed += 16) {
+    await page.clock.runFor(16);
+    const frame = await page.evaluate(() => window.__huntProbe?.());
+    if (!frame) break;
+    last = frame;
   }
   await expect(depart).toBeVisible();
   expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
+  expect(last.damageNumbers).toHaveLength(1);
+  expect(last.damageNumbers[0]).toMatchObject({ target: "player", value: 11 });
   const overlay = page.locator("canvas.hero-death-overlay");
   await expect(overlay).toBeVisible();
+  await page.clock.runFor(176);
+  // Both numbers have finished scaling. The earlier one has risen above the lethal number.
+  const { earlierPixels, lethalPixels } = await overlay.evaluate(
+    (element: HTMLCanvasElement, footY) => {
+      const { width, height } = element;
+      const context = element.getContext("2d");
+      if (!context) throw new Error("無法取樣倒地畫面");
+      const { data } = context.getImageData(0, 0, width, height);
+      let earlierPixels = 0;
+      let lethalPixels = 0;
+      for (let pixel = 0; pixel < data.length; pixel += 4) {
+        if (
+          data[pixel] !== 255 ||
+          data[pixel + 1] !== 192 ||
+          data[pixel + 2] !== 175 ||
+          data[pixel + 3] !== 255
+        )
+          continue;
+        const row = Math.floor(pixel / 4 / width);
+        if (row <= footY - 76) earlierPixels += 1;
+        if (row >= footY - 70) lethalPixels += 1;
+      }
+      return { earlierPixels, lethalPixels };
+    },
+    last.player.canvas.y,
+  );
+  expect(lethalPixels).toBeGreaterThan(10);
+  expect(earlierPixels).toBeGreaterThan(5);
   await depart.click();
   await page.clock.runFor(50);
   await expect(overlay).toHaveCount(0);
