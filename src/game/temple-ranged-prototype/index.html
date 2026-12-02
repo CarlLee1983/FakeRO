@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>原型｜遠程攻擊與立柱遮蔽（丟棄式）</title>
+<style>
+  body { margin: 0; font: 14px/1.5 system-ui, "PingFang TC", sans-serif; background: #1d1f24; color: #e8e6e1; }
+  header { padding: 10px 16px; background: #2a2d34; }
+  header h1 { margin: 0; font-size: 17px; }
+  header p { margin: 4px 0 0; color: #b9b5ab; max-width: 1200px; }
+  main { display: flex; gap: 14px; padding: 12px 16px 80px; align-items: flex-start; }
+  canvas { background: #3b4a4f; border-radius: 8px; outline: none; }
+  aside { width: 340px; display: flex; flex-direction: column; gap: 10px; }
+  section { background: #2a2d34; border-radius: 8px; padding: 10px 12px; }
+  section h2 { margin: 0 0 6px; font-size: 14px; color: #f2c66d; }
+  label { display: grid; grid-template-columns: 120px 1fr 56px; align-items: center; gap: 6px; }
+  label.check { display: flex; }
+  dl { display: grid; grid-template-columns: 110px 1fr; margin: 0; gap: 2px 8px; }
+  dt { color: #b9b5ab; } dd { margin: 0; }
+  .changed { color: #8fe38f; }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; justify-content: center; padding: 10px; background: #111317ee; }
+  nav button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #555; background: #2a2d34; color: inherit; cursor: pointer; }
+  nav button[aria-pressed="true"] { background: #f2c66d; color: #1d1f24; border-color: #f2c66d; }
+  button.small { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid #555; background: #3a3e47; color: inherit; cursor: pointer; }
+  #variantNote { color: #f2c66d; }
+</style>
+</head>
+<body>
+<header>
+  <h1>原型｜祭司直射、守門者扇掃與立柱遮蔽（丟棄式，不進 main）</h1>
+  <p>問題：神殿的遠程招式要怎麼讓玩家<b>讀得到、躲得掉</b>？射線在<b>出手那一刻</b>判定，還是<b>飛行途中</b>才會被立柱擋下？用 WASD 走位（速度 220 px/s，與現行獵場相同），躲在立柱後面，或在前搖期間側移。底部按鈕切換三種射線做法；右側可調數值，也能加入守門者。角色不會死亡，生命歸零時會顯示，按「重來」重置。</p>
+</header>
+<main>
+  <canvas id="field" width="960" height="600" tabindex="0"></canvas>
+  <aside>
+    <section>
+      <h2>目前狀況</h2>
+      <dl id="status"></dl>
+      <p style="margin:8px 0 0"><button class="small" id="reset">重來</button> <span id="variantNote"></span></p>
+    </section>
+    <section>
+      <h2>數值（首輪假設，可調）</h2>
+      <div id="knobs"></div>
+    </section>
+    <section>
+      <h2>規則開關</h2>
+      <label class="check"><input type="checkbox" id="needSight" checked> 祭司要看得到角色才起手施法</label>
+      <label class="check"><input type="checkbox" id="fanBlocked" checked> 扇掃也會被立柱擋下</label>
+      <label class="check"><input type="checkbox" id="guardianOn"> 加入守門者（交替扇掃與直射）</label>
+      <label class="check"><input type="checkbox" id="priestsOn" checked> 加入兩名祭司</label>
+    </section>
+  </aside>
+</main>
+<nav id="variants"></nav>
+
+<script>
+// ---- 可攜的規則模組：純函式，不碰 DOM ----
+const Rules = (() => {
+  const VARIANTS = {
+    lockBeam: { name: "A 鎖定光束", note: "起手鎖定方向，前搖結束瞬間射出光束；光束停在第一根立柱上。" },
+    bolt: { name: "B 鎖定飛彈", note: "起手鎖定方向，前搖結束射出飛彈；飛行途中碰到立柱就消失，碰到角色才命中。" },
+    trackBeam: { name: "C 追瞄光束", note: "前搖大部分時間瞄準線跟著角色，最後一小段才鎖定，接著瞬間射出光束。" },
+  };
+
+  function segmentBoxEntry(a, b, box) {
+    // Liang–Barsky: first t in [0,1] where segment a→b enters box, or null.
+    const dx = b.x - a.x, dy = b.y - a.y;
+    let t0 = 0, t1 = 1;
+    const p = [-dx, dx, -dy, dy];
+    const q = [a.x - box.x, box.x + box.w - a.x, a.y - box.y, box.y + box.h - a.y];
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) { if (q[i] < 0) return null; continue; }
+      const r = q[i] / p[i];
+      if (p[i] < 0) { if (r > t1) return null; if (r > t0) t0 = r; }
+      else { if (r < t0) return null; if (r < t1) t1 = r; }
+    }
+    return t0;
+  }
+
+  function firstBlock(a, b, pillars) {
+    let best = null;
+    for (const box of pillars) {
+      const t = segmentBoxEntry(a, b, box);
+      if (t !== null && (best === null || t < best)) best = t;
+    }
+    return best;
+  }
+
+  const hasSight = (a, b, pillars) => firstBlock(a, b, pillars) === null;
+
+  function distToSegment(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  }
+
+  const unit = (from, to) => {
+    const x = to.x - from.x, y = to.y - from.y, d = Math.hypot(x, y) || 1;
+    return { x: x / d, y: y / d };
+  };
+
+  function beamEnd(origin, aim, range, pillars) {
+    const far = { x: origin.x + aim.x * range, y: origin.y + aim.y * range };
+    const t = firstBlock(origin, far, pillars);
+    return { end: t === null ? far : { x: origin.x + (far.x - origin.x) * t, y: origin.y + (far.y - origin.y) * t }, blocked: t !== null };
+  }
+
+  function fanHits(origin, aim, radius, halfAngle, player, playerR, pillars, blockable) {
+    const d = Math.hypot(player.x - origin.x, player.y - origin.y);
+    if (d > radius + playerR) return { hit: false, why: "在扇形外" };
+    const dir = unit(origin, player);
+    const ang = Math.acos(Math.max(-1, Math.min(1, dir.x * aim.x + dir.y * aim.y)));
+    if (ang > halfAngle + Math.asin(Math.min(1, playerR / Math.max(d, playerR)))) return { hit: false, why: "在扇形外" };
+    if (blockable && !hasSight(origin, player, pillars)) return { hit: false, why: "被立柱擋下" };
+    return { hit: true };
+  }
+
+  // caster: { kind, pos, phase: 'idle'|'windup'|'cooldown', remaining, aim, attack, nextMove }
+  // returns { caster, shots: [...new projectiles], outcome?: { hit, why, damage, beam? , fan? } }
+  function advanceCaster(c, dt, world, cfg, variant) {
+    const { player, pillars } = world;
+    const k = cfg[c.kind];
+    let next = { ...c, remaining: c.remaining - dt };
+    const toPlayer = Math.hypot(player.x - c.pos.x, player.y - c.pos.y);
+    const sight = hasSight(c.pos, player, pillars);
+
+    if (c.phase === "idle") {
+      const inRange = toPlayer <= k.sense;
+      const sightOk = !(c.kind === "priest" && cfg.needSight) || sight;
+      if (!inRange || !sightOk) return { caster: { ...c, remaining: 0 }, shots: [] };
+      const move = c.kind === "guardian" ? c.nextMove : "beam";
+      return { caster: { ...c, phase: "windup", move, remaining: k.windup, aim: unit(c.pos, player), locked: variant !== "trackBeam" || move === "fan" }, shots: [] };
+    }
+    if (c.phase === "windup") {
+      if (!next.locked) {
+        next.aim = unit(c.pos, player);
+        if (next.remaining <= cfg.lockLast) next.locked = true;
+      }
+      if (next.remaining > 0) return { caster: next, shots: [] };
+      const damage = Math.max(1, k.attack - cfg.defense);
+      const cooled = { ...next, phase: "cooldown", remaining: k.cooldown, nextMove: c.move === "fan" ? "beam" : "fan" };
+      if (c.move === "fan") {
+        const r = fanHits(c.pos, next.aim, k.fanRadius, (k.fanAngle * Math.PI) / 360, player, cfg.playerR, pillars, cfg.fanBlocked);
+        return { caster: cooled, shots: [], outcome: { ...r, damage, fan: { origin: c.pos, aim: next.aim, radius: k.fanRadius, angle: k.fanAngle } } };
+      }
+      if (variant === "bolt") {
+        return { caster: cooled, shots: [{ pos: { ...c.pos }, dir: next.aim, travelled: 0, range: k.range, damage, from: c.kind }], outcome: { fired: true } };
+      }
+      const { end, blocked } = beamEnd(c.pos, next.aim, k.range, pillars);
+      const hit = distToSegment(player, c.pos, end) <= k.width / 2 + cfg.playerR;
+      return { caster: cooled, shots: [], outcome: { hit, why: hit ? "" : blocked && distToSegment(player, c.pos, { x: c.pos.x + next.aim.x * k.range, y: c.pos.y + next.aim.y * k.range }) <= k.width / 2 + cfg.playerR ? "被立柱擋下" : "側移躲開", damage, beam: { from: c.pos, to: end, width: k.width } } };
+    }
+    if (next.remaining > 0) return { caster: next, shots: [] };
+    return { caster: { ...next, phase: "idle", remaining: 0 }, shots: [] };
+  }
+
+  function advanceShot(s, dt, world, cfg) {
+    const step = (cfg.boltSpeed * dt) / 1000;
+    const to = { x: s.pos.x + s.dir.x * step, y: s.pos.y + s.dir.y * step };
+    if (firstBlock(s.pos, to, world.pillars) !== null) return { shot: null, outcome: { hit: false, why: "被立柱擋下" } };
+    if (distToSegment(world.player, s.pos, to) <= cfg.playerR + cfg.boltR) return { shot: null, outcome: { hit: true, damage: s.damage } };
+    const travelled = s.travelled + step;
+    if (travelled >= s.range) return { shot: null, outcome: { hit: false, why: "側移躲開" } };
+    return { shot: { ...s, pos: to, travelled } };
+  }
+
+  return { VARIANTS, advanceCaster, advanceShot, hasSight, unit, beamEnd };
+})();
+
+// ---- 頁面（丟棄式） ----
+const canvas = document.getElementById("field");
+const g = canvas.getContext("2d");
+const pillars = [
+  { x: 300, y: 180, w: 80, h: 80 },
+  { x: 580, y: 180, w: 80, h: 80 },
+  { x: 300, y: 360, w: 80, h: 80 },
+  { x: 580, y: 360, w: 80, h: 80 },
+];
+const knobDefs = [
+  ["windupPriest", "祭司施法(ms)", 400, 1600, 50, 1000],
+  ["cooldownPriest", "祭司間隔(ms)", 800, 4000, 100, 2000],
+  ["rangePriest", "祭司射程(px)", 200, 700, 10, 420],
+  ["widthPriest", "祭司光束寬(px)", 6, 40, 1, 16],
+  ["sensePriest", "祭司察覺(px)", 150, 600, 10, 360],
+  ["windupGuardian", "守門者前搖(ms)", 400, 1600, 50, 1000],
+  ["cooldownGuardian", "守門者間隔(ms)", 600, 3000, 100, 1500],
+  ["fanRadius", "扇掃半徑(px)", 80, 260, 5, 150],
+  ["fanAngle", "扇掃角度(°)", 30, 180, 5, 90],
+  ["widthGuardian", "守門者光束寬(px)", 10, 60, 1, 28],
+  ["boltSpeed", "飛彈速度(px/s)", 150, 800, 10, 360],
+  ["lockLast", "追瞄最後鎖定(ms)", 100, 800, 50, 300],
+  ["defense", "角色防禦", 0, 12, 1, 5],
+];
+const knobs = {};
+const knobBox = document.getElementById("knobs");
+for (const [id, label, min, max, step, value] of knobDefs) {
+  const row = document.createElement("label");
+  row.innerHTML = '<span>' + label + '</span><input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '"><output>' + value + '</output>';
+  const input = row.querySelector("input"), out = row.querySelector("output");
+  knobs[id] = value;
+  input.addEventListener("input", () => { knobs[id] = Number(input.value); out.textContent = input.value; });
+  knobBox.appendChild(row);
+}
+const flag = (id) => document.getElementById(id).checked;
+const cfg = () => ({
+  needSight: flag("needSight"), fanBlocked: flag("fanBlocked"),
+  lockLast: knobs.lockLast, boltSpeed: knobs.boltSpeed, boltR: 7, playerR: 14, defense: knobs.defense,
+  priest: { attack: 18, windup: knobs.windupPriest, cooldown: knobs.cooldownPriest, range: knobs.rangePriest, width: knobs.widthPriest, sense: knobs.sensePriest },
+  guardian: { attack: 22, windup: knobs.windupGuardian, cooldown: knobs.cooldownGuardian, range: 520, width: knobs.widthGuardian, sense: 460, fanRadius: knobs.fanRadius, fanAngle: knobs.fanAngle },
+});
+
+let variant = new URLSearchParams(location.search).get("v") || "lockBeam";
+const nav = document.getElementById("variants");
+for (const [key, v] of Object.entries(Rules.VARIANTS)) {
+  const b = document.createElement("button");
+  b.textContent = v.name; b.dataset.key = key;
+  b.addEventListener("click", () => { variant = key; history.replaceState(null, "", "?v=" + key); reset(); syncNav(); });
+  nav.appendChild(b);
+}
+function syncNav() {
+  for (const b of nav.children) b.setAttribute("aria-pressed", String(b.dataset.key === variant));
+  document.getElementById("variantNote").textContent = Rules.VARIANTS[variant].note;
+}
+
+let s;
+function reset() {
+  s = {
+    player: { x: 480, y: 540 }, hp: 100,
+    casters: [
+      { id: "祭司甲", kind: "priest", pos: { x: 160, y: 300 }, phase: "idle", remaining: 0 },
+      { id: "祭司乙", kind: "priest", pos: { x: 800, y: 300 }, phase: "idle", remaining: 0 },
+      { id: "守門者", kind: "guardian", pos: { x: 480, y: 90 }, phase: "idle", remaining: 0, nextMove: "fan" },
+    ],
+    shots: [], flashes: [], log: [],
+    tally: { hit: 0, dodged: 0, blocked: 0, damage: 0 }, lastChange: "",
+  };
+}
+reset(); syncNav();
+document.getElementById("reset").addEventListener("click", () => { reset(); canvas.focus(); });
+
+const keys = new Set();
+addEventListener("keydown", (e) => { keys.add(e.key.toLowerCase()); if (["w","a","s","d"," "].includes(e.key.toLowerCase())) e.preventDefault(); });
+addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+
+function movePlayer(dt) {
+  let x = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
+  let y = (keys.has("s") ? 1 : 0) - (keys.has("w") ? 1 : 0);
+  const d = Math.hypot(x, y); if (!d) return;
+  const step = (220 * dt) / 1000;
+  for (const axis of ["x", "y"]) {
+    const nx = { ...s.player, [axis]: s.player[axis] + ((axis === "x" ? x : y) / d) * step };
+    nx.x = Math.max(14, Math.min(946, nx.x)); nx.y = Math.max(14, Math.min(586, nx.y));
+    const hitsPillar = pillars.some((p) => nx.x + 14 > p.x && nx.x - 14 < p.x + p.w && nx.y + 14 > p.y && nx.y - 14 < p.y + p.h);
+    const hitsCaster = s.casters.some((c) => active(c) && Math.hypot(nx.x - c.pos.x, nx.y - c.pos.y) < 30);
+    if (!hitsPillar && !hitsCaster) s.player = nx;
+  }
+}
+const active = (c) => (c.kind === "guardian" ? flag("guardianOn") : flag("priestsOn"));
+
+function record(who, o) {
+  if (!o || o.fired) return;
+  if (o.hit) { s.tally.hit++; s.tally.damage += o.damage; s.hp = Math.max(0, s.hp - o.damage); s.lastChange = who + " 命中，−" + o.damage; }
+  else if (o.why === "被立柱擋下") { s.tally.blocked++; s.lastChange = who + " 被立柱擋下"; }
+  else { s.tally.dodged++; s.lastChange = who + " 落空（" + o.why + "）"; }
+  s.log.unshift(s.lastChange); s.log.length = Math.min(s.log.length, 6);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(50, now - last); last = now;
+  movePlayer(dt);
+  const c = cfg();
+  const world = { player: s.player, pillars };
+  s.casters = s.casters.map((caster) => {
+    if (!active(caster)) return { ...caster, phase: "idle", remaining: 0 };
+    const r = Rules.advanceCaster(caster, dt, world, c, variant);
+    s.shots.push(...r.shots.map((sh) => ({ ...sh, who: caster.id })));
+    if (r.outcome) {
+      record(caster.id, r.outcome);
+      if (r.outcome.beam) s.flashes.push({ beam: r.outcome.beam, t: 220, hit: r.outcome.hit });
+      if (r.outcome.fan) s.flashes.push({ fan: r.outcome.fan, t: 220, hit: r.outcome.hit });
+    }
+    return r.caster;
+  });
+  s.shots = s.shots.flatMap((sh) => {
+    const r = Rules.advanceShot(sh, dt, world, c);
+    if (r.outcome) record(sh.who, r.outcome);
+    return r.shot ? [{ ...r.shot, who: sh.who }] : [];
+  });
+  s.flashes = s.flashes.map((f) => ({ ...f, t: f.t - dt })).filter((f) => f.t > 0);
+  draw(c); renderStatus();
+  requestAnimationFrame(frame);
+}
+
+function draw(c) {
+  g.clearRect(0, 0, 960, 600);
+  g.fillStyle = "#2f5f6a"; g.fillRect(380, 500, 200, 100); // 入口安全區示意
+  g.fillStyle = "#6b7f86"; for (const p of pillars) g.fillRect(p.x, p.y, p.w, p.h);
+  for (const caster of s.casters) {
+    if (!active(caster)) continue;
+    const k = c[caster.kind];
+    if (caster.phase === "windup") {
+      const progress = 1 - caster.remaining / k.windup;
+      if (caster.move === "fan") drawFan(caster.pos, caster.aim, k.fanRadius, k.fanAngle, progress, false);
+      else {
+        const far = { x: caster.pos.x + caster.aim.x * k.range, y: caster.pos.y + caster.aim.y * k.range };
+        const { end } = Rules.beamEnd(caster.pos, caster.aim, k.range, pillars);
+        g.save(); g.lineCap = "butt";
+        g.strokeStyle = "rgba(255,120,90,0.25)"; g.lineWidth = k.width; line(caster.pos, end);
+        g.strokeStyle = "rgba(255,120,90,0.15)"; g.setLineDash([6, 6]); g.lineWidth = 1; line(end, far); g.setLineDash([]);
+        g.strokeStyle = caster.locked ? "rgba(255,90,60,0.9)" : "rgba(255,210,120,0.9)"; g.lineWidth = Math.max(2, k.width * progress);
+        line(caster.pos, { x: caster.pos.x + (end.x - caster.pos.x) * progress, y: caster.pos.y + (end.y - caster.pos.y) * progress });
+        g.restore();
+      }
+    }
+    g.fillStyle = caster.kind === "guardian" ? "#c9a227" : "#9b7fd1";
+    g.beginPath(); g.arc(caster.pos.x, caster.pos.y, caster.kind === "guardian" ? 26 : 16, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#fff"; g.font = "12px system-ui"; g.fillText(caster.id, caster.pos.x - 18, caster.pos.y - 22);
+  }
+  for (const f of s.flashes) {
+    if (f.beam) { g.strokeStyle = f.hit ? "rgba(255,60,60,0.95)" : "rgba(255,240,200,0.9)"; g.lineWidth = f.beam.width; line(f.beam.from, f.beam.to); }
+    if (f.fan) drawFan(f.fan.origin, f.fan.aim, f.fan.radius, f.fan.angle, 1, true, f.hit);
+  }
+  g.fillStyle = "#ffd36b"; for (const sh of s.shots) { g.beginPath(); g.arc(sh.pos.x, sh.pos.y, 7, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = s.hp > 0 ? "#e8e6e1" : "#ff6b6b"; g.beginPath(); g.arc(s.player.x, s.player.y, 14, 0, Math.PI * 2); g.fill();
+}
+function line(a, b) { g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+function drawFan(o, aim, r, deg, progress, flash, hit) {
+  const a = Math.atan2(aim.y, aim.x), half = (deg * Math.PI) / 360;
+  g.beginPath(); g.moveTo(o.x, o.y); g.arc(o.x, o.y, r, a - half, a + half); g.closePath();
+  g.fillStyle = flash ? (hit ? "rgba(255,60,60,0.6)" : "rgba(255,240,200,0.5)") : "rgba(255,120,90,0.18)"; g.fill();
+  if (!flash) { g.beginPath(); g.moveTo(o.x, o.y); g.arc(o.x, o.y, r * progress, a - half, a + half); g.closePath(); g.fillStyle = "rgba(255,90,60,0.45)"; g.fill(); }
+}
+
+function renderStatus() {
+  const rows = [
+    ["做法", Rules.VARIANTS[variant].name],
+    ["生命", s.hp + " / 100" + (s.hp === 0 ? "（已倒下）" : "")],
+    ["命中 / 傷害", s.tally.hit + " 次 / " + s.tally.damage],
+    ["側移躲開", s.tally.dodged + " 次"],
+    ["被立柱擋下", s.tally.blocked + " 次"],
+  ];
+  for (const c of s.casters) {
+    if (!active(c)) continue;
+    const phase = { idle: "待機", windup: c.move === "fan" ? "扇掃前搖" : (c.locked ? "直射前搖（已鎖定）" : "直射前搖（追瞄中）"), cooldown: "間隔" }[c.phase];
+    const sight = Rules.hasSight(c.pos, s.player, pillars) ? "看得到你" : "被立柱遮住";
+    rows.push([c.id, phase + (c.remaining > 0 ? " " + (c.remaining / 1000).toFixed(2) + "s" : "") + "｜" + sight]);
+  }
+  rows.push(["剛剛", '<span class="changed">' + (s.lastChange || "—") + "</span>"]);
+  rows.push(["紀錄", s.log.slice(1).join("<br>") || "—"]);
+  document.getElementById("status").innerHTML = rows.map(([k, v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>").join("");
+}
+canvas.focus();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
