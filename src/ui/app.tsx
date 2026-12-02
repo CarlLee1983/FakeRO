@@ -22,11 +22,10 @@ interface AppProps {
 }
 
 export function App({ session, touch, mountGame }: AppProps) {
-  const { map, character, saveFailed, loadProblem, unsavedPlay } = useSyncExternalStore(
-    session.subscribe,
-    session.getSnapshot,
-  );
+  const { map, character, saveFailed, loadProblem, unsavedPlay, rarePickups } =
+    useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [atEntrance, setAtEntrance] = useState(false);
+  const [pickupNotice, setPickupNotice] = useState<readonly string[]>([]);
   const canvasHost = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const [portrait, setPortrait] = useState(() => matchMedia(touchPortrait).matches);
@@ -60,6 +59,13 @@ export function App({ session, touch, mountGame }: AppProps) {
       syncPause.current();
     }
   }, [map]);
+
+  useEffect(() => {
+    setPickupNotice(rarePickups);
+    if (rarePickups.length === 0) return;
+    const timeout = setTimeout(() => setPickupNotice([]), 3000);
+    return () => clearTimeout(timeout);
+  }, [rarePickups]);
 
   const ground = map === "town" ? undefined : findHuntGround(map);
   const saveWarning = unsavedPlay
@@ -118,6 +124,11 @@ export function App({ session, touch, mountGame }: AppProps) {
             {!paused && <TouchControls input={touch} />}
           </>
         )}
+        <div role="status" class="hunt-pickup">
+          {map !== "town" && pickupNotice.length > 0 && (
+            <p>拾取稀有物品 {pickupNotice.join("、")}</p>
+          )}
+        </div>
         <div role="alert" class="save-alert">
           {saveWarning && <p>{saveWarning}</p>}
         </div>

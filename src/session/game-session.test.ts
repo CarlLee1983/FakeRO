@@ -18,6 +18,7 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
   expect(session.getSnapshot()).toEqual({
     map: "town",
     saveFailed: false,
+    rarePickups: [],
     unsavedPlay: false,
     loadProblem: null,
     character: {
@@ -157,13 +158,13 @@ test("掉落的素材要等拾取才入帳，同種素材累加並保留回城",
         kind: grassRat.id,
         position,
         reward: grassRat.reward,
-        drops: [ratTail.id],
+        drops: [{ category: "material", ...ratTail }],
       },
     ],
   });
   expect(session.getSnapshot().character.inventory.materials).toEqual({});
 
-  const pickup = { type: "pickup", material: ratTail.id, position } as const;
+  const pickup = { type: "pickup", item: { category: "material", ...ratTail }, position } as const;
   session.dispatch({ type: "hunt-events", events: [pickup] });
   session.dispatch({ type: "hunt-events", events: [pickup] });
   session.dispatch({ type: "return-to-town" });

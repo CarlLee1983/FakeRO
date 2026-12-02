@@ -69,7 +69,7 @@ async function startFromTown(page: Page, phone: boolean) {
 
   const meadowPreview = page.getByRole("region", { name: "風車草原" });
   await expect(meadowPreview.getByText("草鼠、刺蜂")).toBeVisible();
-  await expect(meadowPreview.getByText("鼠尾、蜂針")).toBeVisible();
+  await expect(meadowPreview.getByText("鼠尾、草鼠卡、蜂針、短刀")).toBeVisible();
   const depart = meadowPreview.getByRole("button", { name: "出發前往風車草原" });
   const returnButton = page.getByRole("button", { name: "返回城鎮" });
   const departFromTown = async () => {

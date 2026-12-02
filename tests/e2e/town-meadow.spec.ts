@@ -8,7 +8,7 @@ test("新角色出發後可在風車草原走動，並從入口回城", async ({
   await expect(page.getByRole("progressbar", { name: "Base 經驗" })).toHaveAttribute("max", "30");
   await expect(page.getByRole("progressbar", { name: "Job 經驗" })).toHaveAttribute("max", "20");
   await expect(page.getByText("草鼠、刺蜂")).toBeVisible();
-  await expect(page.getByText("鼠尾、蜂針")).toBeVisible();
+  await expect(page.getByText("鼠尾、草鼠卡、蜂針、短刀")).toBeVisible();
 
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   const canvas = page.locator("canvas");
