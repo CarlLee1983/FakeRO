@@ -23,7 +23,7 @@ async function openBackpack(page: Page) {
 
 test("手冊指令可從一般入口切換首次玩家測試存檔", async ({ page }) => {
   expect(commands).toHaveLength(3);
-  await page.goto("./");
+  await page.goto("./?e2e");
   await test.step("第一段載入全新角色", async () => {
     await loadStage(page, 1, 1);
     await expect(page.getByText("Job 等級 1", { exact: true })).toBeVisible();
