@@ -1,0 +1,8 @@
+{
+  "kind": "monster",
+  "height": 52,
+  "directions": {
+    "south": { "sheet": "tide-guard-sheet.png", "row": 0, "rows": 2, "cuts": { "10": 1795 } },
+    "north": { "sheet": "tide-guard-sheet.png", "row": 1, "rows": 2, "cuts": { "11": 1973 } }
+  }
+}

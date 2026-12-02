@@ -1,0 +1,18 @@
+{
+  "kind": "monster",
+  "height": 60,
+  "directions": {
+    "south": {
+      "sheet": "temple-priest-sheet.png",
+      "row": 0,
+      "rows": 2,
+      "cuts": { "8": 1459, "10": 1782, "11": 1968 }
+    },
+    "north": {
+      "sheet": "temple-priest-sheet.png",
+      "row": 1,
+      "rows": 2,
+      "cuts": { "7": 1248, "10": 1780, "11": 1960 }
+    }
+  }
+}
