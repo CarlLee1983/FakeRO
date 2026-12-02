@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { advanceHunt, createHunt, type HuntState } from "../domain/hunt";
 import {
   beeStinger,
   grassRatCard,
@@ -9,8 +10,9 @@ import {
   oreBeetleCard,
   ratTail,
   redPotion,
+  shortBlade,
 } from "../domain/items";
-import { grassRat, meadow } from "../domain/meadow";
+import { grassRat, meadow, thornBee } from "../domain/meadow";
 import type { CharacterSaveV2 } from "../domain/save-format";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
@@ -103,7 +105,7 @@ test.each(["return-to-town", "death", "hidden"] as const)(
         events: [
           { type: "player-death" },
           { type: "potion-used" },
-          { type: "pickup", material: ratTail.id, position: { x: 0, y: 0 } },
+          { type: "pickup", item: { category: "material", ...ratTail }, position: { x: 0, y: 0 } },
         ],
       });
     } else {
@@ -226,6 +228,115 @@ const savedProgress = {
   equipped: { weapon: 1, armor: null },
   nextEquipmentId: 3,
 } satisfies CharacterSaveV2;
+test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號，清除戰況和未拾物", () => {
+  vi.useFakeTimers();
+  const equipment = [
+    { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] },
+    { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] },
+  ];
+  const save = {
+    ...savedProgress,
+    inventory: { ...savedProgress.inventory, equipment },
+    equipped: { weapon: 2, armor: null },
+    nextEquipmentId: 4,
+  };
+  const storage = memoryStorage({ [primary]: JSON.stringify(save) });
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+  const random = { next: () => 0.5 };
+  const loot = { roll: () => 0 };
+  const beePosition = { x: 1300, y: 405 };
+  const ratPosition = { x: 1300, y: 475 };
+
+  function advance(session: GameSession, state: HuntState, x: number, y: number, attack = false) {
+    const result = advanceHunt(
+      state,
+      550,
+      {
+        character: session.getSnapshot().character,
+        positions: { player: { x, y }, monsters: { 0: ratPosition, 8: beePosition } },
+        intent: { basicAttack: attack, spinAttack: attack },
+      },
+      random,
+      loot,
+    );
+    session.dispatch({ type: "hunt-events", events: result.events });
+    return result.state;
+  }
+
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  const initial = createHunt(session.getSnapshot().character, meadow);
+  const beeDown = advance(session, initial, 1260, 405, true);
+  expect(beeDown.groundDrops.map(({ item }) => item.id)).toEqual(["bee-stinger", "short-blade"]);
+  expect(session.getSnapshot().character).toMatchObject({
+    money: 11,
+    baseExperience: 24,
+    jobExperience: 7,
+    nextEquipmentId: 4,
+    inventory: { equipment },
+  });
+
+  const outside = advance(session, beeDown, 1235, 405);
+  expect(outside.groundDrops).toHaveLength(2);
+  const picked = advance(session, outside, 1236, 405);
+  expect(picked.groundDrops).toEqual([]);
+  expect(session.getSnapshot().character.nextEquipmentId).toBe(5);
+  const oneShortBlade = { id: 4, kindId: shortBlade.id, refine: 0, sockets: [] };
+  expect(session.getSnapshot().character.inventory.equipment).toEqual([
+    ...equipment,
+    oneShortBlade,
+  ]);
+  const ratNear = advance(session, picked, 1260, 475, true);
+  const ratDown = advance(session, ratNear, 1260, 475, true);
+  expect(advance(session, ratDown, 1236, 475).groundDrops).toEqual([]);
+  expect(session.getSnapshot().character.inventory.cards).toEqual({ [grassRatCard.id]: 3 });
+
+  // Take another grass rat out with a ranged spin and leave its drops on the ground.
+  const state = createHunt(session.getSnapshot().character, meadow);
+  const unpicked = advanceHunt(
+    state,
+    0,
+    {
+      character: session.getSnapshot().character,
+      positions: { player: { x: 1230, y: 475 }, monsters: { 0: ratPosition } },
+      intent: { spinAttack: true },
+    },
+    random,
+    loot,
+  );
+  session.dispatch({ type: "hunt-events", events: unpicked.events });
+  expect(unpicked.state.groundDrops).toHaveLength(2);
+  session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }] });
+  expect(session.getSnapshot().map).toBe("town");
+
+  const reloaded = new GameSession(saves);
+  expect(reloaded.getSnapshot()).toMatchObject({
+    map: "town",
+    character: {
+      money: 13,
+      attack: 17,
+      equipped: { weapon: 2, armor: null },
+      nextEquipmentId: 5,
+      inventory: {
+        equipment: [...equipment, oneShortBlade],
+        materials: { [ratTail.id]: 3, [beeStinger.id]: 2 },
+        cards: { [grassRatCard.id]: 3 },
+      },
+    },
+  });
+  reloaded.dispatch({ type: "depart", groundId: meadow.id });
+  const fresh = createHunt(reloaded.getSnapshot().character, meadow);
+  expect(fresh.groundDrops).toEqual([]);
+  expect(fresh.monsters[8]?.health).toBe(thornBee.health);
+  const secondBee = advance(reloaded, fresh, 1260, 405, true);
+  advance(reloaded, secondBee, 1236, 405);
+  expect(reloaded.getSnapshot().character.inventory.equipment.at(-1)).toEqual({
+    ...oneShortBlade,
+    id: 5,
+  });
+  expect(reloaded.getSnapshot().character.nextEquipmentId).toBe(6);
+});
+
 const validBackup = JSON.stringify(savedProgress);
 const forgedInventory = (changes: Record<string, unknown>) =>
   JSON.stringify({ ...savedProgress, inventory: { ...savedProgress.inventory, ...changes } });

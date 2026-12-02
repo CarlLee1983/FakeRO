@@ -1,5 +1,5 @@
 import type { HuntGround } from "./hunting-ground";
-import { beeStinger, ratTail } from "./items";
+import { beeStinger, grassRatCard, ratTail, shortBlade } from "./items";
 
 export { beeStinger, ratTail } from "./items";
 
@@ -21,6 +21,10 @@ export type DropItem = {
   };
 }[DropCategory];
 
+export function isRareDrop(item: DropItem): boolean {
+  return item.category === "card" || item.category === "equipment";
+}
+
 interface DropTable {
   readonly id: Id<"drop-table">;
   readonly entries: readonly {
@@ -31,12 +35,18 @@ interface DropTable {
 
 const ratDrops = {
   id: "grass-rat-drops" as Id<"drop-table">,
-  entries: [{ item: { category: "material", ...ratTail }, chance: 0.5 }],
+  entries: [
+    { item: { category: "material", ...ratTail }, chance: 0.5 },
+    { item: { category: "card", ...grassRatCard }, chance: 0.02 },
+  ],
 } as const satisfies DropTable;
 
 const beeDrops = {
   id: "thorn-bee-drops" as Id<"drop-table">,
-  entries: [{ item: { category: "material", ...beeStinger }, chance: 0.4 }],
+  entries: [
+    { item: { category: "material", ...beeStinger }, chance: 0.4 },
+    { item: { category: "equipment", ...shortBlade }, chance: 0.08 },
+  ],
 } as const satisfies DropTable;
 
 interface MonsterBase {

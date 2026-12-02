@@ -66,7 +66,11 @@ test("預覽只列補生區配置的怪物，並合併各掉落表的同類同�
               ...grassRat.drops.entries,
               ...grassRat.drops.entries,
               {
-                item: { category: "card" as const, id: "rat-tail" as Id<"card">, name: "草鼠卡" },
+                item: {
+                  category: "card" as const,
+                  id: "rat-tail" as Id<"card">,
+                  name: "同 ID 的卡片",
+                },
                 chance: 0.01,
               },
             ],
@@ -79,13 +83,16 @@ test("預覽只列補生區配置的怪物，並合併各掉落表的同類同�
     name: "風車草原",
     recommendedLevel: 3,
     monsters: ["草鼠", "刺蜂"],
-    drops: ["鼠尾", "蜂針", "草鼠卡"],
+    drops: ["鼠尾", "草鼠卡", "蜂針", "短刀", "同 ID 的卡片"],
   });
   const ratOnly = {
     ...ground,
     spawnZones: [meadow.spawnZones[0], { ...meadow.spawnZones[4], count: 0 }],
   };
-  expect(previewHuntGround(ratOnly)).toMatchObject({ monsters: ["草鼠"], drops: ["鼠尾"] });
+  expect(previewHuntGround(ratOnly)).toMatchObject({
+    monsters: ["草鼠"],
+    drops: ["鼠尾", "草鼠卡"],
+  });
 });
 
 test("使用短衝的被動怪仍等到受擊後才開始前搖", () => {

@@ -3,7 +3,7 @@ import { damageFor } from "./damage";
 import { advanceDash, type Dash } from "./dash";
 import { type HuntGround, isInside } from "./hunting-ground";
 import { countPotion } from "./inventory";
-import type { Id, MonsterDefinition, Point } from "./meadow";
+import type { DropItem, Id, MonsterDefinition, Point } from "./meadow";
 import { advanceMelee, type Melee } from "./melee";
 import { advancePotion } from "./potion";
 import { advanceWander, canEngage, canWander, type Wander, wanderVelocity } from "./wander";
@@ -38,8 +38,12 @@ export interface Rng {
   next(): number;
 }
 
-interface GroundDrop {
-  readonly material: Id<"material">;
+export interface LootRng {
+  roll(monster: HuntMonster, item: DropItem): number;
+}
+
+export interface GroundDrop {
+  readonly item: DropItem;
   readonly position: Point;
 }
 
@@ -92,7 +96,7 @@ export interface HuntFrame {
 
 export type HuntEvent =
   | { readonly type: "respawn"; readonly target: number; readonly position: Point }
-  | { readonly type: "pickup"; readonly material: Id<"material">; readonly position: Point }
+  | ({ readonly type: "pickup" } & GroundDrop)
   | { readonly type: "player-hurt"; readonly damage: number }
   | { readonly type: "player-death" }
   | { readonly type: "potion-used" }
@@ -105,7 +109,7 @@ export type HuntEvent =
       readonly kind: Id<"monster">;
       readonly position: Point;
       readonly reward: MonsterDefinition["reward"];
-      readonly drops: readonly Id<"material">[];
+      readonly drops: readonly DropItem[];
     };
 
 export function createHunt(
@@ -235,6 +239,7 @@ export function advanceHunt(
   dtMs: number,
   frame: HuntFrame,
   rng: Rng,
+  lootRng: LootRng = { roll: () => rng.next() },
 ): { state: HuntState; events: readonly HuntEvent[]; movement: Point } {
   if (previous.health <= 0) {
     return { state: previous, events: [], movement: noMovement };
@@ -256,7 +261,7 @@ export function advanceHunt(
     advanceMonsterReturn(monster, frame.positions.monsters[monster.id], previous.ground),
   );
   const potion = advancePotion({ ...previous, monsters: monstersAfterLeash }, dtMs, frame);
-  const attacks = advancePlayerAttacks(potion.state, dtMs, attackFrame, rng);
+  const attacks = advancePlayerAttacks(potion.state, dtMs, attackFrame, lootRng);
   const melee = advanceMelee(attacks.state, dtMs, frame);
   const dash = advanceDash(melee.state, dtMs, frame);
   const wandering = advanceWander(dash.state, dtMs, frame, rng);
@@ -288,7 +293,7 @@ function advancePlayerAttacks(
   previous: HuntState,
   dtMs: number,
   { character, positions, intent }: HuntFrame,
-  rng: Rng,
+  lootRng: LootRng,
 ): { state: HuntState; events: readonly HuntEvent[] } {
   const movement = intent.movement;
   const lastMovement =
@@ -316,10 +321,10 @@ function advancePlayerAttacks(
     events.push({ type: "hit", target: monster.id, damage });
     if (health === 0) {
       const drops = monster.kind.drops.entries.flatMap(({ item, chance }) =>
-        item.category === "material" && rng.next() < chance ? [item.id] : [],
+        lootRng.roll(monster, item) < chance ? [item] : [],
       );
-      for (const material of drops) {
-        groundDrops.push({ material, position });
+      for (const item of drops) {
+        groundDrops.push({ item, position });
       }
       events.push({
         type: "kill",

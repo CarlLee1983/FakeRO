@@ -2,18 +2,19 @@ import {
   type Character,
   createCharacter,
   gainHuntReward,
-  gainMaterial,
+  gainLoot,
   useRedPotion,
 } from "../domain/character";
 import type { HuntEvent } from "../domain/hunt";
 import { findHuntGround } from "../domain/hunting-grounds";
-import type { Id } from "../domain/meadow";
+import { type Id, isRareDrop } from "../domain/meadow";
 import type { CharacterSave, SaveLoadResult } from "../storage/character-save";
 
 export interface SessionSnapshot {
   readonly map: "town" | Id<"hunting-ground">;
   readonly character: Character;
   readonly saveFailed: boolean;
+  readonly rarePickups: readonly string[];
   readonly unsavedPlay: boolean;
   readonly loadProblem: Exclude<SaveLoadResult, { status: "loaded" | "empty" }> | null;
 }
@@ -35,6 +36,7 @@ function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
     map: "town",
     character: loaded?.status === "loaded" ? loaded.character : createCharacter(),
     saveFailed: false,
+    rarePickups: [],
     unsavedPlay: false,
     loadProblem: loaded?.status === "recovery" || loaded?.status === "read-failed" ? loaded : null,
   };
@@ -127,6 +129,7 @@ export class GameSession {
 
     let { map, character, saveFailed } = this.state;
     let forceSave = false;
+    const pickedUp: string[] = [];
     switch (command.type) {
       case "depart":
         if (map === "town" && findHuntGround(command.groundId)) map = command.groundId;
@@ -144,7 +147,9 @@ export class GameSession {
             if (event.type === "kill") {
               character = gainHuntReward(character, event.reward);
             } else if (event.type === "pickup") {
-              character = gainMaterial(character, event.material);
+              const next = gainLoot(character, event.item);
+              if (next !== character && isRareDrop(event.item)) pickedUp.push(event.item.name);
+              character = next;
             } else if (event.type === "potion-used") {
               character = useRedPotion(character);
             } else if (event.type === "player-death") {
@@ -172,7 +177,8 @@ export class GameSession {
       character !== this.state.character ||
       saveFailed !== this.state.saveFailed
     ) {
-      this.publish({ ...this.state, map, character, saveFailed });
+      const rarePickups = map === "town" || pickedUp.length > 0 ? pickedUp : this.state.rarePickups;
+      this.publish({ ...this.state, map, character, saveFailed, rarePickups });
     }
   }
 }
