@@ -114,6 +114,42 @@ Return a 2172 by 724 wide canvas with ONE row of TWELVE sprites. Each invisible 
 Fill every unoccupied pixel with flat solid chroma-key magenta RGB(255,0,255), #FF00FF. No shadow on the background. No marks, grid lines, borders, text, labels or numerals. Keep the hair, cape, tunic, legs, blade and every part of each pose inside its own column.
 ```
 
+## [thorn-bee.png](raw/thorn-bee.png)
+
+Generated 2026-12-03.
+
+Selected the original for its teardrop wings and segmented thorn abdomen. The sheet provides all 24 poses at 2172×724. Both rows use cuts at x=918 and 1798 to keep the wide fifth pose and adjacent silhouettes intact. Built at 42 px.
+
+ImageGen saved `$CODEX_HOME/generated_images/01a237ce-39d5-7502-942f-3bd943a812da/exec-a653651b-b40e-4eb9-862f-541e780effac.png`.
+
+```text
+Use case: stylized-concept. Original pixel-art monster animation sprite sheet for a small fantasy action role-playing game, drawn from a slightly elevated three-quarter gameplay camera. A squat airborne thorn bee made of warm amber chitin with a dark pointed pinecone-shaped abdomen, two large pale teardrop veined wings, paired tiny curled antennae and thorn-like rear stinger. Front has two dark oval eyes flanking a pale wedge face; rear has one broad segmented thorn shield. Clean tightly clustered pixel-art contour outlines, six to nine colors, large readable shapes designed to reduce to a 32–64 pixel sprite. Movement wing pairs alternately raised, lowered, half-open and spread. At attack contact thrust the abdomen thorn forward and tuck wings with body fully extended. Keep the large petal wing silhouette recognizable in both rows. Compose a wide landscape EXACT 12 columns by 2 rows, one isolated complete pose per equal-width cell, precisely 24 poses total, every cell filled. Two full-width rows, perfectly aligned column centers and evenly spaced. Top row SOUTH toward viewer, clearly shows face and front. Bottom row NORTH away from viewer, clearly shows back with no face. Both rows show the same creature, same scale, body aligned to common anchor, same action stages left to right. Column 1 idle neutral, 2 poised idle with small movement, 3–6 four cyclic differentiated movement poses, 7 attack crouched windup, 8 attack stretched forward contact, 9 attack recoiling recovery, 10 death thrown sideways, 11 death falling on side, 12 death collapsed intact on ground. Death sprites remain visibly large and distinct. Keep all extremities within the cell and generous pure magenta gutters between poses. Flat pure opaque #FF00FF magenta background across the entire canvas. No grid lines, no boxes, no effects, no glow, no text, no ground, no shadows, no props, no existing game or character references. Fill all 24 cells with intact sprites; no cropping at edges.
+```
+
+## [mine-beetle.png](raw/mine-beetle.png)
+
+Generated 2026-12-03.
+
+Selected the original for its split stone shell, low stance and distinct upside-down collapse. Both rows use the complete 2172×724 sheet with equal-width cuts. Built at 38 px.
+
+ImageGen saved `$CODEX_HOME/generated_images/01a237ce-39d5-7502-942f-3bd943a812da/exec-8f562e1e-8fa2-4185-945a-0bf54f3f8034.png`.
+
+```text
+Use case: stylized-concept. Original pixel-art monster animation sprite sheet for a small fantasy action role-playing game, drawn from a slightly elevated three-quarter gameplay camera. A low broad mine beetle with three pairs of flat squat clawed legs, one short wedge-shaped shovel horn, two luminous ochre eyes and a bulky dark ochre umber rounded shell. Broad dorsal shell is shaped as a rough split stone shield with two pale shale streaks, forming a broad dome silhouette over tiny legs. Clean tightly clustered pixel-art contour outlines, six to nine colors, large readable shapes designed to reduce to a 32–64 pixel sprite. Cycle four clearly differentiated six-leg scuttling poses. At attack contact the shovel horn points out and the legs brace low. Back view emphasizes the split stony dome and hides eyes and face. Compose a wide landscape EXACT 12 columns by 2 rows, one isolated complete pose per equal-width cell, precisely 24 poses total, every cell filled. Two full-width rows, perfectly aligned column centers and evenly spaced. Top row SOUTH toward viewer, clearly shows face and front. Bottom row NORTH away from viewer, clearly shows back with no face. Both rows show the same creature, same scale, body aligned to common anchor, same action stages left to right. Column 1 idle neutral, 2 poised idle with small movement, 3–6 four cyclic differentiated movement poses, 7 attack crouched windup, 8 attack stretched forward contact, 9 attack recoiling recovery, 10 death thrown sideways, 11 death falling on side, 12 death collapsed intact on ground. Death sprites remain visibly large and distinct. Keep all extremities within the cell and generous pure magenta gutters between poses. Flat pure opaque #FF00FF magenta background across the entire canvas. No grid lines, no boxes, no effects, no glow, no text, no ground, no shadows, no props, no existing game or character references. Fill all 24 cells with intact sprites; no cropping at edges.
+```
+
+## [cave-bat.png](raw/cave-bat.png)
+
+Generated 2026-12-03.
+
+Selected the original for its scalloped wings and distinct high, wide and low flaps. Both rows use the complete 2172×724 sheet with cuts at x=188, 519, 741, 1434 and 1973 to preserve the wing tips. Built at 44 px.
+
+ImageGen saved `$CODEX_HOME/generated_images/01a237ce-39d5-7502-942f-3bd943a812da/exec-11e45649-27c1-47e3-ac8d-f4418495084a.png`.
+
+```text
+Use case: stylized-concept. Original pixel-art monster animation sprite sheet for a small fantasy action role-playing game, drawn from a slightly elevated three-quarter gameplay camera. A cave bat with huge triangular scalloped violet-brown wrist wings, upright pointed ears and a tiny soft rose gray body. The wing shape reads like a wide sloping W with deep scallops, a much broader span than the body. Front has a little pale diamond snout and two dark eyes. Back has a ridge between shoulder blades, textured back, no eyes or snout. Clean tightly clustered pixel-art contour outlines, six to nine colors, large readable shapes designed to reduce to a 32–64 pixel sprite. Cycle four clearly different flapping silhouettes: high folded wings, broad horizontal wings, low swoop, and partly folded raised wings. At attack contact expose a tiny wedge muzzle and dive with high wings. Keep wing tips intact inside each cell. Compose a wide landscape EXACT 12 columns by 2 rows, one isolated complete pose per equal-width cell, precisely 24 poses total, every cell filled. Two full-width rows, perfectly aligned column centers and evenly spaced. Top row SOUTH toward viewer, clearly shows face and front. Bottom row NORTH away from viewer, clearly shows back with no face. Both rows show the same creature, same scale, body aligned to common anchor, same action stages left to right. Column 1 idle neutral, 2 poised idle with small movement, 3–6 four cyclic differentiated movement poses, 7 attack crouched windup, 8 attack stretched forward contact, 9 attack recoiling recovery, 10 death thrown sideways, 11 death falling on side, 12 death collapsed intact on ground. Death sprites remain visibly large and distinct. Keep all extremities within the cell and generous pure magenta gutters between poses. Flat pure opaque #FF00FF magenta background across the entire canvas. No grid lines, no boxes, no effects, no glow, no text, no ground, no shadows, no props, no existing game or character references. Fill all 24 cells with intact sprites; no cropping at edges.
+```
+
 ## [hero-turnaround.png](raw/hero-turnaround.png)
 
 Generated 2026-12-03.
