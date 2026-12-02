@@ -37,13 +37,20 @@ export function TransactionDialog({
     if (result !== undefined) finish.current?.focus();
   }, [result]);
 
+  function close(event: Event) {
+    // Native close events arrive later. Clear this confirmation before the trigger can reopen it.
+    event.preventDefault();
+    dialog.current?.close();
+    onClose();
+  }
+
   return (
-    <dialog ref={dialog} class="transaction-dialog" aria-labelledby={titleId} onClose={onClose}>
+    <dialog ref={dialog} class="transaction-dialog" aria-labelledby={titleId} onCancel={close}>
       <h1 id={titleId}>{title}</h1>
       <div class="transaction-preview">{children}</div>
       <div role="status">{result}</div>
       {saveWarning && <p role="alert">{saveWarning}</p>}
-      <form class="transaction-actions" method="dialog">
+      <form class="transaction-actions" method="dialog" onSubmit={close}>
         {result === undefined ? (
           <>
             <button ref={cancel} type="submit">
