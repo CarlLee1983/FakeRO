@@ -251,10 +251,18 @@ async function playMineRoute(
   await checkWornBlade();
 }
 
-test("桌面點礦甲蟲鎖定並側移閃避，精煉穿戴礦刀 #3 後重整", async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.setViewportSize({ width: 1200, height: 800 });
-  await playMineRoute(page, (target) => keyActivate(page, target));
+test.describe("桌面滑鼠", () => {
+  test.use({
+    viewport: { width: 1200, height: 800 },
+    isMobile: false,
+    hasTouch: false,
+    deviceScaleFactor: 1,
+  });
+
+  test("點礦甲蟲鎖定並側移閃避，精煉穿戴礦刀 #3 後重整", async ({ page }) => {
+    test.setTimeout(90_000);
+    await playMineRoute(page, (target) => keyActivate(page, target));
+  });
 });
 
 test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得礦刀", async ({ page }) => {

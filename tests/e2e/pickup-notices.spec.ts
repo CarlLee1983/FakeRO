@@ -1,53 +1,29 @@
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { clickCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-
-const groundEastOfArrival = { x: 560, y: 270 };
-
-let fixtureBundle: Buffer | undefined;
+import { routeMinePickupFixture, spinForPickup, whileMovingEast } from "./mine-pickup-fixture";
 
 test.beforeEach(async ({ page }) => {
-  fixtureBundle ??= execFileSync(
-    "bun",
-    [
-      "build",
-      fileURLToPath(new URL("./fixtures/mine-pickup.tsx", import.meta.url)),
-      "--target=browser",
-    ],
-    { maxBuffer: 8 * 1024 * 1024 },
-  );
-  await page.route("**/pickup-fixture.js", (route) =>
-    route.fulfill({ contentType: "text/javascript", body: fixtureBundle }),
-  );
-  await page.route("**/pickup-fixture.html*", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: `<!doctype html><meta charset="utf-8">
-        <button id="step">一個物理步</button><button id="double-step">兩個物理步</button>
-        <div id="game-shell"></div><script type="module" src="./pickup-fixture.js"></script>`,
-    }),
-  );
+  await routeMinePickupFixture(page);
 });
 
 for (const full of [false, true]) {
   test(
     full ? "背包滿時同一畫面可看到兩個拾取失敗原因" : "同一畫面的兩個物理步都會顯示稀有拾取",
-    async ({ page }) => {
+    async ({ page, context, hasTouch }) => {
       await page.goto(`./pickup-fixture.html?e2e${full ? "&full" : ""}`);
       await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
       const step = page.getByRole("button", { name: "一個物理步" });
       const notices = page.locator(".hunt-pickup");
-      await page.keyboard.press("F1");
-      await step.click();
+      await spinForPickup(page, hasTouch);
+      await step.press("Enter");
       expect((await readHuntProbe(page)).drops.some(({ rare }) => rare)).toBe(true);
       await expect(notices).toBeEmpty();
 
-      await clickCanvas(page, groundEastOfArrival);
-      await step.click(); // The player starts moving on the following physics step.
-      await page.getByRole("button", { name: "兩個物理步" }).click();
+      await whileMovingEast(context, page, hasTouch, async () => {
+        await step.press("Enter"); // The player starts moving on the following physics step.
+        await page.getByRole("button", { name: "兩個物理步" }).press("Enter");
+      });
 
       if (full) {
         await expect(notices).toContainText("無法拾取 甲蟲卡（堆疊已滿）");
@@ -70,7 +46,7 @@ for (const full of [false, true]) {
   );
 }
 
-test("先拾取甲蟲卡再遇到裝備上限，提示各自到期且回城清空", async ({ page }) => {
+test("先拾取甲蟲卡再遇到裝備上限，提示各自到期且回城清空", async ({ page, context, hasTouch }) => {
   await pauseHuntClock(page);
 
   const notices = page.locator(".hunt-pickup");
@@ -82,22 +58,23 @@ test("先拾取甲蟲卡再遇到裝備上限，提示各自到期且回城清�
     await page.clock.runFor(500);
     await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
     const step = page.getByRole("button", { name: "一個物理步" });
-    await page.keyboard.press("F1");
-    await step.click();
+    await spinForPickup(page, hasTouch);
+    await step.press("Enter");
     await expect(notices).toBeEmpty();
 
-    await clickCanvas(page, groundEastOfArrival);
-    await step.click(); // Apply the movement input.
-    await step.click(); // Reach the card. The blade is still out of range.
-    await page.clock.runFor(100);
-    await expect(notices).toHaveText(cardNotice);
-    await page.clock.runFor(1000);
+    await whileMovingEast(context, page, hasTouch, async () => {
+      await step.press("Enter"); // Apply the movement input.
+      await step.press("Enter"); // Reach the card. The blade is still out of range.
+      await page.clock.runFor(100);
+      await expect(notices).toHaveText(cardNotice);
+      await page.clock.runFor(1000);
 
-    await step.click(); // Reach the blade on a separate render.
-    await page.clock.runFor(100);
-    await expect(notices.getByText(cardNotice, { exact: true })).toBeVisible({ timeout: 1000 });
-    await expect(notices.getByText(bladeNotice, { exact: true })).toBeVisible();
-    await expect(notices.locator("p")).toHaveCount(2);
+      await step.press("Enter"); // Reach the blade on a separate render.
+      await page.clock.runFor(100);
+      await expect(notices.getByText(cardNotice, { exact: true })).toBeVisible({ timeout: 1000 });
+      await expect(notices.getByText(bladeNotice, { exact: true })).toBeVisible();
+      await expect(notices.locator("p")).toHaveCount(2);
+    });
   }
 
   await collectInSeparateFrames();

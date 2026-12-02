@@ -147,6 +147,8 @@ async function earnLevelTwo(
 }
 
 test.describe("桌面", () => {
+  test.use({ isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
+
   test("點擊草鼠狩獵升到 Base 2，拾取後回城並保留進度", async ({ page }) => {
     test.setTimeout(120_000);
     const hunt = await startFromTown(page, false);

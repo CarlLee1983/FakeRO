@@ -73,6 +73,7 @@ render(
         parent: host,
         width: 960,
         height: 540,
+        scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
         physics: { default: "arcade" },
         input: { keyboard: false },
         loader: { maxRetries: 0, timeout: assetTimeoutMs },
@@ -110,6 +111,9 @@ render(
 
       return {
         setPaused() {},
+        setTouchMode(value) {
+          scene.setTouchMode(value);
+        },
         destroy() {
           removeProbe?.();
           game.destroy(true);

@@ -32,7 +32,7 @@ async function openTwoBladesSave(page: Page) {
   await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeVisible();
 }
 
-test("鍵盤開工作桌與背包，可辨認穿戴、同款裝備和堆疊", async ({ page }) => {
+test("鍵盤開工作桌與背包，可辨認穿戴、同款裝備和堆疊", async ({ page, hasTouch }) => {
   await openTwoBladesSave(page);
 
   await page.keyboard.press("Tab");
@@ -43,8 +43,13 @@ test("鍵盤開工作桌與背包，可辨認穿戴、同款裝備和堆疊", as
   const equipmentPanel = await workbench.getByRole("region", { name: "裝備清單" }).boundingBox();
   const selectedPanel = await workbench.getByRole("region", { name: "+2 礦刀 #2" }).boundingBox();
   if (!equipmentPanel || !selectedPanel) throw new Error("找不到工作桌區塊");
-  expect(equipmentPanel.x).toBeLessThan(selectedPanel.x);
-  expect(equipmentPanel.y).toBe(selectedPanel.y);
+  if (hasTouch) {
+    expect(equipmentPanel.x).toBe(selectedPanel.x);
+    expect(equipmentPanel.y).toBeLessThan(selectedPanel.y);
+  } else {
+    expect(equipmentPanel.x).toBeLessThan(selectedPanel.x);
+    expect(equipmentPanel.y).toBe(selectedPanel.y);
+  }
 
   await page.keyboard.press("Tab");
   await expect(workbench.getByRole("button", { name: "背包", exact: true })).toBeFocused();
