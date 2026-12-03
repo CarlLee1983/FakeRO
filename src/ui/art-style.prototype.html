@@ -1,0 +1,130 @@
+<!doctype html>
+<!-- PROTOTYPE（拋棄式，永不合併）：〈怪物與物品的美術風格與規格〉#183。
+     三種色盤與屬性提示方案，用 ?variant=A|B|C 切換，?size=24|32 切換圖示尺寸。
+     圖示是手點的 16×16 草稿，只用來比較色盤與呈現方式，不是成品。 -->
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>PROTOTYPE 美術風格 #183</title>
+<style>
+body{margin:0;background:#1a1218;color:#F5EEC7;font:14px/1.5 system-ui,"PingFang TC",sans-serif;image-rendering:pixelated}
+main{max-width:1100px;margin:0 auto;padding:16px 16px 96px}
+h1{font-size:18px;margin:4px 0}h2{font-size:15px;margin:20px 0 6px;color:#F4A989}
+.note{color:#CDAC8C;font-size:13px}
+.sw{display:flex;flex-wrap:wrap;gap:2px}.sw i{width:18px;height:18px;display:block;border:1px solid #0004}
+canvas{image-rendering:pixelated;display:block}
+.inv{display:grid;gap:6px;padding:12px;border-radius:6px}
+.slot{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;position:relative}
+.badge{position:absolute;right:-4px;top:-6px;font-size:11px;padding:0 3px;border-radius:3px}
+#bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#fff;color:#111;border-radius:999px;padding:6px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px #0008;font-weight:600;z-index:9}
+#bar button{border:0;background:#eee;border-radius:999px;width:32px;height:32px;font-size:16px;cursor:pointer}
+</style></head><body><main id="app"></main>
+<div id="bar"><button id="prev">←</button><span id="label"></span><button id="next">→</button><button id="sz"></button></div>
+<script type="module">
+const BASE = ["#000000","#000007","#220B20","#27002B","#350D2D","#501A2F","#480B36","#412A31","#642933","#53423D","#5B6047","#83363B","#8D4B43","#A65045","#AB5B4A","#8C6454","#B3604B","#C8674D","#E27E59","#72805B","#9E866A","#86A369","#B1AA7D","#E58F66","#CDAC8C","#F4A989","#BDC484","#D6D698","#EDCDA2","#E0D9A1","#E8DFA9","#F5EEC7"];
+// 每個 ramp 由暗到亮四階
+const WARM = {red:["#501A2F","#83363B","#A65045","#E27E59"],brown:["#412A31","#8C6454","#9E866A","#CDAC8C"],green:["#5B6047","#72805B","#86A369","#BDC484"],bone:["#9E866A","#CDAC8C","#EDCDA2","#F5EEC7"],
+  blue:["#53423D","#5B6047","#B1AA7D","#E0D9A1"],steel:["#53423D","#9E866A","#E0D9A1","#F5EEC7"],violet:["#27002B","#480B36","#642933","#8D4B43"],gold:["#8C6454","#C8674D","#E58F66","#F4A989"]};
+const COOL = {blue:["#1B2A4A","#2E4E7A","#4F86B0","#9CCBE0"],teal:["#183C3A","#2F6B5E","#5FA58C","#A8DCC0"],violet:["#2E1A4A","#5A3A8A","#8E6CC0","#CDB6EA"],ice:["#6E7A8A","#A9B6C4","#D9E4EC","#FFFFFF"]};
+const BANDS = {1:{name:"第一條帶（草原、麥田）",acc:["#3E5A2A","#6E9A3C","#B8D468","#F2E070","#7A4A1E","#C08040","#E8B060","#FFF0B0"]},
+  2:{name:"第二條帶（礦坑、濕地）",acc:["#183C3A","#2F6B5E","#5FA58C","#A8DCC0","#2A2238","#4A3E66","#7A6EA0","#C0B8E0"]},
+  3:{name:"第三條帶（神殿、峽谷）",acc:["#1B2A4A","#2E4E7A","#4F86B0","#9CCBE0","#7A1E10","#C04020","#F07030","#FFC060"]},
+  4:{name:"第四條帶（墓園、高原）",acc:["#2E1A4A","#5A3A8A","#8E6CC0","#CDB6EA","#3A4048","#6A7480","#A8B4C0","#F0F060"]},
+  5:{name:"第五條帶（雪嶺、遺跡）",acc:["#6E7A8A","#A9B6C4","#D9E4EC","#FFFFFF","#806020","#C0A040","#F0E080","#FFF8D8"]}};
+const ELEM = ["無","水","地","火","風","毒","聖","暗","念","不死"];
+const ICONS = {
+ "紅藥":{r:{1:"red",4:"bone"},m:["......oooo......","......o44o......",".......oo.......","......o44o......",".....o4224o.....","....o422224o....","...o42111124o...","...o21111112o...","...o21111112o...","...o21111112o...","....o211112o....",".....oooooo....."]},
+ "菇傘":{r:{1:"red",w:"bone"},m:[".....oooooo.....","...oo444444oo...","..o44w4444w44o..",".o4www44444444o.",".o44w444www444o.","o444444444w4444o","o333333333333333o","o222wwww2222ww22o",".oooooooooooooo."]},
+ "鹿角":{r:{1:"bone"},m:["o.....o.....o...","4o...o4o...o4o..",".4o.o4.4o.o4....","..o44...o44.....","...o4o.o4o......","....o4o4o.......",".....o44o.......",".....o44o.......","....o433o.......","....o322o.......","....oooo........"]},
+ "短刀":{r:{1:"steel",b:"brown"},m:["............oo..","...........o4o..","..........o43o..",".........o43o...","........o43o....",".......o43o.....","..oo..o43o......","..o3oo43o.......","...o3bbo........","...obbo.........","..obbo..........",".obbo...........",".ooo............"]},
+ "皮帽":{r:{1:"brown"},m:[".....oooooo.....","...oo433334oo...","..o4333333334o..",".o433333333334o.",".o333333333333o.",".o222222222222o.","oo22222222222222oo","o44444444444444444o","oooooooooooooooooo"]},
+ "蛙皮":{r:{1:"teal"},m:["..oooooooooo....",".o4433334444o...","o433333333334o..","o3332333233333o.","o3333333333332o.",".o22222222222o..","..o2222222222o..","...oooooooooo..."]},
+ "毒囊":{r:{1:"violet"},m:[".....oooo.......","....o44o........",".....oo.........","....o4444o......","...o433334o.....","..o43333334o....","..o33322333o....","..o3222222o.....","...o22222o......","....ooooo......."]},
+ "雪晶":{r:{1:"ice"},m:["......o.........",".....o4o........","..o..o4o..o.....","...o.o4o.o......","....o444o.......","oo4444444444oo..","....o444o.......","...o.o4o.o......","..o..o4o..o.....",".....o4o........","......o........."]},
+};
+const MONS = ["grass-rat","thorn-bee","cave-bat","mine-beetle","tide-guard","temple-priest","temple-gatekeeper"];
+const VARIANTS = {
+ A:{name:"凍結 32 色 · 屬性靠紋樣",palette:BASE,ramps:(k)=>WARM[k]??WARM.bone,frame:"bare",
+   desc:"沿用現行凍結的 32 暖色盤，冷色主題只能用灰綠、米色代替。屬性提示同一種暖色，靠填充紋樣區分（水是橫波、地是點、風是斜線、毒是交叉線……）。圖示直接畫在暗色格子上，不加框。"},
+ B:{name:"擴充 48 色 · 屬性靠顏色",palette:[...BASE,...Object.values(COOL).flat()],ramps:(k)=>COOL[k]??WARM[k]??WARM.bone,frame:"rarity",
+   desc:"32 色再加 16 個冷色（藍、青、紫、冰白各 4 階），全遊戲共用。屬性提示直接用顏色：水藍、毒紫、聖冰白、火紅。圖示放在有稀有度邊框的格子裡。"},
+ C:{name:"32 色 + 每帶 8 色點綴 · 顏色加徽章",palette:null,ramps:null,frame:"badge",
+   desc:"共用 32 色，每條帶另配 8 個點綴色，只能用在那條帶的怪物、地磚和掉落物上。屬性提示用帶內的點綴色，中央再標一個屬性字，例如火、水、念。圖示格子的角落有屬性徽章。"},
+};
+const qs = new URLSearchParams(location.search);
+let v = qs.get("variant") ?? "A", size = +(qs.get("size") ?? 32), band = +(qs.get("band") ?? 2);
+const nearest=(hex,pal)=>{const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const a=p(hex);let best=pal[0],bd=1e9;for(const c of pal){const b=p(c);const d=(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;if(d<bd){bd=d;best=c}}return best};
+function rampFor(k){ if(v!=="C") return VARIANTS[v].ramps(k);
+  const acc=BANDS[band].acc; const pal=[...BASE,...acc]; const want=COOL[k]??WARM[k]??WARM.bone; return want.map(c=>nearest(c,pal)); }
+function paletteNow(){ return v==="C"?[...BASE,...BANDS[band].acc]:VARIANTS[v].palette }
+function drawIcon(def){ const c=document.createElement("canvas"); c.width=c.height=size; const g=c.getContext("2d");
+  const s=size/18, ox=(size-18*s)/2+s, oy=(size-def.m.length*s)/2;
+  const main=rampFor(def.r[1]); const extra=k=>def.r[k]?rampFor(def.r[k]):null;
+  def.m.forEach((row,y)=>[...row].forEach((ch,x)=>{ let col=null;
+    if(ch==="o") col="#220B20"; else if("1234".includes(ch)) col=main[+ch-1];
+    else if(ch==="w") col=(extra("w")??main)[3]; else if(ch==="b") col=(extra("b")??main)[1];
+    if(col){g.fillStyle=col; g.fillRect(Math.floor(x*s+ox-s),Math.floor(y*s+oy),Math.ceil(s),Math.ceil(s))}}));
+  return c; }
+const ELEM_RAMP={無:"bone",水:"blue",地:"brown",火:"red",風:"green",毒:"violet",聖:"ice",暗:"violet",念:"teal",不死:"steel"};
+function elemColor(e){ if(v==="A") return "#E27E59"; const r=rampFor(ELEM_RAMP[e]); return e==="暗"?r[1]:r[2]; }
+function pattern(g,e,x,y,w,h){ g.save(); g.beginPath(); g.rect(x,y,w,h); g.clip(); g.strokeStyle="#F5EEC7"; g.lineWidth=1.5;
+  const step=6; for(let i=-h;i<w+h;i+=step){ g.beginPath();
+   if(e==="水"){g.moveTo(x,y+i);for(let k=0;k<=w;k+=4)g.lineTo(x+k,y+i+Math.sin(k/4)*2)}
+   else if(e==="風"){g.moveTo(x+i,y);g.lineTo(x+i+h,y+h)}
+   else if(e==="毒"){g.moveTo(x+i,y);g.lineTo(x+i+h,y+h);g.moveTo(x+i+h,y);g.lineTo(x+i,y+h)}
+   else if(e==="地"){for(let k=0;k<h;k+=step)g.rect(x+i,y+k,1.5,1.5)}
+   else if(e==="念"){g.setLineDash([3,3]);g.moveTo(x,y+i);g.lineTo(x+w,y+i)}
+   else if(e==="不死"&&i%12===0){for(let k=0;k<h;k+=12)g.rect(x+i,y+k,6,6)}
+   g.stroke(); } g.restore(); }
+async function img(src){const i=new Image(); i.src=src; await i.decode(); return i}
+async function render(){
+  const V=VARIANTS[v]; const pal=paletteNow();
+  const app=document.getElementById("app");
+  app.innerHTML=`<h1>PROTOTYPE · 怪物與物品的美術風格 — 方案 ${v}：${V.name}</h1>
+  <p class="note">${V.desc}</p>
+  ${v==="C"?`<p>點綴色對應的等級帶：${[1,2,3,4,5].map(b=>`<a href="?variant=C&size=${size}&band=${b}" style="color:${b===band?'#F4A989':'#CDAC8C'}">${BANDS[b].name}</a>`).join(" · ")}</p>`:""}
+  <h2>色盤（${pal.length} 色）</h2><div class="sw">${pal.map(c=>`<i title="${c}" style="background:${c}"></i>`).join("")}</div>
+  <h2>物品圖示 ${size}×${size}，背包格子實寸，右邊是放大 3 倍</h2><div id="inv"></div>
+  <h2>獵場上的比例：現有怪物（實寸）與掉落物圖示</h2><canvas id="field" width="1060" height="200"></canvas>
+  <h2>前搖提示的五種形狀 × 十種屬性（ADR 0006；${v==="A"?"紋樣區分":v==="B"?"顏色區分":"點綴色加屬性字"}）</h2><canvas id="tele" width="1060" height="560"></canvas>`;
+  // inventory
+  const inv=document.getElementById("inv"); const grid=document.createElement("div"); grid.className="inv";
+  grid.style.gridTemplateColumns=`repeat(${Object.keys(ICONS).length},${size+28}px) auto`; grid.style.background="#350D2D";
+  const big=document.createElement("div"); big.style.display="flex"; big.style.gap="8px"; big.style.flexWrap="wrap";
+  for(const [name,def] of Object.entries(ICONS)){ const s=document.createElement("div"); s.className="slot";
+    const box=document.createElement("div"); box.style.cssText=`width:${size+8}px;height:${size+8}px;display:grid;place-items:center;background:${V.frame==="bare"?"#27002B":"#412A31"};${V.frame==="rarity"?"outline:2px solid #4F86B0;outline-offset:-2px;":""}${V.frame==="badge"?"border-radius:6px;":""}`;
+    box.appendChild(drawIcon(def)); s.appendChild(box);
+    if(V.frame==="badge"){const e={紅藥:"無",菇傘:"地",鹿角:"無",短刀:"無",皮帽:"無",蛙皮:"水",毒囊:"毒",雪晶:"水"}[name]; const b=document.createElement("span"); b.className="badge"; b.textContent=e; b.style.background=elemColor(e); b.style.color="#220B20"; s.appendChild(b)}
+    const t=document.createElement("span"); t.textContent=name; s.appendChild(t); grid.appendChild(s);
+    const z=drawIcon(def); z.style.width=z.style.height=(size*3)+"px"; big.appendChild(z); }
+  inv.appendChild(grid); inv.appendChild(big);
+  // field
+  const f=document.getElementById("field").getContext("2d"); f.imageSmoothingEnabled=false;
+  const tile=await img("/FakeRO/assets/art/terrain/windmill-meadow/tile-0.png"); f.fillStyle=f.createPattern(tile,"repeat"); f.fillRect(0,0,1060,200);
+  let x=20; for(const id of MONS){ const [meta,png]=await Promise.all([fetch(`/FakeRO/assets/art/atlases/${id}.json`).then(r=>r.json()),img(`/FakeRO/assets/art/atlases/${id}.png`)]);
+    const fr=meta.frames["south/idle/0"].frame; f.drawImage(png,fr.x,fr.y,fr.w,fr.h,x,170-fr.h,fr.w,fr.h); x+=fr.w+18; }
+  for(const def of Object.values(ICONS)){ f.drawImage(drawIcon({...def}),x,150,Math.min(size,24),Math.min(size,24)); x+=34; }
+  f.fillStyle="#F5EEC7"; f.font="12px sans-serif"; f.fillText("← 掉落物在地上以 24 px 以內顯示",x-260,195);
+  // telegraphs
+  const g=document.getElementById("tele").getContext("2d"); g.fillStyle=f.createPattern(tile,"repeat"); g.fillStyle=g.createPattern(tile,"repeat"); g.fillRect(0,0,1060,560);
+  const shapes=["直線（直射、直衝）","扇形（扇掃）","地面圓（落點）","自身外圈（環爆）","目標點（瞬移）"];
+  shapes.forEach((s,i)=>{g.fillStyle="#F5EEC7";g.font="13px sans-serif";g.fillText(s,8,40+i*108)});
+  ELEM.forEach((e,j)=>{ g.fillStyle="#F5EEC7"; g.fillText(e,150+j*90+30,16);
+    shapes.forEach((_,i)=>{ const cx=150+j*90+38, cy=60+i*108; const col=elemColor(e);
+      g.save(); g.globalAlpha=v==="A"?0.55:0.45; g.fillStyle=col; g.strokeStyle=col; g.lineWidth=2;
+      let bx; if(i===0){g.fillRect(cx-36,cy-6,72,12); bx=[cx-36,cy-6,72,12]}
+      else if(i===1){g.beginPath();g.moveTo(cx-30,cy+24);g.arc(cx-30,cy+24,62,-Math.PI/2.2,-Math.PI/12);g.closePath();g.fill(); bx=[cx-30,cy-38,62,62]}
+      else if(i===2){g.beginPath();g.arc(cx,cy,28,0,7);g.fill(); bx=[cx-28,cy-28,56,56]}
+      else if(i===3){g.beginPath();g.arc(cx,cy,32,0,7);g.arc(cx,cy,18,0,7,true);g.fill(); bx=[cx-32,cy-32,64,64]}
+      else {g.beginPath();g.moveTo(cx-12,cy-12);g.lineTo(cx+12,cy+12);g.moveTo(cx+12,cy-12);g.lineTo(cx-12,cy+12);g.lineWidth=5;g.stroke(); bx=[cx-12,cy-12,24,24]}
+      g.globalAlpha=1; if(v==="A"&&i<4) pattern(g,e,...bx);
+      if(v==="C"){g.fillStyle="#220B20";g.font="bold 14px sans-serif";g.fillText(e.slice(0,1),cx-7,cy+5)}
+      g.restore(); }); });
+  document.getElementById("label").textContent=`${v}（${V.name}）`;
+  document.getElementById("sz").textContent=`${size}px`;
+}
+const keys=Object.keys(VARIANTS);
+const go=(nv,ns=size)=>{const p=new URLSearchParams(location.search);p.set("variant",nv);p.set("size",ns);history.replaceState(null,"","?"+p);v=nv;size=ns;render()};
+document.getElementById("prev").onclick=()=>go(keys[(keys.indexOf(v)+2)%3]);
+document.getElementById("next").onclick=()=>go(keys[(keys.indexOf(v)+1)%3]);
+document.getElementById("sz").onclick=()=>go(v,size===32?24:32);
+addEventListener("keydown",e=>{if(e.target.closest?.("input,textarea,[contenteditable]"))return; if(e.key==="ArrowLeft")document.getElementById("prev").click(); if(e.key==="ArrowRight")document.getElementById("next").click()});
+render();
+</script></body></html>
