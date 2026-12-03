@@ -10,16 +10,17 @@ import {
 } from "../../../src/domain/items";
 import { grassRat } from "../../../src/domain/meadow";
 import { mineBeetle } from "../../../src/domain/mine";
-import type { CharacterSaveV2 } from "../../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../../src/domain/save-format";
 import { GameSession } from "../../../src/session/game-session";
 import { createCharacterSave } from "../../../src/storage/character-save";
 
 const save = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   baseLevel: 5,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
+  stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 30,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -32,7 +33,7 @@ const save = {
       { id: 2, kindId: leatherArmor.id, refine: 0, sockets: [null] },
     ],
   },
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 
 const fixedDrops = new Map<string, Set<string>>([
   [grassRat.id, new Set([grassRatCard.id])],

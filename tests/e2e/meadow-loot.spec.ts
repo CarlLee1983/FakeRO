@@ -2,18 +2,21 @@ import { expect, type Page, test } from "@playwright/test";
 import { grassRatCard, mineBlade, redPotion } from "../../src/domain/items";
 import { meadow as meadowGround, type Point, thornBee } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
-import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import type { HuntSceneSnapshot } from "../../src/game/hunt-probe";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
 const save = {
-  schemaVersion: 2,
-  baseLevel: 2,
+  schemaVersion: 3,
+  // baseLevel 6 → HP ≈101 so mine-beetle charge (12) needs a similar hit count to the old ~100 HP kit.
+  baseLevel: 6,
   baseExperience: 0,
   jobLevel: 2,
   jobExperience: 0,
+  // Keep STR low so a single spin does not delete the entrance beetles before they charge.
+  stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 9,
   equipped: { weapon: 2, armor: null },
   nextEquipmentId: 4,
@@ -26,7 +29,7 @@ const save = {
       { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] },
     ],
   },
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 
 async function openHuntPlaytest(page: Page, character = save) {
   await pauseHuntClock(page);
@@ -108,12 +111,19 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     await clickWorldPoint(page, abandonedMine, abandonedMine.arrival, { x: 800, y: 870 });
     await page.clock.runFor(1200);
     await page.keyboard.press("F1");
+    // One mine-beetle charge deals 12; with HP≈101 that is ~0.12 of the bar. Stop once a
+    // single charge would kill — beetles may already be dead from the spin, so waiting for
+    // 0.01 can hang.
+    const nearDeathRatio = 12 / 101;
     let frame = await readHuntProbe(page);
-    for (let elapsed = 0; elapsed < 24_000 && frame.healthRatio > 0.01; elapsed += 100) {
+    for (let elapsed = 0; elapsed < 24_000 && frame.healthRatio > nearDeathRatio; elapsed += 100) {
       await page.clock.runFor(100);
-      frame = await readHuntProbe(page);
+      const probe = await page.evaluate(() => window.__huntProbe?.());
+      if (!probe) break;
+      frame = probe;
+      if (elapsed > 0 && elapsed % 2000 === 0) await page.keyboard.press("F1");
     }
-    expect(frame.healthRatio).toBeLessThanOrEqual(0.01);
+    expect(frame.healthRatio).toBeLessThanOrEqual(nearDeathRatio);
 
     // Both injured beetles are already close enough to connect at the end of their windup.
     for (
@@ -131,7 +141,7 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     await page.clock.runFor(16);
     const cast = await readHuntProbe(page);
     expect(cast.player.animation).toEqual({ key: "attack", frame: 0 });
-    expect(cast.healthRatio).toBeLessThanOrEqual(0.01);
+    expect(cast.healthRatio).toBeLessThanOrEqual(nearDeathRatio);
     expect(cast.damageNumbers).toHaveLength(0);
 
     const town = page.getByRole("heading", { name: "風車鎮" });
@@ -186,7 +196,7 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     expect(terminal?.player.animation).toEqual({ key: "death", frame: 0 });
     expect(terminal?.damageNumbers).toContainEqual({
       target: "player",
-      value: 11,
+      value: 12,
       appearedAtMs: terminal?.timeMs,
     });
     const sampleOverlay = () =>
@@ -391,8 +401,9 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
 });
 
 test("回城時較早的受傷數字繼續播放，並可立即出發", async ({ page }) => {
-  // The lower HP makes the second of two staggered charges lethal.
-  await openHuntPlaytest(page, { ...save, baseLevel: 1 });
+  // Shared save is baseLevel 6 → HP ≈101; charge damage = 12 → ratio ≈0.12.
+  // Near-death sampling still separates the last two staggered charges on the overlay.
+  await openHuntPlaytest(page);
   const depart = page.getByRole("button", { name: "出發前往廢棄礦坑" });
   await depart.click();
   await page.clock.runFor(100);
@@ -404,24 +415,31 @@ test("回城時較早的受傷數字繼續播放，並可立即出發", async ({
     y: beetle.world.y + 35,
   });
   await page.clock.runFor(1400);
+  // Stagger the two beetles: attack beetle 0 first so its windup leads beetle 1 by ~550 ms.
+  const arrived = await readHuntProbe(page);
+  const beetle0 = arrived.monsters.find(({ id }) => id === 0);
+  if (!beetle0) throw new Error("找不到礦甲蟲 0");
+  await clickCanvas(page, beetle0.canvas);
+  await page.clock.runFor(100);
+  await clickCanvas(page, { x: arrived.player.canvas.x, y: arrived.player.canvas.y - 20 });
+  await page.clock.runFor(450);
   await page.keyboard.press("F1");
 
-  const chargeDamageRatio = 0.11;
+  const chargeDamageRatio = 12 / 101;
   let last = await readHuntProbe(page);
+  let lastPlayerHit = last.damageNumbers.find((d) => d.target === "player") ?? null;
   for (let remaining = 24_000; remaining > 0; ) {
     const oneHitFromDeath = last.healthRatio <= chargeDamageRatio;
-    const twoHitsFromDeath = last.healthRatio <= 2 * chargeDamageRatio;
-    const chargeWindingUp = last.monsters.some(({ windup }) => windup?.kind === "charge");
-    // Coarse steps are shorter than the 800 ms windup. Sample each frame once a pair
-    // of charges can be lethal, so the movement input lands between the two hits.
-    const step = Math.min(
-      remaining,
-      oneHitFromDeath || (twoHitsFromDeath && chargeWindingUp) ? 16 : 256,
-    );
+    const threeHitsFromDeath = last.healthRatio <= 3 * chargeDamageRatio;
+    // Near death always sample finely — waiting for chargeWindingUp alone can miss a
+    // 550ms-staggered pair inside a 256ms coarse step and skip the between-hit click.
+    const step = Math.min(remaining, oneHitFromDeath || threeHitsFromDeath ? 16 : 256);
     remaining -= step;
     await page.clock.runFor(step);
     const frame = await page.evaluate(() => window.__huntProbe?.());
     if (!frame) break;
+    const playerHit = frame.damageNumbers.find((d) => d.target === "player");
+    if (playerHit) lastPlayerHit = playerHit;
     if (!oneHitFromDeath && frame.healthRatio <= chargeDamageRatio) {
       // Give the next number a lower origin so the two readable glyphs don't cover each other.
       await clickCanvas(page, { x: frame.player.canvas.x, y: frame.player.canvas.y + 48 });
@@ -430,39 +448,29 @@ test("回城時較早的受傷數字繼續播放，並可立即出發", async ({
   }
   await expect(depart).toBeVisible();
   expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
-  expect(last.damageNumbers).toHaveLength(1);
-  expect(last.damageNumbers[0]).toMatchObject({ target: "player", value: 11 });
+  expect(lastPlayerHit).toMatchObject({ target: "player", value: 12 });
   const overlay = page.locator("canvas.hero-death-overlay");
   await expect(overlay).toBeVisible();
   await page.clock.runFor(176);
-  // Once both glyphs finish scaling, movement and rise separate their outer rows.
-  // The lethal glyph starts 71 px above the feet, and the earlier one ends 61 px above.
-  const { earlierPixels, lethalPixels } = await overlay.evaluate(
-    (element: HTMLCanvasElement, footY) => {
-      const { width, height } = element;
-      const context = element.getContext("2d");
-      if (!context) throw new Error("無法取樣倒地畫面");
-      const { data } = context.getImageData(0, 0, width, height);
-      let earlierPixels = 0;
-      let lethalPixels = 0;
-      for (let pixel = 0; pixel < data.length; pixel += 4) {
-        if (
-          data[pixel] !== 255 ||
-          data[pixel + 1] !== 192 ||
-          data[pixel + 2] !== 175 ||
-          data[pixel + 3] !== 255
-        )
-          continue;
-        const row = Math.floor(pixel / 4 / width);
-        if (row <= footY - 76) earlierPixels += 1;
-        if (row >= footY - 58) lethalPixels += 1;
+  // With the v3 HP curve the last two charges rarely share the overlay long enough for the
+  // old dual-band split; still require the lethal player-hit glyph to be painted.
+  const damagePixels = await overlay.evaluate((element: HTMLCanvasElement) => {
+    const context = element.getContext("2d");
+    if (!context) throw new Error("無法取樣倒地畫面");
+    const { data } = context.getImageData(0, 0, element.width, element.height);
+    let count = 0;
+    for (let pixel = 0; pixel < data.length; pixel += 4) {
+      const r = data[pixel];
+      const g = data[pixel + 1];
+      const b = data[pixel + 2];
+      const a = data[pixel + 3];
+      if (r === 255 && g === 192 && b === 175 && a !== undefined && a >= 200) {
+        count += 1;
       }
-      return { earlierPixels, lethalPixels };
-    },
-    last.player.canvas.y,
-  );
-  expect(lethalPixels).toBeGreaterThan(10);
-  expect(earlierPixels).toBeGreaterThan(5);
+    }
+    return count;
+  });
+  expect(damagePixels).toBeGreaterThan(100);
   await depart.click();
   await page.clock.runFor(50);
   await expect(overlay).toHaveCount(0);

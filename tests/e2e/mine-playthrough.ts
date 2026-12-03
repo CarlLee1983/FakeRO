@@ -4,17 +4,18 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { grassRatCard, mineBlade, oldBlade, ore, redPotion } from "../../src/domain/items";
 import type { Point } from "../../src/domain/meadow";
 import { mineBeetle } from "../../src/domain/mine";
-import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import { clickCanvas } from "./hunt-canvas";
 import { type Move, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
 export const initialMineSave = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   baseLevel: 3,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
+  stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 25,
   equipped: { weapon: 1, armor: null },
   nextEquipmentId: 3,
@@ -27,7 +28,7 @@ export const initialMineSave = {
       { id: 2, kindId: mineBlade.id, refine: 0, sockets: [null] },
     ],
   },
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 
 let fixtureBundle: Buffer | undefined;
 
@@ -38,7 +39,7 @@ export async function openMineFixture(
     save = initialMineSave,
   }: {
     refineRolls?: readonly number[];
-    save?: CharacterSaveV2;
+    save?: CharacterSaveV3;
   } = {},
 ) {
   fixtureBundle ??= execFileSync(

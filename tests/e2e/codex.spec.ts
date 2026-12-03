@@ -63,11 +63,12 @@ test.describe("手機橫向", () => {
       localStorage.setItem(
         "fakero:save",
         JSON.stringify({
-          schemaVersion: 2,
+          schemaVersion: 3,
           baseLevel: 1,
           baseExperience: 0,
           jobLevel: 1,
           jobExperience: 0,
+          stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
           money: 0,
           inventory: {
             materials: {},

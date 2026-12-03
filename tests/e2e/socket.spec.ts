@@ -8,14 +8,15 @@ import {
   tideBlade,
   tidePriestCard,
 } from "../../src/domain/items";
-import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../src/domain/save-format";
 
 const socketSave = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   baseLevel: 1,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
+  stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 12,
   inventory: {
     materials: {},
@@ -29,9 +30,9 @@ const socketSave = {
   },
   equipped: { weapon: 2, armor: null },
   nextEquipmentId: 4,
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 
-async function openSocketSave(page: Page, save: CharacterSaveV2 = socketSave) {
+async function openSocketSave(page: Page, save: CharacterSaveV3 = socketSave) {
   await page.addInitScript((stored) => {
     if (!localStorage.getItem("fakero:save")) localStorage.setItem("fakero:save", stored);
   }, JSON.stringify(save));

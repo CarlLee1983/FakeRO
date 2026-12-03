@@ -78,7 +78,7 @@ test.describe("桌面打擊回饋", () => {
     expect(contact.timeMs - settled.timeMs).toBeLessThan(127);
     expect(contact.player.animation).toEqual({ key: "attack", frame: 1 });
     expect(actor(contact)?.flashing).toBe(true);
-    expect(numbers(contact)).toEqual([{ target: rat.id, value: 10, appearedAtMs: contact.timeMs }]);
+    expect(numbers(contact)).toEqual([{ target: rat.id, value: 5, appearedAtMs: contact.timeMs }]);
 
     const restored = await nextFrameWhile(page, (frame) => actor(frame)?.flashing === true);
     expect(restored.timeMs - contact.timeMs).toBeGreaterThanOrEqual(120);
@@ -213,7 +213,7 @@ for (const { name, viewport, hasTouch, renderer } of [
       expect(first.timeMs - basic.timeMs).toBeLessThan(127);
       expect(first.player.animation).toEqual({ key: "attack", frame: 1 });
       expect(first.damageNumbers).toEqual([
-        { target: sturdy.id, value: 10, appearedAtMs: first.timeMs },
+        { target: sturdy.id, value: 5, appearedAtMs: first.timeMs },
       ]);
       expect(flashed(first, sturdy.id)).toBe(true);
       expect(flashed(first, fragile.id)).toBe(false);
@@ -225,9 +225,9 @@ for (const { name, viewport, hasTouch, renderer } of [
       expect(combined.timeMs - spin.timeMs).toBeLessThan(127);
       expect(combined.player.animation).toEqual({ key: "attack", frame: 1 });
       expect(combined.damageNumbers).toEqual([
-        { target: sturdy.id, value: 10, appearedAtMs: first.timeMs },
-        { target: sturdy.id, value: 14, appearedAtMs: combined.timeMs },
-        { target: fragile.id, value: 14, appearedAtMs: combined.timeMs },
+        { target: sturdy.id, value: 5, appearedAtMs: first.timeMs },
+        { target: sturdy.id, value: 7, appearedAtMs: combined.timeMs },
+        { target: fragile.id, value: 7, appearedAtMs: combined.timeMs },
       ]);
       expect(flashed(combined, sturdy.id)).toBe(true);
       expect(flashed(combined, fragile.id)).toBe(true);
@@ -260,7 +260,7 @@ for (const { name, viewport, hasTouch, renderer } of [
       const hurt = await nextFrameWhile(page, (frame) => frame.healthRatio === 1);
       expect(hurt.damageNumbers).toContainEqual({
         target: "player",
-        value: 3,
+        value: 4,
         appearedAtMs: hurt.timeMs,
       });
       expect(hurt.player.flashing).toBe(false);
@@ -297,9 +297,9 @@ for (const { name, viewport, hasTouch, renderer } of [
       expect(contact.timeMs - settled.timeMs).toBeGreaterThanOrEqual(110);
       expect(contact.timeMs - settled.timeMs).toBeLessThan(127);
       expect(contact.damageNumbers).toEqual([
-        { target: 0, value: 10, appearedAtMs: contact.timeMs },
-        { target: 0, value: 14, appearedAtMs: contact.timeMs },
-        { target: 1, value: 14, appearedAtMs: contact.timeMs },
+        { target: 0, value: 5, appearedAtMs: contact.timeMs },
+        { target: 0, value: 7, appearedAtMs: contact.timeMs },
+        { target: 1, value: 7, appearedAtMs: contact.timeMs },
       ]);
       expect(contact.monsters.every(({ flashing }) => flashing)).toBe(true);
     });

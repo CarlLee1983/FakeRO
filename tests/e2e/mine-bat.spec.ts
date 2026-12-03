@@ -2,17 +2,18 @@ import { expect, test } from "@playwright/test";
 import { oldBlade, redPotion } from "../../src/domain/items";
 import type { Point } from "../../src/domain/meadow";
 import { abandonedMine, caveBat } from "../../src/domain/mine";
-import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
 const save = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   baseLevel: 3,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
+  stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 0,
   equipped: { weapon: 1, armor: null },
   nextEquipmentId: 2,
@@ -22,7 +23,7 @@ const save = {
     cards: {},
     equipment: [{ id: 1, kindId: oldBlade.id, refine: 0, sockets: [] }],
   },
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 
 for (const route of [
   { name: "左", direction: -1 },
@@ -101,6 +102,6 @@ for (const route of [
     const candidate = armor.getByRole("region", { name: "換穿後" });
     await expect(candidate.getByText("空洞")).toBeVisible();
     await expect(candidate.getByText("+3", { exact: true })).toBeVisible();
-    await expect(armor.getByText("2 → 5")).toBeVisible();
+    await expect(armor.getByText("1 → 4")).toBeVisible();
   });
 }

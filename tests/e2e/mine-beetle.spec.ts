@@ -59,7 +59,7 @@ test.describe("礦甲蟲的物理接觸", () => {
 
   test("同一場景的礦甲蟲衝鋒先碰角色則扣血停下，有柱則停在柱前且保護角色", async ({ page }) => {
     for (const example of [
-      { suffix: "", healthRatio: 0.89, x: 555, y: 592.142857 },
+      { suffix: "", healthRatio: 0.76, x: 555, y: 592.142857 },
       { suffix: "&pillar", healthRatio: 1, x: 541.666667, y: 595 },
     ]) {
       await page.goto(`./mine-fixture.html?e2e${example.suffix}`);
@@ -84,7 +84,7 @@ test.describe("礦甲蟲的物理接觸", () => {
   test("相同 60 Hz 物理步中，角色只有在同時相交時才被衝鋒命中", async ({ page }) => {
     for (const example of [
       { crossing: "miss", healthRatio: 1, x: 806.666667 },
-      { crossing: "hit", healthRatio: 0.89, x: 803.636364 },
+      { crossing: "hit", healthRatio: 0.76, x: 803.636364 },
     ]) {
       await page.goto(`./mine-fixture.html?e2e&crossing=${example.crossing}`);
       await expect(async () => {
@@ -102,7 +102,7 @@ test.describe("礦甲蟲的物理接觸", () => {
   test("貼著礦柱滑行時，以碰柱前後的實際路徑判定是否接觸衝鋒", async ({ page }) => {
     for (const example of [
       { crossing: "slide-miss", healthRatio: 1, x: 786.666667 },
-      { crossing: "slide-hit", healthRatio: 0.89, x: 782.879959 },
+      { crossing: "slide-hit", healthRatio: 0.76, x: 782.879959 },
     ]) {
       await page.goto(`./mine-fixture.html?e2e&crossing=${example.crossing}`);
       await expect(async () => {

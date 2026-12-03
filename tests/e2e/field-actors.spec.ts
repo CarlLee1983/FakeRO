@@ -12,7 +12,7 @@ const hunts = [
   {
     monster: thornBee,
     ground: meadow,
-    damage: 6,
+    damage: 7,
     approach: { facing: "west", pattern: "dash" },
     route: [
       { x: 200, y: 405 },
@@ -22,11 +22,11 @@ const hunts = [
       { x: 1080, y: 405 },
     ],
   },
-  { monster: mineBeetle, ground: abandonedMine, damage: 11, route: [], approach: null },
+  { monster: mineBeetle, ground: abandonedMine, damage: 12, route: [], approach: null },
   {
     monster: caveBat,
     ground: abandonedMine,
-    damage: 7,
+    damage: 8,
     approach: { facing: "south", pattern: "melee" },
     route: [
       { x: 580, y: 1080 },

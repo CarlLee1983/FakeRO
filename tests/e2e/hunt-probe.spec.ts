@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
+import { createCharacter } from "../../src/domain/character";
 import { meadow } from "../../src/domain/meadow";
+import { saveCharacter } from "../../src/domain/save-format";
 import { sunkenTemple } from "../../src/domain/temple";
 import { hudPixel } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
@@ -51,6 +53,13 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
       return (seed >>> 0) / 2 ** 32;
     };
   });
+  const probeSave = saveCharacter({
+    ...createCharacter(),
+    stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  });
+  await page.addInitScript((stored) => {
+    localStorage.setItem("fakero:save", stored);
+  }, JSON.stringify(probeSave));
   await page.goto("./?e2e");
   await page.clock.runFor(100);
   expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
@@ -112,7 +121,7 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
   expect(frame.player.animation).toEqual({ key: "attack", frame: 1 });
   expect(frame.monsters.find(({ id }) => id === observed.id)?.flashing).toBe(true);
   const hit = frame.damageNumbers.find(({ target }) => target === observed.id);
-  expect(hit).toEqual({ target: observed.id, value: 10, appearedAtMs: expect.any(Number) });
+  expect(hit).toEqual({ target: observed.id, value: 8, appearedAtMs: expect.any(Number) });
   if (!hit) throw new Error("探針沒有找到草鼠的傷害數字");
   expect(hit.appearedAtMs).toBeGreaterThan(before.timeMs);
   expect(hit.appearedAtMs).toBeLessThanOrEqual(frame.timeMs);
@@ -320,12 +329,12 @@ test.describe("手動推進衝鋒場景", () => {
     await page.goto("./hunt-probe-fixture.html");
     await page.clock.runFor(100);
     const canvas = page.locator("canvas");
-    await expect(canvas).toHaveAttribute("data-health", "生命 100 / 100");
+    await expect(canvas).toHaveAttribute("data-health", "生命 50 / 50");
     expect(await page.evaluate(() => "__huntProbe" in window)).toBe(false);
 
     await page.goto("./hunt-probe-fixture.html?e2e");
     await page.clock.runFor(100);
-    await expect(canvas).toHaveAttribute("data-health", "生命 100 / 100");
+    await expect(canvas).toHaveAttribute("data-health", "生命 50 / 50");
     const start = await readHuntProbe(page);
     const wallTime = await page.evaluate(() => Date.now());
     await page.getByRole("button", { name: "前搖" }).tap();
@@ -337,7 +346,7 @@ test.describe("手動推進衝鋒場景", () => {
     const attack = await readHuntProbe(page);
     expect(attack.damageNumbers).toContainEqual({
       target: "player",
-      value: 11,
+      value: 12,
       appearedAtMs: attack.timeMs,
     });
     const hold = page.getByRole("button", { name: "停留" });
