@@ -10,6 +10,10 @@
 
 成品為 `atlases/<id>.png` 及 Phaser JSON Hash 格式的 `atlases/<id>.json`。每幀使用「朝向／狀態／索引」鍵，例如 `south/attack/1` 代表南向的出手第 2 幀。角色提供 `south`、`south-east`、`east`、`north-east`、`north`，怪物提供 `south`、`north`。每幀的 `pivot` 記錄底部中心的錨點。
 
+## 外觀
+
+武器外觀的來源是 `appearance-src/<id>.json`。`colors` 把一個大寫字母對到色盤色碼，`angles` 正好 8 張逐點畫好的角度：角度 0 朝東，之後每次順時針 45°。`.` 是透明，握點是格子正中。建置時套上與角色相同的 1 px `#220B20` 描邊，輸出 `appearances/<id>.png` 與 JSON，執行時不再旋轉。`art:check` 會擋下角度數量不對，以及來源或成品裡色盤以外的像素。審查頁在 `review/one-hand-sword.html`。
+
 ## 地磚與障礙物
 
 地磚原圖為一張正方形 PNG，障礙物各用一張洋紅底 PNG 放入 `raw/`。在 `terrain/<map>.json` 的 `tiles` 依序寫入地磚檔名，並在 `props` 以障礙物 ID 指定 `sheet`、`width`、`height`。成品分別為 `terrain/<map>/tile-<index>.png` 與 `terrain/<map>/prop-<id>.png`。

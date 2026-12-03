@@ -11,28 +11,17 @@
     "south-east": {
       "sheet": "hero-south-east.png",
       "row": 0,
-      "rows": 1,
-      "cuts": {
-        "8": 1453
-      }
+      "rows": 1
     },
     "east": {
       "sheet": "hero-east.png",
       "row": 0,
-      "rows": 1,
-      "cuts": {
-        "10": 1790,
-        "11": 1964
-      }
+      "rows": 1
     },
     "north-east": {
       "sheet": "hero-north-east.png",
       "row": 0,
-      "rows": 1,
-      "cuts": {
-        "10": 1805,
-        "11": 1987
-      }
+      "rows": 1
     },
     "north": {
       "sheet": "hero-north.png",

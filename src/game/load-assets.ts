@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import type { AssetLoadStatus } from "../asset-load-status";
+import { installHeroCels } from "./hero-cels";
 import {
   assetManifestFingerprint,
   assetManifestMeta,
@@ -45,7 +46,11 @@ export class AssetLoadingScene extends Phaser.Scene {
       if (expected !== undefined && expected !== assetManifestFingerprint(manifest)) {
         throw new Error("素材清單與頁面版本不符");
       }
-      const { atlases, images, sounds } = manifest;
+      const { atlases, images, sounds, appearances } = manifest;
+      const sheets = [
+        ...atlases.map((sheet) => ({ ...sheet, directory: "atlases" })),
+        ...appearances.map((sheet) => ({ ...sheet, directory: "appearances" })),
+      ];
       if (signal.aborted) return;
 
       this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, fail);
@@ -56,7 +61,7 @@ export class AssetLoadingScene extends Phaser.Scene {
         if (failed || signal.aborted) return;
 
         try {
-          for (const { key, frames } of atlases) {
+          for (const { key, frames } of sheets) {
             // Load the JSON as text so a malformed response takes the same path as a failed request.
             const data = JSON.parse(this.cache.text.get(key));
             const texture = this.textures.get(key);
@@ -72,6 +77,7 @@ export class AssetLoadingScene extends Phaser.Scene {
             ) {
               throw new Error("無法讀取角色素材");
             }
+            if (key === "hero") installHeroCels(data.frames);
             this.cache.text.remove(key);
           }
           if (
@@ -87,9 +93,9 @@ export class AssetLoadingScene extends Phaser.Scene {
         this.report({ type: "ready" });
       });
 
-      for (const { key } of atlases) {
-        this.load.image(key, url(`assets/art/atlases/${key}.png`));
-        this.load.text(key, url(`assets/art/atlases/${key}.json`));
+      for (const { key, directory } of sheets) {
+        this.load.image(key, url(`assets/art/${directory}/${key}.png`));
+        this.load.text(key, url(`assets/art/${directory}/${key}.json`));
       }
       for (const key of images) {
         this.load.image(key, url(`assets/art/terrain/${key}.png`));
