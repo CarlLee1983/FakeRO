@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import type { AssetLoadStatus } from "../asset-load-status";
+import { atlasJsonForPhaser } from "./atlas-json";
 import { installHeroCels } from "./hero-cels";
 import {
   assetManifestFingerprint,
@@ -64,6 +65,7 @@ export class AssetLoadingScene extends Phaser.Scene {
           for (const { key, frames } of sheets) {
             // Load the JSON as text so a malformed response takes the same path as a failed request.
             const data = JSON.parse(this.cache.text.get(key));
+            const atlas = atlasJsonForPhaser(key, data);
             const texture = this.textures.get(key);
             const source = texture.source[0];
             const size = data.meta?.size;
@@ -72,7 +74,7 @@ export class AssetLoadingScene extends Phaser.Scene {
               !source ||
               source.width !== size?.w ||
               source.height !== size?.h ||
-              !this.textures.addAtlasJSONHash(key, texture, data) ||
+              !this.textures.addAtlasJSONHash(key, texture, atlas) ||
               frames.some((frame) => !texture.has(frame))
             ) {
               throw new Error("無法讀取角色素材");
