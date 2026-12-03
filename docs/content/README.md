@@ -9,7 +9,7 @@
 - `equipment.md`：全部裝備種類，跨帶共用，用一欄標「首次取得的等級帶」。
 - `consumables.md`：消耗品、精煉礦、原石。
 
-批次與里程碑對應見 [#186](https://github.com/CarlLee1983/FakeRO/issues/186)：A 批（`equipment.md` 第一、二條帶）、B 批（`consumables.md` 與只能掉落的裝備）、C 批（`band-1.md`、`band-2.md`）、D 批（弓、杖）、E 批（第三到五條帶）。尚未寫的區段在檔內以「待補」標題預留。
+批次與里程碑對應見 [#186](https://github.com/CarlLee1983/FakeRO/issues/186)：A 批（`equipment.md` 第一、二條帶）、B 批（`consumables.md` 與只能掉落的裝備）、C 批（`band-1.md`、`band-2.md`）、D 批（弓、杖）、E 批（第三到五條帶）。C 批已寫完第一、二條帶；D、E 批目前只有粗略版：`equipment.md` 的 D、E 兩節列結構（名稱與數值欄留白），`band-3.md`–`band-5.md` 只放怪物名單，掉落、卡片、美術說明待 M11 前補。
 
 ## 2. 檔內寫法
 
