@@ -202,10 +202,14 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
   // Keep to the south wall while crossing back to the main aisle.
   await walk({ x: player.world.x, y: 1050 });
   await walk({ x: 800, y: 1050 });
-  // Stop between the tide guard zones so the ground clicks stay clear of wandering guards.
-  await walk({ x: 800, y: 935 });
-  await walk({ x: 800, y: 745 });
-  await walk({ x: 800, y: 555 });
+  // Navigate via x=650 (east of the x=[512,608] pillars, west of guard zones at
+  // x=[720,880]; dx≈70 >> halfWidth+pad 36.5) so clicks stay clear of wandering guards.
+  // The left partition wall (x=[112,700]) blocks at y=[360,400]: stop at y=401, then
+  // cut east through the gap (x=[700,900]) to reach the gatekeeper hall.
+  await walk({ x: 650, y: 1050 });
+  await walk({ x: 650, y: 710 });
+  await walk({ x: 650, y: 440 });
+  await walk({ x: 650, y: 401 });
   await walk({ x: 800, y: 330 });
 
   // Break the first beam behind the west pillar before locking on.
@@ -230,10 +234,10 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
 
   await walkInsideTempleHall(page, { x: 800, y: 384 });
   const walkHome = walkTempleFrom(page, { x: 800, y: 384 });
-  // Keep the next point above the shortcuts while the camera follows south.
-  await walkHome({ x: 800, y: 555 });
-  await walkHome({ x: 800, y: 745 });
-  await walkHome({ x: 800, y: 935 });
+  // Return via x=650 (west of guard zones; diagonal from (800,384) crosses the
+  // partition gap at x≈791 so the partition wall never blocks the path south).
+  await walkHome({ x: 650, y: 653 });
+  await walkHome({ x: 650, y: 922 });
   await walkHome({ x: 800, y: 1060 });
   await expect(home).toBeVisible();
 }

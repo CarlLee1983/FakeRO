@@ -59,7 +59,7 @@ for (const route of [
       { x: passageX, y: 760 },
       { x: passageX, y: 560 },
       { x: passageX, y: 376 },
-      { x: passageX + route.direction * 95, y: 376 },
+      { x: passageX + route.direction * 160, y: 376 },
     ]) {
       await clickWorldPoint(page, abandonedMine, previous, waypoint);
       await page.clock.runFor(previous === abandonedMine.arrival ? 1800 : 1050);

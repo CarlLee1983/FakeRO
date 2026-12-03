@@ -12,6 +12,16 @@ export function groundDropRadius(item: DropItem): number {
   return isRareDrop(item) ? 9 : 6;
 }
 
+/** Visual sprite bounds relative to the foot pivot (body.center). */
+export interface VisualBounds {
+  /** Half the sprite display width. */
+  readonly halfWidth: number;
+  /** Pixels above body.center to sprite top (always positive). */
+  readonly topOffset: number;
+  /** Pixels below body.center to sprite bottom (always positive). */
+  readonly bottomOffset: number;
+}
+
 function isOverCurledMonster(dx: number, dy: number): boolean {
   // Keep the curled footprint that lets players click exposed drops at its corners.
   return Math.hypot(dx / 9.5, dy / 7.5) <= 1;
@@ -22,6 +32,7 @@ function monsterAtPoint(
   monsterBodies: ReadonlyMap<number, HuntBody>,
   overDrop: boolean,
   isCurled?: (id: number) => boolean,
+  visualBounds?: ReadonlyMap<number, VisualBounds>,
 ): number | undefined {
   const padding = overDrop ? 0 : monsterHitPadding;
   let target: number | undefined;
@@ -30,10 +41,24 @@ function monsterAtPoint(
     if (!active) continue;
     const dx = point.x - body.center.x;
     const dy = point.y - body.center.y;
-    const hit =
-      overDrop && isCurled?.(id)
-        ? isOverCurledMonster(dx, dy)
-        : Math.abs(dx) <= body.halfWidth + padding && Math.abs(dy) <= body.halfHeight + padding;
+    let hit: boolean;
+    if (overDrop && isCurled?.(id)) {
+      // Curled monster with ground drop: preserve the compact ellipse so the
+      // drop at the corner is still reachable. (#72, #120)
+      hit = isOverCurledMonster(dx, dy);
+    } else {
+      const vb = visualBounds?.get(id);
+      if (vb !== undefined) {
+        // Use the visible sprite frame bounds (pivot at foot = body.center). (#120)
+        hit =
+          Math.abs(dx) <= vb.halfWidth + padding &&
+          dy >= -(vb.topOffset + padding) &&
+          dy <= vb.bottomOffset + padding;
+      } else {
+        // Fallback: physics collision box + padding.
+        hit = Math.abs(dx) <= body.halfWidth + padding && Math.abs(dy) <= body.halfHeight + padding;
+      }
+    }
     if (!hit) continue;
     const distance = Math.hypot(dx, dy);
     if (distance < nearest) {
@@ -60,10 +85,17 @@ export function resolveHuntPointer(
   mode: "click" | "follow" = "click",
   groundDrops: Iterable<GroundDrop> = [],
   isCurled?: (id: number) => boolean,
+  visualBounds?: ReadonlyMap<number, VisualBounds>,
 ): { lockTarget: number } | { moveTo: Point } {
   if (mode === "click") {
-    // Use the padded body footprint for targeting. Visible ground drops bypass the padding.
-    const target = monsterAtPoint(point, monsterBodies, isOverDrop(point, groundDrops), isCurled);
+    // Use the padded visible sprite area for targeting. Ground drops bypass the padding.
+    const target = monsterAtPoint(
+      point,
+      monsterBodies,
+      isOverDrop(point, groundDrops),
+      isCurled,
+      visualBounds,
+    );
     if (target !== undefined) return { lockTarget: target };
   }
 
