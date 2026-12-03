@@ -13,7 +13,10 @@ import type { Point } from "./meadow";
 import { sunkenTemple } from "./temple";
 import { settleTownTransaction } from "./town-transaction";
 
-const character = createCharacter();
+const character = withCharacterStats({
+  ...createCharacter(),
+  stats: { str: 6, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+});
 const rng = { next: () => 0.5 };
 
 function gatekeeperEncounter(hunter: Character = character) {
@@ -260,8 +263,8 @@ test("Base 5 穿 +0 皮甲時，甲蟲卡只減守門者扇掃，隔小柱扇掃
     return [damage(sweepHit), damage(beamHit), damage(priestHit)];
   }
 
-  expect(damageTaken(empty)).toEqual([[17], [17], [13]]);
-  expect(damageTaken(carded)).toEqual([[13], [17], [13]]);
+  expect(damageTaken(empty)).toEqual([[18], [18], [14]]);
+  expect(damageTaken(carded)).toEqual([[14], [18], [14]]);
 });
 
 test("守門者補生 60 秒後仍等待距角色超過 200 px，補生後回滿血且先直射", () => {

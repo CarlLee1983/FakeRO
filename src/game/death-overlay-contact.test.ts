@@ -39,7 +39,7 @@ test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵�
 
   expect(terminal.monsterMoves.get(0)).toEqual({ x: 804, y: 830 });
   expect(terminal.monsterMoves.get(1)).toEqual({ x: 874, y: 830 });
-  expect(terminal.events).toEqual([{ type: "player-hurt", damage: 11 }, { type: "player-death" }]);
+  expect(terminal.events).toEqual([{ type: "player-hurt", damage: 12 }, { type: "player-death" }]);
   // The bat also finishes its missed bite in the melee pass, before either charge.
   const released = terminal.state.monsters.filter(
     ({ dash, melee }) => dash?.phase === "cooldown" || melee?.phase === "cooldown",

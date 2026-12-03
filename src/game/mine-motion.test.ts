@@ -98,8 +98,8 @@ test("穴蝠隔柱察覺，咬擊落空後繼續繞柱直到咬中", () => {
   state = advance(0);
   expect(state.monsters[bat.id]?.melee?.phase).toBe("windup");
   state = advance(400);
-  expect(state.health).toBe(100);
-  for (let frame = 0; frame < 120 && state.health === 100; frame += 1) {
+  expect(state.health).toBe(50);
+  for (let frame = 0; frame < 120 && state.health === 50; frame += 1) {
     const current = state.monsters[bat.id];
     if (!current) throw new Error("穴蝠消失");
     const movement = velocity(current, center);
@@ -107,7 +107,7 @@ test("穴蝠隔柱察覺，咬擊落空後繼續繞柱直到咬中", () => {
     expect(center.x - halfWidth >= 536 || center.y - halfHeight >= 586).toBe(true);
     state = advance(dt);
   }
-  expect(state.health).toBe(93);
+  expect(state.health).toBe(42);
 });
 
 test.each([
@@ -123,7 +123,7 @@ test.each([
   const { id } = bat;
   let center = start;
   const dt = 1000 / 60;
-  for (let frame = 0; frame < 180 && state.health === 100; frame += 1) {
+  for (let frame = 0; frame < 180 && state.health === 50; frame += 1) {
     state = advanceHunt(
       state,
       dt,
@@ -141,5 +141,5 @@ test.each([
     );
     center = { x: center.x + (x * dt) / 1000, y: center.y + (y * dt) / 1000 };
   }
-  expect(state.health).toBe(93);
+  expect(state.health).toBe(42);
 });

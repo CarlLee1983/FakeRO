@@ -1,0 +1,146 @@
+/** Pre-renewal 六維素質、加點成本與衍生公式。不依賴獵場規則。 */
+
+export interface Stats {
+  readonly str: number;
+  readonly agi: number;
+  readonly vit: number;
+  readonly int: number;
+  readonly dex: number;
+  readonly luk: number;
+}
+
+/** 新角色可分配的素質點 */
+export const startingStatPoints = 48;
+
+/** 單項素質的加點上限 */
+export const statCap = 99;
+
+/** 職業資料（結構支援初心者與一轉職業）。 */
+export interface JobData {
+  readonly id: string;
+  readonly name: string;
+  /** 每 Base 級的基礎 HP 增量（整數）。實際 HP = floor((baseHp + hpPerLevel * lv) * (1 + VIT/100)) */
+  readonly hpPerLevel: number;
+  /** 等級 0 時的基礎 HP（lv=0 外插值，使公式在 lv=1 時給出期望值）。 */
+  readonly baseHp: number;
+  /** 每 Base 級的基礎 SP 增量 */
+  readonly spPerLevel: number;
+  /** 等級 0 時的基礎 SP */
+  readonly baseSp: number;
+  /** ASPD 基礎值（供後續攻速公式使用）。 */
+  readonly aspdBase: number;
+  /** 此職業可使用的武器種類 ID。 */
+  readonly usableWeapons: readonly string[];
+}
+
+/** 初心者職業資料（Pre-renewal RO 預設）。 */
+export const novice: JobData = {
+  id: "novice",
+  name: "初心者",
+  hpPerLevel: 10,
+  baseHp: 40,
+  spPerLevel: 2,
+  baseSp: 11,
+  aspdBase: 156,
+  usableWeapons: ["none", "dagger", "one-hand-sword"],
+};
+
+// ── 加點成本 ──────────────────────────────────────────────
+
+/**
+ * 將素質從 currentValue 升到 currentValue+1 所需的點數。
+ * 公式：floor((x-1)/10)+2，其中 x 為目前數值。
+ */
+export function statPointCost(currentValue: number): number {
+  return Math.floor((currentValue - 1) / 10) + 2;
+}
+
+/** 將單項素質從 1 升到 value 的總花費（整數，value=1 時為 0）。 */
+export function pointsSpentOnStat(value: number): number {
+  let total = 0;
+  for (let x = 1; x < value; x++) {
+    total += statPointCost(x);
+  }
+  return total;
+}
+
+/** 六項素質的總花費點數。 */
+export function totalStatPointsSpent(stats: Stats): number {
+  return (
+    pointsSpentOnStat(stats.str) +
+    pointsSpentOnStat(stats.agi) +
+    pointsSpentOnStat(stats.vit) +
+    pointsSpentOnStat(stats.int) +
+    pointsSpentOnStat(stats.dex) +
+    pointsSpentOnStat(stats.luk)
+  );
+}
+
+/** 剩餘可分配素質點（由等級與已花點數推導）。 */
+export function remainingStatPoints(baseLevel: number, stats: Stats): number {
+  // M6 只有初始 48 點；每升等得點留待後續 ticket 實作。
+  void baseLevel;
+  return startingStatPoints - totalStatPointsSpent(stats);
+}
+
+// ── Pre-renewal 衍生公式 ───────────────────────────────────
+
+/** HIT = Base Lv + DEX */
+export function hit(baseLevel: number, dex: number): number {
+  return baseLevel + dex;
+}
+
+/** FLEE = Base Lv + AGI */
+export function flee(baseLevel: number, agi: number): number {
+  return baseLevel + agi;
+}
+
+/**
+ * 素質攻擊 = STR + floor(STR/10)² + floor(DEX/5) + floor(LUK/5)
+ * （全程整數除法）
+ */
+export function statusAtk(str: number, dex: number, luk: number): number {
+  return str + Math.floor(str / 10) ** 2 + Math.floor(dex / 5) + Math.floor(luk / 5);
+}
+
+/** MATK（最大值）= INT + floor(INT/5)² */
+export function matk(int: number): number {
+  return int + Math.floor(int / 5) ** 2;
+}
+
+/** 軟 DEF = VIT */
+export function softDef(vit: number): number {
+  return vit;
+}
+
+/** 爆擊率（%）= 1 + floor(LUK/3) */
+export function critRate(luk: number): number {
+  return 1 + Math.floor(luk / 3);
+}
+
+/** 完全迴避率（%）= 1 + LUK × 0.1 */
+export function perfectDodge(luk: number): number {
+  return 1 + luk * 0.1;
+}
+
+// ── HP / SP 上限 ───────────────────────────────────────────
+
+/** 在套 VIT 乘數前的 HP 基礎值（整數）。 */
+export function baseHpAtLevel(job: JobData, baseLevel: number): number {
+  return job.baseHp + job.hpPerLevel * baseLevel;
+}
+
+/** 最大 HP = floor(baseHpAtLevel × (1 + VIT/100)) */
+export function maxHp(job: JobData, baseLevel: number, vit: number): number {
+  return Math.floor(baseHpAtLevel(job, baseLevel) * (1 + vit / 100));
+}
+
+/** 在套 INT 乘數前的 SP 基礎值（整數）。 */
+export function baseSpAtLevel(job: JobData, baseLevel: number): number {
+  return job.baseSp + job.spPerLevel * baseLevel;
+}
+
+/** 最大 SP = floor(baseSpAtLevel × (1 + INT/100)) */
+export function maxSp(job: JobData, baseLevel: number, int: number): number {
+  return Math.floor(baseSpAtLevel(job, baseLevel) * (1 + int / 100));
+}

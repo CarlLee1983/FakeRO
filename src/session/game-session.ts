@@ -80,7 +80,12 @@ function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
     saveFailed: false,
     pickupNotices: noPickupNotices,
     unsavedPlay: false,
-    loadProblem: loaded?.status === "recovery" || loaded?.status === "read-failed" ? loaded : null,
+    loadProblem:
+      loaded?.status === "recovery" ||
+      loaded?.status === "read-failed" ||
+      loaded?.status === "legacy-save"
+        ? loaded
+        : null,
   };
 }
 
@@ -305,6 +310,20 @@ export class GameSession {
         this.resumeAfterLoad(this.saves?.load());
       } else if (command.type === "play-without-saving") {
         this.publish({ ...townSnapshot(), unsavedPlay: true });
+      }
+      return;
+    }
+    if (loadProblem.status === "legacy-save") {
+      if (command.type === "start-new-character" && this.saves) {
+        const character = createCharacter();
+        const saved = this.saves.writeNewCharacter
+          ? this.saves.writeNewCharacter(character)
+          : this.saves.write(character);
+        if (saved) {
+          this.resumeAfterLoad({ status: "loaded", character }, true);
+        } else if (!this.state.saveFailed) {
+          this.publish({ ...this.state, saveFailed: true });
+        }
       }
       return;
     }

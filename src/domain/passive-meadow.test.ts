@@ -34,7 +34,7 @@ test("未被命中的草鼠，角色站在旁邊十秒也不出手、不追上�
   const result = runFor(createHunt(character, meadow), 10_000, 100, frame);
 
   expect(result.events).toEqual([]);
-  expect(result.state.health).toBe(100);
+  expect(result.state.health).toBe(50);
   expect(result.state.monsters[0]?.melee).toBeUndefined();
   expect(result.state.monsters[0]?.provoked).toBeUndefined();
   const speed = Math.hypot(
@@ -165,7 +165,7 @@ test("碰撞推擠後，停頓的草鼠仍留在補生區，激怒後則能跨�
     frameOf(outsidePlayer, { 0: confined }, { basicAttack: true }),
     noDrop,
   );
-  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 10 });
+  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 5 });
   const provokedRat = hit.state.monsters[0];
   if (!provokedRat) throw new Error("缺少草鼠");
   expect(confineWanderingMonster(provokedRat, displaced, meadow)).toEqual(displaced);
@@ -178,7 +178,7 @@ test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群�
     { basicAttack: true },
   );
   const hit = advanceHunt(createHunt(character, meadow), 0, frame, noDrop);
-  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 10 });
+  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 5 });
   expect(hit.state.monsters[0]?.provoked).toBe(true);
   expect(hit.state.monsters[1]?.provoked).toBeUndefined();
 
@@ -197,7 +197,7 @@ test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群�
   expect(windup.state.monsters[1]?.melee).toBeUndefined();
 
   const strike = advanceHunt(windup.state, 400, quiet, noDrop);
-  expect(strike.events).toEqual([{ type: "player-hurt", damage: 3 }]);
+  expect(strike.events).toEqual([{ type: "player-hurt", damage: 4 }]);
   expect(strike.state.monsters[1]?.melee).toBeUndefined();
 
   const rat = strike.state.monsters[0];
@@ -227,14 +227,26 @@ test("迴旋斬命中的每一隻草鼠都激怒，沒被打到的不連帶激�
 });
 
 test("被打死的草鼠補生後回到被動怪", () => {
-  const killed = advanceHunt(
+  const hit1 = advanceHunt(
     createHunt(character, meadow),
     0,
     frameOf({ x: 0, y: 0 }, { 0: { x: 30, y: 0 } }, { basicAttack: true }),
     noDrop,
   );
+  const hit2 = advanceHunt(
+    { ...hit1.state, basicCooldownMs: 0 },
+    0,
+    frameOf({ x: 0, y: 0 }, { 0: { x: 30, y: 0 } }, { basicAttack: true }),
+    noDrop,
+  );
+  const hit3 = advanceHunt(
+    { ...hit2.state, basicCooldownMs: 0 },
+    0,
+    frameOf({ x: 0, y: 0 }, { 0: { x: 30, y: 0 } }, { basicAttack: true }),
+    noDrop,
+  );
   const lethal = advanceHunt(
-    { ...killed.state, basicCooldownMs: 0 },
+    { ...hit3.state, basicCooldownMs: 0 },
     0,
     frameOf({ x: 0, y: 0 }, { 0: { x: 30, y: 0 } }, { basicAttack: true }),
     noDrop,

@@ -103,16 +103,70 @@ export function Town({
             <Experience name="Job" progress={details.job} />
             <dl class="stats">
               <div>
-                <dt>生命上限</dt>
-                <dd>{details.maxHealth}</dd>
+                <dt>STR</dt>
+                <dd>{details.statPanel.stats.str}</dd>
               </div>
               <div>
-                <dt>攻擊</dt>
-                <dd>{details.attack}</dd>
+                <dt>AGI</dt>
+                <dd>{details.statPanel.stats.agi}</dd>
               </div>
               <div>
-                <dt>防禦</dt>
-                <dd>{details.defense}</dd>
+                <dt>VIT</dt>
+                <dd>{details.statPanel.stats.vit}</dd>
+              </div>
+              <div>
+                <dt>INT</dt>
+                <dd>{details.statPanel.stats.int}</dd>
+              </div>
+              <div>
+                <dt>DEX</dt>
+                <dd>{details.statPanel.stats.dex}</dd>
+              </div>
+              <div>
+                <dt>LUK</dt>
+                <dd>{details.statPanel.stats.luk}</dd>
+              </div>
+              <div>
+                <dt>剩餘素質點</dt>
+                <dd>{details.statPanel.remainingPoints}</dd>
+              </div>
+            </dl>
+            <dl class="stats derived-stats">
+              <div>
+                <dt>HIT</dt>
+                <dd>{details.statPanel.derived.hit}</dd>
+              </div>
+              <div>
+                <dt>FLEE</dt>
+                <dd>{details.statPanel.derived.flee}</dd>
+              </div>
+              <div>
+                <dt>素質攻擊</dt>
+                <dd>{details.statPanel.derived.statusAtk}</dd>
+              </div>
+              <div>
+                <dt>MATK</dt>
+                <dd>{details.statPanel.derived.matk}</dd>
+              </div>
+              <div>
+                <dt>軟 DEF</dt>
+                <dd>{details.statPanel.derived.softDef}</dd>
+              </div>
+              <div>
+                <dt>爆擊率</dt>
+                <dd>{details.statPanel.derived.critRate}%</dd>
+              </div>
+              <div>
+                <dt>完全迴避</dt>
+                <dd>{details.statPanel.derived.perfectDodge.toFixed(1)}%</dd>
+              </div>
+              <div>
+                <dt>HP 上限</dt>
+                <dd>{details.statPanel.derived.maxHp}</dd>
+              </div>
+              <div>
+                <dt>SP 上限</dt>
+                <dd>{details.statPanel.derived.maxSp}</dd>
               </div>
               <div>
                 <dt>錢</dt>

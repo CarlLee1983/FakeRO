@@ -2,19 +2,20 @@ import { afterEach, expect, test, vi } from "vitest";
 import { advanceHunt, createHunt } from "../domain/hunt";
 import { grassRatCard, mineBlade, redPotion } from "../domain/items";
 import { meadow } from "../domain/meadow";
-import type { CharacterSaveV2 } from "../domain/save-format";
+import type { CharacterSaveV3 } from "../domain/save-format";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
 
 const primary = "fakero:save";
 const backup = "fakero:save-backup";
 const equippedSave = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   baseLevel: 3,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
   money: 25,
+  stats: { str: 6, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   inventory: {
     materials: {},
     consumables: { [redPotion.id]: 3 },
@@ -23,7 +24,7 @@ const equippedSave = {
   },
   equipped: { weapon: 2, armor: null },
   nextEquipmentId: 3,
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 const unsocket = {
   type: "unsocket-card",
   equipmentId: 2,

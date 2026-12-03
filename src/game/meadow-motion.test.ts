@@ -46,7 +46,7 @@ test("東側刺蜂衝出追擊範圍的同一幀就取消命中", () => {
     { character, positions, intent: {} },
     rng,
   );
-  expect(crossed.state.health).toBe(100);
+  expect(crossed.state.health).toBe(50);
   expect(positions.player).toEqual(player);
   expect(eastBee(crossed.state).returnTarget).toEqual({
     x: 1350,

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createCharacter, gainHuntReward } from "./character";
+import { createCharacter, gainHuntReward, withCharacterStats } from "./character";
 import {
   advanceHunt,
   createHunt,
@@ -78,7 +78,7 @@ test("礦甲蟲只在激怒後追近，128 px 內鎖定方向，側移後仍朝�
   expect(windingUp.monsterMoves.size).toBe(0);
   const dashing = step(windingUp.state, 101, side);
   expect(dashing.monsterMoves.get(0)).toEqual({ x: 800, y: 830 });
-  expect(dashing.state.health).toBe(100);
+  expect(dashing.state.health).toBe(50);
 });
 
 function chargeFixture(obstacles: readonly Rectangle[] = abandonedMine.obstacles) {
@@ -123,8 +123,8 @@ function chargeFixture(obstacles: readonly Rectangle[] = abandonedMine.obstacles
 }
 
 test.each([
-  { contact: "player", stop: { x: 836, y: 830 }, health: 89 },
-  { contact: "blocker", stop: { x: 809, y: 830 }, health: 100 },
+  { contact: "player", stop: { x: 836, y: 830 }, health: 38 },
+  { contact: "blocker", stop: { x: 809, y: 830 }, health: 50 },
 ] as const)(
   "衝鋒先碰 $contact 時在接觸點收招，且不會在重疊時重複傷害",
   ({ contact, stop, health }) => {
@@ -135,7 +135,7 @@ test.each([
     expect(settle.monsterMoves.get(0)).toEqual(stop);
     expect(settle.state.health).toBe(health);
     expect(settle.events).toEqual(
-      contact === "player" ? [{ type: "player-hurt", damage: 11 }] : [],
+      contact === "player" ? [{ type: "player-hurt", damage: 12 }] : [],
     );
     const lingering = step(settle.state, 1199, { player, monsters: { 0: stop } });
     expect(lingering.events).toEqual([]);
@@ -154,14 +154,14 @@ test.each([920, 921])(
     expect(first.monsterMoves.get(0)).toEqual({ x: 810, y: 830 });
     const second = step(first.state, 900, { player, monsters: { 0: { x: 810, y: 830 } } });
     expect(second.monsterMoves.get(0)).toEqual({ x: 920, y: 830 });
-    expect(second.state.health).toBe(contactX === 920 ? 89 : 100);
+    expect(second.state.health).toBe(contactX === 920 ? 38 : 50);
     expect(second.state.monsters[0]?.dash?.phase).toBe("cooldown");
   },
 );
 
 test.each([
-  { fromY: 849, toY: 857, stopX: 763.2, health: 100 },
-  { fromY: 857, toY: 849, stopX: 760.8, health: 89 },
+  { fromY: 849, toY: 857, stopX: 763.2, health: 50 },
+  { fromY: 857, toY: 849, stopX: 760.8, health: 38 },
 ])("前搖在步中結束時，只用起步後的角色路徑（$fromY 到 $toY）", ({ fromY, toY, stopX, health }) => {
   const { start, provoked, step } = chargeFixture();
   const nearWindupEnd = step(provoked.state, 792, {
@@ -179,8 +179,8 @@ test.each([
 });
 
 test.each([
-  { fromY: 854, toY: 850, health: 100 },
-  { fromY: 856, toY: 840, health: 89 },
+  { fromY: 854, toY: 850, health: 50 },
+  { fromY: 856, toY: 840, health: 38 },
 ])("最後一步只用衝鋒尚在移動的前 5 ms（$fromY 到 $toY）", ({ fromY, toY, health }) => {
   const { start, charging, step } = chargeFixture();
   const first = step(charging.state, 395, {
@@ -207,9 +207,9 @@ test("越過追擊上限的衝鋒接觸不造成傷害，返回補生區後回�
   });
   expect(crossing.events).toEqual([]);
   const retreating = crossing.state.monsters[0];
-  expect(retreating).toMatchObject({ health: 46, returnTarget: { x: 800, y: 850 } });
+  expect(retreating).toMatchObject({ health: 51, returnTarget: { x: 800, y: 850 } });
   expect(retreating?.dash).toBeUndefined();
-  expect(crossing.state.health).toBe(100);
+  expect(crossing.state.health).toBe(50);
   if (!retreating) throw new Error("礦甲蟲未返回補生區");
   expect(monsterPursuit(retreating, { x: 1316, y: 850 }, player, abandonedMine)).toEqual({
     x: -120,
@@ -219,7 +219,7 @@ test("越過追擊上限的衝鋒接觸不造成傷害，返回補生區後回�
     player: { x: 810, y: 850 },
     monsters: { 0: { x: 800, y: 850 } },
   });
-  expect(returned.state.monsters[0]).toMatchObject({ health: 46 });
+  expect(returned.state.monsters[0]).toMatchObject({ health: 51 });
   expect(returned.state.monsters[0]?.returnTarget).toBeUndefined();
   expect(returned.state.monsters[0]?.provoked).toBeUndefined();
   expect(returned.state.monsters[0]?.dash).toBeUndefined();
@@ -244,14 +244,18 @@ test("入口保護可擋下已起手的衝鋒，礦坑內也可坐下回血", ()
     { intent: { toggleSitting: true } },
   );
   const rest = step(seated.state, 3000, { player, monsters: {} });
-  expect(rest.state.health).toBe(91);
+  expect(rest.state.health).toBe(39);
 });
 
-test("Base Lv.3 穿舊刀普攻七刀才擊倒滿血礦甲蟲", () => {
-  const character = gainHuntReward(createCharacter(), {
+test("str=8 Lv.3 穿舊刀普攻七刀才擊倒滿血礦甲蟲", () => {
+  const leveled = gainHuntReward(createCharacter(), {
     baseExperience: 90,
     jobExperience: 0,
     money: 0,
+  });
+  const character = withCharacterStats({
+    ...leveled,
+    stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   });
   expect(character.baseLevel).toBe(3);
   const rng = { next: () => 0.5 };

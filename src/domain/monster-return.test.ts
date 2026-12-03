@@ -54,7 +54,7 @@ test("受傷草鼠超過自己的補生區中心 480 px 就停止攻擊，走回
   const hit = step(arrived.state, 0, home, nearby, 550, true);
   expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 4 });
   expect(step(hit.state, 0, home, nearby, 500).events).toEqual([
-    { type: "player-hurt", damage: 3 },
+    { type: "player-hurt", damage: 4 },
   ]);
 });
 

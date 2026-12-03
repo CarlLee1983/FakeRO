@@ -21,11 +21,12 @@ test("迴旋斬同時命中半徑 80px 內的所有活怪", () => {
     noDrop,
   );
 
+  // spin damage at job 1: floor(5*1.4)=7
   expect(result.events.filter(({ type }) => type === "hit")).toEqual([
-    { type: "hit", target: 0, damage: 14 },
-    { type: "hit", target: 1, damage: 14 },
+    { type: "hit", target: 0, damage: 7 },
+    { type: "hit", target: 1, damage: 7 },
   ]);
-  expect(result.state.monsters.slice(0, 3).map(({ health }) => health)).toEqual([2, 2, 16]);
+  expect(result.state.monsters.slice(0, 3).map(({ health }) => health)).toEqual([9, 9, 16]);
 });
 
 test("能量從 30 開始，迴旋斬扣 8 並冷卻 3 秒，能量每秒回 1", () => {
@@ -80,11 +81,11 @@ test("能量不足時無法施放，能量回復至 8 時可以再施放，能�
 });
 
 test.each([
-  [1, 14],
-  [2, 17],
-  [3, 17],
-  [4, 20],
-  [5, 20],
+  [1, 7],
+  [2, 8],
+  [3, 8],
+  [4, 10],
+  [5, 10],
 ])("Job %i 的迴旋斬對草鼠造成 %i 傷害", (jobLevel, damage) => {
   const character = { ...createCharacter(), jobLevel };
   const result = advanceHunt(
@@ -107,8 +108,14 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
     character,
     positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 30, y: 0 } } },
   };
+  // basic=5, spin=7, total=12 → 預先傷害到 health=10 讓兩攻都命中時才擊殺
+  const initial = createHunt(character, meadow);
+  const preWounded = {
+    ...initial,
+    monsters: initial.monsters.map((m) => (m.id === 0 ? { ...m, health: 10 } : m)),
+  };
   const bothHit = advanceHunt(
-    createHunt(character, meadow),
+    preWounded,
     0,
     {
       ...frame,
@@ -124,8 +131,9 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
     { item: { id: "grass-rat-card" }, position: { x: 30, y: 0 } },
   ]);
 
+  // 普攻先命中 health=5→0 殺死，迴旋斬不再重複結算
   const wounded = advanceHunt(
-    createHunt(character, meadow),
+    preWounded,
     0,
     {
       ...frame,
@@ -133,6 +141,7 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
     },
     noDrop,
   );
+  // After 1 basic: health = 10-5 = 5
   const lethalBasic = advanceHunt(
     wounded.state,
     550,

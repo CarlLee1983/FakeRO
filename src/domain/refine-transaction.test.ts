@@ -23,8 +23,8 @@ function withMineBlade(refine: RefineLevel = 1, money = 25, ores = 4) {
 }
 
 test.each([
-  { roll: 0.79, expectedRefine: 2, outcomeType: "refined", attack: 16 },
-  { roll: 0.8, expectedRefine: 1, outcomeType: "refine-no-upgrade", attack: 15 },
+  { roll: 0.79, expectedRefine: 2, outcomeType: "refined", attack: 11 },
+  { roll: 0.8, expectedRefine: 1, outcomeType: "refine-no-upgrade", attack: 10 },
 ])("+1 草鼠卡礦刀擲到 $roll 時只扣一次費用，保留實例和卡", (scenario) => {
   const { roll, expectedRefine, outcomeType, attack } = scenario;
   const previous = withMineBlade();
@@ -99,8 +99,8 @@ test.each([
 });
 
 test.each([
-  { roll: 0.59, refine: 3, wornDefense: 8 },
-  { roll: 0.6, refine: 2, wornDefense: 7 },
+  { roll: 0.59, refine: 3, wornDefense: 7 },
+  { roll: 0.6, refine: 2, wornDefense: 6 },
 ])("另一件同款防具擲到 $roll，待換穿後採用該件精煉值", ({ roll, refine, wornDefense }) => {
   const fresh = withMineBlade();
   const previous = withCharacterStats({
@@ -125,6 +125,6 @@ test.each([
   expect(character.inventory.materials).toEqual({ [ore.id]: 1 });
   expect(character.inventory.equipment[2]?.refine).toBe(0);
   expect(character.inventory.equipment[3]?.refine).toBe(refine);
-  expect(character.defense).toBe(5);
+  expect(character.defense).toBe(4);
   expect(changeEquipment(character, 4, "equip").defense).toBe(wornDefense);
 });
