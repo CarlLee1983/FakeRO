@@ -1,18 +1,13 @@
 import Phaser from "phaser";
 import type { Point } from "../domain/meadow";
-
-const directions = [
-  "east",
-  "southeast",
-  "south",
-  "southwest",
-  "west",
-  "northwest",
-  "north",
-  "northeast",
-] as const;
-type Facing = (typeof directions)[number];
-type AnimationKey = "idle" | "move" | "attack" | "death" | "sit";
+import {
+  type ActorAction,
+  composePaperDoll,
+  type Facing,
+  facingMirrored,
+  facings,
+  type PaperDollLayer,
+} from "./paper-doll";
 
 export const attackContactMs = 110;
 export const attackRecoveryMs = 80;
@@ -20,22 +15,11 @@ export const deathCelMs = 140;
 export const deathCelCount = 3;
 const shadowColor = 0x141c15;
 const shadowOpacity = 0.38;
+const actorDepth = 0.9;
+const layerDepthStep = 0.001;
 
-function frameName(facing: Facing, hero: boolean, key: AnimationKey, index: number): string {
-  const row = hero
-    ? {
-        south: "south",
-        southeast: "south-east",
-        east: "east",
-        northeast: "north-east",
-        north: "north",
-        southwest: "south-east",
-        west: "east",
-        northwest: "north-east",
-      }[facing]
-    : facing === "north"
-      ? "north"
-      : "south";
+function monsterFrame(facing: Facing, key: ActorAction, index: number): string {
+  const row = facing === "north" ? "north" : "south";
   return `${row}/${key === "move" ? "walk" : key}/${index}`;
 }
 
@@ -46,10 +30,16 @@ export interface ActorCel {
   readonly rotation: number;
 }
 
+export interface HeroDeathLayer {
+  readonly frame: Phaser.Textures.Frame;
+  readonly offset: Point;
+  readonly order: number;
+  readonly flipX: boolean;
+}
+
 export interface HeroDeath {
   readonly anchor: Point;
-  readonly frames: readonly Phaser.Textures.Frame[];
-  readonly flipX: boolean;
+  readonly cels: readonly (readonly HeroDeathLayer[])[];
   readonly shadowWidth: number;
   readonly shadowHeight: number;
 }
@@ -58,9 +48,14 @@ export class HuntActor {
   readonly sprite: Phaser.GameObjects.Sprite;
   private readonly shadow: Phaser.GameObjects.Ellipse;
   private readonly hero: boolean;
+  private readonly scene: Phaser.Scene;
+  private readonly textureKey: string;
+  private readonly foot = { x: 0, y: 0 };
+  private readonly layers: Phaser.GameObjects.Sprite[] = [];
+  private readonly spritesByPart = new Map<PaperDollLayer["part"], Phaser.GameObjects.Sprite>();
   private movement: Point = { x: 0, y: 0 };
   private facing: Facing = "south";
-  private key: AnimationKey = "idle";
+  private key: ActorAction = "idle";
   private stateSince = 0;
   private readonly pendingContacts: number[] = [];
   private contactAt?: number;
@@ -73,17 +68,27 @@ export class HuntActor {
     private readonly image: Phaser.Types.Physics.Arcade.ImageWithDynamicBody,
   ) {
     this.hero = textureKey === "hero";
+    this.scene = scene;
+    this.textureKey = textureKey;
 
     const { x, y, displayWidth, displayHeight } = image;
     image.setVisible(false);
+    this.foot.x = x;
+    this.foot.y = y;
     this.shadow = scene.add
       .ellipse(x, y, displayWidth, displayHeight / 2, shadowColor, shadowOpacity)
       .setDepth(0.5);
-    this.sprite = scene.add.sprite(x, y, textureKey, "south/idle/0").setDepth(0.9);
+    this.sprite = scene.add.sprite(x, y, textureKey, "south/idle/0").setDepth(actorDepth);
+    this.layers.push(this.sprite);
+    if (this.hero) this.spritesByPart.set("body", this.sprite);
+  }
+
+  get layerSprites(): readonly Phaser.GameObjects.Sprite[] {
+    return this.layers;
   }
 
   get anchor(): Point {
-    return this.sprite;
+    return this.foot;
   }
 
   get bounds(): Phaser.Geom.Rectangle {
@@ -109,14 +114,16 @@ export class HuntActor {
     return {
       facing: this.facing,
       animation: { key, frame: Number(index ?? 0) },
-      flashing: this.sprite.tintMode === Phaser.TintModes.FILL,
+      flashing: this.layers.some((sprite) => sprite.tintMode === Phaser.TintModes.FILL),
     };
   }
 
   syncAnchor({ x, y }: Point): Point {
-    const movement = { x: x - this.sprite.x, y: y - this.sprite.y };
-    this.sprite.setPosition(x, y);
+    const movement = { x: x - this.foot.x, y: y - this.foot.y };
+    this.foot.x = x;
+    this.foot.y = y;
     this.shadow.setPosition(x, y);
+    for (const sprite of this.layers) sprite.setPosition(x, y);
     return movement;
   }
 
@@ -124,7 +131,7 @@ export class HuntActor {
     if (x === 0 && y === 0) return;
     const step = this.hero ? 1 : 2;
     const angle = step * Math.round(Math.atan2(y, x) / ((step * Math.PI) / 4));
-    this.facing = directions[(angle + 8) % 8] ?? this.facing;
+    this.facing = facings[(angle + 8) % 8] ?? this.facing;
   }
 
   attack(now: number, facing?: Point): void {
@@ -202,15 +209,60 @@ export class HuntActor {
             : key === "sit"
               ? 0
               : Math.floor(elapsed / 380) % 2;
-    const frame = frameName(this.facing, this.hero, key, index);
+    if (this.hero) {
+      this.presentHero(key, index);
+      return;
+    }
+
+    const frame = monsterFrame(this.facing, key, index);
     if (this.sprite.frame.name !== frame) this.sprite.setFrame(frame);
-    const west =
-      this.facing === "west" || this.facing === "southwest" || this.facing === "northwest";
-    this.sprite.setFlipX(west);
+    this.sprite.setFlipX(facingMirrored(this.facing));
     // Monster sheets have front and back rows. Side poses lean into a mirrored turn about the foot.
-    this.sprite.setRotation(
-      this.hero ? 0 : this.facing === "east" ? 0.22 : this.facing === "west" ? -0.22 : 0,
-    );
+    this.sprite.setRotation(this.facing === "east" ? 0.22 : this.facing === "west" ? -0.22 : 0);
+  }
+
+  private composed(action: ActorAction, frame: number) {
+    return composePaperDoll({
+      appearances: {},
+      facing: this.facing,
+      action,
+      frame,
+      anchor: {},
+    });
+  }
+
+  private presentHero(action: ActorAction, frame: number): void {
+    const layers = this.composed(action, frame);
+    const active = new Set<PaperDollLayer["part"]>();
+    for (const layer of layers) {
+      active.add(layer.part);
+      const sprite = this.spriteFor(layer);
+      if (sprite.frame.name !== layer.frame) sprite.setFrame(layer.frame);
+      sprite.setFlipX(layer.flipX);
+      sprite.setPosition(this.foot.x + layer.offset.x, this.foot.y + layer.offset.y);
+      sprite.setRotation(0);
+      sprite.setVisible(true);
+      sprite.setDepth(actorDepth + layer.order * layerDepthStep);
+    }
+    for (const [part, sprite] of this.spritesByPart) {
+      if (!active.has(part)) sprite.setVisible(false);
+    }
+  }
+
+  private spriteFor(layer: PaperDollLayer): Phaser.GameObjects.Sprite {
+    const existing = this.spritesByPart.get(layer.part);
+    if (existing) return existing;
+    const sprite = this.scene.add
+      .sprite(
+        this.foot.x + layer.offset.x,
+        this.foot.y + layer.offset.y,
+        this.textureKey,
+        layer.frame,
+      )
+      .setDepth(actorDepth + layer.order * layerDepthStep);
+    this.spritesByPart.set(layer.part, sprite);
+    this.layers.push(sprite);
+    return sprite;
   }
 
   captureCel(anchor: Point): ActorCel {
@@ -219,32 +271,36 @@ export class HuntActor {
   }
 
   deathPresentation(anchor: Point): HeroDeath {
-    const { sprite, shadow } = this;
+    const { shadow } = this;
 
     return {
       anchor,
-      frames: Array.from({ length: deathCelCount }, (_, index) =>
-        sprite.texture.get(frameName(this.facing, true, "death", index)),
+      cels: Array.from({ length: deathCelCount }, (_, index) =>
+        this.composed("death", index).map((layer) => ({
+          frame: this.spriteFor(layer).texture.get(layer.frame),
+          offset: layer.offset,
+          order: layer.order,
+          flipX: layer.flipX,
+        })),
       ),
-      flipX: sprite.flipX,
       shadowWidth: shadow.width,
       shadowHeight: shadow.height,
     };
   }
 
   destroy(): void {
-    this.sprite.destroy();
+    for (const sprite of this.layers) sprite.destroy();
     this.shadow.destroy();
   }
 }
 
 export function drawHeroDeath(
   context: CanvasRenderingContext2D,
-  { anchor, frames, flipX, shadowWidth, shadowHeight }: HeroDeath,
+  { anchor, cels, shadowWidth, shadowHeight }: HeroDeath,
   index: number,
 ): void {
-  const frame = frames[index];
-  if (!frame) return;
+  const layers = cels[index] ?? [];
+  if (layers.length === 0) return;
 
   context.save();
   context.translate(anchor.x, anchor.y);
@@ -254,7 +310,14 @@ export function drawHeroDeath(
   context.ellipse(0, 0, shadowWidth / 2, shadowHeight / 2, 0, 0, Math.PI * 2);
   context.fill();
   context.restore();
-  drawActorCel(context, { anchor, frame, flipX, rotation: 0 });
+  for (const layer of layers) {
+    drawActorCel(context, {
+      anchor: { x: anchor.x + layer.offset.x, y: anchor.y + layer.offset.y },
+      frame: layer.frame,
+      flipX: layer.flipX,
+      rotation: 0,
+    });
+  }
 }
 
 export function drawActorCel(
