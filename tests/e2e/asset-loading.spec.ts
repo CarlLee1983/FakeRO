@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import sharp from "sharp";
 import { pauseHuntClock } from "./hunt-clock";
 
 function gate() {
@@ -44,11 +45,6 @@ for (const { path, failure, body, status } of [
   { path: "assets/art/atlases/hero.png", failure: "圖片連線中斷" },
   { path: "assets/art/atlases/hero.json", failure: "atlas 資料不存在", status: 404 },
   { path: "assets/art/atlases/hero.json", failure: "atlas 資料損壞", body: "{" },
-  {
-    path: "assets/art/atlases/hero.json",
-    failure: "atlas 資料缺少幀",
-    body: JSON.stringify({ frames: { "south/idle/0": { frame: { x: 0, y: 0, w: 1, h: 1 } } } }),
-  },
   { path: "assets/audio/pickup.wav", failure: "音效無法解碼", body: "broken wav" },
   {
     path: "runtime-assets.json",
@@ -69,6 +65,37 @@ for (const { path, failure, body, status } of [
     await expectAssetFailureAndReload(page);
   });
 }
+
+test("atlas 資料缺少幀時顯示錯誤，重新載入後可以進城鎮", async ({ page }) => {
+  await page.route(
+    "**/assets/art/atlases/hero.json",
+    async (route) => {
+      const response = await route.fetch();
+      const atlas = await response.json();
+      delete atlas.frames["south/idle/0"];
+      await route.fulfill({ response, json: atlas });
+    },
+    { times: 1 },
+  );
+
+  await expectAssetFailureAndReload(page);
+});
+
+test("主角圖片仍是上一版時顯示錯誤，重新載入後可以進城鎮", async ({ page }) => {
+  const response = await page.request.get("./assets/art/atlases/hero.png");
+  expect(response.ok()).toBe(true);
+  const hero = sharp(await response.body());
+  const { height } = await hero.metadata();
+  // The previous atlas ended at x = 732, before the seated frames.
+  const cachedHero = await hero.extract({ left: 0, top: 0, width: 732, height }).toBuffer();
+  await page.route(
+    "**/assets/art/atlases/hero.png",
+    (route) => route.fulfill({ contentType: "image/png", body: cachedHero }),
+    { times: 1 },
+  );
+
+  await expectAssetFailureAndReload(page);
+});
 
 async function expectAssetFailureAndReload(page: Page) {
   await page.goto("./");

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { AssetLoadStatus } from "../asset-load-status";
+import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession, PickupNotice } from "../session/game-session";
 import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
@@ -85,7 +86,7 @@ export function App({ session, touch, mountGame }: AppProps) {
       const { key, repeat, altKey, ctrlKey, metaKey, shiftKey } = event;
       if (!usingTouch || !anyFine.matches || repeat || altKey || ctrlKey || metaKey || shiftKey)
         return;
-      if (key !== "Insert" && !/^F[1-9]$/.test(key)) return;
+      if (!isSittingKey(event) && !/^F[1-9]$/.test(key)) return;
       usingTouch = false;
       sync();
     };

@@ -1,6 +1,7 @@
 {
   "kind": "hero",
   "height": 56,
+  "sittingSheet": "hero-sitting.png",
   "directions": {
     "south": {
       "sheet": "hero-south.png",

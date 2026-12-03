@@ -18,6 +18,7 @@ import { isRareDrop } from "../domain/items";
 import { type Point, thornBee } from "../domain/meadow";
 import { templeGatekeeper } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
+import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession } from "../session/game-session";
 import type { TouchAction } from "../session/touch-controls";
 import { lethalAttackSource } from "./death-overlay-contact";
@@ -426,7 +427,7 @@ export class HuntScene extends Phaser.Scene {
     // A render can fall between Arcade's fixed steps. Only a step can measure a stop.
     const stepped = this.physics.world.stepsLastFrame > 0;
     const movement = stepped ? this.playerActor.syncAnchor(this.player.body.center) : undefined;
-    this.playerActor.update(this.presentationTimeMs, movement);
+    this.playerActor.update(this.presentationTimeMs, movement, { sitting: hunt.sitting });
     this.monsterTelegraphs.clear();
     this.drawDrops(hunt.groundDrops);
     // A slow render may cover several physics steps. Show each new drop before
@@ -439,7 +440,9 @@ export class HuntScene extends Phaser.Scene {
       const actor = this.monsterActors.get(monster.id);
       if (!body || !actor) continue;
       const movement = stepped && body.active ? actor.syncAnchor(body.body.center) : undefined;
-      actor.update(this.presentationTimeMs, movement, monster.dash?.phase === "dashing");
+      actor.update(this.presentationTimeMs, movement, {
+        holdAttack: monster.dash?.phase === "dashing",
+      });
       if (body.active) {
         const { attackPattern } = monster.kind;
         const { aimedAttack } = monster;
@@ -496,7 +499,13 @@ export class HuntScene extends Phaser.Scene {
   }
 
   private updateHud(hunt: HuntState): void {
-    this.hud.update(hunt, this.session.getSnapshot().character, this.touchMode);
+    // Show the badge with the seated frame once any committed attack has played.
+    this.hud.update(
+      hunt,
+      this.session.getSnapshot().character,
+      this.touchMode,
+      this.playerActor.seated,
+    );
     this.energyHud.update(hunt, this.touchMode);
     this.hotbar.setVisible(!this.touchMode);
     if (this.touchMode) return;
@@ -550,10 +559,11 @@ export class HuntScene extends Phaser.Scene {
           return;
         }
         const { key } = event;
-        if (key !== "Insert" && !/^F[1-9]$/.test(key)) return;
+        const sittingKey = isSittingKey(event);
+        if (!sittingKey && !/^F[1-9]$/.test(key)) return;
         event.preventDefault();
         if (event.repeat) return;
-        const action = key === "Insert" ? "toggleSitting" : hotbarAction(Number(key.slice(1)) - 1);
+        const action = sittingKey ? "toggleSitting" : hotbarAction(Number(key.slice(1)) - 1);
         if (action) this.shortcuts.add(action);
       },
       { signal },

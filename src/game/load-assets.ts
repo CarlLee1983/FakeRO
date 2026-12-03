@@ -60,8 +60,13 @@ export class AssetLoadingScene extends Phaser.Scene {
             // Load the JSON as text so a malformed response takes the same path as a failed request.
             const data = JSON.parse(this.cache.text.get(key));
             const texture = this.textures.get(key);
+            const source = texture.source[0];
+            const size = data.meta?.size;
             if (
               !this.textures.exists(key) ||
+              !source ||
+              source.width !== size?.w ||
+              source.height !== size?.h ||
               !this.textures.addAtlasJSONHash(key, texture, data) ||
               frames.some((frame) => !texture.has(frame))
             ) {
