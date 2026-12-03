@@ -7,6 +7,7 @@ import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
 
 import { PlaytestClock } from "./playtest-clock";
+import { PrototypeMobileWindows } from "./prototype-mobile-windows";
 import { SaveRecovery } from "./save-recovery";
 import { Shop } from "./shop";
 import { TouchControls } from "./touch-controls";
@@ -271,6 +272,7 @@ export function App({ session, touch, mountGame }: AppProps) {
               </div>
             </div>
             {touchMode && !paused && <TouchControls input={touch} />}
+            {new URLSearchParams(location.search).has("variant") && <PrototypeMobileWindows />}
           </>
         )}
         {town && showPlaytest && <PlaytestClock session={session} paused={paused} town />}
