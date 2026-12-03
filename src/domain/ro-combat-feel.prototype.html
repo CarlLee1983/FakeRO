@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>原型：RO 式數值戰鬥手感（可丟棄）</title>
+<style>
+  html,body{margin:0;height:100%;background:#1d2a1d;color:#eee;font:14px/1.4 system-ui,"PingFang TC",sans-serif;overflow:hidden;touch-action:none}
+  #game{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
+  .panel{position:fixed;background:rgba(10,14,10,.82);border:1px solid #4a5a3a;border-radius:8px;padding:8px 10px}
+  #intro{top:8px;left:8px;max-width:360px}
+  #intro h1{font-size:15px;margin:0 0 4px}
+  #intro p{margin:2px 0;color:#cfd8c0;font-size:12px}
+  #state{top:8px;right:8px;width:260px;font-size:12px}
+  #state b{color:#ffd76a}
+  #state .row{display:flex;justify-content:space-between}
+  #log{margin-top:6px;max-height:140px;overflow:hidden;color:#bcd}
+  #tabs{bottom:8px;left:8px;max-width:440px;font-size:12px}
+  #tabs button,.ctl button{background:#3d5230;color:#fff;border:1px solid #6b8a4f;border-radius:6px;padding:4px 8px;margin:2px;font-size:12px}
+  #tabs button.on{background:#7a5a20}
+  #scenario{margin-top:4px;color:#e8e0c8}
+  #params{display:grid;grid-template-columns:auto 1fr auto;gap:2px 6px;align-items:center;margin-top:6px}
+  #params input{width:110px}
+  .touch{position:fixed;display:none}
+  body.mobile .touch{display:block}
+  body.mobile #intro{display:none}
+  body.mobile #state{width:200px;font-size:11px}
+  body.mobile #tabs{max-width:300px}
+  #stick{left:24px;bottom:24px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.3)}
+  #thumb{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.45)}
+  #btns{right:18px;bottom:24px}
+  #btns button{display:block;width:76px;height:52px;margin:8px;border-radius:26px;background:rgba(80,110,60,.85);color:#fff;border:2px solid #aac58a;font-size:15px}
+  body.mobile #tabs{bottom:auto;top:8px;left:8px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="intro" class="panel">
+  <h1>原型：RO 式數值戰鬥手感（可丟棄）</h1>
+  <p><b>問題：</b>普攻改成命中率擲骰、沒有前搖；只有怪物技能有前搖並以位置判定；被 3 隻以上圍攻時迴避與防禦打折。在本作的鏡頭與操作下，這樣「鎖定後站樁互砍、看 Miss 與爆擊、注意怪物技能前搖、一次拉一小群」好不好玩？</p>
+  <p><b>桌機：</b>點地面移動；點怪物鎖定並持續普攻；F1 喝紅藥（無冷卻）；Insert 坐下（加快回復）；Esc 取消鎖定。</p>
+  <p>數值為暫定，參考 rAthena Pre-renewal 公式。手機開啟會自動切換成搖桿模式。</p>
+</div>
+
+<div id="state" class="panel"></div>
+
+<div id="tabs" class="panel">
+  <div id="tabbar"></div>
+  <div id="scenario"></div>
+  <div id="params"></div>
+</div>
+
+<div id="stick" class="touch"><div id="thumb"></div></div>
+<div id="btns" class="touch">
+  <button id="bAttack">普攻</button>
+  <button id="bPotion">紅藥</button>
+  <button id="bSit">坐下</button>
+</div>
+
+<!-- ===== 可移植的戰鬥規則模組：純函式，不碰 DOM ===== -->
+<script>
+const Combat = (() => {
+  const CELL = 32;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  function deriveHero(h) {
+    const baseHp = 40 + 5 * (h.lv - 1);
+    const maxHp = Math.floor(baseHp * (1 + h.vit / 100));
+    const batk = h.str + Math.floor(h.str / 10) ** 2 + Math.floor(h.dex / 5) + Math.floor(h.luk / 5);
+    const amotion = Math.floor(h.weaponAspdBase - (h.weaponAspdBase * (4 * h.agi + h.dex)) / 1000);
+    return {
+      maxHp, batk,
+      hit: h.lv + h.dex,
+      flee: h.lv + h.agi,
+      softDef: h.vit,
+      cri: 10 + Math.floor((h.luk * 10) / 3),
+      flee2: 10 + h.luk,
+      aspd: (2000 - amotion) / 10,
+      attackIntervalMs: 2 * amotion,
+      regenHp: 1 + Math.floor(maxHp / 200) + Math.floor(h.vit / 5),
+    };
+  }
+  function deriveMonster(m) {
+    return { hit: m.lv + m.dex, flee: m.lv + m.agi, softDef: m.vit };
+  }
+  function hitChance(hit, flee) { return clamp(80 + hit - flee, 5, 100); }
+  function besiegers(state) {
+    return state.monsters.filter((m) => m.alive && (m.mode === "chase" || m.mode === "attack")).length;
+  }
+  function besiegedFactors(n) {
+    if (n < 3) return { flee: 1, def: 1 };
+    return { flee: Math.max(0, 1 - (n - 2) * 0.1), def: Math.max(0, 1 - (n - 2) * 0.05) };
+  }
+  function heroAttack(state, m, rng) {
+    const h = state.hero, d = deriveHero(h), md = deriveMonster(m.kind);
+    const criRate = d.cri - m.kind.luk * 2;
+    if (rng() * 1000 < criRate) {
+      const dmg = d.batk + h.weaponAtk;
+      return { type: "crit", dmg };
+    }
+    const chance = hitChance(d.hit, md.flee);
+    if (rng() * 100 >= chance) return { type: "miss", chance };
+    const weaponRoll = Math.min(h.dex, h.weaponAtk) + Math.floor(rng() * (h.weaponAtk - Math.min(h.dex, h.weaponAtk) + 1));
+    const raw = d.batk + weaponRoll;
+    const afterHard = Math.floor((raw * (100 - m.kind.def)) / 100);
+    const soft = Math.floor(md.softDef * 0.5 + rng() * md.softDef * 0.3);
+    return { type: "hit", dmg: Math.max(1, afterHard - soft), chance };
+  }
+  function monsterAttack(state, m, rng, multiplier) {
+    const h = state.hero, d = deriveHero(h), md = deriveMonster(m.kind);
+    if (multiplier === 1) {
+      if (rng() * 1000 < d.flee2) return { type: "lucky" };
+      const n = besiegers(state);
+      const f = besiegedFactors(n);
+      const chance = hitChance(md.hit, Math.max(1, Math.floor(d.flee * f.flee)));
+      if (rng() * 100 >= chance) return { type: "miss", chance, n };
+      const raw = m.kind.atkMin + Math.floor(rng() * (m.kind.atkMax - m.kind.atkMin + 1));
+      const afterHard = Math.floor((raw * (100 - h.armorDef)) / 100);
+      const soft = Math.floor((d.softDef * 0.5 + rng() * d.softDef * 0.3) * f.def);
+      return { type: "hit", dmg: Math.max(1, afterHard - soft), chance, n };
+    }
+    const raw = Math.floor((m.kind.atkMin + rng() * (m.kind.atkMax - m.kind.atkMin)) * multiplier);
+    return { type: "hit", dmg: Math.max(1, Math.floor((raw * (100 - h.armorDef)) / 100)) };
+  }
+  function moveToward(p, target, speed, dt) {
+    const dx = target.x - p.x, dy = target.y - p.y, len = Math.hypot(dx, dy);
+    const step = speed * dt;
+    if (len <= step || len === 0) return { x: target.x, y: target.y, arrived: true };
+    return { x: p.x + (dx / len) * step, y: p.y + (dy / len) * step, arrived: false };
+  }
+  function provoke(state, m, events) {
+    if (m.mode === "chase" || m.mode === "attack") return;
+    m.mode = "chase"; m.chaseTo = { ...state.hero.pos };
+    events.push({ type: "provoked", m });
+    if (m.kind.assist) {
+      for (const o of state.monsters) {
+        if (o !== m && o.alive && o.kind === m.kind && dist(o.pos, m.pos) <= 10 * CELL && o.mode !== "chase" && o.mode !== "attack") {
+          o.mode = "chase"; o.chaseTo = { ...state.hero.pos };
+          events.push({ type: "assist", m: o });
+        }
+      }
+    }
+  }
+
+  // 推進一個時間步。state 會被就地更新（原型取捨），回傳本步事件。
+  function step(state, dt, input, rng) {
+    const events = [];
+    const h = state.hero, d = deriveHero(h);
+    state.time += dt * 1000;
+    if (h.hp <= 0) return events;
+
+    if (input.sit) { h.sitting = !h.sitting; h.lock = null; h.moveTo = null; }
+    if (input.potion && state.time - h.lastPotion >= 100 && h.potions > 0) {
+      h.potions -= 1; h.lastPotion = state.time; h.sitting = false;
+      const heal = 45 + Math.floor(rng() * 21);
+      h.hp = Math.min(d.maxHp, h.hp + heal);
+      events.push({ type: "heal", amount: heal, at: { ...h.pos } });
+    }
+    if (input.cancel) { h.lock = null; }
+    if (input.lock) { h.lock = input.lock; h.moveTo = null; h.sitting = false; }
+    if (input.moveTo) { h.moveTo = input.moveTo; h.lock = null; h.sitting = false; }
+    if (input.stick && (input.stick.x || input.stick.y)) {
+      h.lock = null; h.moveTo = null; h.sitting = false;
+      h.pos.x = clamp(h.pos.x + input.stick.x * h.speed * dt, 0, state.world.w);
+      h.pos.y = clamp(h.pos.y + input.stick.y * h.speed * dt, 0, state.world.h);
+    }
+
+    // 角色：鎖定後走近並依 ASPD 普攻
+    if (h.lock && !h.lock.alive) h.lock = null;
+    if (h.lock) {
+      const range = h.range + h.lock.kind.radius;
+      if (dist(h.pos, h.lock.pos) > range) {
+        const r = moveToward(h.pos, h.lock.pos, h.speed, dt); h.pos.x = r.x; h.pos.y = r.y;
+      } else if (state.time - h.lastAttack >= d.attackIntervalMs) {
+        h.lastAttack = state.time;
+        const m = h.lock, res = heroAttack(state, m, rng);
+        events.push({ type: "hero-attack", res, m, at: { ...m.pos } });
+        provoke(state, m, events);
+        if (res.dmg) {
+          m.hp -= res.dmg;
+          if (m.hp <= 0) { m.alive = false; m.respawnAt = state.time + 6000; m.mode = "dead"; h.kills += 1; h.lock = null; events.push({ type: "kill", m }); }
+        }
+      }
+    } else if (h.moveTo) {
+      const r = moveToward(h.pos, h.moveTo, h.speed, dt); h.pos.x = r.x; h.pos.y = r.y;
+      if (r.arrived) h.moveTo = null;
+    }
+
+    // 自然回復（坐下時間隔減半）
+    const regenInterval = h.sitting ? 3000 : 6000;
+    if (state.time - h.lastRegen >= regenInterval) {
+      h.lastRegen = state.time;
+      if (h.hp < d.maxHp) h.hp = Math.min(d.maxHp, h.hp + d.regenHp);
+    }
+
+    // 怪物
+    for (const m of state.monsters) {
+      if (!m.alive) {
+        if (state.time >= m.respawnAt && dist(m.home, h.pos) > 8 * CELL) {
+          Object.assign(m, { alive: true, hp: m.kind.hp, pos: { ...m.home }, mode: "idle", skill: null, wanderTo: null });
+        }
+        continue;
+      }
+      if (m.skill) { // 怪物技能：前搖 -> 短衝 -> 位置判定
+        m.skill.t += dt * 1000;
+        const s = m.kind.skill;
+        if (m.skill.phase === "windup" && m.skill.t >= s.windupMs) { m.skill.phase = "dash"; m.skill.t = 0; }
+        if (m.skill.phase === "dash") {
+          const r = moveToward(m.pos, m.skill.to, s.dashSpeed, dt); m.pos.x = r.x; m.pos.y = r.y;
+          if (r.arrived || m.skill.t >= s.dashMs) {
+            if (dist(m.pos, h.pos) <= s.hitRadius + h.radius) {
+              const res = monsterAttack(state, m, rng, s.multiplier);
+              h.hp -= res.dmg; h.sitting = false;
+              events.push({ type: "skill-hit", res, m, at: { ...h.pos } });
+            } else events.push({ type: "skill-dodged", m, at: { ...m.pos } });
+            m.skill = null; m.lastSkill = state.time; m.chaseTo = { ...h.pos };
+          }
+        }
+        continue;
+      }
+      const toHero = dist(m.pos, h.pos);
+      if (m.mode === "idle") {
+        if (!m.wanderTo || state.time >= m.wanderUntil) {
+          m.wanderTo = { x: clamp(m.home.x + (rng() - 0.5) * 14 * CELL, 0, state.world.w), y: clamp(m.home.y + (rng() - 0.5) * 14 * CELL, 0, state.world.h) };
+          m.wanderUntil = state.time + 4000 + rng() * 1000;
+        }
+        const r = moveToward(m.pos, m.wanderTo, m.kind.speed * 0.5, dt); m.pos.x = r.x; m.pos.y = r.y;
+        continue;
+      }
+      if (toHero > 12 * CELL) { m.mode = "idle"; m.wanderTo = null; events.push({ type: "gave-up", m }); continue; }
+      // 怪物技能觸發：追擊或攻擊中，每 100 ms 擲千分比
+      const s = m.kind.skill;
+      if (s && state.time - m.lastSkill >= s.cooldownMs && state.time - m.lastThink >= 100) {
+        m.lastThink = state.time;
+        if (toHero <= s.triggerRange && rng() * 1000 < s.ratePerMille) {
+          const dx = h.pos.x - m.pos.x, dy = h.pos.y - m.pos.y, len = Math.hypot(dx, dy) || 1;
+          m.skill = { phase: "windup", t: 0, from: { ...m.pos }, to: { x: m.pos.x + (dx / len) * s.dashDistance, y: m.pos.y + (dy / len) * s.dashDistance } };
+          events.push({ type: "skill-windup", m });
+          continue;
+        }
+      }
+      const reach = m.kind.range + h.radius;
+      if (toHero <= reach) {
+        m.mode = "attack";
+        if (state.time - m.lastAttack >= m.kind.attackDelayMs) {
+          m.lastAttack = state.time;
+          const res = monsterAttack(state, m, rng, 1);
+          if (res.dmg) { h.hp -= res.dmg; h.sitting = false; }
+          events.push({ type: "monster-attack", res, m, at: { ...h.pos } });
+        }
+      } else {
+        m.mode = "chase";
+        // 延遲重算：朝角色「之前的位置」走，走到才重新看角色在哪
+        if (!m.chaseTo) m.chaseTo = { ...h.pos };
+        const r = moveToward(m.pos, m.chaseTo, m.kind.speed, dt); m.pos.x = r.x; m.pos.y = r.y;
+        if (r.arrived || dist(m.pos, m.chaseTo) < CELL) m.chaseTo = { ...h.pos };
+      }
+    }
+    if (h.hp <= 0) { h.hp = 0; h.lock = null; events.push({ type: "death" }); }
+    return events;
+  }
+  return { CELL, deriveHero, deriveMonster, hitChance, besiegers, besiegedFactors, step };
+})();
+</script>
+
+<!-- ===== 以下是一次性的頁面：畫面、輸入、情境 ===== -->
+<script>
+const C = Combat.CELL;
+const kinds = {
+  rat: { name: "草鼠", lv: 3, hp: 60, atkMin: 9, atkMax: 12, def: 0, vit: 3, agi: 3, dex: 10, luk: 20,
+         attackDelayMs: 1456, range: 26, radius: 14, speed: 107, color: "#b8a070", assist: false, skill: null },
+  bee: { name: "刺蜂", lv: 8, hp: 169, atkMin: 22, atkMax: 27, def: 5, vit: 6, agi: 20, dex: 17, luk: 5,
+         attackDelayMs: 1292, range: 26, radius: 14, speed: 160, color: "#e0c030", assist: true,
+         skill: { triggerRange: 5 * C, ratePerMille: 50, cooldownMs: 5000, windupMs: 600, dashMs: 300,
+                  dashSpeed: 420, dashDistance: 4 * C, hitRadius: 28, multiplier: 1.5 } },
+};
+const heroPresets = {
+  "新手 Lv1（素質全 1）": { lv: 1, str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  "新手 Lv8 平均": { lv: 8, str: 9, agi: 9, vit: 9, int: 1, dex: 9, luk: 1 },
+  "Lv15 敏捷型": { lv: 15, str: 15, agi: 35, vit: 5, int: 1, dex: 20, luk: 1 },
+  "Lv15 力量體力型": { lv: 15, str: 30, agi: 5, vit: 30, int: 1, dex: 15, luk: 1 },
+  "Lv15 幸運爆擊型": { lv: 15, str: 15, agi: 15, vit: 5, int: 1, dex: 10, luk: 35 },
+};
+const scenarios = [
+  { name: "單挑草鼠", preset: "新手 Lv8 平均", layout: [["rat", 6]],
+    text: "點一隻草鼠鎖定，看普攻節奏、Miss 與傷害數字。被打後牠會反擊；試試坐下回血、用 F1 喝紅藥。" },
+  { name: "刺蜂：支援與技能", preset: "Lv15 敏捷型", layout: [["bee", 4], ["rat", 3]],
+    text: "打一隻刺蜂，附近的刺蜂會一起上（同族支援）。刺蜂偶爾亮出黃色前搖線後短衝：看到前搖就點地面走開，能完全躲掉；普攻則只能靠迴避擲骰。" },
+  { name: "拉一群（圍攻）", preset: "Lv15 敏捷型", layout: [["rat", 10]],
+    text: "連續打 4～5 隻草鼠讓牠們都追你，看右上「圍攻」數字與實際迴避率下降。比較一次拉兩隻和拉五隻的差別。" },
+  { name: "素質型比較", preset: "Lv15 力量體力型", layout: [["bee", 3], ["rat", 4]],
+    text: "用下方的素質預設切換力量體力型、敏捷型、幸運爆擊型，各打幾隻刺蜂，感受站樁互砍的差異。" },
+];
+
+let state, current = 0, rng = Math.random, fx = [], log = [], input = {}, pending = {};
+function makeHero(p) {
+  return { ...p, weaponAtk: 17, weaponAspdBase: 650, armorDef: 2, range: 26, radius: 14, speed: 213,
+           pos: { x: 800, y: 500 }, hp: 0, potions: 30, sitting: false, lock: null, moveTo: null,
+           lastAttack: -1e9, lastPotion: -1e9, lastRegen: 0, kills: 0 };
+}
+function reset(i, presetName) {
+  current = i;
+  const sc = scenarios[i];
+  const hero = makeHero(heroPresets[presetName || sc.preset]);
+  hero.presetName = presetName || sc.preset;
+  hero.hp = Combat.deriveHero(hero).maxHp;
+  const monsters = [];
+  for (const [k, count] of sc.layout) for (let j = 0; j < count; j++) {
+    const a = rng() * Math.PI * 2, r = 220 + rng() * 380;
+    const home = { x: 800 + Math.cos(a) * r, y: 500 + Math.sin(a) * r * 0.7 };
+    monsters.push({ kind: kinds[k], hp: kinds[k].hp, alive: true, pos: { ...home }, home, mode: "idle",
+                    lastAttack: -1e9, lastSkill: -1e9, lastThink: 0, skill: null });
+  }
+  state = { time: 0, world: { w: 1600, h: 1000 }, hero, monsters };
+  fx = []; log = [];
+  renderTabs();
+}
+
+// ---- 畫面 ----
+const cv = document.getElementById("game"), ctx = cv.getContext("2d");
+function resize() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
+addEventListener("resize", resize); resize();
+const isMobile = matchMedia("(pointer: coarse)").matches;
+if (isMobile) document.body.classList.add("mobile");
+function cam() { return { x: state.hero.pos.x - innerWidth / 2, y: state.hero.pos.y - innerHeight / 2 }; }
+function addFx(text, at, color, big) { fx.push({ text, x: at.x, y: at.y - 24, t: 0, color, big }); }
+function draw() {
+  const k = devicePixelRatio, c = cam();
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.fillStyle = "#2f4a2a"; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  ctx.translate(-c.x, -c.y);
+  ctx.strokeStyle = "rgba(255,255,255,.05)";
+  for (let x = 0; x <= state.world.w; x += C) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, state.world.h); ctx.stroke(); }
+  for (let y = 0; y <= state.world.h; y += C) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(state.world.w, y); ctx.stroke(); }
+  ctx.strokeStyle = "#000"; ctx.strokeRect(0, 0, state.world.w, state.world.h);
+  const h = state.hero;
+  for (const m of state.monsters) {
+    if (!m.alive) continue;
+    if (m.skill && m.skill.phase === "windup") {
+      ctx.strokeStyle = "rgba(255,220,0,.9)"; ctx.lineWidth = 56; ctx.globalAlpha = 0.35;
+      ctx.beginPath(); ctx.moveTo(m.pos.x, m.pos.y); ctx.lineTo(m.skill.to.x, m.skill.to.y); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.lineWidth = 1;
+    }
+    ctx.fillStyle = m.kind.color; ctx.beginPath(); ctx.arc(m.pos.x, m.pos.y, m.kind.radius, 0, 7); ctx.fill();
+    if (m === h.lock) { ctx.strokeStyle = "#ff5050"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m.pos.x, m.pos.y, m.kind.radius + 5, 0, 7); ctx.stroke(); ctx.lineWidth = 1; }
+    if (m.mode === "chase" || m.mode === "attack") { ctx.fillStyle = "#f44"; ctx.fillText("!", m.pos.x - 2, m.pos.y - 20); }
+    ctx.fillStyle = "#000"; ctx.fillRect(m.pos.x - 16, m.pos.y + 18, 32, 4);
+    ctx.fillStyle = "#e33"; ctx.fillRect(m.pos.x - 16, m.pos.y + 18, 32 * Math.max(0, m.hp / m.kind.hp), 4);
+  }
+  ctx.fillStyle = h.hp > 0 ? (h.sitting ? "#6fa0ff" : "#4f8cff") : "#666";
+  ctx.beginPath(); ctx.arc(h.pos.x, h.pos.y, h.radius, 0, 7); ctx.fill();
+  if (h.sitting) { ctx.fillStyle = "#fff"; ctx.fillText("坐", h.pos.x - 6, h.pos.y + 4); }
+  const d = Combat.deriveHero(h);
+  ctx.fillStyle = "#000"; ctx.fillRect(h.pos.x - 20, h.pos.y + 18, 40, 5);
+  ctx.fillStyle = "#3c3"; ctx.fillRect(h.pos.x - 20, h.pos.y + 18, 40 * Math.max(0, h.hp / d.maxHp), 5);
+  if (h.moveTo) { ctx.strokeStyle = "#9f9"; ctx.strokeRect(h.moveTo.x - 4, h.moveTo.y - 4, 8, 8); }
+  for (const f of fx) {
+    const a = 1 - f.t / 900, bounce = f.t < 120 ? -f.t / 8 : -15 - (f.t - 120) / 30;
+    ctx.globalAlpha = Math.max(0, a);
+    ctx.font = (f.big ? "bold 24px " : "bold 16px ") + "system-ui";
+    ctx.lineWidth = 3; ctx.strokeStyle = "#000"; ctx.strokeText(f.text, f.x - 10, f.y + bounce);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x - 10, f.y + bounce);
+    ctx.globalAlpha = 1;
+  }
+  ctx.font = "12px system-ui"; ctx.lineWidth = 1;
+  if (h.hp <= 0) {
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, 0, innerWidth, innerHeight);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 22px system-ui";
+    ctx.fillText("角色倒下了：點下方情境分頁重來", innerWidth / 2 - 170, innerHeight / 2);
+    ctx.font = "12px system-ui";
+  }
+}
+function renderState() {
+  const h = state.hero, d = Combat.deriveHero(h), n = Combat.besiegers(state), f = Combat.besiegedFactors(n);
+  const t = h.lock;
+  const vs = t ? "<div class='row'><span>對 " + t.kind.name + " 命中率</span><b>" + Combat.hitChance(d.hit, Combat.deriveMonster(t.kind).flee) + "%</b></div>"
+    + "<div class='row'><span>" + t.kind.name + " 打中你的機率</span><b>" + Combat.hitChance(Combat.deriveMonster(t.kind).hit, Math.max(1, Math.floor(d.flee * f.flee))) + "%</b></div>" : "<div>（尚未鎖定怪物）</div>";
+  document.getElementById("state").innerHTML =
+    "<div class='row'><span>素質預設</span><b>" + h.presetName + "</b></div>" +
+    "<div class='row'><span>HP</span><b>" + h.hp + " / " + d.maxHp + "</b></div>" +
+    "<div class='row'><span>紅藥</span><b>" + h.potions + "</b></div>" +
+    "<div class='row'><span>HIT / FLEE</span><b>" + d.hit + " / " + d.flee + (f.flee < 1 ? "→" + Math.floor(d.flee * f.flee) : "") + "</b></div>" +
+    "<div class='row'><span>ASPD（攻擊間隔）</span><b>" + d.aspd.toFixed(0) + "（" + d.attackIntervalMs + " ms）</b></div>" +
+    "<div class='row'><span>爆擊 / 完全迴避</span><b>" + (d.cri / 10).toFixed(1) + "% / " + (d.flee2 / 10).toFixed(1) + "%</b></div>" +
+    "<div class='row'><span>圍攻（追擊你的怪）</span><b>" + n + (n >= 3 ? "：迴避 ×" + f.flee.toFixed(1) + "、防禦 ×" + f.def.toFixed(2) : "") + "</b></div>" +
+    vs + "<div class='row'><span>擊倒數</span><b>" + h.kills + "</b></div>" +
+    "<div id='log'>" + log.slice(-8).reverse().join("<br>") + "</div>";
+}
+function renderTabs() {
+  document.getElementById("tabbar").innerHTML = scenarios.map((s, i) => "<button class='" + (i === current ? "on" : "") + "' data-i='" + i + "'>" + s.name + "</button>").join("");
+  document.getElementById("scenario").textContent = scenarios[current].text;
+  document.getElementById("params").innerHTML = "<span>素質預設</span><select id='preset'>" +
+    Object.keys(heroPresets).map((p) => "<option" + (p === state.hero.presetName ? " selected" : "") + ">" + p + "</option>").join("") + "</select><span></span>";
+  document.querySelectorAll("#tabbar button").forEach((b) => b.onclick = () => reset(+b.dataset.i));
+  document.getElementById("preset").onchange = (e) => reset(current, e.target.value);
+}
+function handle(events) {
+  for (const e of events) {
+    const r = e.res;
+    if (e.type === "hero-attack") {
+      if (r.type === "miss") { addFx("Miss", e.at, "#ddd"); log.push("你打 " + e.m.kind.name + "：Miss（命中率 " + r.chance + "%）"); }
+      else if (r.type === "crit") { addFx(r.dmg + "!", e.at, "#ffde3a", true); log.push("你爆擊 " + e.m.kind.name + "：" + r.dmg); }
+      else { addFx(String(r.dmg), e.at, "#fff"); }
+    } else if (e.type === "monster-attack") {
+      if (r.type === "lucky") { addFx("Lucky", e.at, "#7cf"); log.push(e.m.kind.name + " 的普攻被完全迴避"); }
+      else if (r.type === "miss") { addFx("Miss", e.at, "#7cf"); }
+      else { addFx(String(r.dmg), e.at, "#ff6b6b"); }
+    } else if (e.type === "skill-windup") { log.push(e.m.kind.name + " 亮出短衝前搖"); }
+    else if (e.type === "skill-hit") { addFx(String(r.dmg), e.at, "#ff3030", true); log.push(e.m.kind.name + " 的短衝命中：" + r.dmg); }
+    else if (e.type === "skill-dodged") { log.push("躲開了 " + e.m.kind.name + " 的短衝"); }
+    else if (e.type === "assist") { log.push(e.m.kind.name + " 同族支援，加入追擊"); }
+    else if (e.type === "gave-up") { log.push(e.m.kind.name + " 放棄追擊"); }
+    else if (e.type === "heal") { addFx("+" + e.amount, e.at, "#6f6"); }
+    else if (e.type === "kill") { log.push("擊倒 " + e.m.kind.name); }
+    else if (e.type === "death") { log.push("角色倒下"); }
+  }
+}
+
+// ---- 輸入 ----
+function worldPoint(ev) { const c = cam(); return { x: ev.clientX + c.x, y: ev.clientY + c.y }; }
+function monsterAt(p, slack) { return state.monsters.find((m) => m.alive && Math.hypot(m.pos.x - p.x, m.pos.y - p.y) <= m.kind.radius + slack); }
+cv.addEventListener("pointerdown", (ev) => {
+  if (isMobile) { const m = monsterAt(worldPoint(ev), 24); if (m) pending.lock = m; return; }
+  const p = worldPoint(ev), m = monsterAt(p, 6);
+  if (m) pending.lock = m; else pending.moveTo = p;
+});
+addEventListener("keydown", (ev) => {
+  if (ev.code === "F1") { ev.preventDefault(); pending.potion = true; }
+  if (ev.code === "Insert") pending.sit = true;
+  if (ev.code === "Escape") pending.cancel = true;
+});
+const stick = document.getElementById("stick"), thumb = document.getElementById("thumb");
+let stickId = null, stickVec = { x: 0, y: 0 };
+stick.addEventListener("pointerdown", (ev) => { stickId = ev.pointerId; stick.setPointerCapture(ev.pointerId); steer(ev); });
+stick.addEventListener("pointermove", (ev) => { if (ev.pointerId === stickId) steer(ev); });
+stick.addEventListener("pointerup", () => { stickId = null; stickVec = { x: 0, y: 0 }; thumb.style.transform = ""; });
+function steer(ev) {
+  const r = stick.getBoundingClientRect(), x = (ev.clientX - r.left - r.width / 2) / 45, y = (ev.clientY - r.top - r.height / 2) / 45;
+  const len = Math.hypot(x, y); stickVec = len < 0.15 ? { x: 0, y: 0 } : { x: x / Math.max(len, 1), y: y / Math.max(len, 1) };
+  thumb.style.transform = "translate(" + stickVec.x * 40 + "px," + stickVec.y * 40 + "px)";
+}
+document.getElementById("bAttack").onpointerdown = () => {
+  const h = state.hero; let best = null, bd = 1e9;
+  for (const m of state.monsters) if (m.alive) { const dd = Math.hypot(m.pos.x - h.pos.x, m.pos.y - h.pos.y); if (dd < bd) { bd = dd; best = m; } }
+  if (best && bd <= 10 * C) pending.lock = best;
+};
+document.getElementById("bPotion").onpointerdown = () => pending.potion = true;
+document.getElementById("bSit").onpointerdown = () => pending.sit = true;
+
+// ---- 迴圈 ----
+let last = performance.now(), lastPanel = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const inp = { ...pending, stick: stickVec }; pending = {};
+  handle(Combat.step(state, dt, inp, rng));
+  for (const f of fx) f.t += dt * 1000;
+  fx = fx.filter((f) => f.t < 900);
+  if (log.length > 40) log = log.slice(-40);
+  draw();
+  if (now - lastPanel > 150) { renderState(); lastPanel = now; }
+  requestAnimationFrame(frame);
+}
+reset(0);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
