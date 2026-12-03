@@ -79,7 +79,15 @@ export class HuntActor {
     this.shadow = scene.add
       .ellipse(x, y, displayWidth, displayHeight / 2, shadowColor, shadowOpacity)
       .setDepth(0.5);
-    this.sprite = scene.add.sprite(x, y, textureKey, "south/idle/0").setDepth(0.9);
+    // PROTOTYPE (#184): ?swap=grass-rat:round-cap,thorn-bee:horn-deer 把獵場怪換成試產圖集。
+    const swaps = new Map(
+      (new URLSearchParams(window.location.search).get("swap") ?? "")
+        .split(",")
+        .map((pair) => pair.split(":") as [string, string]),
+    );
+    this.sprite = scene.add
+      .sprite(x, y, swaps.get(textureKey) ?? textureKey, "south/idle/0")
+      .setDepth(0.9);
   }
 
   get anchor(): Point {

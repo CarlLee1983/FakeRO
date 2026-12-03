@@ -1,0 +1,16 @@
+{
+  "kind": "monster",
+  "height": 56,
+  "directions": {
+    "south": {
+      "sheet": "horn-deer-sheet.png",
+      "row": 0,
+      "rows": 2
+    },
+    "north": {
+      "sheet": "horn-deer-sheet.png",
+      "row": 1,
+      "rows": 2
+    }
+  }
+}

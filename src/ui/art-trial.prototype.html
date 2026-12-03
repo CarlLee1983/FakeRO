@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<title>PROTOTYPE #184 美術試產審查</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; background: #2a2226; color: #f5eec7; margin: 0; padding: 16px 16px 140px; }
+  h1 { font-size: 18px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 28px 0 8px; border-bottom: 1px solid #553; }
+  .banner { background: #a65045; padding: 6px 10px; display: inline-block; margin-bottom: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  .card { background: #3a3034; padding: 8px; border-radius: 4px; }
+  .card h3 { margin: 0 0 4px; font-size: 14px; }
+  canvas { image-rendering: pixelated; display: block; }
+  .meadow { background-image: url(/FakeRO/assets/art/terrain/windmill-meadow/tile-0.png); image-rendering: pixelated; }
+  .verdict button { margin-right: 4px; }
+  .verdict .on.pass { background: #86a369; } .verdict .on.redo { background: #e27e59; }
+  .verdict input { width: 220px; }
+  .bag { display: grid; grid-template-columns: repeat(5, 40px); gap: 2px; background: #53423d; padding: 6px; width: max-content; }
+  .bag div { width: 40px; height: 40px; background: #cdac8c; display: grid; place-items: center; }
+  .bag img, .ground img { image-rendering: pixelated; }
+  .ground { position: relative; width: 480px; height: 160px; }
+  .ground img { position: absolute; }
+  #summary { position: fixed; bottom: 0; left: 0; right: 0; background: #1b1418; padding: 8px 16px; max-height: 120px; overflow: auto; font: 12px monospace; white-space: pre; }
+  .bar { margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="banner">PROTOTYPE · 拋棄式審查頁，分支 prototype/184-art-trial，永不合併</div>
+<h1>第一條帶美術試產（#184）</h1>
+<div class="bar">縮放：<select id="zoom"><option>1</option><option selected>2</option><option>3</option></select>（遊戲為 960×540 等比放大；2 倍接近一般筆電全螢幕）</div>
+
+<h2>怪物（循環：待機 → 移動 → 出手 → 死亡）</h2>
+<div class="row" id="monsters"></div>
+
+<h2>物品圖示 · 背包（32 px）</h2>
+<div class="bag" id="bag"></div>
+<h2>物品圖示 · 地上掉落（16 px，風車草原地磚）</h2>
+<div class="ground meadow" id="ground"></div>
+<h2>物品圖示 · 逐一審查</h2>
+<div class="row" id="icons"></div>
+
+<h2>48 色對既有圖的影響（沉沒神殿障礙物：左 32 色、右 48 色重量化）</h2>
+<div class="row" id="legacy"></div>
+
+<div id="summary"></div>
+<script type="module">
+const base = "/FakeRO/assets/art/";
+const monsters = [
+  ["round-cap", "圓菇"], ["wool-worm", "綿蟲"], ["wheat-sparrow", "麥雀"], ["grove-lizard", "林蜥"],
+  ["scarecrow-warden", "稻草衛（首領）"], ["horn-deer", "角鹿"], ["grass-rat", "草鼠（既有，對照）"], ["thorn-bee", "刺蜂（既有，對照）"],
+];
+const icons = [
+  ["mushroom-cap", "菇傘"], ["wool-thread", "綿絲"], ["bee-stinger", "蜂針"], ["sparrow-feather", "雀羽"], ["deer-antler", "鹿角"],
+  ["red-potion", "紅藥"], ["dagger", "短劍"], ["wooden-shield", "木盾"], ["cloth-cap", "布帽"], ["round-cap-card", "圓菇卡"],
+];
+const verdicts = {};
+const summary = document.getElementById("summary");
+function render() {
+  summary.textContent = "審查結果（複製貼回對話）：\n" + JSON.stringify(verdicts, null, 1);
+}
+function verdictUI(id) {
+  const box = document.createElement("div");
+  box.className = "verdict";
+  const pass = Object.assign(document.createElement("button"), { textContent: "通過", className: "pass" });
+  const redo = Object.assign(document.createElement("button"), { textContent: "返工", className: "redo" });
+  const note = Object.assign(document.createElement("input"), { placeholder: "返工原因" });
+  const set = (v) => { verdicts[id] = { verdict: v, note: note.value }; pass.classList.toggle("on", v === "通過"); redo.classList.toggle("on", v === "返工"); render(); };
+  pass.onclick = () => set("通過"); redo.onclick = () => set("返工");
+  note.oninput = () => { if (verdicts[id]) { verdicts[id].note = note.value; render(); } };
+  box.append(pass, redo, note);
+  return box;
+}
+const zoomSel = document.getElementById("zoom");
+let zoom = Number(zoomSel.value);
+const order = [["idle", 2, 4], ["walk", 4, 2], ["attack", 3, 2], ["death", 3, 2]];
+const players = [];
+async function addMonster([id, name]) {
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = "<h3>" + name + " <small>" + id + "</small></h3>";
+  let atlas;
+  try {
+    atlas = await (await fetch(base + "atlases/" + id + ".json")).json();
+  } catch {
+    card.append("（圖集尚未建置）");
+    document.getElementById("monsters").append(card);
+    return;
+  }
+  const img = new Image();
+  img.src = base + "atlases/" + id + ".png?" + Date.now();
+  await img.decode();
+  const sizes = Object.values(atlas.frames).map((f) => f.frame);
+  const w = Math.max(...sizes.map((f) => f.w)), h = Math.max(...sizes.map((f) => f.h));
+  const canvas = document.createElement("canvas");
+  canvas.className = "meadow";
+  card.append(canvas, verdictUI("monster:" + id));
+  document.getElementById("monsters").append(card);
+  const seq = order.flatMap(([state, n, rep]) => Array.from({ length: rep }, () => Array.from({ length: n }, (_, i) => state + "/" + i)).flat());
+  let step = 0;
+  players.push(() => {
+    canvas.width = (w * 2 + 12) * zoom; canvas.height = (h + 8) * zoom;
+    canvas.style.backgroundSize = 32 * zoom + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ["south", "north"].forEach((dir, k) => {
+      const f = atlas.frames[dir + "/" + seq[step % seq.length]];
+      if (!f) return;
+      const { x, y, w: fw, h: fh } = f.frame;
+      const cx = (k * (w + 12) + w / 2) * zoom;
+      ctx.drawImage(img, x, y, fw, fh, cx - (fw * zoom) / 2, (h + 4 - fh) * zoom, fw * zoom, fh * zoom);
+    });
+    step++;
+  });
+}
+for (const m of monsters) await addMonster(m);
+setInterval(() => players.forEach((p) => p()), 160);
+zoomSel.onchange = () => { zoom = Number(zoomSel.value); layoutIcons(); };
+
+const bag = document.getElementById("bag"), ground = document.getElementById("ground"), iconRow = document.getElementById("icons");
+for (const [id, name] of icons) {
+  const cell = document.createElement("div");
+  cell.title = name;
+  cell.innerHTML = '<img width="32" height="32" src="' + base + "icons/out/" + id + '.png">';
+  bag.append(cell);
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = "<h3>" + name + "</h3>" + '<img style="image-rendering:pixelated" width="96" height="96" src="' + base + "icons/out/" + id + '.png">';
+  card.append(verdictUI("icon:" + id));
+  iconRow.append(card);
+}
+function layoutIcons() {
+  ground.innerHTML = "";
+  ground.style.width = 240 * zoom + "px"; ground.style.height = 80 * zoom + "px"; ground.style.backgroundSize = 32 * zoom + "px";
+  icons.forEach(([id], i) => {
+    const im = document.createElement("img");
+    im.src = base + "icons/out/" + id + ".png";
+    im.width = im.height = 16 * zoom;
+    im.style.left = (12 + (i % 5) * 44 + (i > 4 ? 18 : 0)) * zoom + "px";
+    im.style.top = (14 + Math.floor(i / 5) * 34) * zoom + "px";
+    ground.append(im);
+  });
+}
+layoutIcons();
+const legacy = document.getElementById("legacy");
+for (const f of ["prop-96x96", "prop-64x64", "prop-588x40"]) {
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = "<h3>" + f + "</h3>" +
+    '<img style="image-rendering:pixelated;max-width:600px" src="' + base + "trial-legacy/sunken-temple-" + f + '.png"> ' +
+    '<img style="image-rendering:pixelated;max-width:600px" src="' + base + "terrain/sunken-temple/" + f + '.png">';
+  card.append(verdictUI("legacy:" + f));
+  legacy.append(card);
+}
+render();
+</script>
+</body>
+</html>

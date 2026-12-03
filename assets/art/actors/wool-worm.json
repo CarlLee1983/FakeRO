@@ -1,0 +1,22 @@
+{
+  "kind": "monster",
+  "height": 32,
+  "directions": {
+    "south": {
+      "sheet": "wool-worm-sheet.png",
+      "row": 0,
+      "rows": 2,
+      "cuts": {
+        "3": 535
+      }
+    },
+    "north": {
+      "sheet": "wool-worm-sheet.png",
+      "row": 1,
+      "rows": 2,
+      "cuts": {
+        "3": 538
+      }
+    }
+  }
+}

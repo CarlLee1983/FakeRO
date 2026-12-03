@@ -1,0 +1,23 @@
+{
+  "kind": "monster",
+  "height": 36,
+  "directions": {
+    "south": {
+      "sheet": "wheat-sparrow-sheet.png",
+      "row": 0,
+      "rows": 2,
+      "cuts": {
+        "8": 1449
+      }
+    },
+    "north": {
+      "sheet": "wheat-sparrow-sheet.png",
+      "row": 1,
+      "rows": 2,
+      "cuts": {
+        "9": 1628,
+        "10": 1808
+      }
+    }
+  }
+}

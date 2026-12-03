@@ -15,7 +15,8 @@ export const runtimeAssetsManifest = z.object({
   atlases: z.array(z.object({ key: assetKey, frames: z.array(z.string().min(1)).min(1) })).refine(
     (atlases) => {
       const keys = new Set(atlases.map(({ key }) => key));
-      return atlases.length === actorKeys.size && [...actorKeys].every((key) => keys.has(key));
+      // PROTOTYPE (#184): 容許試產圖集多於領域中的角色。
+      return [...actorKeys].every((key) => keys.has(key));
     },
     `需要每個角色各一份圖集：${[...actorKeys].join(", ")}`,
   ),

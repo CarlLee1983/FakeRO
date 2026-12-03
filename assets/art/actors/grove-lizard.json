@@ -1,0 +1,26 @@
+{
+  "kind": "monster",
+  "height": 44,
+  "directions": {
+    "south": {
+      "sheet": "grove-lizard-sheet.png",
+      "row": 0,
+      "rows": 2,
+      "cuts": {
+        "5": 908,
+        "8": 1460,
+        "9": 1632
+      }
+    },
+    "north": {
+      "sheet": "grove-lizard-sheet.png",
+      "row": 1,
+      "rows": 2,
+      "cuts": {
+        "5": 908,
+        "8": 1460,
+        "9": 1632
+      }
+    }
+  }
+}

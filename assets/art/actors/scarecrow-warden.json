@@ -1,0 +1,22 @@
+{
+  "kind": "boss",
+  "height": 96,
+  "directions": {
+    "south": {
+      "sheet": "scarecrow-warden-sheet.png",
+      "row": 0,
+      "rows": 2,
+      "cuts": {
+        "10": 1806
+      }
+    },
+    "north": {
+      "sheet": "scarecrow-warden-sheet.png",
+      "row": 1,
+      "rows": 2,
+      "cuts": {
+        "10": 1808
+      }
+    }
+  }
+}
