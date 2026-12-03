@@ -3,11 +3,15 @@
   "props": {
     "224x320": {
       "sheet": "abandoned-mine-224x320.png",
+      "footWidth": 224,
+      "footHeight": 320,
       "width": 224,
       "height": 320
     },
     "112x112": {
       "sheet": "abandoned-mine-112x112.png",
+      "footWidth": 112,
+      "footHeight": 112,
       "width": 112,
       "height": 112
     }

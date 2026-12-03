@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   assetId,
+  blit,
+  canvas,
   checkPixels,
   colorDistance,
   crop,
@@ -23,16 +25,24 @@ import {
 const tileSize = 32;
 // Compare every adjoining texel, including seams between different variants.
 const maxEdgeDifference = 48;
+
+const cutoutSchema = z.object({
+  sheet: sheetName,
+  width: positiveInt.min(3),
+  height: positiveInt.min(3),
+});
+
+const propSchema = cutoutSchema.extend({
+  footWidth: positiveInt.min(3),
+  footHeight: positiveInt.min(3),
+});
+
 const terrainSchema = z.object({
   tiles: z.array(sheetName).min(1),
-  props: z.record(
-    assetId,
-    z.object({
-      sheet: sheetName,
-      width: positiveInt.min(3),
-      height: positiveInt.min(3),
-    }),
-  ),
+  props: z.record(assetId, propSchema).default({}),
+  decorations: z.record(assetId, cutoutSchema).default({}),
+  groundOverlays: z.record(assetId, cutoutSchema).default({}),
+  borderStrips: z.record(assetId, cutoutSchema).default({}),
 });
 
 function checkSeam(left: Image, right: Image, leftPath: string, rightPath: string) {
@@ -50,6 +60,105 @@ function checkSeam(left: Image, right: Image, leftPath: string, rightPath: strin
         `${leftPath} and ${rightPath}: edge seam exceeds color difference threshold at offset ${i}`,
       );
     }
+  }
+}
+
+function checkTransparentCutout(image: Image, label: string, irregularEdges: boolean) {
+  let transparent = false;
+  let opaque = false;
+  for (let i = 3; i < image.data.length; i += 4) {
+    if (image.data.readUInt8(i) === 0) transparent = true;
+    else opaque = true;
+  }
+  if (!transparent || !opaque) {
+    throw new Error(`${label}: expected a transparent background with visible pixels`);
+  }
+  if (!irregularEdges) return;
+  const bounds = unionBounds([image], label);
+  if (
+    bounds.left === 0 &&
+    bounds.top === 0 &&
+    bounds.width === image.width &&
+    bounds.height === image.height
+  ) {
+    throw new Error(`${label}: ground overlay must have irregular transparent edges`);
+  }
+}
+
+export function checkFootAligned(image: Image, footHeight: number, label: string) {
+  const bounds = unionBounds([image], label);
+  if (bounds.top + bounds.height !== image.height) {
+    throw new Error(`${label}: obstacle art must align its bottom edge to the foot`);
+  }
+  let footPixels = false;
+  for (let y = image.height - footHeight; y < image.height; y++) {
+    for (let x = 0; x < image.width; x++) {
+      if (image.data[(y * image.width + x) * 4 + 3]) footPixels = true;
+    }
+  }
+  if (!footPixels) {
+    throw new Error(`${label}: obstacle art must keep opaque pixels in the foot band`);
+  }
+}
+
+async function buildCutout(
+  root: string,
+  sheet: string,
+  width: number,
+  height: number,
+  palette: RGB[],
+  outputPath: string,
+  placement: "fill" | "fit-bottom" = "fill",
+) {
+  const input = join(root, "raw", sheet);
+  const source = await readImage(input);
+  removeMagenta(source);
+  const bounds = unionBounds([source], input);
+  const cropped = crop(source, bounds);
+  const innerWidth = width - 2;
+  const innerHeight = height - 2;
+  const cutout =
+    placement === "fill"
+      ? await resize(cropped, innerWidth, innerHeight)
+      : canvas(innerWidth, innerHeight);
+  if (placement === "fit-bottom") {
+    const scale = Math.min(innerWidth / cropped.width, innerHeight / cropped.height);
+    const scaled = await resize(
+      cropped,
+      Math.max(1, Math.round(cropped.width * scale)),
+      Math.max(1, Math.round(cropped.height * scale)),
+    );
+    blit(scaled, cutout, Math.floor((innerWidth - scaled.width) / 2), innerHeight - scaled.height);
+  }
+  quantize(cutout, palette);
+  await writeFile(outputPath, await png(outline(cutout)));
+}
+
+async function processCutoutKind(
+  root: string,
+  entries: Record<string, z.infer<typeof cutoutSchema>>,
+  prefix: "decoration" | "overlay" | "border",
+  output: string,
+  palette: RGB[],
+  mode: "build" | "check",
+  options: { irregularEdges?: boolean; opaque?: boolean; placement?: "fill" | "fit-bottom" } = {},
+) {
+  for (const [entryId, { sheet, width, height }] of Object.entries(entries)) {
+    const path = join(output, `${prefix}-${entryId}.png`);
+    if (mode === "build") {
+      await buildCutout(root, sheet, width, height, palette, path, options.placement);
+    }
+    const image = await readImage(path);
+    if (image.width !== width || image.height !== height) {
+      throw new Error(`${path}: expected ${width}×${height} ${prefix}`);
+    }
+    if (options.opaque) {
+      checkPixels(image, palette, path, true);
+    } else {
+      checkPixels(image, palette, path);
+      checkTransparentCutout(image, path, options.irregularEdges ?? false);
+    }
+    unionBounds([image], path);
   }
 }
 
@@ -88,22 +197,33 @@ export async function processTerrain(
     for (const b of tiles) checkSeam(a.tile, b.tile, a.path, b.path);
   }
 
-  for (const [id, { sheet, width, height }] of Object.entries(terrain.props)) {
-    const path = join(output, `prop-${id}.png`);
-    if (mode === "build") {
-      const input = join(root, "raw", sheet);
-      const source = await readImage(input);
-      removeMagenta(source);
-      const bounds = unionBounds([source], input);
-      const prop = await resize(crop(source, bounds), width - 2, height - 2);
-      quantize(prop, palette);
-      await writeFile(path, await png(outline(prop)));
+  for (const [propId, { sheet, footWidth, footHeight, width, height }] of Object.entries(
+    terrain.props,
+  )) {
+    if (width !== footWidth) {
+      throw new Error(`${manifest}: prop ${propId} art width must equal footWidth`);
     }
+    if (height < footHeight) {
+      throw new Error(`${manifest}: prop ${propId} art height must be at least footHeight`);
+    }
+    const path = join(output, `prop-${propId}.png`);
+    if (mode === "build") await buildCutout(root, sheet, width, height, palette, path);
     const prop = await readImage(path);
-    if (prop.width !== width || prop.height !== height) {
-      throw new Error(`${path}: expected ${width}×${height} prop`);
+    if (prop.width !== footWidth || prop.height !== height) {
+      throw new Error(`${path}: expected ${footWidth}×${height} prop`);
     }
     checkPixels(prop, palette, path);
-    unionBounds([prop], path);
+    checkFootAligned(prop, footHeight, path);
   }
+
+  await processCutoutKind(root, terrain.decorations, "decoration", output, palette, mode, {
+    placement: "fit-bottom",
+  });
+  await processCutoutKind(root, terrain.groundOverlays, "overlay", output, palette, mode, {
+    irregularEdges: true,
+    placement: "fit-bottom",
+  });
+  await processCutoutKind(root, terrain.borderStrips, "border", output, palette, mode, {
+    opaque: true,
+  });
 }

@@ -3,16 +3,22 @@
   "props": {
     "96x96": {
       "sheet": "sunken-temple-96x96.png",
+      "footWidth": 96,
+      "footHeight": 96,
       "width": 96,
       "height": 96
     },
     "64x64": {
       "sheet": "sunken-temple-64x64.png",
+      "footWidth": 64,
+      "footHeight": 64,
       "width": 64,
       "height": 64
     },
     "588x40": {
       "sheet": "sunken-temple-588x40.png",
+      "footWidth": 588,
+      "footHeight": 40,
       "width": 588,
       "height": 40
     }

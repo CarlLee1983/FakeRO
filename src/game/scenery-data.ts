@@ -9,7 +9,34 @@ const meadowScenery: HuntSceneryData = {
     "112x88": `${meadow.id}/prop-112x88`,
     "108x96": `${meadow.id}/prop-108x96`,
   },
-  decorations: [],
+  groundOverlays: [
+    {
+      materialKey: `${meadow.id}/overlay-meadow-patch`,
+      x: 120,
+      y: 520,
+      width: 80,
+      height: 56,
+    },
+  ],
+  borderStrips: [
+    {
+      materialKey: `${meadow.id}/border-meadow-woods`,
+      x: 0,
+      y: 0,
+      width: 320,
+      height: 96,
+    },
+  ],
+  decorations: [
+    {
+      materialKey: `${meadow.id}/decoration-meadow-clump`,
+      x: 280,
+      y: 570,
+      width: 28,
+      height: 22,
+      layer: "flat",
+    },
+  ],
 };
 
 const mineScenery: HuntSceneryData = {
@@ -17,6 +44,8 @@ const mineScenery: HuntSceneryData = {
     "224x320": `${abandonedMine.id}/prop-224x320`,
     "112x112": `${abandonedMine.id}/prop-112x112`,
   },
+  groundOverlays: [],
+  borderStrips: [],
   decorations: [],
 };
 
@@ -26,6 +55,8 @@ const templeScenery: HuntSceneryData = {
     "96x96": `${sunkenTemple.id}/prop-96x96`,
     "64x64": `${sunkenTemple.id}/prop-64x64`,
   },
+  groundOverlays: [],
+  borderStrips: [],
   decorations: [],
 };
 

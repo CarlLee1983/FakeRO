@@ -73,7 +73,14 @@ export function drawHuntTerrain(scene: TerrainScene, ground: HuntGround) {
     for (const fragment of buildScenery(ground, data)) {
       const propKey = fragment.materialKey;
       const prop = id === sunkenTemple.id ? colorTexture(textures, propKey, "#a8e0ff") : propKey;
-      add.image(fragment.x, fragment.y, prop).setOrigin(0).setDepth(fragment.sortY);
+      const texture = textures.get(prop).getSourceImage();
+      const artHeight =
+        texture instanceof HTMLImageElement
+          ? texture.naturalHeight
+          : (texture as HTMLCanvasElement).height;
+      const y =
+        fragment.layer === "upright" ? fragment.y + fragment.height - artHeight : fragment.y;
+      add.image(fragment.x, y, prop).setOrigin(0).setDepth(fragment.sortY);
     }
   }
 }

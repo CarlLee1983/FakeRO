@@ -270,3 +270,31 @@ This tiled within tolerance but its uniform stipple was replaced by the slab dra
 ```text
 Use case: stylized-concept. Original production raster asset for a fantasy action RPG. Top-down orthographic full-bleed floor tile. Whole image is one square tile, intended to be downsampled to a 32x32 pixel tile and repeated hundreds of times. Exactly continuous at both pairs of opposite edges. Keep a continuous, subdued base hue across the outer rows and columns and stable texture density all over; no border band, seam line, gradients, shadow, vignette, margins, glow, text, or distinct central motif. Draw low-frequency, low-contrast clustered pixel textures, with fewer than five tonal steps. Avoid fine noise as it will disappear on downsampling. Sunken temple. Quiet blue-green wet worn stone, slightly smoother than the mine. Very shallow, low-contrast, small engraved worn irregular hairlines and damp patches in nearby tones. Close cool values around #658b85, #6e938b, #77978c. Stone should read flat, with no puddle or island outline and no large structured criss-cross or tiling grid.
 ```
+
+## Windmill Meadow scenery samples for #128
+
+Generated 2026-12-04 with Codex in-repo procedural stubs (no ImageGen) to exercise the extended terrain pipeline before #129/#130 production art. Selection: keep the smallest sources that still pass `art:check` transparency, foot alignment, and irregular overlay edges.
+
+### `windmill-meadow-decoration-clump.png`
+
+```text
+Use case: stylized-concept. Original production cutout for a chibi fantasy action RPG meadow. One low meadow grass and wildflower clump, top-down three-quarter view, muted olive greens from the frozen palette, compact silhouette for a 28 by 22 px decoration cel. Flat opaque chroma-key magenta #FF00FF outside the clump only. No text, no existing game references.
+```
+
+### `windmill-meadow-overlay-patch.png`
+
+```text
+Use case: stylized-concept. Original transparent ground overlay for a fantasy action RPG meadow. Irregular pale turf and soil patch with soft lobed edges, subdued yellow-olive palette values, meant to sit above the repeating floor tile. Entire canvas outside the patch is transparent after keying magenta #FF00FF. No path text, no copied map shapes from other games.
+```
+
+### `windmill-meadow-border-north.png`
+
+```text
+Use case: stylized-concept. Original opaque border strip for a fantasy action RPG meadow. Dense tree trunk silhouettes and undergrowth along the north edge, elevated three-quarter view, values from the frozen meadow greens and browns. Full opaque strip with no chroma holes. No labels, no franchise landmarks.
+```
+
+### `windmill-meadow-108x96.png` (tall obstacle sample)
+
+```text
+Use case: stylized-concept. Original obstacle cel for a chibi fantasy action RPG meadow. Weathered stump with a short broken branch rising above the collision foot, foot width 108 px and foot height 96 px, artwork height 120 px with the foot band filled and the bottom aligned to the cel. Magenta keyed background. No existing game prop names in the brief.
+```
