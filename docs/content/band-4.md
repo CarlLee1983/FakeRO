@@ -17,7 +17,7 @@
 
 ## 補寫時要注意
 
-- 物品總數上限 200：每隻怪都配專屬次要素材會讓素材多約 10 種、總數逼近 200，所以第三到五條帶的次要素材要讓**同一條帶的怪共用**（像原石那樣），第二種原石藍紋原石（見 [consumables.md](consumables.md)）算在這裡（[#188](https://github.com/CarlLee1983/FakeRO/issues/188)「給後續的提醒」）。
+- 物品總數上限 200：每隻怪都配專屬次要素材會讓素材多約 10 種、總數逼近 200，所以第三到五條帶的次要素材要讓**同一條帶的怪共用**（像原石那樣），第二種原石赤紋原石（見 [consumables.md](consumables.md)）算在這裡（[#188](https://github.com/CarlLee1983/FakeRO/issues/188)「給後續的提醒」）。
 - 第四條帶一定要掉得到帶屬性的武器，對應念屬性怪（遊魂是念屬性第一次登場）；填 [equipment.md](equipment.md) 時要確認（[#185](https://github.com/CarlLee1983/FakeRO/issues/185) 第 3 點、[#181](https://github.com/CarlLee1983/FakeRO/issues/181) 第 6 點）。結構列在 equipment.md 的 E 批。
 - 墓守的召喚小怪取自同一張圖的腐屍。
 - 同圖的怪至少相差 2 級、每張圖最多一種比角色快的怪、遠程怪放在每條帶的第二張圖（[#185](https://github.com/CarlLee1983/FakeRO/issues/185) 第 3 點）。
