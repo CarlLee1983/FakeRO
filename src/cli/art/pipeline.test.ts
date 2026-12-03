@@ -318,3 +318,200 @@ test("reports a source grid cut that would slice a pose", async () => {
   expect(result.stderr).toContain(sheet);
   expect(result.stderr).toContain("cuts through a pose");
 });
+
+test("rebuilds an identical hero atlas with an anchor on every frame", async () => {
+  await installProductionHero();
+  await build();
+  const path = join(assets, "atlases/hero.json");
+  const imagePath = join(assets, "atlases/hero.png");
+  const atlasJson = await readFile(path, "utf8");
+  const image = await readFile(imagePath);
+  const frames = Object.entries<{
+    frame: { w: number; h: number };
+    pivot: { x: number; y: number };
+    anchor: {
+      hand?: { x: number; y: number };
+      head?: { x: number; y: number };
+      weaponAngle?: number;
+      weaponInFront?: boolean;
+      shieldInFront?: boolean;
+    };
+  }>(JSON.parse(atlasJson).frames);
+
+  expect(frames).toHaveLength(65);
+  for (const [key, cel] of frames) {
+    const [direction, action, index] = key.split("/");
+    expect(direction).toMatch(/^(?:south|south-east|east|north-east|north)$/);
+    expect(action).toMatch(/^(?:idle|walk|attack|death|sit)$/);
+    expect(index).toMatch(/^\d$/);
+    expect(cel.pivot).toEqual({ x: 0.5, y: 55 / 56 });
+    expect(cel.frame).toMatchObject({ h: 56 });
+    const { head } = cel.anchor;
+    expect(head).toEqual({
+      x: expect.any(Number),
+      y: expect.any(Number),
+    });
+    expect(Number.isInteger(head?.x)).toBe(true);
+    expect(Number.isInteger(head?.y)).toBe(true);
+    expect(head?.x).toBeGreaterThanOrEqual(0);
+    expect(head?.y).toBeGreaterThanOrEqual(0);
+    expect(head?.x).toBeLessThan(cel.frame.w);
+    expect(head?.y).toBeLessThan(cel.frame.h);
+    if (action === "sit") {
+      expect(cel.anchor).toEqual({ head });
+      continue;
+    }
+    expect(cel.anchor.hand).toEqual({
+      x: expect.any(Number),
+      y: expect.any(Number),
+    });
+    expect(Number.isInteger(cel.anchor.hand?.x)).toBe(true);
+    expect(Number.isInteger(cel.anchor.hand?.y)).toBe(true);
+    expect(cel.anchor.hand?.x).toBeGreaterThanOrEqual(0);
+    expect(cel.anchor.hand?.y).toBeGreaterThanOrEqual(0);
+    expect(cel.anchor.hand?.x).toBeLessThan(cel.frame.w);
+    expect(cel.anchor.hand?.y).toBeLessThan(cel.frame.h);
+    expect(cel.anchor.weaponAngle).toBeGreaterThanOrEqual(0);
+    expect(cel.anchor.weaponAngle).toBeLessThanOrEqual(7);
+    expect(Number.isInteger(cel.anchor.weaponAngle)).toBe(true);
+    expect(cel.anchor.weaponInFront).toEqual(expect.any(Boolean));
+    expect(cel.anchor.shieldInFront).toEqual(expect.any(Boolean));
+  }
+
+  await build();
+  expect(await readFile(path, "utf8")).toBe(atlasJson);
+  expect((await readFile(imagePath)).equals(image)).toBe(true);
+}, 20_000);
+
+async function installProductionHero() {
+  const manifestPath = join(production, "actors/hero.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const sheets = [
+    ...Object.values<{ sheet: string }>(manifest.directions).map(({ sheet }) => sheet),
+    manifest.sittingSheet as string,
+  ];
+  await Promise.all([
+    cp(manifestPath, join(assets, "actors/hero.json")),
+    ...sheets.map((sheet) => cp(join(production, "raw", sheet), join(assets, "raw", sheet))),
+  ]);
+}
+
+test("rejects a hero frame that is missing its anchors", async () => {
+  await installProductionHero();
+  await build();
+  const path = join(assets, "atlases/hero.json");
+  const atlas = JSON.parse(await readFile(path, "utf8"));
+  delete atlas.frames["south/walk/2"].anchor;
+  await writeFile(path, JSON.stringify(atlas));
+
+  const result = run("check");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(path);
+  expect(result.stderr).toMatch(/south\/walk\/2 is missing anchors/);
+});
+
+test("rejects a sitting frame that is missing its head anchor", async () => {
+  await installProductionHero();
+  await build();
+  const path = join(assets, "atlases/hero.json");
+  const atlas = JSON.parse(await readFile(path, "utf8"));
+  delete atlas.frames["east/sit/0"].anchor.head;
+  await writeFile(path, JSON.stringify(atlas));
+
+  const result = run("check");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(path);
+  expect(result.stderr).toMatch(/east\/sit\/0 is missing the head anchor/);
+});
+
+const heroDirections = ["south", "south-east", "east", "north-east", "north"] as const;
+
+async function writeOpaqueSheet(path: string, columns: number, cell: number) {
+  const width = columns * cell;
+  const data = Buffer.alloc(width * cell * 4);
+  for (let column = 0; column < columns; column++) {
+    for (let y = 8; y < cell - 8; y++) {
+      data.set([0, 0, 0, 255], (y * width + column * cell + 4) * 4);
+    }
+  }
+  await sharp(data, { raw: { width, height: cell, channels: 4 } })
+    .png()
+    .toFile(path);
+}
+
+async function installOverriddenHero() {
+  await Promise.all([
+    ...heroDirections.map((direction) =>
+      writeOpaqueSheet(join(assets, "raw", `${direction}-fixture.png`), 12, 54),
+    ),
+    writeOpaqueSheet(join(assets, "raw", "seated-fixture.png"), 5, 54),
+  ]);
+  await writeFile(
+    join(assets, "actors/hero.json"),
+    JSON.stringify({
+      kind: "hero",
+      height: 56,
+      sittingSheet: "seated-fixture.png",
+      sittingAnchors: { east: { head: { x: 7, y: 8 } } },
+      directions: Object.fromEntries(
+        heroDirections.map((direction) => [
+          direction,
+          {
+            sheet: `${direction}-fixture.png`,
+            row: 0,
+            rows: 1,
+            ...(direction === "south"
+              ? { anchors: { "idle/0": { weaponAngle: 5, weaponInFront: false } } }
+              : {}),
+          },
+        ]),
+      ),
+    }),
+  );
+}
+
+test("writes descriptor anchor overrides into the atlas", async () => {
+  await installOverriddenHero();
+
+  await build();
+  const atlas = JSON.parse(await readFile(join(assets, "atlases/hero.json"), "utf8"));
+  expect(atlas.frames["south/idle/0"].anchor).toMatchObject({
+    weaponAngle: 5,
+    weaponInFront: false,
+    shieldInFront: true,
+  });
+  expect(atlas.frames["south/idle/1"].anchor.weaponAngle).toBe(2);
+  expect(atlas.frames["north/idle/0"].anchor).toMatchObject({
+    weaponAngle: 6,
+    weaponInFront: false,
+    shieldInFront: false,
+  });
+  expect(atlas.frames["east/attack/1"].anchor.weaponAngle).toBe(1);
+  expect(atlas.frames["south/death/0"].anchor.weaponAngle).toBe(4);
+  expect(atlas.frames["east/sit/0"].anchor).toEqual({ head: { x: 7, y: 8 } });
+
+  const result = run("check");
+  expect(result.status, result.stderr).toBe(0);
+});
+
+test("review page shows each facing, action, and anchor", async () => {
+  await installOverriddenHero();
+  await build();
+  const html = await readFile(join(assets, "review/hero-anchors.html"), "utf8");
+
+  for (const direction of heroDirections) {
+    expect(html).toContain(`data-direction="${direction}"`);
+  }
+  for (const action of ["idle", "walk", "attack", "death", "sit"]) {
+    expect(html).toContain(`data-action="${action}"`);
+  }
+  expect(html).toContain('data-frame="south/idle/0"');
+  expect(html).toContain('data-hand="');
+  expect(html).toContain('data-weapon-angle="5"');
+  expect(html).toContain('data-weapon-in-front="false"');
+  expect(html).toContain('data-frame="east/sit/0"');
+  expect(html).toContain('data-head="7,8"');
+  expect(html).not.toContain('data-frame="east/sit/0" data-hand=');
+  expect(html).toContain('data-point="hand"');
+  expect(html).toContain('data-point="head"');
+});

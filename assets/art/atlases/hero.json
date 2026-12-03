@@ -22,6 +22,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 20,
+          "y": 39
+        },
+        "head": {
+          "x": 35,
+          "y": 0
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/idle/1": {
@@ -46,6 +59,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 20,
+          "y": 35
+        },
+        "head": {
+          "x": 35,
+          "y": 0
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/walk/0": {
@@ -70,6 +96,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 18,
+          "y": 43
+        },
+        "head": {
+          "x": 34,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/walk/1": {
@@ -94,6 +133,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 18,
+          "y": 44
+        },
+        "head": {
+          "x": 33,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/walk/2": {
@@ -118,6 +170,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 17,
+          "y": 44
+        },
+        "head": {
+          "x": 32,
+          "y": 0
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/walk/3": {
@@ -142,6 +207,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 17,
+          "y": 33
+        },
+        "head": {
+          "x": 32,
+          "y": 0
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/attack/0": {
@@ -166,6 +244,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 14,
+          "y": 36
+        },
+        "head": {
+          "x": 30,
+          "y": 0
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/attack/1": {
@@ -190,6 +281,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 12,
+          "y": 35
+        },
+        "head": {
+          "x": 29,
+          "y": 2
+        },
+        "weaponAngle": 3,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/attack/2": {
@@ -214,6 +318,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 13,
+          "y": 40
+        },
+        "head": {
+          "x": 30,
+          "y": 2
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/death/0": {
@@ -238,6 +355,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 15,
+          "y": 41
+        },
+        "head": {
+          "x": 30,
+          "y": 5
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/death/1": {
@@ -262,6 +392,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 5,
+          "y": 41
+        },
+        "head": {
+          "x": 31,
+          "y": 17
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/death/2": {
@@ -286,6 +429,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 8,
+          "y": 43
+        },
+        "head": {
+          "x": 30,
+          "y": 31
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south/sit/0": {
@@ -310,6 +466,12 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "head": {
+          "x": 31,
+          "y": 11
+        }
       }
     },
     "south-east/idle/0": {
@@ -334,6 +496,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 48,
+          "y": 39
+        },
+        "head": {
+          "x": 33,
+          "y": 0
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/idle/1": {
@@ -358,6 +533,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 48,
+          "y": 35
+        },
+        "head": {
+          "x": 32,
+          "y": 0
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/walk/0": {
@@ -382,6 +570,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 46,
+          "y": 35
+        },
+        "head": {
+          "x": 30,
+          "y": 0
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/walk/1": {
@@ -406,6 +607,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 45,
+          "y": 35
+        },
+        "head": {
+          "x": 29,
+          "y": 0
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/walk/2": {
@@ -430,6 +644,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 44,
+          "y": 35
+        },
+        "head": {
+          "x": 29,
+          "y": 0
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/walk/3": {
@@ -454,6 +681,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 43,
+          "y": 35
+        },
+        "head": {
+          "x": 29,
+          "y": 0
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/attack/0": {
@@ -478,6 +718,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 41,
+          "y": 36
+        },
+        "head": {
+          "x": 26,
+          "y": 0
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/attack/1": {
@@ -502,6 +755,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 58,
+          "y": 29
+        },
+        "head": {
+          "x": 25,
+          "y": 2
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/attack/2": {
@@ -526,6 +792,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 44,
+          "y": 44
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 3,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/death/0": {
@@ -550,6 +829,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 42,
+          "y": 37
+        },
+        "head": {
+          "x": 27,
+          "y": 3
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/death/1": {
@@ -574,6 +866,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 44,
+          "y": 33
+        },
+        "head": {
+          "x": 31,
+          "y": 18
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/death/2": {
@@ -598,6 +903,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 44,
+          "y": 44
+        },
+        "head": {
+          "x": 29,
+          "y": 30
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": true
       }
     },
     "south-east/sit/0": {
@@ -622,6 +940,12 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "head": {
+          "x": 29,
+          "y": 11
+        }
       }
     },
     "east/idle/0": {
@@ -646,6 +970,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 46,
+          "y": 26
+        },
+        "head": {
+          "x": 35,
+          "y": 0
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/idle/1": {
@@ -670,6 +1007,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 45,
+          "y": 26
+        },
+        "head": {
+          "x": 33,
+          "y": 0
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/walk/0": {
@@ -694,6 +1044,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 47,
+          "y": 44
+        },
+        "head": {
+          "x": 32,
+          "y": 1
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/walk/1": {
@@ -718,6 +1081,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 43,
+          "y": 26
+        },
+        "head": {
+          "x": 31,
+          "y": 1
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/walk/2": {
@@ -742,6 +1118,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 42,
+          "y": 26
+        },
+        "head": {
+          "x": 31,
+          "y": 1
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/walk/3": {
@@ -766,6 +1155,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 41,
+          "y": 26
+        },
+        "head": {
+          "x": 30,
+          "y": 1
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/attack/0": {
@@ -790,6 +1192,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 40,
+          "y": 35
+        },
+        "head": {
+          "x": 28,
+          "y": 0
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/attack/1": {
@@ -814,6 +1229,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 56,
+          "y": 33
+        },
+        "head": {
+          "x": 26,
+          "y": 2
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/attack/2": {
@@ -838,6 +1266,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 43,
+          "y": 44
+        },
+        "head": {
+          "x": 27,
+          "y": 0
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/death/0": {
@@ -862,6 +1303,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 42,
+          "y": 26
+        },
+        "head": {
+          "x": 30,
+          "y": 5
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/death/1": {
@@ -886,6 +1340,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 49,
+          "y": 32
+        },
+        "head": {
+          "x": 37,
+          "y": 15
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/death/2": {
@@ -910,6 +1377,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 49,
+          "y": 37
+        },
+        "head": {
+          "x": 37,
+          "y": 26
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": false
       }
     },
     "east/sit/0": {
@@ -934,6 +1414,12 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "head": {
+          "x": 29,
+          "y": 11
+        }
       }
     },
     "north-east/idle/0": {
@@ -958,6 +1444,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 53,
+          "y": 44
+        },
+        "head": {
+          "x": 38,
+          "y": 0
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/idle/1": {
@@ -982,6 +1481,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 53,
+          "y": 44
+        },
+        "head": {
+          "x": 37,
+          "y": 0
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/walk/0": {
@@ -1006,6 +1518,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 54,
+          "y": 44
+        },
+        "head": {
+          "x": 36,
+          "y": 0
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/walk/1": {
@@ -1030,6 +1555,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 50,
+          "y": 43
+        },
+        "head": {
+          "x": 35,
+          "y": 0
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/walk/2": {
@@ -1054,6 +1592,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 51,
+          "y": 43
+        },
+        "head": {
+          "x": 33,
+          "y": 0
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/walk/3": {
@@ -1078,6 +1629,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 47,
+          "y": 44
+        },
+        "head": {
+          "x": 33,
+          "y": 0
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/attack/0": {
@@ -1102,6 +1666,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 50,
+          "y": 26
+        },
+        "head": {
+          "x": 30,
+          "y": 0
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/attack/1": {
@@ -1126,6 +1703,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 58,
+          "y": 30
+        },
+        "head": {
+          "x": 29,
+          "y": 1
+        },
+        "weaponAngle": 0,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/attack/2": {
@@ -1150,6 +1740,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 49,
+          "y": 44
+        },
+        "head": {
+          "x": 29,
+          "y": 1
+        },
+        "weaponAngle": 1,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/death/0": {
@@ -1174,6 +1777,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 41,
+          "y": 43
+        },
+        "head": {
+          "x": 29,
+          "y": 6
+        },
+        "weaponAngle": 4,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/death/1": {
@@ -1198,6 +1814,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 43,
+          "y": 31
+        },
+        "head": {
+          "x": 29,
+          "y": 13
+        },
+        "weaponAngle": 4,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/death/2": {
@@ -1222,6 +1851,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 46,
+          "y": 37
+        },
+        "head": {
+          "x": 36,
+          "y": 25
+        },
+        "weaponAngle": 4,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north-east/sit/0": {
@@ -1246,6 +1888,12 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "head": {
+          "x": 28,
+          "y": 12
+        }
       }
     },
     "north/idle/0": {
@@ -1270,6 +1918,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 18,
+          "y": 35
+        },
+        "head": {
+          "x": 33,
+          "y": 0
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/idle/1": {
@@ -1294,6 +1955,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 18,
+          "y": 35
+        },
+        "head": {
+          "x": 33,
+          "y": 0
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/walk/0": {
@@ -1318,6 +1992,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 17,
+          "y": 35
+        },
+        "head": {
+          "x": 32,
+          "y": 0
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/walk/1": {
@@ -1342,6 +2029,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 16,
+          "y": 35
+        },
+        "head": {
+          "x": 31,
+          "y": 0
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/walk/2": {
@@ -1366,6 +2066,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 16,
+          "y": 35
+        },
+        "head": {
+          "x": 31,
+          "y": 0
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/walk/3": {
@@ -1390,6 +2103,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 15,
+          "y": 35
+        },
+        "head": {
+          "x": 30,
+          "y": 0
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/attack/0": {
@@ -1414,6 +2140,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 10,
+          "y": 37
+        },
+        "head": {
+          "x": 30,
+          "y": 0
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/attack/1": {
@@ -1438,6 +2177,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 9,
+          "y": 36
+        },
+        "head": {
+          "x": 29,
+          "y": 2
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/attack/2": {
@@ -1462,6 +2214,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 13,
+          "y": 40
+        },
+        "head": {
+          "x": 30,
+          "y": 2
+        },
+        "weaponAngle": 0,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/death/0": {
@@ -1486,6 +2251,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 15,
+          "y": 37
+        },
+        "head": {
+          "x": 30,
+          "y": 6
+        },
+        "weaponAngle": 4,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/death/1": {
@@ -1510,6 +2288,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 6,
+          "y": 43
+        },
+        "head": {
+          "x": 31,
+          "y": 17
+        },
+        "weaponAngle": 4,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/death/2": {
@@ -1534,6 +2325,19 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 7,
+          "y": 43
+        },
+        "head": {
+          "x": 29,
+          "y": 30
+        },
+        "weaponAngle": 4,
+        "weaponInFront": false,
+        "shieldInFront": false
       }
     },
     "north/sit/0": {
@@ -1558,6 +2362,12 @@
       "pivot": {
         "x": 0.5,
         "y": 0.9821428571428571
+      },
+      "anchor": {
+        "head": {
+          "x": 31,
+          "y": 12
+        }
       }
     }
   },
