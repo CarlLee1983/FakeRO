@@ -179,31 +179,38 @@ test("草鼠只在身體和點擊邊距內可以鎖定", async ({ page }) => {
   expect(target.facing).toBe("south");
   expect(target.animation.key).toBe("idle");
 
-  // The opaque forehead and transparent corner are both above the padded body footprint.
-  const forehead = { x: rat.x, y: rat.y - 23 };
+  // Grass rat sprite: 35×38 px, pivot y = 37/38 ≈ 0.97.
+  // Visual hit zone (8 px padding): y ∈ [foot−45, foot+9], x ∈ [±25.5]. (#120)
+  const forehead = { x: rat.x, y: rat.y - 23 }; // opaque body, inside visual zone
+
+  // The forehead pixel is opaque (body colour).
   expect(await hudPixel(page, forehead.x, forehead.y)).toEqual([189, 196, 132, 255]);
-  const transparent = await pointOnCanvas(page, { x: rat.x - 15, y: rat.y - 31 });
-  await page.mouse.move(transparent.x, transparent.y);
+
+  // A point above the entire visual hit zone (foot−50 > foot−45) shows no crosshair.
+  const aboveSprite = await pointOnCanvas(page, { x: rat.x, y: rat.y - 50 });
+  await page.mouse.move(aboveSprite.x, aboveSprite.y);
   await page.clock.runFor(20);
   await expect(page.locator("canvas")).toHaveCSS("cursor", "auto");
 
+  // Hovering over the opaque forehead now shows the attack crosshair. (#120 fix)
   const head = await pointOnCanvas(page, forehead);
   await page.mouse.move(head.x, head.y);
   await page.clock.runFor(20);
-  await expect(page.locator("canvas")).toHaveCSS("cursor", "auto", { timeout: 500 });
+  await expect(page.locator("canvas")).toHaveCSS("cursor", "crosshair");
+
+  // Clicking the forehead locks the rat and triggers an attack. (#120 fix)
   await page.mouse.click(head.x, head.y);
   await page.clock.runFor(900);
-  const afterGroundClick = await readHuntProbe(page);
-  const ratOnScreen = afterGroundClick.monsters.find(({ id }) => id === target.id);
-  if (!ratOnScreen) throw new Error("找不到畫面中的草鼠");
-  expect(afterGroundClick.player.world.x).toBeCloseTo(target.world.x, 0);
-  expect(afterGroundClick.player.world.y).toBeCloseTo(target.world.y - 23, 0);
-  expect(ratOnScreen.injured).toBe(false);
+  const afterHeadClick = await readHuntProbe(page);
+  const ratAfterHead = afterHeadClick.monsters.find(({ id }) => id === target.id);
+  if (!ratAfterHead) throw new Error("找不到畫面中的草鼠");
+  expect(ratAfterHead.injured).toBe(true);
 
-  await clickCanvas(page, ratOnScreen.canvas);
-  await page.clock.runFor(600);
-  const hit = (await readHuntProbe(page)).monsters.find(({ id }) => id === target.id);
-  expect(hit?.injured).toBe(true);
+  // A point below the feet outside the hit zone (foot+15 > foot+9) does not lock.
+  const groundBelow = await pointOnCanvas(page, { x: rat.x, y: rat.y + 15 });
+  await page.mouse.move(groundBelow.x, groundBelow.y);
+  await page.clock.runFor(20);
+  await expect(page.locator("canvas")).toHaveCSS("cursor", "auto");
 });
 
 test("游標指向草鼠會變成攻擊樣式，按住地面拖過牠不會鎖定", async ({ page }) => {

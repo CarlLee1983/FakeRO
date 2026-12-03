@@ -28,7 +28,12 @@ import { type ActorCel, attackContactMs, type HeroDeath, HuntActor } from "./hun
 import { HuntHotbar, hotbarAction } from "./hunt-hotbar";
 import { EnergyHud, GatekeeperHud, HuntHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPlayerVelocity, huntPositions } from "./hunt-motion";
-import { groundDropRadius, groundDropStrokeWidth, resolveHuntPointer } from "./hunt-pointer";
+import {
+  groundDropRadius,
+  groundDropStrokeWidth,
+  resolveHuntPointer,
+  type VisualBounds,
+} from "./hunt-pointer";
 import { type HuntSceneSnapshot, installHuntProbe, monsterWindup } from "./hunt-probe";
 import { drawHuntTerrain } from "./hunt-terrain";
 import type { TouchInput } from "./touch-input";
@@ -683,6 +688,20 @@ export class HuntScene extends Phaser.Scene {
     const { hunt } = this;
     if (!hunt) return undefined;
     const worldPoint = this.cameras.main.getWorldPoint(point.x, point.y);
+
+    // Build sprite visual bounds so click detection aligns with the drawn body, not
+    // the foot-centered physics box. (#120)
+    const visualBounds = new Map<number, VisualBounds>();
+    for (const [id, actor] of this.monsterActors) {
+      const { y: footY } = actor.anchor;
+      const bounds = actor.bounds;
+      visualBounds.set(id, {
+        halfWidth: bounds.width / 2,
+        topOffset: footY - bounds.top,
+        bottomOffset: bounds.bottom - footY,
+      });
+    }
+
     return resolveHuntPointer(
       hunt.ground,
       this.player,
@@ -697,6 +716,7 @@ export class HuntScene extends Phaser.Scene {
             monster.kind.attackPattern.type === "charge" &&
             monster.dash?.phase === "windup",
         ),
+      visualBounds,
     );
   }
 
