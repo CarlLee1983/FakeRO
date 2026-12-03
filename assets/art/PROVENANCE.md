@@ -293,8 +293,8 @@ Use case: stylized-concept. Original transparent ground overlay for a fantasy ac
 Use case: stylized-concept. Original opaque border strip for a fantasy action RPG meadow. Dense tree trunk silhouettes and undergrowth along the north edge, elevated three-quarter view, values from the frozen meadow greens and browns. Full opaque strip with no chroma holes. No labels, no franchise landmarks.
 ```
 
-### `windmill-meadow-108x96.png` (tall obstacle sample)
+### `windmill-meadow-108x96.png` (tall obstacle sample height)
 
 ```text
-Use case: stylized-concept. Original obstacle cel for a chibi fantasy action RPG meadow. Weathered stump with a short broken branch rising above the collision foot, foot width 108 px and foot height 96 px, artwork height 120 px with the foot band filled and the bottom aligned to the cel. Magenta keyed background. No existing game prop names in the brief.
+Reuse the production obstacle cel from #113. For #128 the manifest sets artwork height 120 px with a 96 px foot band so `art:check` can verify bottom alignment while #130 replaces the source with a taller final stump-and-rubble silhouette.
 ```
