@@ -693,12 +693,12 @@ export class HuntScene extends Phaser.Scene {
     // the foot-centered physics box. (#120)
     const visualBounds = new Map<number, VisualBounds>();
     for (const [id, actor] of this.monsterActors) {
-      const { y: footY } = actor.anchor;
-      const bounds = actor.bounds;
+      // Use frame dimensions (rotation-independent) so east/west-facing sprites don't
+      // produce a wider AABB that accidentally locks nearby clicks. (#120)
       visualBounds.set(id, {
-        halfWidth: bounds.width / 2,
-        topOffset: footY - bounds.top,
-        bottomOffset: bounds.bottom - footY,
+        halfWidth: actor.sprite.displayWidth / 2,
+        topOffset: actor.sprite.displayOriginY,
+        bottomOffset: actor.sprite.displayHeight - actor.sprite.displayOriginY,
       });
     }
 
