@@ -44,7 +44,7 @@ export class HuntHotbar {
     this.panel = scene.add
       .container(this.x, this.y, [this.graphics])
       .setScrollFactor(0)
-      .setDepth(10);
+      .setDepth(3000);
     for (let index = 0; index < slotCount; index += 1) {
       const x = index * (slotSize + gap);
       const slot = slots[index];

@@ -1,8 +1,9 @@
 import Phaser from "phaser";
 import type { HuntGround } from "../domain/hunting-ground";
 import { meadow } from "../domain/meadow";
-import { abandonedMine } from "../domain/mine";
 import { sunkenTemple } from "../domain/temple";
+import { sceneryByField } from "./scenery-data";
+import { buildScenery } from "./scenery-layout";
 
 // Cache a colored copy so Canvas and WebGL use the same texels.
 function colorTexture(textures: Phaser.Textures.TextureManager, key: string, color: string) {
@@ -60,36 +61,19 @@ function addFloor(
 
 export function drawHuntTerrain(scene: TerrainScene, ground: HuntGround) {
   const { add, textures } = scene;
-  const { id, world, entrance } = ground;
+  const { id, world } = ground;
   const floorKey = `${id}/tile-0`;
   // The frozen asset palette has warm greens. Shift them as the texture enters the scene.
   const floorColor = id === meadow.id ? "#eaffec" : id === sunkenTemple.id ? "#96d0ff" : undefined;
   const floor = floorColor ? colorTexture(textures, floorKey, floorColor) : floorKey;
   addFloor(scene, world, floor);
 
-  const terrain = add.graphics();
-  terrain.fillStyle(id === abandonedMine.id ? 0x574953 : 0x8a9e68, 0.2);
-  for (const { x, y, width, height } of ground.spawnZones) {
-    terrain.fillRoundedRect(x, y, width, height, 40);
+  const data = sceneryByField[id];
+  if (data) {
+    for (const fragment of buildScenery(ground, data)) {
+      const propKey = fragment.materialKey;
+      const prop = id === sunkenTemple.id ? colorTexture(textures, propKey, "#a8e0ff") : propKey;
+      add.image(fragment.x, fragment.y, prop).setOrigin(0).setDepth(fragment.sortY);
+    }
   }
-  terrain
-    .fillStyle(0x31574a)
-    .fillRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);
-  terrain
-    .lineStyle(3, 0xffedb0)
-    .strokeRoundedRect(entrance.x, entrance.y, entrance.width, entrance.height, 16);
-
-  for (const { x, y, width, height } of ground.obstacles) {
-    const propKey = `${id}/prop-${width}x${height}`;
-    const prop = id === sunkenTemple.id ? colorTexture(textures, propKey, "#a8e0ff") : propKey;
-    add.image(x, y, prop).setOrigin(0);
-  }
-
-  add
-    .text(entrance.x + entrance.width / 2, entrance.y + 34, "入口安全區", {
-      color: "#ffedb0",
-      fontFamily: "system-ui",
-      fontSize: "22px",
-    })
-    .setOrigin(0.5);
 }

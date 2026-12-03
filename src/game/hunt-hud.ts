@@ -53,8 +53,9 @@ export class GatekeeperHud {
     this.panel = scene.add
       .container(scene.scale.gameSize.width / 2, 10, [this.bar, this.label])
       .setScrollFactor(0)
-      // Keep the bar above actor sprites and world-space attack cues above the bar.
-      .setDepth(0.95)
+      // Keep the bar above actor sprites (depth ≤ world height ≈ 1200) and
+      // world-space attack cues (depth 2001) above the bar.
+      .setDepth(1500)
       .setVisible(false);
   }
 
@@ -113,7 +114,7 @@ export class HuntHud {
         this.potion,
       ])
       .setScrollFactor(0)
-      .setDepth(10);
+      .setDepth(3000);
   }
 
   update(
@@ -188,7 +189,7 @@ export class EnergyHud {
     this.panel = scene.add
       .container(732, 485, [this.bar, this.energyLabel, this.cooldownLabel])
       .setScrollFactor(0)
-      .setDepth(10);
+      .setDepth(3000);
   }
 
   update(
