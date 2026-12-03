@@ -288,6 +288,30 @@
         "y": 0.9821428571428571
       }
     },
+    "south/sit/0": {
+      "frame": {
+        "x": 732,
+        "y": 0,
+        "w": 61,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 61,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 61,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      }
+    },
     "south-east/idle/0": {
       "frame": {
         "x": 0,
@@ -555,6 +579,30 @@
     "south-east/death/2": {
       "frame": {
         "x": 671,
+        "y": 56,
+        "w": 61,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 61,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 61,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      }
+    },
+    "south-east/sit/0": {
+      "frame": {
+        "x": 732,
         "y": 56,
         "w": 61,
         "h": 56
@@ -864,6 +912,30 @@
         "y": 0.9821428571428571
       }
     },
+    "east/sit/0": {
+      "frame": {
+        "x": 732,
+        "y": 112,
+        "w": 61,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 61,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 61,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      }
+    },
     "north-east/idle/0": {
       "frame": {
         "x": 0,
@@ -1131,6 +1203,30 @@
     "north-east/death/2": {
       "frame": {
         "x": 671,
+        "y": 168,
+        "w": 61,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 61,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 61,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      }
+    },
+    "north-east/sit/0": {
+      "frame": {
+        "x": 732,
         "y": 168,
         "w": 61,
         "h": 56
@@ -1439,13 +1535,37 @@
         "x": 0.5,
         "y": 0.9821428571428571
       }
+    },
+    "north/sit/0": {
+      "frame": {
+        "x": 732,
+        "y": 224,
+        "w": 61,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 61,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 61,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      }
     }
   },
   "meta": {
     "image": "hero.png",
     "format": "RGBA8888",
     "size": {
-      "w": 732,
+      "w": 793,
       "h": 280
     },
     "scale": "1"

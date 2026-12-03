@@ -6,6 +6,8 @@
 
 原始 PNG 放在 `raw/`。用 `actors/<id>.json` 指定素材類型（`hero`、`monster` 或 `boss`）、成品每幀高度 `height`，以及各個 `directions` 的 `sheet`、總列數 `rows` 和列索引 `row`（從 0 開始）。每列依順序有待機 2 幀、移動 4 幀、出手 3 幀、死亡 3 幀。若原圖姿勢越過等格切點，可用 `cuts` 指定切點（鍵為切點前的幀數，值為原圖 x 座標），沿該列的洋紅空白切開。
 
+角色描述檔另以 `sittingSheet` 指定一張 270×54 px 的透明底坐姿圖。從左到右是 `south`、`south-east`、`east`、`north-east`、`north` 五個 54×54 px 的等寬格。每格在來源圖內水平置中並將接地像素對齊底部，保留坐姿上方的透明空間。編譯時套用同一色盤與 1 px 描邊，保留原始比例，並將各個朝向的 `sit/0` 放在該列第 13 欄。
+
 成品為 `atlases/<id>.png` 及 Phaser JSON Hash 格式的 `atlases/<id>.json`。每幀使用「朝向／狀態／索引」鍵，例如 `south/attack/1` 代表南向的出手第 2 幀。角色提供 `south`、`south-east`、`east`、`north-east`、`north`，怪物提供 `south`、`north`。每幀的 `pivot` 記錄底部中心的錨點。
 
 ## 地磚與障礙物

@@ -117,9 +117,10 @@ export class HuntHud {
   }
 
   update(
-    { health, sitting, potions, potionCooldownMs }: HuntState,
+    { health, potions, potionCooldownMs }: HuntState,
     character: Character,
     touchMode: boolean,
+    seated: boolean,
   ): void {
     const baseRequired = experienceRequired(levelCurves.base, character.baseLevel);
     const jobRequired = experienceRequired(levelCurves.job, character.jobLevel);
@@ -130,7 +131,7 @@ export class HuntHud {
     this.job.setText(
       `Job ${character.jobLevel}　${jobRequired ? `${character.jobExperience} / ${jobRequired}` : "MAX"}`,
     );
-    this.sitting.setVisible(sitting);
+    this.sitting.setVisible(seated);
     this.money.setText(`錢 ${character.money}`);
     // Leave space beneath the compact touch layout for the DOM joystick and action buttons.
     const labelY = touchMode ? 3 : 9;
@@ -153,7 +154,7 @@ export class HuntHud {
       this.potion.setText(`紅藥 ${potions}${cooldown}`);
       drawHudPanel(this.bars, 230, 76, 128, 36);
     }
-    if (sitting) this.bars.fillStyle(0xd9c595).fillRoundedRect(146, moneyY - 5, 62, 24, 4);
+    if (seated) this.bars.fillStyle(0xd9c595).fillRoundedRect(146, moneyY - 5, 62, 24, 4);
     this.drawnHealthRatio = health / character.maxHealth;
     this.drawBar(firstBarY, this.drawnHealthRatio, healthFill);
     this.drawBar(

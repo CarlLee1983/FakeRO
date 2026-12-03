@@ -12,7 +12,7 @@ const directions = [
   "northeast",
 ] as const;
 type Facing = (typeof directions)[number];
-type AnimationKey = "idle" | "move" | "attack" | "death";
+type AnimationKey = "idle" | "move" | "attack" | "death" | "sit";
 
 export const attackContactMs = 110;
 export const attackRecoveryMs = 80;
@@ -94,17 +94,21 @@ export class HuntActor {
     return this.sprite.visible;
   }
 
+  get seated(): boolean {
+    return this.sprite.frame.name.endsWith("/sit/0");
+  }
+
   readPose() {
-    const frame = this.sprite.frame.name.split("/");
+    const [, action, index] = this.sprite.frame.name.split("/");
     const key =
-      frame[1] === "walk"
+      action === "walk"
         ? "move"
-        : frame[1] === "idle" || frame[1] === "attack" || frame[1] === "death"
-          ? frame[1]
+        : action === "idle" || action === "attack" || action === "death" || action === "sit"
+          ? action
           : this.key;
     return {
       facing: this.facing,
-      animation: { key, frame: Number(frame[2] ?? 0) },
+      animation: { key, frame: Number(index ?? 0) },
       flashing: this.sprite.tintMode === Phaser.TintModes.FILL,
     };
   }
@@ -151,7 +155,11 @@ export class HuntActor {
     this.update(now);
   }
 
-  update(now: number, movement = this.movement, holdAttack = false): void {
+  update(
+    now: number,
+    movement = this.movement,
+    { holdAttack = false, sitting = false } = {},
+  ): void {
     this.movement = movement;
     const walking = Math.abs(movement.x) > 1e-6 || Math.abs(movement.y) > 1e-6;
     // A later windup must preserve contacts already queued for the next rendered frames.
@@ -166,9 +174,11 @@ export class HuntActor {
         ? "death"
         : this.windingUp || awaitingContact || contactAge < attackRecoveryMs * 2 || holdAttack
           ? "attack"
-          : walking
-            ? "move"
-            : "idle";
+          : this.hero && sitting
+            ? "sit"
+            : walking
+              ? "move"
+              : "idle";
     if (key !== this.key) {
       this.key = key;
       this.stateSince = now;
@@ -189,7 +199,9 @@ export class HuntActor {
                 : 2
           : key === "move"
             ? Math.floor(elapsed / 90) % 4
-            : Math.floor(elapsed / 380) % 2;
+            : key === "sit"
+              ? 0
+              : Math.floor(elapsed / 380) % 2;
     const frame = frameName(this.facing, this.hero, key, index);
     if (this.sprite.frame.name !== frame) this.sprite.setFrame(frame);
     const west =

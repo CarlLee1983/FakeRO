@@ -52,6 +52,108 @@ test("builds identical Phaser atlases from the same grass rat sheet", async () =
   expect(await readFile(atlas, "utf8")).toBe(originalAtlas);
 });
 
+test("adds native-scale sitting cels in the correct direction rows and keeps the foot anchor", async () => {
+  const manifest = JSON.parse(await readFile(join(production, "actors/hero.json"), "utf8"));
+  const stripCels = [
+    ["south", [141, 75, 67]],
+    ["south-east", [114, 128, 91]],
+    ["east", [158, 134, 106]],
+    ["north-east", [237, 205, 162]],
+    ["north", [205, 172, 140]],
+  ] as const;
+  const rows = [...stripCels].reverse();
+  await Promise.all(
+    rows.map(([direction]) => {
+      const { sheet } = manifest.directions[direction];
+      return cp(join(production, "raw", sheet), join(assets, "raw", sheet));
+    }),
+  );
+  await writeFile(
+    join(assets, "actors/hero.json"),
+    JSON.stringify({
+      ...manifest,
+      directions: Object.fromEntries(
+        rows.map(([direction]) => [direction, manifest.directions[direction]]),
+      ),
+      sittingSheet: "seated-fixture.png",
+    }),
+  );
+
+  const strip = Buffer.alloc(270 * 54 * 4);
+  stripCels.forEach(([, [r, g, b]], column) => {
+    for (let y = 50; y < 54; y++) {
+      for (let x = 26; x < 28; x++) {
+        strip.set([r + 1, g, b, 255], (y * 270 + column * 54 + x) * 4);
+      }
+    }
+  });
+  await sharp(strip, { raw: { width: 270, height: 54, channels: 4 } })
+    .png()
+    .toFile(join(assets, "raw/seated-fixture.png"));
+
+  await build();
+  const path = join(assets, "atlases/hero.json");
+  const imagePath = join(assets, "atlases/hero.png");
+  const atlasJson = await readFile(path, "utf8");
+  const atlas = JSON.parse(atlasJson);
+  expect(Object.keys(atlas.frames)).toHaveLength(65);
+  expect(atlas.meta.size).toEqual({ w: 793, h: 280 });
+  const image = await readFile(imagePath);
+  const pixels = await sharp(image).raw().toBuffer();
+  rows.forEach(([direction, color], row) => {
+    expect(atlas.frames[`${direction}/sit/0`]).toMatchObject({
+      frame: { x: 732, y: row * 56, w: 61, h: 56 },
+      pivot: { x: 0.5, y: 55 / 56 },
+    });
+    const pixel = (y: number) => {
+      const offset = ((row * 56 + y) * 793 + 761) * 4;
+      return Array.from(pixels.subarray(offset, offset + 4));
+    };
+    expect(pixel(49)).toEqual([0, 0, 0, 0]);
+    expect(pixel(54)).toEqual([...color, 255]);
+    expect(pixel(55)).toEqual([34, 11, 32, 255]);
+  });
+
+  const result = run("check");
+  expect(result.status, result.stderr).toBe(0);
+  await build();
+  expect(await readFile(path, "utf8")).toBe(atlasJson);
+  expect((await readFile(imagePath)).equals(image)).toBe(true);
+}, 15_000);
+
+test.each(["pixels", "pivot"] as const)("rejects incorrect sitting frame %s", async (fault) => {
+  const manifestPath = join(production, "actors/hero.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const sheets = Object.values<{ sheet: string }>(manifest.directions).map(({ sheet }) => sheet);
+  await Promise.all([
+    cp(manifestPath, join(assets, "actors/hero.json")),
+    ...[...sheets, manifest.sittingSheet].map((sheet) =>
+      cp(join(production, "raw", sheet), join(assets, "raw", sheet)),
+    ),
+  ]);
+  await build();
+  const jsonPath = join(assets, "atlases/hero.json");
+  const atlas = JSON.parse(await readFile(jsonPath, "utf8"));
+  const sitting = atlas.frames["east/sit/0"];
+  if (fault === "pivot") {
+    sitting.pivot.y = 0.5;
+    await writeFile(jsonPath, JSON.stringify(atlas));
+  } else {
+    const pngPath = join(assets, "atlases/hero.png");
+    const { data, info } = await sharp(pngPath).raw().toBuffer({ resolveWithObject: true });
+    const standing = atlas.frames["east/idle/0"].frame;
+    for (let row = 0; row < standing.h; row++) {
+      const from = ((standing.y + row) * info.width + standing.x) * 4;
+      const to = ((sitting.frame.y + row) * info.width + sitting.frame.x) * 4;
+      data.copy(data, to, from, from + standing.w * 4);
+    }
+    await writeFile(pngPath, await sharp(data, { raw: info }).png().toBuffer());
+  }
+  const result = run("check");
+  expect(result.status, result.stderr).toBe(1);
+  expect(result.stderr).toMatch(new RegExp(`east/sit/0.*${fault}`));
+});
+
 test.each([
   [
     "frame count",

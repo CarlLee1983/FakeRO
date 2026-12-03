@@ -1,8 +1,8 @@
-import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { type CDPSession, devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
-import { grassRat } from "../../src/domain/meadow";
+import { grassRat, type Point } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
-import { hudPixel } from "./hud-sampler";
+import { hudPixel, hudRegion } from "./hud-sampler";
 import { clickCanvas } from "./hunt-canvas";
 import { type Move, moveBesideRat, pauseHuntClock, stickMove } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
@@ -11,6 +11,15 @@ import { readHuntProbe } from "./hunt-probe";
 const recoveryPixel = (page: Page, touchMode = false) => hudPixel(page, 210, touchMode ? 317 : 421);
 const healthFill = [216, 87, 74, 255];
 const emptyBar = [201, 180, 138, 255];
+const seatedBadge = [217, 197, 149, 255];
+const sittingBadgePixel = (page: Page, touchMode = false) =>
+  hudPixel(page, 155, touchMode ? 384 : 510);
+
+async function heroPixels(page: Page, { x, y }: Point) {
+  return page.screenshot({ scale: "css", clip: await hudRegion(page, x - 34, y - 60, 68, 60) });
+}
+
+test.use({ locale: "zh-TW" });
 
 async function enterMeadow(
   page: Page,
@@ -51,19 +60,90 @@ async function takeOneHit(page: Page, attack: () => Promise<void>) {
   expect(await recoveryPixel(page, true)).toEqual(emptyBar);
 }
 
-async function sitAndRecover(page: Page, toggleSit: () => Promise<void>, touchMode = false) {
-  const badgePixel = () => hudPixel(page, 155, touchMode ? 384 : 510);
-  const standing = await badgePixel();
-  await toggleSit();
+async function recoverAndStand(page: Page, toggleSit: () => Promise<void>, touchMode = false) {
   // A sitting recovery tick takes three seconds.
   await page.clock.runFor(3100);
   expect(await recoveryPixel(page, touchMode)).toEqual(healthFill);
-  expect(await badgePixel()).toEqual([217, 197, 149, 255]);
+  expect(await sittingBadgePixel(page, touchMode)).toEqual(seatedBadge);
+  expect((await readHuntProbe(page)).player.animation).toEqual({ key: "sit", frame: 0 });
 
   await toggleSit();
   await page.clock.runFor(50);
-  expect(await badgePixel()).toEqual(standing);
+  expect(await sittingBadgePixel(page, touchMode)).not.toEqual(seatedBadge);
+  expect((await readHuntProbe(page)).player.animation.key).toBe("idle");
 }
+
+async function checkPoseToggle(page: Page, toggleSit: () => Promise<void>, touchMode = false) {
+  const { player: standing } = await readHuntProbe(page);
+  const standingPixels = await heroPixels(page, standing.canvas);
+  const standingBadge = await sittingBadgePixel(page, touchMode);
+  expect(standing.animation).toEqual({ key: "idle", frame: 0 });
+
+  await toggleSit();
+  await page.clock.runFor(34);
+  const { player: seated } = await readHuntProbe(page);
+  expect(seated.world).toEqual(standing.world);
+  expect(seated.canvas).toEqual(standing.canvas);
+  expect(seated.facing).toBe(standing.facing);
+  expect(await sittingBadgePixel(page, touchMode)).toEqual(seatedBadge);
+  expect(
+    (await heroPixels(page, seated.canvas)).equals(standingPixels),
+    "坐下後角色輪廓應改變",
+  ).toBe(false);
+  expect(seated.animation).toEqual({ key: "sit", frame: 0 });
+
+  await toggleSit();
+  await page.clock.runFor(34);
+  const { player: upright } = await readHuntProbe(page);
+  expect(upright.world).toEqual(standing.world);
+  expect(upright.animation).toEqual(standing.animation);
+  expect(await sittingBadgePixel(page, touchMode)).toEqual(standingBadge);
+  expect((await heroPixels(page, upright.canvas)).equals(standingPixels)).toBe(true);
+}
+
+const insertAsHelp = { key: "Help", code: "Insert" };
+const ignoredInsertEvents = [
+  { ...insertAsHelp, modifiers: 8 }, // Shift in CDP's modifier bit field.
+  { ...insertAsHelp, autoRepeat: true },
+];
+
+async function pressPhysicalKey(
+  input: CDPSession,
+  { autoRepeat, ...key }: { key: string; code: string; modifiers?: number; autoRepeat?: boolean },
+) {
+  await input.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key, autoRepeat });
+  await input.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+}
+
+test("桌面快速按實體 Insert，角色坐姿與 HUD 隨同一次切換", async ({ page, context }) => {
+  await page.setViewportSize({ width: 960, height: 540 });
+  await enterMeadow(page, (button) => button.click());
+  const input = await context.newCDPSession(page);
+  const standingBadge = await sittingBadgePixel(page);
+  for (const ignored of [
+    { key: "Help", code: "Help" },
+    { key: "0", code: "Numpad0" },
+    ...ignoredInsertEvents,
+  ]) {
+    await pressPhysicalKey(input, ignored);
+    await page.clock.runFor(34);
+    expect((await readHuntProbe(page)).player.animation.key, JSON.stringify(ignored)).toBe("idle");
+    expect(await sittingBadgePixel(page)).toEqual(standingBadge);
+  }
+  await checkPoseToggle(page, () => pressPhysicalKey(input, insertAsHelp));
+
+  await pressPhysicalKey(input, { key: "Insert", code: "Numpad0" });
+  await page.clock.runFor(34);
+  const { player: seated } = await readHuntProbe(page);
+  expect(seated.animation.key).toBe("sit");
+
+  await clickCanvas(page, { x: seated.canvas.x + 80, y: seated.canvas.y });
+  await page.clock.runFor(100);
+  const { player: walking } = await readHuntProbe(page);
+  expect(walking.world.x).toBeGreaterThan(seated.world.x);
+  expect(walking.animation.key).toBe("move");
+  expect(await sittingBadgePixel(page)).not.toEqual(seatedBadge);
+});
 
 test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ page }) => {
   test.setTimeout(60_000);
@@ -73,7 +153,8 @@ test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ 
   expect(await hudPixel(page, 32, 457)).toEqual([224, 160, 48, 255]);
   expect(await recoveryPixel(page)).toEqual(emptyBar);
 
-  await sitAndRecover(page, () => page.keyboard.press("Insert"));
+  await page.keyboard.press("Insert");
+  await recoverAndStand(page, () => page.keyboard.press("Insert"));
 });
 
 test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ page }) => {
@@ -118,13 +199,56 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
   expect(peak - last, `角色停住後草鼠轉向左方的補生區 ${samples}`).toBeGreaterThan(35);
   const beforeSitting = (await readHuntProbe(page)).healthRatio;
   expect(beforeSitting).toBeLessThan(fullHealth);
-  await sitAndRecover(page, () => page.keyboard.press("Insert"));
+  await page.keyboard.press("Insert");
+  await recoverAndStand(page, () => page.keyboard.press("Insert"));
   expect((await readHuntProbe(page)).healthRatio).toBeGreaterThan(beforeSitting);
 });
 
 test.describe("手機橫向", () => {
   const { viewport, isMobile, hasTouch, deviceScaleFactor } = devices["iPhone 13 landscape"];
   test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
+
+  test("觸控點坐下與起身，角色姿勢與 HUD 同步", async ({ page }) => {
+    await enterMeadow(page, (button) => button.tap(), true);
+    const sit = page.getByRole("button", { name: "坐下" });
+    await checkPoseToggle(page, () => sit.tap(), true);
+  });
+
+  test("混合輸入裝置收到實體 Insert 時切回桌面並坐下", async ({ page, context }) => {
+    // Emulate an attached fine pointer alongside Chromium's emulated touch.
+    await page.addInitScript(() => {
+      const query = window.matchMedia.bind(window);
+      window.matchMedia = (media) => {
+        const result = query(media);
+        if (media === "(any-pointer: fine)") {
+          Object.defineProperty(result, "matches", { value: true });
+        }
+        return result;
+      };
+    });
+    await enterMeadow(page, (button) => button.tap(), true);
+    const stick = page.getByRole("button", { name: "移動搖桿" });
+    await expect(stick).toBeVisible();
+    const input = await context.newCDPSession(page);
+    for (const ignored of ignoredInsertEvents) {
+      await pressPhysicalKey(input, ignored);
+      await page.clock.runFor(34);
+      const event = JSON.stringify(ignored);
+      await expect(stick, event).toBeVisible();
+      expect((await readHuntProbe(page)).player.animation.key, event).toBe("idle");
+    }
+
+    await pressPhysicalKey(input, insertAsHelp);
+    await page.clock.runFor(34);
+    await expect(stick).toBeHidden();
+    expect((await readHuntProbe(page)).player.animation).toEqual({ key: "sit", frame: 0 });
+    expect(await sittingBadgePixel(page)).toEqual(seatedBadge);
+
+    await pressPhysicalKey(input, insertAsHelp);
+    await page.clock.runFor(34);
+    expect((await readHuntProbe(page)).player.animation.key).toBe("idle");
+    expect(await sittingBadgePixel(page)).not.toEqual(seatedBadge);
+  });
 
   test("點坐下後，狩獵受傷的角色回復生命", async ({ page, context }) => {
     await enterMeadow(page, (button) => button.tap(), true);
@@ -152,6 +276,22 @@ test.describe("手機橫向", () => {
     const actionButtons = page.locator(".touch-actions").getByRole("button");
     await expect(actionButtons.nth(3)).toHaveAccessibleName("坐下");
     const sit = page.getByRole("button", { name: "坐下" });
-    await sitAndRecover(page, () => sit.tap(), true);
+    const { timeMs: beforeSit } = await readHuntProbe(page);
+    await sit.tap();
+    // The prior attack is 50 ms old. Advance into its 110 ms contact.
+    await page.clock.runFor(80);
+    const contact = await readHuntProbe(page);
+    expect(contact.player.animation).toEqual({ key: "attack", frame: 1 });
+    const hit = contact.damageNumbers.find(
+      ({ target, appearedAtMs }) => typeof target === "number" && appearedAtMs > beforeSit,
+    );
+    expect(hit).toBeDefined();
+    expect(contact.monsters.find(({ id }) => id === hit?.target)?.flashing).toBe(true);
+    expect(await sittingBadgePixel(page, true)).not.toEqual(seatedBadge);
+
+    await page.clock.runFor(180);
+    expect((await readHuntProbe(page)).player.animation).toEqual({ key: "sit", frame: 0 });
+    expect(await sittingBadgePixel(page, true)).toEqual(seatedBadge);
+    await recoverAndStand(page, () => sit.tap(), true);
   });
 });
