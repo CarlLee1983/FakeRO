@@ -12,6 +12,7 @@ const manifest = {
     "thorn-bee",
     "tide-guard",
   ].map((key) => ({ key, frames: ["south/idle/0"] })),
+  appearances: [{ key: "one-hand-sword", frames: ["0"] }],
   images: [],
   sounds: ["pickup"],
 };

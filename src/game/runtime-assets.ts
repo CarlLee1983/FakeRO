@@ -10,6 +10,7 @@ const actorKeys = new Set<string>([
   "hero",
   ...huntingGrounds.flatMap(({ spawnZones }) => spawnZones.map(({ kind }) => kind.id)),
 ]);
+const appearanceKeys = new Set<string>(["one-hand-sword"]);
 
 export const runtimeAssetsManifest = z.object({
   atlases: z.array(z.object({ key: assetKey, frames: z.array(z.string().min(1)).min(1) })).refine(
@@ -19,6 +20,18 @@ export const runtimeAssetsManifest = z.object({
     },
     `需要每個角色各一份圖集：${[...actorKeys].join(", ")}`,
   ),
+  appearances: z
+    .array(z.object({ key: assetKey, frames: z.array(z.string().min(1)).min(1) }))
+    .refine(
+      (appearances) => {
+        const keys = new Set(appearances.map(({ key }) => key));
+        return (
+          appearances.length === appearanceKeys.size &&
+          [...appearanceKeys].every((key) => keys.has(key))
+        );
+      },
+      `需要每一種外觀各一份圖集：${[...appearanceKeys].join(", ")}`,
+    ),
   images: z.array(terrainKey),
   sounds: z.array(assetKey).min(1),
 });

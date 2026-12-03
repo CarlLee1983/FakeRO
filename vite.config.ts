@@ -19,6 +19,11 @@ function runtimeAssets(base: string): Plugin {
 
   function manifest() {
     const atlasKeys = collect("assets/art/atlases/*.json", "assets/art/atlases/", ".json");
+    const appearanceKeys = collect(
+      "assets/art/appearances/*.json",
+      "assets/art/appearances/",
+      ".json",
+    );
     const images = collect(
       "assets/art/terrain/*/{tile-*,prop-*}.png",
       "assets/art/terrain/",
@@ -26,14 +31,26 @@ function runtimeAssets(base: string): Plugin {
     );
     const sounds = collect("assets/audio/*.wav", "assets/audio/", ".wav");
     const textureFiles = collect("assets/art/atlases/*.png", "assets/art/atlases/", ".png");
+    const appearanceFiles = collect(
+      "assets/art/appearances/*.png",
+      "assets/art/appearances/",
+      ".png",
+    );
     if (atlasKeys.join() !== textureFiles.join()) {
       throw new Error("每個角色 atlas 都須有一對 PNG 與 JSON");
+    }
+    if (appearanceKeys.join() !== appearanceFiles.join()) {
+      throw new Error("每個外觀都須有一對 PNG 與 JSON");
     }
     const atlases = atlasKeys.map((key) => {
       const { frames } = JSON.parse(readFileSync(`assets/art/atlases/${key}.json`, "utf8"));
       return { key, frames: Object.keys(frames) };
     });
-    return runtimeAssetsManifest.parse({ atlases, images, sounds });
+    const appearances = appearanceKeys.map((key) => {
+      const { frames } = JSON.parse(readFileSync(`assets/art/appearances/${key}.json`, "utf8"));
+      return { key, frames: Object.keys(frames) };
+    });
+    return runtimeAssetsManifest.parse({ atlases, images, sounds, appearances });
   }
 
   return {
@@ -58,6 +75,10 @@ function runtimeAssets(base: string): Plugin {
         ...assets.atlases.flatMap(({ key }) => [
           `assets/art/atlases/${key}.png`,
           `assets/art/atlases/${key}.json`,
+        ]),
+        ...assets.appearances.flatMap(({ key }) => [
+          `assets/art/appearances/${key}.png`,
+          `assets/art/appearances/${key}.json`,
         ]),
         ...assets.images.map((key) => `assets/art/terrain/${key}.png`),
         ...assets.sounds.map((key) => `assets/audio/${key}.wav`),

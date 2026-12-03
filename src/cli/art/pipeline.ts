@@ -1,6 +1,8 @@
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { actorSchema, buildActor, checkActor } from "./actors";
+import { writeOneHandSwordReview } from "./appearance-review";
+import { processAppearances } from "./appearances";
 import { assetId, color, paletteSchema } from "./images";
 import { processTerrain } from "./terrain";
 
@@ -52,8 +54,10 @@ async function main() {
       throw new Error(`${path}: ${error}`);
     }
   }
+  const appearanceCount = await processAppearances(root, palette, mode);
+  if (mode === "build") await writeOneHandSwordReview(root);
   console.log(
-    `Art ${mode}: ${files.length} actor atlases, ${terrainManifests.length} terrain sets`,
+    `Art ${mode}: ${files.length} actor atlases, ${terrainManifests.length} terrain sets, ${appearanceCount} appearances`,
   );
 }
 

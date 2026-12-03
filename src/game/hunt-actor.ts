@@ -1,12 +1,15 @@
 import Phaser from "phaser";
 import type { Point } from "../domain/meadow";
+import { heroCel } from "./hero-cels";
 import {
   type ActorAction,
+  bodyFrameKey,
   composePaperDoll,
   type Facing,
   facingMirrored,
   facings,
   type PaperDollLayer,
+  type WornAppearances,
 } from "./paper-doll";
 
 export const attackContactMs = 110;
@@ -49,7 +52,6 @@ export class HuntActor {
   private readonly shadow: Phaser.GameObjects.Ellipse;
   private readonly hero: boolean;
   private readonly scene: Phaser.Scene;
-  private readonly textureKey: string;
   private readonly foot = { x: 0, y: 0 };
   private readonly layers: Phaser.GameObjects.Sprite[] = [];
   private readonly spritesByPart = new Map<PaperDollLayer["part"], Phaser.GameObjects.Sprite>();
@@ -61,6 +63,8 @@ export class HuntActor {
   private contactAt?: number;
   private windingUp = false;
   private deathAt?: number;
+  private appearances: WornAppearances = {};
+  private shown: readonly PaperDollLayer[] = [];
 
   constructor(
     scene: Phaser.Scene,
@@ -69,7 +73,6 @@ export class HuntActor {
   ) {
     this.hero = textureKey === "hero";
     this.scene = scene;
-    this.textureKey = textureKey;
 
     const { x, y, displayWidth, displayHeight } = image;
     image.setVisible(false);
@@ -85,6 +88,10 @@ export class HuntActor {
 
   get layerSprites(): readonly Phaser.GameObjects.Sprite[] {
     return this.layers;
+  }
+
+  setAppearances(appearances: WornAppearances): void {
+    this.appearances = appearances;
   }
 
   get anchor(): Point {
@@ -114,7 +121,15 @@ export class HuntActor {
     return {
       facing: this.facing,
       animation: { key, frame: Number(index ?? 0) },
-      flashing: this.layers.some((sprite) => sprite.tintMode === Phaser.TintModes.FILL),
+      flashing: this.layers.some(
+        (sprite) => sprite.visible && sprite.tintMode === Phaser.TintModes.FILL,
+      ),
+      appearances: {
+        weapon: this.appearances.weapon ?? null,
+        head: this.appearances.head ?? null,
+        shield: this.appearances.shield ?? null,
+      },
+      layers: this.shown.map(({ part, frame, flipX }) => ({ part, frame, flipX })),
     };
   }
 
@@ -222,22 +237,30 @@ export class HuntActor {
   }
 
   private composed(action: ActorAction, frame: number) {
+    const recorded = heroCel(bodyFrameKey(this.facing, action, frame));
     return composePaperDoll({
-      appearances: {},
+      appearances: this.appearances,
       facing: this.facing,
       action,
       frame,
-      anchor: {},
+      anchor: recorded?.anchor ?? {},
+      cel: {
+        width: recorded?.width || 1,
+        height: recorded?.height || 1,
+      },
     });
   }
 
   private presentHero(action: ActorAction, frame: number): void {
     const layers = this.composed(action, frame);
+    this.shown = layers;
     const active = new Set<PaperDollLayer["part"]>();
     for (const layer of layers) {
       active.add(layer.part);
       const sprite = this.spriteFor(layer);
-      if (sprite.frame.name !== layer.frame) sprite.setFrame(layer.frame);
+      if (sprite.texture.key !== layer.texture || sprite.frame.name !== layer.frame) {
+        sprite.setTexture(layer.texture, layer.frame);
+      }
       sprite.setFlipX(layer.flipX);
       sprite.setPosition(this.foot.x + layer.offset.x, this.foot.y + layer.offset.y);
       sprite.setRotation(0);
@@ -256,7 +279,7 @@ export class HuntActor {
       .sprite(
         this.foot.x + layer.offset.x,
         this.foot.y + layer.offset.y,
-        this.textureKey,
+        layer.texture,
         layer.frame,
       )
       .setDepth(actorDepth + layer.order * layerDepthStep);

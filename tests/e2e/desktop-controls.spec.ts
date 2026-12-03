@@ -386,8 +386,8 @@ test("入口安全區下緣的角色仍完整可見，快捷列也能點選", as
   const { player } = await readHuntProbe(page);
   expect(player).toMatchObject({ facing: "south", animation: { key: "idle", frame: 0 } });
   // Opaque pixels of the south idle cel lie under the old raised hotbar at this foot position.
-  expect(await hudPixel(page, 476, 415)).toEqual([229, 143, 102, 255]);
-  expect(await hudPixel(page, 480, 429)).toEqual([244, 169, 137, 255]);
+  expect(await hudPixel(page, 476, 415)).toEqual([166, 80, 69, 255]);
+  expect(await hudPixel(page, 480, 429)).toEqual([237, 205, 162, 255]);
   await walkTo(420);
   expect(await footPatch(420)).not.toEqual(upperTerrain);
 

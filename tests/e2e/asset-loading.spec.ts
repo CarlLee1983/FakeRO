@@ -86,8 +86,10 @@ test("主角圖片仍是上一版時顯示錯誤，重新載入後可以進城�
   expect(response.ok()).toBe(true);
   const hero = sharp(await response.body());
   const { height } = await hero.metadata();
-  // The previous atlas ended at x = 732, before the seated frames.
-  const cachedHero = await hero.extract({ left: 0, top: 0, width: 732, height }).toBuffer();
+  const atlas = await (await page.request.get("./assets/art/atlases/hero.json")).json();
+  // A cached atlas from before the seated frames were appended.
+  const seatedAt = atlas.frames["south/sit/0"].frame.x;
+  const cachedHero = await hero.extract({ left: 0, top: 0, width: seatedAt, height }).toBuffer();
   await page.route(
     "**/assets/art/atlases/hero.png",
     (route) => route.fulfill({ contentType: "image/png", body: cachedHero }),

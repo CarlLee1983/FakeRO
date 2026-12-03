@@ -21,6 +21,7 @@ import { confineWanderingMonster } from "../domain/wander";
 import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession } from "../session/game-session";
 import type { TouchAction } from "../session/touch-controls";
+import { huntAppearances } from "./appearances";
 import { lethalAttackSource } from "./death-overlay-contact";
 import { type DeathHitFeedback, HitFeedback } from "./hit-feedback";
 import { type ActorCel, attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
@@ -77,6 +78,7 @@ export class HuntScene extends Phaser.Scene {
   private touchMode = matchMedia("(pointer: coarse)").matches;
   private cancelMouseCommand = false;
   private readonly probeEnabled = new URLSearchParams(window.location.search).has("e2e");
+  private readonly appearanceSwap = new URLSearchParams(window.location.search).get("swap");
   private readonly shortcuts = new Set<TouchAction>();
   private readonly touchDirection = new Phaser.Math.Vector2();
   private pointer?: Point;
@@ -111,6 +113,7 @@ export class HuntScene extends Phaser.Scene {
     this.playerActor = new HuntActor(this, "hero", this.player);
 
     const character = this.session.getSnapshot().character;
+    this.playerActor.setAppearances(huntAppearances(character, this.appearanceSwap));
     this.hunt = createHunt(character, ground);
     const monsters = this.physics.add.group({ collideWorldBounds: true });
     this.monsterBodies.clear();

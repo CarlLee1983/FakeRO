@@ -97,16 +97,16 @@ test("adds native-scale sitting cels in the correct direction rows and keeps the
   const atlasJson = await readFile(path, "utf8");
   const atlas = JSON.parse(atlasJson);
   expect(Object.keys(atlas.frames)).toHaveLength(65);
-  expect(atlas.meta.size).toEqual({ w: 793, h: 280 });
+  expect(atlas.meta.size).toEqual({ w: 728, h: 280 });
   const image = await readFile(imagePath);
   const pixels = await sharp(image).raw().toBuffer();
   rows.forEach(([direction, color], row) => {
     expect(atlas.frames[`${direction}/sit/0`]).toMatchObject({
-      frame: { x: 732, y: row * 56, w: 61, h: 56 },
+      frame: { x: 672, y: row * 56, w: 56, h: 56 },
       pivot: { x: 0.5, y: 55 / 56 },
     });
     const pixel = (y: number) => {
-      const offset = ((row * 56 + y) * 793 + 761) * 4;
+      const offset = ((row * 56 + y) * 728 + 699) * 4;
       return Array.from(pixels.subarray(offset, offset + 4));
     };
     expect(pixel(49)).toEqual([0, 0, 0, 0]);
@@ -514,4 +514,68 @@ test("review page shows each facing, action, and anchor", async () => {
   expect(html).not.toContain('data-frame="east/sit/0" data-hand=');
   expect(html).toContain('data-point="hand"');
   expect(html).toContain('data-point="head"');
+});
+
+const swordRow = "....H....";
+const swordAngle = Array.from({ length: 9 }, () => swordRow);
+
+function swordSource(
+  angles: readonly (readonly string[])[],
+  colors: Record<string, string> = { H: "#8C6454" },
+) {
+  return JSON.stringify({ colors, angles });
+}
+
+async function writeSword(source: string) {
+  const directory = join(assets, "appearance-src");
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, "one-hand-sword.json"), source);
+}
+
+test("art:check rejects a weapon appearance that is missing an angle", async () => {
+  await build();
+  const source = join(assets, "appearance-src/one-hand-sword.json");
+  await writeSword(swordSource(Array.from({ length: 7 }, () => swordAngle)));
+
+  const result = run("check");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(source);
+  expect(result.stderr).toMatch(/expected 8 weapon angles, found 7/);
+});
+
+test("art:check rejects a weapon pixel outside the frozen palette", async () => {
+  await build();
+  await writeSword(
+    swordSource(
+      Array.from({ length: 8 }, () => swordAngle),
+      { H: "#123456" },
+    ),
+  );
+
+  const result = run("check");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(join(assets, "appearance-src/one-hand-sword.json"));
+  expect(result.stderr).toMatch(/angle 0 color outside the frozen palette at 4,0/);
+});
+
+test("art:check rejects a built weapon atlas pixel outside the frozen palette", async () => {
+  await writeSword(swordSource(Array.from({ length: 8 }, () => swordAngle)));
+  await build();
+  const checked = run("check");
+  expect(checked.status, checked.stderr).toBe(0);
+
+  const imagePath = join(assets, "appearances/one-hand-sword.png");
+  const { data, info } = await sharp(await readFile(imagePath))
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  data.set([1, 2, 3, 255], 0);
+  await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .png()
+    .toFile(imagePath);
+
+  const result = run("check");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(imagePath);
+  expect(result.stderr).toMatch(/color outside the frozen palette at 0,0/);
 });
