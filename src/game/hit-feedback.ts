@@ -305,7 +305,7 @@ export class HitFeedback {
 
   private showNumber(at: Point, damage: DamageNumber, color: string): void {
     const origin = numberOrigin(at);
-    const text = this.createText(origin, damage.value, color).setScale(1.6).setDepth(3);
+    const text = this.createText(origin, damage.value, color).setScale(1.6).setDepth(2003);
     this.numbers.add({ damage, text, origin, drift: this.driftRng.between(-28, 28) });
   }
 

@@ -165,10 +165,10 @@ export class HuntScene extends Phaser.Scene {
     this.bindControls(controls.signal);
 
     this.drops = this.add.graphics();
-    this.monsterTelegraphs = this.add.graphics().setDepth(1);
-    this.monsterHealth = this.add.graphics().setDepth(2);
-    this.swing = this.add.graphics().setDepth(2).setAlpha(0);
-    this.spin = this.add.graphics().setDepth(2).setAlpha(0);
+    this.monsterTelegraphs = this.add.graphics().setDepth(2001);
+    this.monsterHealth = this.add.graphics().setDepth(2002);
+    this.swing = this.add.graphics().setDepth(2002).setAlpha(0);
+    this.spin = this.add.graphics().setDepth(2002).setAlpha(0);
     this.destinationMarker = this.add.graphics().setDepth(0.75).setAlpha(0);
     this.lockRing = this.add.graphics().setDepth(0.75);
     this.hud = new HuntHud(this);
@@ -804,7 +804,7 @@ export class HuntScene extends Phaser.Scene {
       }
       case "beam-fired": {
         const { origin, end, width } = event;
-        const flash = this.add.graphics().setDepth(1);
+        const flash = this.add.graphics().setDepth(2001);
         flash.lineStyle(width, 0xffedc6).lineBetween(origin.x, origin.y, end.x, end.y);
         this.fadeEffect(flash, 180, () => flash.destroy());
         break;
@@ -849,7 +849,7 @@ export class HuntScene extends Phaser.Scene {
             fontSize: "19px",
           })
           .setOrigin(0.5)
-          .setDepth(3);
+          .setDepth(2003);
         this.tweens.add({
           targets: notice,
           y: notice.y - 24,
@@ -875,7 +875,7 @@ export class HuntScene extends Phaser.Scene {
         fontSize: "22px",
       })
       .setOrigin(0.5)
-      .setDepth(3);
+      .setDepth(2003);
     this.tweens.add({
       targets: notice,
       y: notice.y - 24,
@@ -924,7 +924,7 @@ export class HuntScene extends Phaser.Scene {
               fontSize: "18px",
             })
             .setOrigin(0.5, 1)
-            .setDepth(3),
+            .setDepth(2003),
         );
       }
     }

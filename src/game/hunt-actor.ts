@@ -18,7 +18,6 @@ export const deathCelMs = 140;
 export const deathCelCount = 3;
 const shadowColor = 0x141c15;
 const shadowOpacity = 0.38;
-const actorDepth = 0.9;
 const layerDepthStep = 0.001;
 
 function monsterFrame(facing: Facing, key: ActorAction, index: number): string {
@@ -80,8 +79,8 @@ export class HuntActor {
     this.foot.y = y;
     this.shadow = scene.add
       .ellipse(x, y, displayWidth, displayHeight / 2, shadowColor, shadowOpacity)
-      .setDepth(0.5);
-    this.sprite = scene.add.sprite(x, y, textureKey, "south/idle/0").setDepth(actorDepth);
+      .setDepth(y - 0.5);
+    this.sprite = scene.add.sprite(x, y, textureKey, "south/idle/0").setDepth(y);
     this.layers.push(this.sprite);
     if (this.hero) this.spritesByPart.set("body", this.sprite);
   }
@@ -137,8 +136,11 @@ export class HuntActor {
     const movement = { x: x - this.foot.x, y: y - this.foot.y };
     this.foot.x = x;
     this.foot.y = y;
-    this.shadow.setPosition(x, y);
-    for (const sprite of this.layers) sprite.setPosition(x, y);
+    this.shadow.setPosition(x, y).setDepth(y - 0.5);
+    for (const sprite of this.layers) {
+      sprite.setPosition(x, y);
+      sprite.setDepth(y);
+    }
     return movement;
   }
 
@@ -265,7 +267,7 @@ export class HuntActor {
       sprite.setPosition(this.foot.x + layer.offset.x, this.foot.y + layer.offset.y);
       sprite.setRotation(0);
       sprite.setVisible(true);
-      sprite.setDepth(actorDepth + layer.order * layerDepthStep);
+      sprite.setDepth(this.foot.y + layer.order * layerDepthStep);
     }
     for (const [part, sprite] of this.spritesByPart) {
       if (!active.has(part)) sprite.setVisible(false);
@@ -282,7 +284,7 @@ export class HuntActor {
         layer.texture,
         layer.frame,
       )
-      .setDepth(actorDepth + layer.order * layerDepthStep);
+      .setDepth(this.foot.y + layer.order * layerDepthStep);
     this.spritesByPart.set(layer.part, sprite);
     this.layers.push(sprite);
     return sprite;
