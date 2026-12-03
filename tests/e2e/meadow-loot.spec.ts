@@ -435,7 +435,8 @@ test("回城時較早的受傷數字繼續播放，並可立即出發", async ({
   const overlay = page.locator("canvas.hero-death-overlay");
   await expect(overlay).toBeVisible();
   await page.clock.runFor(176);
-  // Both numbers have finished scaling. The earlier one has risen above the lethal number.
+  // Once both glyphs finish scaling, movement and rise separate their outer rows.
+  // The lethal glyph starts 71 px above the feet, and the earlier one ends 61 px above.
   const { earlierPixels, lethalPixels } = await overlay.evaluate(
     (element: HTMLCanvasElement, footY) => {
       const { width, height } = element;
@@ -454,7 +455,7 @@ test("回城時較早的受傷數字繼續播放，並可立即出發", async ({
           continue;
         const row = Math.floor(pixel / 4 / width);
         if (row <= footY - 76) earlierPixels += 1;
-        if (row >= footY - 70) lethalPixels += 1;
+        if (row >= footY - 58) lethalPixels += 1;
       }
       return { earlierPixels, lethalPixels };
     },
