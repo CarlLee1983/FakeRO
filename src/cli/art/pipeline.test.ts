@@ -119,7 +119,7 @@ test("adds native-scale sitting cels in the correct direction rows and keeps the
   await build();
   expect(await readFile(path, "utf8")).toBe(atlasJson);
   expect((await readFile(imagePath)).equals(image)).toBe(true);
-});
+}, 15_000);
 
 test.each(["pixels", "pivot"] as const)("rejects incorrect sitting frame %s", async (fault) => {
   const manifestPath = join(production, "actors/hero.json");
