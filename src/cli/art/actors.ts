@@ -1,6 +1,14 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { anchorReviewPage } from "./anchor-review";
+import {
+  guessSittingAnchor,
+  guessStandingAnchor,
+  isStandingAnchor,
+  type SittingAnchor,
+  type StandingAnchor,
+} from "./anchors";
 import {
   blit,
   canvas,
@@ -35,11 +43,22 @@ const directions = {
   boss: ["south", "north"],
 };
 
+const anchorPoint = z.object({ x: z.int(), y: z.int() });
+const poseKey = z.string().regex(/^(?:idle\/[01]|walk\/[0-3]|attack\/[0-2]|death\/[0-2])$/);
+const standingAnchorOverride = z.object({
+  hand: anchorPoint.optional(),
+  head: anchorPoint.optional(),
+  weaponAngle: z.int().min(0).max(7).optional(),
+  weaponInFront: z.boolean().optional(),
+  shieldInFront: z.boolean().optional(),
+});
+
 const sourceSchema = z.object({
   sheet: sheetName,
   rows: positiveInt,
   row: z.int().nonnegative(),
   cuts: z.record(z.string().regex(/^(?:[1-9]|1[01])$/), positiveInt).optional(),
+  anchors: z.record(poseKey, standingAnchorOverride).optional(),
 });
 
 export const actorSchema = z
@@ -47,9 +66,10 @@ export const actorSchema = z
     kind: z.enum(["hero", "monster", "boss"]),
     height: positiveInt,
     sittingSheet: sheetName.optional(),
+    sittingAnchors: z.record(z.string(), z.object({ head: anchorPoint.optional() })).optional(),
     directions: z.record(z.string(), sourceSchema),
   })
-  .superRefine(({ kind, height, sittingSheet, directions: source }, context) => {
+  .superRefine(({ kind, height, sittingSheet, sittingAnchors, directions: source }, context) => {
     if ((kind === "hero") !== (sittingSheet !== undefined)) {
       context.addIssue({
         code: "custom",
@@ -73,6 +93,21 @@ export const actorSchema = z
       context.addIssue({
         code: "custom",
         message: `${kind} requires directions: ${directions[kind].join(", ")}`,
+      });
+    }
+    const recorded =
+      sittingAnchors !== undefined || Object.values(source).some((row) => row.anchors);
+    if (kind !== "hero" && recorded) {
+      context.addIssue({ code: "custom", message: "Only the hero records anchors" });
+    }
+    if (
+      sittingAnchors &&
+      Object.keys(sittingAnchors).some((direction) => !directions.hero.includes(direction))
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["sittingAnchors"],
+        message: `Sitting anchors require directions: ${directions.hero.join(", ")}`,
       });
     }
   });
@@ -204,16 +239,104 @@ function renderCel(image: Image, width: number, palette: RGB[]) {
   return cel;
 }
 
+async function paintFrame(
+  source: { image: Image } | { image: Image; bounds: Rect; targetWidth: number },
+  frame: { w: number; h: number },
+  palette: RGB[],
+) {
+  const image =
+    "bounds" in source
+      ? await resize(crop(source.image, source.bounds), source.targetWidth, frame.h - 2)
+      : source.image;
+  return renderCel(image, frame.w, palette);
+}
+
+function frameAnchor(actor: Actor, image: Image, key: string): StandingAnchor | SittingAnchor {
+  const [direction, action, index] = key.split("/");
+  if (action === "sit") {
+    const guess = guessSittingAnchor(image);
+    const head = actor.sittingAnchors?.[direction ?? ""]?.head;
+    return head ? { head } : guess;
+  }
+  const guess = guessStandingAnchor(image, direction ?? "", action ?? "", Number(index));
+  const override = actor.directions[direction ?? ""]?.anchors?.[`${action}/${index}`];
+  if (!override) return guess;
+  return {
+    hand: override.hand ?? guess.hand,
+    head: override.head ?? guess.head,
+    weaponAngle: override.weaponAngle ?? guess.weaponAngle,
+    weaponInFront: override.weaponInFront ?? guess.weaponInFront,
+    shieldInFront: override.shieldInFront ?? guess.shieldInFront,
+  };
+}
+
+function assertFrameAnchor(
+  atlasPath: string,
+  actor: Actor,
+  key: string,
+  image: Image,
+  actual:
+    | {
+        hand?: { x: number; y: number };
+        head?: { x: number; y: number };
+        weaponAngle?: number;
+        weaponInFront?: boolean;
+        shieldInFront?: boolean;
+      }
+    | undefined,
+) {
+  const expected = frameAnchor(actor, image, key);
+  if (!isStandingAnchor(expected)) {
+    if (actual?.head === undefined) {
+      throw new Error(`${atlasPath}: ${key} is missing the head anchor`);
+    }
+    if (
+      actual.hand !== undefined ||
+      actual.weaponAngle !== undefined ||
+      actual.weaponInFront !== undefined ||
+      actual.shieldInFront !== undefined
+    ) {
+      throw new Error(`${atlasPath}: ${key} has invalid anchors, expected only a head anchor`);
+    }
+    if (actual.head.x !== expected.head.x || actual.head.y !== expected.head.y) {
+      throw new Error(
+        `${atlasPath}: ${key} has an invalid head anchor, expected (${expected.head.x}, ${expected.head.y})`,
+      );
+    }
+    return;
+  }
+  if (
+    actual?.hand === undefined ||
+    actual.head === undefined ||
+    actual.weaponAngle === undefined ||
+    actual.weaponInFront === undefined ||
+    actual.shieldInFront === undefined
+  ) {
+    throw new Error(`${atlasPath}: ${key} is missing anchors`);
+  }
+  if (
+    actual.hand.x !== expected.hand.x ||
+    actual.hand.y !== expected.hand.y ||
+    actual.head.x !== expected.head.x ||
+    actual.head.y !== expected.head.y ||
+    actual.weaponAngle !== expected.weaponAngle ||
+    actual.weaponInFront !== expected.weaponInFront ||
+    actual.shieldInFront !== expected.shieldInFront
+  ) {
+    throw new Error(
+      `${atlasPath}: ${key} has invalid anchors, expected hand (${expected.hand.x}, ${expected.hand.y}), head (${expected.head.x}, ${expected.head.y}), angle ${expected.weaponAngle}`,
+    );
+  }
+}
+
 export async function buildActor(root: string, id: string, actor: Actor, palette: RGB[]) {
   const { frames, width, height } = await prepareAtlas(root, actor);
   const atlas = canvas(width, height);
-  await Promise.all(
-    frames.map(async ({ source, metadata: { frame } }) => {
-      const image =
-        "bounds" in source
-          ? await resize(crop(source.image, source.bounds), source.targetWidth, frame.h - 2)
-          : source.image;
-      blit(renderCel(image, frame.w, palette), atlas, frame.x, frame.y);
+  const anchors = await Promise.all(
+    frames.map(async ({ key, source, metadata: { frame } }) => {
+      const cel = await paintFrame(source, frame, palette);
+      blit(cel, atlas, frame.x, frame.y);
+      return actor.kind === "hero" ? frameAnchor(actor, cel, key) : undefined;
     }),
   );
 
@@ -223,7 +346,12 @@ export async function buildActor(root: string, id: string, actor: Actor, palette
     `${file}.json`,
     `${JSON.stringify(
       {
-        frames: Object.fromEntries(frames.map(({ key, metadata }) => [key, metadata])),
+        frames: Object.fromEntries(
+          frames.map(({ key, metadata }, index) => [
+            key,
+            anchors[index] ? { ...metadata, anchor: anchors[index] } : metadata,
+          ]),
+        ),
         meta: {
           image: `${id}.png`,
           format: "RGBA8888",
@@ -234,6 +362,18 @@ export async function buildActor(root: string, id: string, actor: Actor, palette
       null,
       2,
     )}\n`,
+  );
+  if (actor.kind !== "hero") return;
+  await mkdir(join(root, "review"), { recursive: true });
+  await writeFile(
+    join(root, "review", `${id}-anchors.html`),
+    anchorReviewPage(
+      id,
+      frames.flatMap(({ key, metadata }, index) => {
+        const anchor = anchors[index];
+        return anchor ? [{ key, frame: metadata.frame, anchor }] : [];
+      }),
+    ),
   );
 }
 
@@ -248,6 +388,15 @@ const metadata = z.object({
         h: positiveInt,
       }),
       pivot: z.object({ x: z.number(), y: z.number() }),
+      anchor: z
+        .object({
+          hand: z.object({ x: z.number(), y: z.number() }).optional(),
+          head: z.object({ x: z.number(), y: z.number() }).optional(),
+          weaponAngle: z.number().optional(),
+          weaponInFront: z.boolean().optional(),
+          shieldInFront: z.boolean().optional(),
+        })
+        .optional(),
     }),
   ),
   meta: z.object({ image: sheetName, size: z.object({ w: positiveInt, h: positiveInt }) }),
@@ -301,8 +450,15 @@ export async function checkActor(root: string, id: string, actor: Actor, palette
       throw new Error(`${atlasPath}: ${key} has invalid pivot, expected (${pivot.x}, ${pivot.y})`);
     }
     const cel = crop(image, { left: frame.x, top: frame.y, width: frame.w, height: frame.h });
-    if (!("bounds" in source) && !cel.data.equals(renderCel(source.image, frame.w, palette).data)) {
+    const painted =
+      actor.kind === "hero" || !("bounds" in source)
+        ? await paintFrame(source, frame, palette)
+        : undefined;
+    if (painted && !("bounds" in source) && !cel.data.equals(painted.data)) {
       throw new Error(`${imagePath}: ${key} pixels do not match the sitting strip`);
+    }
+    if (actor.kind === "hero" && painted) {
+      assertFrameAnchor(atlasPath, actor, key, painted, actualMetadata.anchor);
     }
     cels.push(cel);
   }
