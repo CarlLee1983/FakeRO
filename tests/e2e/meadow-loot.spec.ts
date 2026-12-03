@@ -406,12 +406,23 @@ test("回城時較早的受傷數字繼續播放，並可立即出發", async ({
   await page.clock.runFor(1400);
   await page.keyboard.press("F1");
 
+  const chargeDamageRatio = 0.11;
   let last = await readHuntProbe(page);
-  for (let elapsed = 0; elapsed < 24_000; elapsed += 16) {
-    await page.clock.runFor(16);
+  for (let remaining = 24_000; remaining > 0; ) {
+    const oneHitFromDeath = last.healthRatio <= chargeDamageRatio;
+    const twoHitsFromDeath = last.healthRatio <= 2 * chargeDamageRatio;
+    const chargeWindingUp = last.monsters.some(({ windup }) => windup?.kind === "charge");
+    // Coarse steps are shorter than the 800 ms windup. Sample each frame once a pair
+    // of charges can be lethal, so the movement input lands between the two hits.
+    const step = Math.min(
+      remaining,
+      oneHitFromDeath || (twoHitsFromDeath && chargeWindingUp) ? 16 : 256,
+    );
+    remaining -= step;
+    await page.clock.runFor(step);
     const frame = await page.evaluate(() => window.__huntProbe?.());
     if (!frame) break;
-    if (last.healthRatio > 0.1 && frame.healthRatio < 0.1) {
+    if (!oneHitFromDeath && frame.healthRatio <= chargeDamageRatio) {
       // Give the next number a lower origin so the two readable glyphs don't cover each other.
       await clickCanvas(page, { x: frame.player.canvas.x, y: frame.player.canvas.y + 48 });
     }
