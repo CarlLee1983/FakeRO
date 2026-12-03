@@ -792,7 +792,7 @@ export class HuntScene extends Phaser.Scene {
             at,
             target: event.target,
             value: event.damage,
-            sprite: this.monsterActors.get(event.target)?.sprite,
+            sprites: this.monsterActors.get(event.target)?.layerSprites,
             deadlineMs: this.presentationTimeMs + attackContactMs,
             basicAttack: basicHit,
           });

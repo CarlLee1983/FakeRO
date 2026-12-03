@@ -20,7 +20,7 @@ interface MonsterHit {
   readonly target: number;
   readonly value: number;
   readonly at: Point;
-  readonly sprite?: Sprite;
+  readonly sprites?: readonly Sprite[];
   readonly deadlineMs: number;
   readonly basicAttack: boolean;
 }
@@ -191,8 +191,8 @@ export class HitFeedback {
     for (const hit of this.pending) {
       if (hit.deadlineMs > nowMs) continue;
       this.pending.delete(hit);
-      if (hit.sprite?.scene && hit.sprite.visible) {
-        this.startFlash(hit.sprite, nowMs);
+      for (const sprite of hit.sprites ?? []) {
+        if (sprite.scene && sprite.visible) this.startFlash(sprite, nowMs);
       }
       this.showNumber(
         hit.at,
@@ -250,7 +250,7 @@ export class HitFeedback {
         startMs,
       });
       text.destroy();
-      if (hit.sprite) captureFlash(hit.sprite, startMs, startMs + flashMs);
+      for (const sprite of hit.sprites ?? []) captureFlash(sprite, startMs, startMs + flashMs);
       if (hit.basicAttack) sounds.push(startMs);
     }
 
