@@ -1,13 +1,15 @@
 import Phaser from "phaser";
-import type { Rectangle } from "../domain/hunting-ground";
+import type { HuntGround } from "../domain/hunting-ground";
+import { meadow } from "../domain/meadow";
 
-export function drawMeadowReturnMarker(
+export function drawHuntReturnMarker(
   { add }: Pick<Phaser.Scene, "add">,
-  entrance: Rectangle,
+  { id, entrance }: HuntGround,
 ): Phaser.GameObjects.Text {
-  // Keep the seal inside the safe area and west of the usual arrival point.
-  const x = entrance.x + entrance.width / 4;
-  const y = entrance.y + entrance.height / 2;
+  const westEntrance = id === meadow.id;
+  const x = entrance.x + entrance.width * (westEntrance ? 0.25 : 0.5);
+  // Put the seal on the painted approach, with its footprint inside the return area.
+  const y = westEntrance ? entrance.y + entrance.height / 2 : entrance.y + entrance.height - 36;
   const seal = add.graphics({ x, y }).setDepth(0.25);
   seal.fillStyle(0x243429, 0.48).fillEllipse(0, 5, 94, 54);
   seal.fillStyle(0x374940).fillEllipse(0, 0, 92, 52);
@@ -43,7 +45,7 @@ export function drawMeadowReturnMarker(
   seal.fillStyle(0xffe3a3).fillCircle(0, 0, 3);
 
   return add
-    .text(x, y - 38, "風車鎮", {
+    .text(westEntrance ? x : x + 54, westEntrance ? y - 38 : y, "風車鎮", {
       fontFamily: "sans-serif",
       fontSize: "22px",
       fontStyle: "bold",
@@ -53,6 +55,6 @@ export function drawMeadowReturnMarker(
       fixedWidth: 96,
       align: "center",
     })
-    .setOrigin(0.5, 1)
+    .setOrigin(westEntrance ? 0.5 : 0, westEntrance ? 1 : 0.5)
     .setDepth(1499);
 }

@@ -13,7 +13,7 @@ import {
 } from "../domain/hunt";
 import { type HuntGround, isInside, type Rectangle } from "../domain/hunting-ground";
 import { isRareDrop } from "../domain/items";
-import { meadow, type Point, thornBee } from "../domain/meadow";
+import { type Point, thornBee } from "../domain/meadow";
 import { templeGatekeeper } from "../domain/temple";
 import { confineWanderingMonster } from "../domain/wander";
 import { isSittingKey } from "../hunt-shortcuts";
@@ -33,8 +33,8 @@ import {
   type VisualBounds,
 } from "./hunt-pointer";
 import { type HuntSceneSnapshot, installHuntProbe, monsterWindup } from "./hunt-probe";
+import { drawHuntReturnMarker } from "./hunt-return-marker";
 import { drawHuntTerrain } from "./hunt-terrain";
-import { drawMeadowReturnMarker } from "./meadow-return-marker";
 import type { TouchInput } from "./touch-input";
 
 interface FadingEffect {
@@ -75,7 +75,7 @@ export class HuntScene extends Phaser.Scene {
   private gatekeeperHud?: GatekeeperHud;
   private spHud!: SpHud;
   private hotbar!: HuntHotbar;
-  private returnDestination?: Phaser.GameObjects.Text;
+  private returnDestination!: Phaser.GameObjects.Text;
   private destinationMarker!: Phaser.GameObjects.Graphics;
   private lockRing!: Phaser.GameObjects.Graphics;
   private touchMode = matchMedia("(pointer: coarse)").matches;
@@ -113,8 +113,7 @@ export class HuntScene extends Phaser.Scene {
       cameraBounds.height,
     );
     drawHuntTerrain(this, ground);
-    this.returnDestination =
-      ground.id === meadow.id ? drawMeadowReturnMarker(this, ground.entrance) : undefined;
+    this.returnDestination = drawHuntReturnMarker(this, ground);
 
     this.player = this.physics.add
       .image(arrival.x, arrival.y, "__WHITE")
@@ -196,7 +195,7 @@ export class HuntScene extends Phaser.Scene {
 
   private updateEntrance(position: Point, entrance: Rectangle): void {
     const inside = isInside(position, entrance);
-    this.returnDestination?.setVisible(inside);
+    this.returnDestination.setVisible(inside);
     this.setAtEntrance(inside);
   }
 

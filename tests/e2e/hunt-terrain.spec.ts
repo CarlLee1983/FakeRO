@@ -413,11 +413,12 @@ for (const renderer of ["Canvas", "WebGL"]) {
         .removeAlpha()
         .raw()
         .toBuffer({ resolveWithObject: true });
-      // Wet stone beside the causeway, a paver, and the left column's base.
+      // Wet stone beside the causeway, an exposed paver, the left column's base, and the return seal.
       for (const [x, y, color] of [
         [345, 181, "3c5447"],
-        [510, 305, "68766a"],
+        [510, 280, "68766a"],
         [243, 86, "5c5854"],
+        [510, 305, "123b38"],
       ] as const) {
         const offset = (y * info.width + x) * info.channels;
         expect(data.subarray(offset, offset + 3).toString("hex")).toBe(color);
