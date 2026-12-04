@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { basicSkill, type Character, canSit, remainingSkillPoints } from "../domain/character";
 import { ProgressWindow } from "./progress-window";
 
@@ -6,16 +7,18 @@ export const skillWindowId = "skill-window";
 export function SkillWindow({
   character,
   onClose,
+  headerActions,
   learn,
 }: {
   character: Character;
   onClose: () => void;
+  headerActions?: ComponentChildren;
   learn: (level: number) => void;
 }) {
   const level = character.skills.basic;
   const remaining = remainingSkillPoints(character.jobLevel, character.skills);
   return (
-    <ProgressWindow id={skillWindowId} title="技能" onClose={onClose}>
+    <ProgressWindow id={skillWindowId} title="技能" onClose={onClose} headerActions={headerActions}>
       <div class="skill-summary" aria-live="polite">
         <strong>
           基本技能 {level} / {basicSkill.maxLevel}
