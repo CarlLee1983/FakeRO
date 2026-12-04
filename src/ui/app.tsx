@@ -13,6 +13,7 @@ import { SaveRecovery } from "./save-recovery";
 import { Shop } from "./shop";
 import { SkillWindow, skillWindowId } from "./skill-window";
 import { TouchControls } from "./touch-controls";
+import { handleTouchRelease } from "./touch-release";
 import { Town } from "./town";
 
 const primaryTouch = "(pointer: coarse)";
@@ -230,6 +231,10 @@ export function App({ session, touch, mountGame }: AppProps) {
       ? "存檔寫入失敗，最新進度尚未儲存。"
       : null;
 
+  const openPauseMenu = () => {
+    menu.current?.showModal();
+    syncPause.current();
+  };
   const progressButtons =
     progressWindowsAvailable &&
     progressWindows.map(({ id, label, shortcut }) => (
@@ -239,6 +244,7 @@ export function App({ session, touch, mountGame }: AppProps) {
         aria-keyshortcuts={touchMode ? undefined : `Alt+${shortcut}`}
         aria-expanded={progressWindow === id}
         aria-controls={progressWindow === id ? id : undefined}
+        onTouchEnd={handleTouchRelease(() => toggleProgressWindow(id))}
         onClick={() => toggleProgressWindow(id)}
       >
         {label}
@@ -247,35 +253,11 @@ export function App({ session, touch, mountGame }: AppProps) {
   const huntActions = (
     <>
       {atEntrance && (
-        <button
-          type="button"
-          onTouchEnd={(event) => {
-            const released = event.changedTouches.item(0);
-            if (
-              !released ||
-              !event.cancelable ||
-              event.touches.length !== 0 ||
-              event.changedTouches.length !== 1
-            )
-              return;
-            const { clientX, clientY } = released;
-            if (!event.currentTarget.contains(document.elementFromPoint(clientX, clientY))) return;
-            // Accept the release directly and suppress the browser's follow-up click.
-            event.preventDefault();
-            returnToTown();
-          }}
-          onClick={returnToTown}
-        >
+        <button type="button" onTouchEnd={handleTouchRelease(returnToTown)} onClick={returnToTown}>
           返回城鎮
         </button>
       )}
-      <button
-        type="button"
-        onClick={() => {
-          menu.current?.showModal();
-          syncPause.current();
-        }}
-      >
+      <button type="button" onTouchEnd={handleTouchRelease(openPauseMenu)} onClick={openPauseMenu}>
         暫停
       </button>
     </>
