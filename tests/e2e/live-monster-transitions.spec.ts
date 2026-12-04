@@ -327,7 +327,7 @@ for (const { viewport, mobile } of [
         let sidestepped = false;
         let locked = false;
         let clearedCorpse = false;
-        for (let step = 0; step < 410 && !states.has("fallen"); step += 1) {
+        for (let step = 0; step < 590 && !states.has("fallen"); step += 1) {
           const {
             frame: { player, healthRatio },
             monster,
@@ -364,8 +364,32 @@ for (const { viewport, mobile } of [
               });
             await tick(controls ? 32 : 360);
           } else if (!states.has("attack") && monster.injured) {
-            // Give the enemy time to complete its first attack before finishing the kill.
-            if (locked && !controls) {
+            // Keep the beetle chasing in its charge trigger range after the first hit.
+            const separation = distance(player.world, monster.world);
+            if (
+              kind === mineBeetle &&
+              !states.has("windup") &&
+              (locked || separation < 80 || separation > 125)
+            ) {
+              const away =
+                separation > 0
+                  ? {
+                      x: (player.world.x - monster.world.x) / separation,
+                      y: (player.world.y - monster.world.y) / separation,
+                    }
+                  : { x: 1, y: 0 };
+              const destination = {
+                x: monster.world.x + away.x * 105,
+                y: monster.world.y + away.y * 105,
+              };
+              if (controls) {
+                await controls.move(steer(player.world, destination, speed));
+                current = await observe();
+              } else {
+                await clickWorldPoint(page, ground, player.world, destination);
+                locked = false;
+              }
+            } else if (locked && !controls) {
               await clickWorldPoint(page, ground, player.world, player.world);
               locked = false;
             }

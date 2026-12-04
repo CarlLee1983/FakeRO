@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { createCharacter, withCharacterStats } from "../../src/domain/character";
+import { saveCharacter } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper } from "../../src/domain/temple";
 import { clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
@@ -9,6 +11,18 @@ test.use({ viewport: { width: 960, height: 540 }, locale: "zh-TW" });
 
 test("看到守門者直射前搖後走出射線，出手時角色不扣血", async ({ page }) => {
   await pauseHuntClock(page);
+  const novice = createCharacter();
+  const save = saveCharacter(
+    withCharacterStats({
+      ...novice,
+      baseLevel: 25,
+      stats: { ...novice.stats, vit: 26 },
+    }),
+  );
+  await page.addInitScript(
+    (stored) => localStorage.setItem("fakero:save", stored),
+    JSON.stringify(save),
+  );
   await page.goto("./?e2e&seed=7");
   await page.clock.runFor(500);
   await page.getByRole("button", { name: "出發前往沉沒神殿" }).click();

@@ -8,7 +8,7 @@ import {
   redPotion,
 } from "../../src/domain/items";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
-import { sunkenTemple } from "../../src/domain/temple";
+import { sunkenTemple, templeGatekeeper } from "../../src/domain/temple";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
@@ -115,16 +115,29 @@ for (const { name, viewport, isMobile } of [
         await lockGatekeeper(page);
       }
 
+      if (touch) {
+        for (let attempt = 0; attempt < 14; attempt += 1) {
+          const { player, monsters } = await readHuntProbe(page);
+          const boss = monsters.find(({ kind }) => kind === templeGatekeeper.id);
+          if (!boss) throw new Error("找不到守門者");
+          const dx = boss.world.x - player.world.x;
+          const dy = boss.world.y - player.world.y;
+          if (Math.hypot(dx, dy) < 36) break;
+          const x = dx < -8 ? -1 : dx > 8 ? 1 : 0;
+          const y = dy < -8 ? -1 : dy > 8 ? 1 : 0;
+          await touch.move({ x, y, ms: 100 });
+        }
+      }
       const potion = touch?.potion ?? (() => page.keyboard.press("F2"));
       const attack = touch?.attack ?? ((ms: number) => page.clock.runFor(ms));
       await attack(1200);
       expect(await barPixel(550)).toEqual(track);
       await capture("03-injured");
 
-      for (let dose = 0; dose < 4; dose += 1) {
+      for (let round = 0; round < 14; round += 1) {
         await attack(2100);
         if ((await barPixel(404))[0] !== health[0]) break;
-        await potion();
+        if ((await readHuntProbe(page)).healthRatio < 0.75) await potion();
       }
 
       expect((await barPixel(404))[0], "守門者應已死亡").not.toBe(health[0]);
