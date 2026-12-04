@@ -292,8 +292,17 @@ export class GameSession {
 
   private commit(next: SessionSnapshot, forceSave: boolean): void {
     const previous = this.state;
+    const characterChanged = next.character !== previous.character;
+    const { character, reviveVitals } = next;
     this.state = next;
-    if (!next.unsavedPlay && next.character !== previous.character) this.dirty = true;
+    if (next.map === "town" && characterChanged && reviveVitals) {
+      const health = Math.min(reviveVitals.health, character.maxHealth);
+      const sp = Math.min(Math.max(1, reviveVitals.sp), character.maxSp);
+      if (health !== reviveVitals.health || sp !== reviveVitals.sp) {
+        this.state = { ...next, reviveVitals: { health, sp } };
+      }
+    }
+    if (!next.unsavedPlay && characterChanged) this.dirty = true;
     if (forceSave) this.flushSave();
     if (this.writing) return;
     this.scheduleSave();
