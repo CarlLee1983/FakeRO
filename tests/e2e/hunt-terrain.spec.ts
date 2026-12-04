@@ -348,9 +348,11 @@ test("沉沒神殿的石板穿過入口，立柱延伸至原碰撞腳底上方",
     ).toString("hex");
   };
 
-  // The cutout's dark 1 px outline ends exactly at the original south face.
-  expect(await pixel({ x: 552, y: 907 })).toBe("160a20");
-  expect(await pixel({ x: 552, y: 908 })).not.toBe("160a20");
+  // The tinted outline's red channel rounds to 22 or 23 depending on Chromium's renderer.
+  // The 1 px outline must end exactly at the original south face.
+  const outlineColors = ["160a20", "170a20"];
+  expect(outlineColors).toContain(await pixel({ x: 552, y: 907 }));
+  expect(outlineColors).not.toContain(await pixel({ x: 552, y: 908 }));
   // The shaft is visible north of the original collision rectangle.
   expect(await pixel({ x: 550, y: 799 })).not.toBe(await pixel({ x: 520, y: 799 }));
   expect(await pixel({ x: 820, y: 1054 })).not.toBe(await pixel({ x: 651, y: 1054 }));
