@@ -14,18 +14,7 @@ import {
   walkHomeUntil,
   walkToRats,
 } from "./hunt-clock";
-
-async function delayAutosave(page: Page) {
-  await page.addInitScript(() => {
-    // Leave rendering and input clocks running while isolating the 2-second autosave timer.
-    const schedule = window.setTimeout.bind(window);
-    Object.defineProperty(window, "setTimeout", {
-      configurable: true,
-      value: (handler: TimerHandler, delay?: number, ...args: unknown[]) =>
-        schedule(handler, delay === 2000 ? 60_000 : delay, ...args),
-    });
-  });
-}
+import { waitForRatKill } from "./meadow-hunt";
 
 const hasBaseExperience = async (page: Page, touchMode = false) => {
   const sample = (await hudPixel(page, 26, touchMode ? 344 : 457)).join();
@@ -34,9 +23,8 @@ const hasBaseExperience = async (page: Page, touchMode = false) => {
 
 test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗，擊殺不加錢", async ({ page }) => {
   test.setTimeout(60_000);
-  await delayAutosave(page);
   await pauseHuntClock(page);
-  await page.goto("./?e2e");
+  await page.goto("./?e2e&seed=168");
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
@@ -47,15 +35,13 @@ test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗�
   await expect(returnButton).toBeHidden();
   const { rat } = await nearestMeadowRat(page);
   await clickCanvas(page, rat);
-  await page.clock.runFor(2200);
+  await waitForRatKill(page);
   expect(await hasBaseExperience(page)).toEqual({ reached: true, sample: "224,160,48,255" });
   expect(await page.evaluate(() => localStorage.getItem("fakero:save"))).toBeNull();
 
   await page.reload();
   const progress = await readTownProgress(page);
-  expect(progress.base).toBeGreaterThan(0);
-  expect(progress.job).toBeGreaterThan(0);
-  expect(progress.money).toBe(0);
+  expect(progress).toEqual({ base: 5, job: 5, money: 0 });
 });
 
 test("瀏覽器拒絕讀取存檔時，可選擇不存檔遊玩", async ({ page }) => {
