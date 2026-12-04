@@ -2,12 +2,12 @@ import Phaser from "phaser";
 import { createCharacter } from "../../../src/domain/character";
 import type { HuntGround } from "../../../src/domain/hunting-ground";
 import { grassRat, type Id, meadow } from "../../../src/domain/meadow";
-import { rngForSeed } from "../../../src/domain/rng";
 import { sunkenTemple, templePriest } from "../../../src/domain/temple";
 import { HuntScene } from "../../../src/game/hunt-scene";
 import { AssetLoadingScene } from "../../../src/game/load-assets";
 import { TouchInput } from "../../../src/game/touch-input";
 import { GameSession } from "../../../src/session/game-session";
+import { rngForSeed } from "../../../src/session/session-rng";
 
 const host = document.querySelector<HTMLElement>("#game");
 if (!host) throw new Error("找不到遊戲容器");
@@ -97,7 +97,11 @@ if (seededCombat) {
 }
 if (recovery) {
   session.dispatch({ type: "depart", groundId: ground.id });
-  session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }], remainingSp: 1 });
+  session.dispatch({
+    type: "hunt-events",
+    events: [{ type: "player-death", attacker: { id: 0, facing: { x: 1, y: 0 } } }],
+    remainingSp: 1,
+  });
   session.dispatch({ type: "return-to-save-point" });
 }
 if (params.get("agi") === "20") {

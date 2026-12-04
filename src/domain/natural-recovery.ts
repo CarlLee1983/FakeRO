@@ -1,4 +1,4 @@
-import { type Character, characterCardBonuses } from "./character";
+import { type Character, effectiveVitality } from "./character";
 import type { HuntState } from "./hunt";
 
 function recover(value: number, cap: number, elapsed: number, interval: number, perTick: number) {
@@ -7,12 +7,11 @@ function recover(value: number, cap: number, elapsed: number, interval: number, 
 }
 
 export function naturalHealthRecovery(character: Character, sitting: boolean) {
-  const { maxHealth, stats } = character;
+  const { maxHealth } = character;
   return {
     intervalMs: sitting ? 3000 : 6000,
     perTick:
-      Math.floor((stats.vit + characterCardBonuses(character).vit) / 5) +
-      Math.max(1, Math.floor(maxHealth / 200)),
+      Math.floor(effectiveVitality(character) / 5) + Math.max(1, Math.floor(maxHealth / 200)),
   };
 }
 

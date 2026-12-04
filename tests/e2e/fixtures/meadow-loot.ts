@@ -1,8 +1,8 @@
 import { startApp } from "../../../src/bootstrap";
 import { shortBlade } from "../../../src/domain/items";
 import { thornBee } from "../../../src/domain/meadow";
-import { rngForSeed } from "../../../src/domain/rng";
 import { GameSession } from "../../../src/session/game-session";
+import { rngForSeed } from "../../../src/session/session-rng";
 import { createCharacterSave } from "../../../src/storage/character-save";
 
 const root = document.getElementById("game-shell");

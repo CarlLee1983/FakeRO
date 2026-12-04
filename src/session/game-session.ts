@@ -11,6 +11,7 @@ import {
   useRedPotion,
 } from "../domain/character";
 import {
+  capReviveVitals,
   deathExperienceLoss,
   type ExperienceLoss,
   type ReviveVitals,
@@ -32,7 +33,7 @@ import {
   recordPlaytestTownVisit,
   syncPlaytestLevels,
 } from "../domain/playtest";
-import { type Rng, systemRng } from "../domain/rng";
+import type { Rng } from "../domain/rng";
 import { novice } from "../domain/stats";
 import {
   settleTownTransaction,
@@ -45,6 +46,8 @@ import {
   type PlaytestCheckpoint,
   type PlaytestStorage,
 } from "../storage/playtest-record";
+
+import { systemRng } from "./session-rng";
 
 export type PickupNotice =
   | { readonly type: "rare"; readonly name: string }
@@ -296,11 +299,8 @@ export class GameSession {
     const { character, reviveVitals } = next;
     this.state = next;
     if (next.map === "town" && characterChanged && reviveVitals) {
-      const health = Math.min(reviveVitals.health, character.maxHealth);
-      const sp = Math.min(Math.max(1, reviveVitals.sp), character.maxSp);
-      if (health !== reviveVitals.health || sp !== reviveVitals.sp) {
-        this.state = { ...next, reviveVitals: { health, sp } };
-      }
+      const capped = capReviveVitals(reviveVitals, character);
+      if (capped !== reviveVitals) this.state = { ...next, reviveVitals: capped };
     }
     if (!next.unsavedPlay && characterChanged) this.dirty = true;
     if (forceSave) this.flushSave();

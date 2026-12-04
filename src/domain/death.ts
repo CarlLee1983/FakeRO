@@ -39,3 +39,12 @@ export function reviveAtSavePoint(
     sp: Math.min(maxSp(job, baseLevel, stats.int), Math.max(1, Math.floor(remainingSp))),
   };
 }
+
+export function capReviveVitals(
+  vitals: ReviveVitals,
+  { maxHealth, maxSp }: Pick<Character, "maxHealth" | "maxSp">,
+): ReviveVitals {
+  const health = Math.min(vitals.health, maxHealth);
+  const sp = Math.min(Math.max(1, vitals.sp), maxSp);
+  return health === vitals.health && sp === vitals.sp ? vitals : { health, sp };
+}

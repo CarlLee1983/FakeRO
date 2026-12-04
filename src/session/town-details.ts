@@ -1,8 +1,8 @@
 import {
   type Character,
   changeEquipment,
-  characterCardBonuses,
   type EquipmentAction,
+  effectiveVitality,
   experienceRequired,
   levelCurves,
   remainingStatPoints,
@@ -118,6 +118,7 @@ function workbenchDetails(character: Character) {
 export function townDetails(character: Character) {
   const potions = countPotion(character.inventory);
   const { baseLevel, stats } = character;
+  const vit = effectiveVitality(character);
   return {
     base: {
       level: character.baseLevel,
@@ -131,7 +132,7 @@ export function townDetails(character: Character) {
     },
     /** 六維素質（唯讀顯示）。 */
     statPanel: {
-      stats: { ...stats, vit: stats.vit + characterCardBonuses(character).vit },
+      stats: { ...stats, vit },
       remainingPoints: remainingStatPoints(baseLevel, stats),
       nextCost: {
         str: statPointCost(stats.str),
@@ -147,7 +148,7 @@ export function townDetails(character: Character) {
         flee: flee(baseLevel, stats.agi),
         statusAtk: statusAtk(stats.str, stats.dex, stats.luk),
         matk: matk(stats.int),
-        softDef: softDef(stats.vit + characterCardBonuses(character).vit),
+        softDef: softDef(vit),
         critRate: critRate(stats.luk),
         perfectDodge: perfectDodge(stats.luk),
         maxHp: character.maxHealth,

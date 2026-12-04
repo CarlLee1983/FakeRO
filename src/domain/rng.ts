@@ -3,8 +3,6 @@ export interface Rng {
   next(): number;
 }
 
-export const systemRng: Rng = { next: () => Math.random() };
-
 export function seededRng(seed: number): Rng {
   return {
     // Mulberry32 uses 32-bit integer arithmetic.
@@ -15,9 +13,4 @@ export function seededRng(seed: number): Rng {
       return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
     },
   };
-}
-
-export function rngForSeed(value: string | null): Rng {
-  const seed = value?.trim() ? Number(value) : NaN;
-  return Number.isSafeInteger(seed) ? seededRng(seed) : systemRng;
 }

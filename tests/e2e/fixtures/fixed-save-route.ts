@@ -10,10 +10,10 @@ import {
 } from "../../../src/domain/items";
 import { grassRat } from "../../../src/domain/meadow";
 import { mineBeetle } from "../../../src/domain/mine";
-import { rngForSeed } from "../../../src/domain/rng";
 import type { CharacterSaveV3 } from "../../../src/domain/save-format";
 import { templeGatekeeper } from "../../../src/domain/temple";
 import { GameSession } from "../../../src/session/game-session";
+import { rngForSeed } from "../../../src/session/session-rng";
 import { createCharacterSave } from "../../../src/storage/character-save";
 
 const save = {

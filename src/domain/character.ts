@@ -60,7 +60,11 @@ export interface Skills {
   readonly basic: number;
 }
 
-export const basicSkill = { maxLevel: 9, sittingLevel: 3 } as const;
+export const basicSkill = {
+  id: "basic" as Id<"skill">,
+  maxLevel: 9,
+  sittingLevel: 3,
+} as const;
 
 export function remainingSkillPoints(jobLevel: number, skills: Skills): number {
   return jobLevel - 1 - skills.basic;
@@ -120,7 +124,7 @@ type CharacterProgress = Omit<Character, "maxHealth" | "maxSp" | "attack" | "def
 
 export function withCharacterStats(character: CharacterProgress): Character {
   const bonus = characterCardBonuses(character);
-  const stats = { ...character.stats, vit: character.stats.vit + bonus.vit };
+  const stats = { ...character.stats, vit: effectiveVitality(character, bonus.vit) };
   const derived = characterStatsAt(character.baseLevel, stats);
   let { attack, defense } = derived;
   for (const id of [character.equipped.weapon, character.equipped.armor]) {
@@ -171,7 +175,7 @@ export function characterAttackIntervalMs(character: Character): number {
 export function characterCombatStats(character: Character) {
   const { baseLevel, stats, attack, defense } = character;
   const { agi, dex, int, luk } = stats;
-  const vit = stats.vit + characterCardBonuses(character).vit;
+  const vit = effectiveVitality(character);
   const weaponType = equippedWeapon(character)?.kind.weaponType ?? "none";
   return {
     attack,
@@ -207,6 +211,13 @@ export function characterCardBonuses(character: Pick<Character, "inventory" | "e
         : bonus,
     { vit: 0, maxHealth: 0 },
   );
+}
+
+export function effectiveVitality(
+  character: Pick<Character, "stats" | "inventory" | "equipped">,
+  bonus = characterCardBonuses(character).vit,
+): number {
+  return character.stats.vit + bonus;
 }
 
 export type EquipmentAction = "equip" | "unequip";

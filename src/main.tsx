@@ -1,6 +1,6 @@
 import { startApp } from "./bootstrap";
-import { rngForSeed } from "./domain/rng";
 import { GameSession } from "./session/game-session";
+import { rngForSeed } from "./session/session-rng";
 import { createCharacterSave } from "./storage/character-save";
 import { createPlaytestStorage } from "./storage/playtest-record";
 import "./ui/style.css";

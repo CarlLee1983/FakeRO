@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { AssetLoadStatus } from "../asset-load-status";
-import { canSit } from "../domain/character";
 import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession, PickupNotice } from "../session/game-session";
+import { skillDetails } from "../session/skill-details";
 import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
 
@@ -222,6 +222,7 @@ export function App({ session, touch, mountGame }: AppProps) {
     if (touchMode) setProgressWindow(null);
   };
   const town = map === "town" ? townDetails(character) : undefined;
+  const skills = skillDetails(character);
   const showPlaytest = session.getPlaytestExport() !== null;
   const saveWarning = unsavedPlay
     ? "目前不存檔，離開網頁後此次進度會消失。"
@@ -372,7 +373,7 @@ export function App({ session, touch, mountGame }: AppProps) {
             {touchMode && !paused && (
               <TouchControls
                 input={touch}
-                sittingUnlocked={canSit(character)}
+                sittingUnlocked={skills.sittingUnlocked}
                 progressButtons={progressButtons}
               />
             )}
@@ -389,7 +390,7 @@ export function App({ session, touch, mountGame }: AppProps) {
         )}
         {progressWindowsAvailable && progressWindow === skillWindowId && (
           <SkillWindow
-            character={character}
+            details={skills}
             onClose={() => setProgressWindow(null)}
             headerActions={windowHuntActions}
             learn={(level) => session.dispatch({ type: "learn-basic-skill", level })}
