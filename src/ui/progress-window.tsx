@@ -6,12 +6,14 @@ export function ProgressWindow({
   title,
   label = title,
   onClose,
+  headerActions,
   children,
 }: {
   id: string;
   title: string;
   label?: string;
   onClose: () => void;
+  headerActions?: ComponentChildren;
   children: ComponentChildren;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -26,6 +28,7 @@ export function ProgressWindow({
     <dialog id={id} ref={dialog} class="progress-window" aria-labelledby={titleId}>
       <header>
         <h2 id={titleId}>{title}</h2>
+        {headerActions}
         <button type="button" aria-label={`關閉${label}視窗`} onClick={onClose}>
           ×
         </button>

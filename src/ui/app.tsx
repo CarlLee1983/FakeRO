@@ -139,9 +139,10 @@ export function App({ session, touch, mountGame }: AppProps) {
     }
   }, [map]);
 
-  const progressWindowsAvailable = assets.type === "ready" && !loadProblem && !downed && !touchMode;
+  const progressWindowsAvailable = assets.type === "ready" && !loadProblem && !downed && !portrait;
+  const progressShortcutsAvailable = progressWindowsAvailable && !touchMode;
   useLayoutEffect(() => {
-    if (!progressWindowsAvailable) return;
+    if (!progressShortcutsAvailable) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const progress = progressWindows.find(({ shortcut }) => event.code === `Key${shortcut}`);
       if (
@@ -159,7 +160,7 @@ export function App({ session, touch, mountGame }: AppProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [progressWindowsAvailable]);
+  }, [progressShortcutsAvailable]);
 
   useLayoutEffect(() => {
     const dialog = deathMenu.current;
@@ -216,7 +217,10 @@ export function App({ session, touch, mountGame }: AppProps) {
   );
 
   const groundName = session.huntGroundName(map);
-  const returnToTown = () => session.dispatch({ type: "return-to-town" });
+  const returnToTown = () => {
+    session.dispatch({ type: "return-to-town" });
+    if (touchMode) setProgressWindow(null);
+  };
   const town = map === "town" ? townDetails(character) : undefined;
   const showPlaytest = session.getPlaytestExport() !== null;
   const saveWarning = unsavedPlay
@@ -231,7 +235,7 @@ export function App({ session, touch, mountGame }: AppProps) {
       <button
         key={id}
         type="button"
-        aria-keyshortcuts={`Alt+${shortcut}`}
+        aria-keyshortcuts={touchMode ? undefined : `Alt+${shortcut}`}
         aria-expanded={progressWindow === id}
         aria-controls={progressWindow === id ? id : undefined}
         onClick={() => toggleProgressWindow(id)}
@@ -239,6 +243,45 @@ export function App({ session, touch, mountGame }: AppProps) {
         {label}
       </button>
     ));
+  const huntActions = (
+    <>
+      {atEntrance && (
+        <button
+          type="button"
+          onTouchEnd={(event) => {
+            const released = event.changedTouches.item(0);
+            if (
+              !released ||
+              !event.cancelable ||
+              event.touches.length !== 0 ||
+              event.changedTouches.length !== 1
+            )
+              return;
+            const { clientX, clientY } = released;
+            if (!event.currentTarget.contains(document.elementFromPoint(clientX, clientY))) return;
+            // Accept the release directly and suppress the browser's follow-up click.
+            event.preventDefault();
+            returnToTown();
+          }}
+          onClick={returnToTown}
+        >
+          返回城鎮
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          menu.current?.showModal();
+          syncPause.current();
+        }}
+      >
+        暫停
+      </button>
+    </>
+  );
+  const moveHuntActions = touchMode && progressWindow !== null;
+  const windowHuntActions =
+    !town && moveHuntActions ? <div class="hunt-menu-buttons">{huntActions}</div> : undefined;
   const canvas = <div ref={canvasHost} class="game-canvas" aria-hidden="true" />;
   if (assets.type !== "ready") {
     return (
@@ -266,7 +309,7 @@ export function App({ session, touch, mountGame }: AppProps) {
   return (
     <>
       {canvas}
-      <div hidden={portrait}>
+      <div hidden={portrait} data-touch-mode={touchMode ? "" : undefined}>
         {loadProblem ? (
           <SaveRecovery problem={loadProblem} session={session} />
         ) : town ? (
@@ -322,53 +365,25 @@ export function App({ session, touch, mountGame }: AppProps) {
                 {!touchMode && <span>點地移動／按住跟隨　點怪物鎖定　Insert 坐下</span>}
               </div>
               <div class="hunt-menu-buttons">
-                {atEntrance && (
-                  <button
-                    type="button"
-                    onTouchEnd={(event) => {
-                      const released = event.changedTouches.item(0);
-                      if (
-                        !released ||
-                        !event.cancelable ||
-                        event.touches.length !== 0 ||
-                        event.changedTouches.length !== 1
-                      )
-                        return;
-                      const { clientX, clientY } = released;
-                      if (
-                        !event.currentTarget.contains(document.elementFromPoint(clientX, clientY))
-                      )
-                        return;
-                      // Accept the release directly and suppress the browser's follow-up click.
-                      event.preventDefault();
-                      returnToTown();
-                    }}
-                    onClick={returnToTown}
-                  >
-                    返回城鎮
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    menu.current?.showModal();
-                    syncPause.current();
-                  }}
-                >
-                  暫停
-                </button>
-                {progressButtons}
+                {!moveHuntActions && huntActions}
+                {!touchMode && progressButtons}
               </div>
             </div>
             {touchMode && !paused && (
-              <TouchControls input={touch} sittingUnlocked={canSit(character)} />
+              <TouchControls
+                input={touch}
+                sittingUnlocked={canSit(character)}
+                progressButtons={progressButtons}
+              />
             )}
           </>
         )}
         {progressWindowsAvailable && progressWindow === characterWindowId && (
           <CharacterWindow
             character={character}
+            touchMode={touchMode}
             onClose={() => setProgressWindow(null)}
+            headerActions={windowHuntActions}
             confirm={(stats) => session.dispatch({ type: "allocate-stats", stats })}
           />
         )}
@@ -376,6 +391,7 @@ export function App({ session, touch, mountGame }: AppProps) {
           <SkillWindow
             character={character}
             onClose={() => setProgressWindow(null)}
+            headerActions={windowHuntActions}
             learn={(level) => session.dispatch({ type: "learn-basic-skill", level })}
           />
         )}
