@@ -51,7 +51,7 @@ test("礦甲蟲只在激怒後追近，128 px 內鎖定方向，側移後仍朝�
   const rng = { next: () => 0.5 };
   const hunt = createHunt(character, abandonedMine);
   const start = { x: 760, y: 830 };
-  const face = { x: 800, y: 830 };
+  const face = { x: 801, y: 830 };
   const side = { x: 800, y: 888 };
   function step(previous: HuntState, elapsed: number, player: Point, basicAttack = false) {
     return advanceHunt(
@@ -85,7 +85,7 @@ function chargeFixture(obstacles: readonly Rectangle[] = abandonedMine.obstacles
   const character = { ...createCharacter(), jobLevel: 4, skills: { basic: 3 } };
   const rng = { next: () => 0.5 };
   const start = { x: 760, y: 830 };
-  const facingPlayer = { x: 800, y: 830 };
+  const facingPlayer = { x: 801, y: 830 };
   const initial = createHunt(character, { ...abandonedMine, obstacles });
   function step(
     previous: HuntState,
@@ -138,7 +138,12 @@ test.each([
       contact === "player" ? [{ type: "player-hurt", damage: 12 }] : [],
     );
     const lingering = step(settle.state, 1199, { player, monsters: { 0: stop } });
-    expect(lingering.events).toEqual([]);
+    if (contact === "player") {
+      expect(lingering.events.map(({ type }) => type)).toEqual(["monster-swing", "player-hurt"]);
+      expect(lingering.state.health).toBe(health - 10);
+    } else {
+      expect(lingering.events).toEqual([]);
+    }
     expect(lingering.state.monsters[0]?.dash).toEqual({ phase: "cooldown", remainingMs: 1 });
     const ready = step(lingering.state, 1, { player, monsters: { 0: stop } });
     expect(ready.state.monsters[0]?.dash?.phase).toBe("windup");
@@ -265,7 +270,7 @@ test("STR 16、Base 3 穿舊刀普攻七刀才擊倒滿血礦甲蟲", () => {
   };
   let hunt = createHunt(character, abandonedMine);
   for (const health of [44, 36, 28, 20, 12, 4, 0]) {
-    const step = advanceHunt(hunt, 550, frame, rng);
+    const step = advanceHunt(hunt, 1294, frame, rng);
     expect(step.state.monsters[0]?.health).toBe(health);
     expect(step.events.some(({ type }) => type === "kill")).toBe(health === 0);
     hunt = step.state;

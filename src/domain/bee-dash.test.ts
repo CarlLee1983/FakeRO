@@ -64,7 +64,7 @@ test.each([
     0,
     {
       ...encounter,
-      positions: { ...encounter.positions, player: { x: 1340, y: 400 } },
+      positions: { ...encounter.positions, player: { x: 1343, y: 400 } },
       intent: { basicAttack: true },
     },
     rng,
@@ -80,7 +80,9 @@ test.each([
   const impact = advanceHunt(beforeImpact.state, 1, end, rng);
   expect(impact.state.health).toBe(health);
   expect(impact.events).toEqual(damage);
-  expect(advanceHunt(impact.state, 16, end, rng).events).toEqual([]);
+  const after = advanceHunt(impact.state, 16, end, rng);
+  expect(after.events.map(({ type }) => type)).toEqual(["monster-swing", "player-hurt"]);
+  expect(after.state.health).toBe(health - 6);
 });
 
 test.each([
@@ -108,11 +110,11 @@ test.each([
     const first = advanceHunt(initial, 0, strike, rng, loot);
     expect(first.state.monsters[bee.id]?.health).toBe(17);
     expect(first.events).toContainEqual({ type: "hit", target: bee.id, damage: 7 });
-    const second = advanceHunt(first.state, 550, strike, rng, loot);
+    const second = advanceHunt(first.state, 1294, strike, rng, loot);
     expect(second.state.monsters[bee.id]?.health).toBe(10);
-    const third = advanceHunt(second.state, 550, strike, rng, loot);
+    const third = advanceHunt(second.state, 1294, strike, rng, loot);
     expect(third.state.monsters[bee.id]?.health).toBe(3);
-    const fourth = advanceHunt(third.state, 550, strike, rng, loot);
+    const fourth = advanceHunt(third.state, 1294, strike, rng, loot);
     expect(fourth.events).toContainEqual({
       type: "kill",
       target: bee.id,
@@ -122,7 +124,7 @@ test.each([
       drops: drops.map((id) => expect.objectContaining({ id })),
     });
     expect(fourth.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
-    const next = advanceHunt(fourth.state, 550, strike, rng, loot);
+    const next = advanceHunt(fourth.state, 1294, strike, rng, loot);
     expect(next.events.filter(({ type }) => type === "pickup")).toEqual(
       drops.map((id) => ({
         type: "pickup",

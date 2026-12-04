@@ -151,6 +151,25 @@ for (const { name, viewport, hasTouch } of [
           return observed;
         };
 
+        if (monster.id === caveBat.id) {
+          // A bat reaches bite distance and presents its contact cel in the same update.
+          let frame = await readHuntProbe(page);
+          let current = sameMonster(frame);
+          const initialHealth = frame.healthRatio;
+          for (let tick = 0; tick < 115 && frame.healthRatio === initialHealth; tick += 1) {
+            expect(current.windup).toBeNull();
+            await page.clock.runFor(16);
+            frame = await readHuntProbe(page);
+            current = sameMonster(frame);
+          }
+          expect(frame.healthRatio).toBeLessThan(initialHealth);
+          expect(current).toMatchObject({ animation: { key: "attack", frame: 1 }, windup: null });
+          expect(frame.damageNumbers).toContainEqual(
+            expect.objectContaining({ target: "player", value: expect.any(Number) }),
+          );
+          return;
+        }
+
         if (!approach) {
           expect(visibleMonster).toMatchObject({
             facing: "south",
@@ -231,14 +250,8 @@ for (const { name, viewport, hasTouch } of [
           windup: { kind: approach ?? "charge" },
         });
 
-        if (monster.id === caveBat.id) expect(current.facing).toBe("south");
         const facing = current.facing;
         const windup = await readHuntProbe(page);
-        if (monster.id === caveBat.id && withStick) {
-          // Step off the bat's centerline during windup so the player and damage number
-          // leave the attack cel visible while the player stays within melee range.
-          await withStick((steer) => steer({ x: -1, y: -1, ms: 220 }));
-        }
         if (monster.id === thornBee.id && current.windup?.kind === "dash") {
           const { x, y } = current.windup.facing;
           const from = windup.player.world;
@@ -303,18 +316,16 @@ for (const { name, viewport, hasTouch } of [
           body: contact,
           contentType: "image/png",
         });
-        if (approach !== "melee") {
-          expect(before).toMatchObject({ windup: null, animation: { key: "attack", frame: 0 } });
-          if (monster.id === mineBeetle.id) {
-            if (withStick) await expectLiveMonster(page, current, contact);
-            const travelMs = frame.timeMs - windupEndedAt;
-            expect(travelMs).toBeGreaterThan(80);
-            expect(travelMs).toBeLessThan(mineBeetle.attackPattern.durationMs - 16);
-            await info.attach("charge-travel-ms", {
-              body: String(travelMs),
-              contentType: "text/plain",
-            });
-          }
+        expect(before).toMatchObject({ windup: null, animation: { key: "attack", frame: 0 } });
+        if (monster.id === mineBeetle.id) {
+          if (withStick) await expectLiveMonster(page, current, contact);
+          const travelMs = frame.timeMs - windupEndedAt;
+          expect(travelMs).toBeGreaterThan(80);
+          expect(travelMs).toBeLessThan(mineBeetle.attackPattern.durationMs - 16);
+          await info.attach("charge-travel-ms", {
+            body: String(travelMs),
+            contentType: "text/plain",
+          });
         }
         // The damage number can cover the attack cel on contact. Sample the same cel
         // once the number has risen, while separately asserting the contact timestamp.

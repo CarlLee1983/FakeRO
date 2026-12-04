@@ -321,7 +321,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   function advance(session: GameSession, state: HuntState, x: number, y: number, attack = false) {
     const result = advanceHunt(
       state,
-      550,
+      1294,
       {
         character: session.getSnapshot().character,
         positions: { player: { x, y }, monsters: { 0: ratPosition, 8: beePosition } },

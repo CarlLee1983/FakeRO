@@ -24,7 +24,7 @@ function killBeetle(lootRng: LootRng) {
   let result = advanceHunt(createHunt(character, abandonedMine), 0, frame, worldRng, lootRng);
   for (let swing = 1; swing < 7; swing += 1) {
     expect(result.events.some(({ type }) => type === "kill")).toBe(false);
-    result = advanceHunt(result.state, 550, frame, worldRng, lootRng);
+    result = advanceHunt(result.state, 1294, frame, worldRng, lootRng);
   }
   return result;
 }

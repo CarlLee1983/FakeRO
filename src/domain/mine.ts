@@ -68,8 +68,6 @@ export const caveBat = {
   pursuit: { noticeRadius: 240, stopDistance: 40 },
   attackPattern: {
     type: "melee",
-    windupMs: 400,
-    multiplier: 1,
     requiresSight: true,
   },
 } as const satisfies MonsterDefinition;

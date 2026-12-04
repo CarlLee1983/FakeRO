@@ -1,4 +1,5 @@
 import type { AttackPattern } from "./attack-pattern";
+import type { AttackType } from "./damage";
 import { type HuntGround, standardHuntRules } from "./hunting-ground";
 import { beeStinger, grassRatCard, ratTail, shortBlade } from "./items";
 
@@ -42,6 +43,7 @@ interface MonsterBase {
   readonly hardMdef: number;
   readonly attackDistance: number;
   readonly attackIntervalMs: number;
+  readonly basicAttackType?: AttackType;
   readonly element:
     | "neutral"
     | "water"
@@ -122,7 +124,7 @@ export const grassRat = {
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { stopDistance: 32 },
-  attackPattern: { type: "melee", windupMs: 500, multiplier: 1 },
+  attackPattern: { type: "melee" },
 } as const satisfies MonsterDefinition;
 
 export const thornBee = {

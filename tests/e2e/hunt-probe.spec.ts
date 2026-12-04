@@ -43,7 +43,7 @@ test("場景探針只在網址帶 e2e 時開啟", async ({ page }) => {
   expect(reentry.damageNumbers).toHaveLength(0);
 });
 
-test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ page }) => {
+test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 540 });
   await pauseHuntClock(page);
   await page.addInitScript(() => {
@@ -96,21 +96,15 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
 
   await clickCanvas(page, observed.canvas);
   let frame = await readHuntProbe(page);
-  for (
-    let tick = 0;
-    tick < 24 && !frame.monsters.find(({ id }) => id === observed.id)?.windup;
-    tick += 1
-  ) {
+  for (let tick = 0; tick < 24 && frame.player.animation.key !== "attack"; tick += 1) {
     await page.clock.runFor(25);
     frame = await readHuntProbe(page);
   }
   const attacking = frame.monsters.find(({ id }) => id === observed.id);
   if (!attacking) throw new Error("探針沒有找到鎖定的草鼠");
-  expect(attacking.animation.key).toBe("attack");
-  expect(attacking.windup?.kind).toBe("melee");
+  expect(attacking.windup).toBeNull();
   expect(attacking.flashing).toBe(false);
   expect(frame.player.animation).toEqual({ key: "attack", frame: 0 });
-  expect(attacking.animation).toEqual({ key: "attack", frame: 0 });
   const hasHit = (snapshot: typeof frame) =>
     snapshot.damageNumbers.some(
       ({ target, value }) => target === observed.id && typeof value === "number",
@@ -133,9 +127,9 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
     const snapshot = window.__huntProbe?.();
     const monster = snapshot?.monsters.find((candidate) => candidate.id === id);
     const damage = snapshot?.damageNumbers.find(({ target }) => target === id);
-    if (!snapshot || !monster?.windup || !damage) throw new Error("找不到可驗證的場景快照");
+    if (!snapshot || !monster || !damage) throw new Error("找不到可驗證的場景快照");
     Reflect.set(snapshot.player.world, "x", 0);
-    Reflect.set(monster.windup.facing, "x", 99);
+    Reflect.set(monster.world, "x", 99);
     Reflect.set(damage, "value", 99);
     Reflect.set(snapshot.monsters, "length", 0);
   }, observed.id);

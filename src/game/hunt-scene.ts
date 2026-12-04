@@ -378,10 +378,20 @@ export class HuntScene extends Phaser.Scene {
           dtSeconds,
         );
     this.player.setVelocity(velocity.x, velocity.y);
+    let lethalBasicAttacker: HuntActor | undefined;
     for (const [index, event] of result.events.entries()) {
       // A basic hit immediately follows its swing. Spin starts its own set of hits.
       const basicHit = event.type === "hit" && result.events[index - 1]?.type === "swing";
       this.showHuntEvent(event, positions, basicHit);
+      if (event.type === "monster-swing" && result.events[index + 2]?.type === "player-death") {
+        const actor = this.monsterActors.get(event.target);
+        const position = positions.monsters[event.target];
+        if (actor && position) {
+          actor.syncAnchor(position);
+          actor.update(this.presentationTimeMs);
+          lethalBasicAttacker = actor;
+        }
+      }
     }
     const contacts: HuntMonster[] | undefined = hunt.health <= 0 ? [] : undefined;
     for (const [index, monster] of hunt.monsters.entries()) {
@@ -419,7 +429,7 @@ export class HuntScene extends Phaser.Scene {
       const { scrollX, scrollY } = this.cameras.main;
       const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
       const source = lethalAttackSource(contacts);
-      const attacker = source && this.monsterActors.get(source.id);
+      const attacker = lethalBasicAttacker ?? (source && this.monsterActors.get(source.id));
       this.showHeroDeath?.(
         this.playerActor.deathPresentation(toCanvas(player)),
         this.hitFeedback.captureDeath(this.presentationTimeMs, toCanvas),
@@ -479,13 +489,6 @@ export class HuntScene extends Phaser.Scene {
             const { end } = lockedBeamPath(origin, facing, range, hunt.ground.obstacles);
             this.drawBeamWindup(origin, end, progress);
           }
-        }
-        if (attackPattern.type === "melee" && monster.melee?.phase === "windup") {
-          this.drawMeleeTelegraph(
-            body.body.center,
-            monster.melee.facing,
-            monster.kind.attackDistance,
-          );
         }
         if (
           (attackPattern.type === "dash" || attackPattern.type === "charge") &&
@@ -814,6 +817,9 @@ export class HuntScene extends Phaser.Scene {
         this.fadeEffect(this.swing, 160);
         break;
       }
+      case "monster-swing":
+        this.monsterActors.get(event.target)?.release(this.presentationTimeMs, event.facing);
+        break;
       case "spin": {
         this.playerActor.attack(this.presentationTimeMs);
         this.spin
@@ -981,24 +987,6 @@ export class HuntScene extends Phaser.Scene {
         );
       }
     }
-  }
-
-  private drawMeleeTelegraph({ x, y }: Point, facing: Point, range: number): void {
-    const angle = Math.atan2(facing.y, facing.x);
-    this.monsterTelegraphs
-      .fillStyle(0xff994d, 0.3)
-      .fillCircle(x, y, range)
-      .lineStyle(2, 0xffa353)
-      .strokeCircle(x, y, range)
-      .fillStyle(0xffd685)
-      .fillTriangle(
-        x + Math.cos(angle) * range,
-        y + Math.sin(angle) * range,
-        x + Math.cos(angle - 0.4) * (range - 14),
-        y + Math.sin(angle - 0.4) * (range - 14),
-        x + Math.cos(angle + 0.4) * (range - 14),
-        y + Math.sin(angle + 0.4) * (range - 14),
-      );
   }
 
   private drawBeamWindup(origin: Point, end: Point, progress: number): void {

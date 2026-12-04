@@ -194,7 +194,7 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
         : monster,
     ),
   };
-  const ratWindup = advanceHunt(
+  const ratStrike = advanceHunt(
     strongerRat,
     0,
     {
@@ -203,7 +203,7 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
     },
     rng,
   );
-  expect(advanceHunt(ratWindup.state, 500, ratAttack, rng).events).toContainEqual({
+  expect(ratStrike.events).toContainEqual({
     type: "player-hurt",
     damage: 4,
   });
@@ -211,7 +211,7 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
   const bees = createHunt(character, meadow);
   const bee = bees.monsters.find(({ kind }) => kind.id === thornBee.id);
   if (!bee) throw new Error("風車草原缺少刺蜂");
-  const inside = { x: bee.spawnPosition.x - 20, y: bee.spawnPosition.y };
+  const inside = { x: bee.spawnPosition.x - 45, y: bee.spawnPosition.y };
   const beeAttack = {
     character,
     positions: { player: inside, monsters: { [bee.id]: bee.spawnPosition } },
@@ -219,7 +219,11 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
   };
   const beeWindup = advanceHunt(bees, 0, { ...beeAttack, intent: { basicAttack: true } }, rng);
   const beeDashes = advanceHunt(beeWindup.state, 600, beeAttack, rng);
-  expect(advanceHunt(beeDashes.state, 180, beeAttack, rng).events).toContainEqual({
+  const contact = {
+    ...beeAttack,
+    positions: { ...beeAttack.positions, monsters: { [bee.id]: inside } },
+  };
+  expect(advanceHunt(beeDashes.state, 180, contact, rng).events).toContainEqual({
     type: "player-hurt",
     damage: 1,
   });

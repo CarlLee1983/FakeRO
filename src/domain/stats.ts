@@ -141,11 +141,24 @@ export function softMdef(int: number, vit: number): number {
   return int + Math.floor(vit / 2);
 }
 
+function attackMotionMs(job: JobData, weapon: WeaponType, agi: number, dex: number): number {
+  const baseMotion = job.attackMotionMs[weapon];
+  return Math.max(100, baseMotion - Math.floor((baseMotion * (4 * agi + dex)) / 1000));
+}
+
 /** Pre-renewal 角色視窗顯示的攻速。 */
 export function aspd(job: JobData, weapon: WeaponType, agi: number, dex: number): number {
-  const baseMotion = job.attackMotionMs[weapon];
-  const motion = Math.max(100, baseMotion - Math.floor((baseMotion * (4 * agi + dex)) / 1000));
-  return Math.floor((2000 - motion) / 10);
+  return Math.floor((2000 - attackMotionMs(job, weapon, agi, dex)) / 10);
+}
+
+/** Pre-renewal adelay = 2 × amotion，保留毫秒精度。 */
+export function attackIntervalMs(
+  job: JobData,
+  weapon: WeaponType,
+  agi: number,
+  dex: number,
+): number {
+  return 2 * attackMotionMs(job, weapon, agi, dex);
 }
 
 // ── HP / SP 上限 ───────────────────────────────────────────

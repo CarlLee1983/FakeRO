@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import { meadow, type Point } from "../../src/domain/meadow";
+import { sunkenTemple } from "../../src/domain/temple";
 import { hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
@@ -115,6 +116,59 @@ test("固定種子的普攻顯示 Miss、Lucky 與爆擊數字", async ({ page }
   expect(seen).toEqual({ miss: true, lucky: true, critical: true });
 });
 
+test("同一段 Playwright 時鐘內，AGI 20 的初心者比 AGI 1 多出手一次", async ({ page }) => {
+  await pauseHuntClock(page);
+  await routeHitFixture(page);
+
+  const countAttacks = async (agi: number) => {
+    await page.goto(`./hit-feedback-fixture.html?e2e&agi=${agi}`);
+    await page.clock.runFor(100);
+    await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
+    await page.clock.runFor(34);
+    await page.getByRole("button", { name: "連續普攻" }).click();
+    const first = await nextFrameWhile(page, (frame) => frame.damageNumbers.length === 0);
+    const count = new Set(first.damageNumbers.map(({ appearedAtMs }) => appearedAtMs));
+    await page.clock.runFor(1250);
+    const later = await readHuntProbe(page);
+    for (const { appearedAtMs } of later.damageNumbers) count.add(appearedAtMs);
+    expect(later.timeMs - first.timeMs).toBeGreaterThanOrEqual(1234);
+    expect(later.timeMs - first.timeMs).toBeLessThanOrEqual(1266);
+    return count.size;
+  };
+
+  expect(await countAttacks(1)).toBe(1);
+  expect(await countAttacks(20)).toBe(2);
+});
+
+test("祭司在普攻範圍內被立柱遮擋時不出手，走出遮擋才扣血", async ({ page }) => {
+  await pauseHuntClock(page);
+  await routeHitFixture(page);
+  await page.goto("./hit-feedback-fixture.html?e2e&priest");
+  await page.clock.runFor(100);
+  await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
+  await page.clock.runFor(34);
+  const start = await readHuntProbe(page);
+  const caster = start.monsters[0];
+  if (!caster) throw new Error("缺少固定位置的祭司");
+  expect(caster.kind).toBe("temple-priest");
+  expect(
+    Math.hypot(caster.world.x - start.player.world.x, caster.world.y - start.player.world.y),
+  ).toBeLessThan(320);
+
+  await page.clock.runFor(4100);
+  const blocked = await readHuntProbe(page);
+  expect(blocked.healthRatio).toBe(1);
+  expect(blocked.damageNumbers).toEqual([]);
+  expect(blocked.monsters[0]?.windup).toBeNull();
+  await clickWorldPoint(page, sunkenTemple, blocked.player.world, { x: 640, y: 435 });
+  await page.clock.runFor(700);
+  const exposed = await readHuntProbe(page);
+  expect(exposed.healthRatio).toBeLessThan(1);
+  expect(exposed.damageNumbers).toContainEqual(
+    expect.objectContaining({ target: "player", value: expect.any(Number) }),
+  );
+});
+
 async function routeHitFixture(page: Page) {
   const entry = fileURLToPath(new URL("./fixtures/hit-feedback.ts", import.meta.url));
   const bundle = execFileSync("bun", ["build", entry, "--target=browser"], {
@@ -134,7 +188,7 @@ async function routeHitFixture(page: Page) {
           nav { position: absolute; z-index: 1; }
         </style>
         <nav>
-          <button id="basic">普攻</button>
+          <button id="basic">普攻</button><button id="hold">連續普攻</button>
           <button id="spin">迴旋斬</button>
           <button id="combo">同時攻擊</button>
           <button id="approach">走近草鼠</button>

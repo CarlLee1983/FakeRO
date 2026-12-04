@@ -19,8 +19,6 @@ export type AttackPattern =
   | {
       readonly type: "melee";
       readonly requiresSight?: true;
-      readonly windupMs: number;
-      readonly multiplier: number;
     }
   | {
       readonly type: "dash";

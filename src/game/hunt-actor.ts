@@ -165,7 +165,8 @@ export class HuntActor {
     this.contactAt = undefined;
   }
 
-  release(now: number): void {
+  release(now: number, facing?: Point): void {
+    if (facing) this.face(facing);
     this.windingUp = false;
     this.contactAt = now;
   }
