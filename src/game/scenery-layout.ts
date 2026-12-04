@@ -98,8 +98,8 @@ export function buildScenery(
     sortY: Number.NEGATIVE_INFINITY,
   });
   const flat: SceneryFragment[] = [
-    ...data.groundOverlays.map(toFlat),
     ...data.borderStrips.map(toFlat),
+    ...data.groundOverlays.map(toFlat),
     ...data.decorations.filter((d) => d.layer === "flat").map(toFlat),
     ...(data.scatter ? scatterDecorations(ground, data.scatter).map(toFlat) : []),
   ];

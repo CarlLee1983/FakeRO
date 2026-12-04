@@ -89,9 +89,7 @@ for (const ground of huntingGrounds) {
     const { scrollX, scrollY } = huntCameraScroll(ground.world, player.world);
     if (ground.id === meadow.id) {
       const terrain = "../../assets/art/terrain/windmill-meadow/";
-      const entrance = sharp(
-        fileURLToPath(new URL(`${terrain}overlay-entrance.png`, import.meta.url)),
-      );
+      const turf = sharp(fileURLToPath(new URL(`${terrain}overlay-turf.png`, import.meta.url)));
       const mound = sharp(fileURLToPath(new URL(`${terrain}prop-448x280.png`, import.meta.url)));
       const readOpaqueRegion = async (
         image: Sharp,
@@ -111,12 +109,12 @@ for (const ground of huntingGrounds) {
         height: number,
       ) => sharp(png).extract({ left, top, width, height }).removeAlpha().raw().toBuffer();
 
-      // The painted entrance covers both formerly tiled squares southwest of the fork.
+      // The painted turf covers both formerly tiled squares southwest of the fork.
       const floor = { x: 368, y: 744 };
-      const entranceOrigin = { x: -1, y: 231 };
-      const expectedFloor = await readOpaqueRegion(entrance, {
-        left: floor.x - entranceOrigin.x,
-        top: floor.y - entranceOrigin.y,
+      const turfOrigin = { x: -164, y: -12 };
+      const expectedFloor = await readOpaqueRegion(turf, {
+        left: floor.x - turfOrigin.x,
+        top: floor.y - turfOrigin.y,
         width: 64,
         height: 32,
       });
@@ -124,7 +122,7 @@ for (const ground of huntingGrounds) {
         (await readFrameRegion(frame, floor.x - scrollX, floor.y - scrollY, 64, 32)).equals(
           expectedFloor,
         ),
-        "painted entrance floor",
+        "painted turf",
       ).toBe(true);
 
       // The mound has transparent padding along most of its bottom row. Pan far
@@ -147,9 +145,9 @@ for (const ground of huntingGrounds) {
         width,
         height: 1,
       });
-      const expectedGround = await readOpaqueRegion(entrance, {
-        left: foot.x - entranceOrigin.x,
-        top: foot.y - entranceOrigin.y,
+      const expectedGround = await readOpaqueRegion(turf, {
+        left: foot.x - turfOrigin.x,
+        top: foot.y - turfOrigin.y,
         width,
         height: 1,
       });
@@ -166,7 +164,7 @@ for (const ground of huntingGrounds) {
         (await readFrameRegion(boundaryFrame, boundaryX, boundaryY, width, 1)).equals(
           expectedGround,
         ),
-        "entrance floor immediately outside the collision boundary",
+        "painted turf immediately outside the collision boundary",
       ).toBe(true);
       return;
     }
@@ -289,7 +287,7 @@ test("角色走到岩丘北側時部分被遮住，走到南側時在岩丘前�
 
 for (const { ground, at, color, edge } of [
   // The lane continues through the western forest gap into the camera border.
-  { ground: meadow, at: { x: 64, y: 270 }, color: "cdac8c", edge: { x: 13, y: 600 } },
+  { ground: meadow, at: { x: 64, y: 270 }, color: "c3a685", edge: { x: 13, y: 600 } },
   { ground: abandonedMine, at: { x: 580, y: 460 }, color: "6b5544", edge: { x: 900, y: 1187 } },
   { ground: sunkenTemple, at: { x: 580, y: 460 }, color: "3d5c56", edge: { x: 900, y: 1187 } },
 ]) {

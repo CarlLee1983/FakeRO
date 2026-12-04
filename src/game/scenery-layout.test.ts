@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import { readImage } from "../cli/art/images";
+import { colorDistance, readImage, readPixel } from "../cli/art/images";
 import type { Rectangle } from "../domain/hunting-ground";
 import { huntingGrounds } from "../domain/hunting-grounds";
 import { meadow } from "../domain/meadow";
@@ -100,53 +100,104 @@ test("入口小路連通西側缺口，在中央岩丘前分岔通往東北與�
   expect(alpha(offsetAt(792, 600))).toBe(0);
 });
 
-test("入口至岩丘的地表覆蓋安全區與雙岔路，路牌留在入口", async () => {
+test("草原地表鋪過全部可玩範圍，從西側入口延伸到東側與溪畔", async () => {
   const fragments = buildScenery(meadow, meadowData);
+  const turf = fragments.find(({ materialKey }) => materialKey === "windmill-meadow/overlay-turf");
+  if (!turf) throw new Error("風車草原缺少草地");
+  expect(turf).toMatchObject({ layer: "flat", sortY: Number.NEGATIVE_INFINITY });
+  const roadIndex = fragments.findIndex(
+    ({ materialKey }) => materialKey === "windmill-meadow/overlay-road",
+  );
+  const turfIndex = fragments.indexOf(turf);
+  expect(turfIndex).toBeLessThan(roadIndex);
+  for (const { materialKey } of meadowData.borderStrips) {
+    const borderIndex = fragments.findIndex((fragment) => fragment.materialKey === materialKey);
+    expect(borderIndex).toBeGreaterThanOrEqual(0);
+    expect(borderIndex).toBeLessThan(turfIndex);
+  }
   expect(fragments).toEqual(
     expect.arrayContaining([
-      {
-        materialKey: "windmill-meadow/overlay-entrance",
-        x: -1,
-        y: 231,
-        width: 1120,
-        height: 720,
-        layer: "flat",
-        sortY: Number.NEGATIVE_INFINITY,
-      },
-      {
+      expect.objectContaining({
         materialKey: "windmill-meadow/decoration-road-sign",
         x: 276,
         y: 523,
-        width: 30,
-        height: 26,
-        layer: "flat",
-        sortY: Number.NEGATIVE_INFINITY,
-      },
+      }),
     ]),
   );
+
   const image = await readImage(
-    fileURLToPath(
-      new URL("../../assets/art/terrain/windmill-meadow/overlay-entrance.png", import.meta.url),
-    ),
+    fileURLToPath(new URL(`../../assets/art/terrain/${turf.materialKey}.png`, import.meta.url)),
   );
-  expect(image).toMatchObject({ width: 1120, height: 720 });
-  const outlined = image.data.some(
-    (red, offset, rgba) =>
-      offset % 4 === 0 &&
-      red === 0x22 &&
-      rgba[offset + 1] === 0x0b &&
-      rgba[offset + 2] === 0x20 &&
-      rgba[offset + 3] === 0xff,
+  expect(image).toMatchObject({ width: turf.width, height: turf.height });
+  const pixelOffset = (y: number, left: number) => ((y - turf.y) * image.width + left - turf.x) * 4;
+  for (let y = 0; y < meadow.world.height; y++) {
+    const start = pixelOffset(y, 0);
+    const end = pixelOffset(y, meadow.world.width);
+    const row = image.data.subarray(start, end);
+    if (
+      row.length !== meadow.world.width * 4 ||
+      row.some((value, offset) => offset % 4 === 3 && value !== 255)
+    ) {
+      throw new Error(`草原地表在 y=${y} 有缺口`);
+    }
+  }
+  expect(image.data[pixelOffset(600, -160) + 3]).toBe(255);
+});
+
+test("溪畔草地與南側河岸交界維持連續色階", async () => {
+  const turf = meadowData.groundOverlays.find(
+    ({ materialKey }) => materialKey === "windmill-meadow/overlay-turf",
   );
-  expect(outlined).toBe(false);
-  for (const [x, y] of [
-    [200, 600],
-    [480, 600],
-    [720, 360],
-    [680, 840],
-  ] as const) {
-    const offset = ((y - 231) * image.width + x + 1) * 4;
-    expect(image.data[offset + 3], `地表在 (${x}, ${y}) 未覆蓋`).toBe(255);
+  const creek = meadowData.borderStrips.find(
+    ({ materialKey }) => materialKey === "windmill-meadow/border-south-creek",
+  );
+  if (!turf || !creek) throw new Error("風車草原缺少溪畔佈景");
+
+  const loadTexture = ({ materialKey }: { materialKey: string }) =>
+    readImage(
+      fileURLToPath(new URL(`../../assets/art/terrain/${materialKey}.png`, import.meta.url)),
+    );
+  const [grass, bank] = await Promise.all([loadTexture(turf), loadTexture(creek)]);
+  const x = 900;
+  const composed = (y: number) => {
+    const turfOffset = ((y - turf.y) * grass.width + x - turf.x) * 4;
+    if (grass.data.readUInt8(turfOffset + 3) === 255) return readPixel(grass.data, turfOffset);
+    const bankOffset = ((y - creek.y) * bank.width + x - creek.x) * 4;
+    return readPixel(bank.data, bankOffset);
+  };
+
+  for (let y = creek.y - 1; y < creek.y + 8; y++) {
+    expect(colorDistance(composed(y), composed(y + 1)), `草原溪畔 y=${y}`).toBeLessThan(24 ** 2);
+  }
+});
+
+test("完整路面用草色收邊，南北岔路沒有硬描邊", async () => {
+  const road = meadowData.groundOverlays.find(
+    ({ materialKey }) => materialKey === "windmill-meadow/overlay-road",
+  );
+  if (!road) throw new Error("風車草原缺少小路");
+  const { data, width } = await readImage(
+    fileURLToPath(new URL(`../../assets/art/terrain/${road.materialKey}.png`, import.meta.url)),
+  );
+  const colorAt = (x: number, y: number) => {
+    const offset = ((y - road.y) * width + x - road.x) * 4;
+    return data.subarray(offset, offset + 4).toString("hex");
+  };
+  for (const x of [188, 720, 1040, 1280, 1418]) {
+    const ranges: readonly (readonly [number, number])[] =
+      x === 188
+        ? [[515, 686]]
+        : [
+            [130, 431],
+            [750, 1080],
+          ];
+    for (const [top, bottom] of ranges) {
+      const colors = new Set<string>();
+      for (let y = top; y <= bottom; y++) colors.add(colorAt(x, y));
+      expect(colors).not.toContain("220b20ff");
+      expect([...colors].some((color) => /^[89a]/.test(color) && color.endsWith("ff"))).toBe(true);
+      expect([...colors].some((color) => /^[bcd]/.test(color) && color.endsWith("ff"))).toBe(true);
+    }
   }
 });
 
