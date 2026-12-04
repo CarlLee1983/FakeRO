@@ -144,7 +144,11 @@ async function huntTempleWithTouch(page: Page, controls: TouchControls, info: Te
   // Use the south wall to recover a known y before lining up with the gate from the west wing.
   await move({ x: 0, y: 1, ms: 1640 });
   const { player } = await readHuntProbe(page);
-  await move({ x: 1, y: 0, ms: Math.round(((800 - player.world.x) / 220) * 1000) });
+  await move({
+    x: 1,
+    y: 0,
+    ms: Math.round(((800 - player.world.x) / sunkenTemple.playerMovementSpeed) * 1000),
+  });
   await move({ x: 0, y: -1, ms: 3920 });
 
   // Let the first beam lock at the door, then pass around the south side

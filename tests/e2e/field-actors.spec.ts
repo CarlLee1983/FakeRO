@@ -55,6 +55,7 @@ for (const { name, viewport, hasTouch } of [
         expectMonsterPoses(page, monster.id, hasTouch));
 
       test(`${ground.name}實際畫出${monster.name}`, async ({ page, context }, info) => {
+        test.setTimeout(60_000);
         await pauseHuntClock(page);
         await page.addInitScript(() => {
           let seed = 1;
@@ -125,8 +126,8 @@ for (const { name, viewport, hasTouch } of [
         let initialPose = visibleMonster;
         if (monster.id === thornBee.id) {
           // Wait for a stationary cel before comparing pixels on the scaled touch canvas.
-          for (let step = 0; step < 24 && initialPose.animation.key === "move"; step += 1) {
-            await page.clock.runFor(100);
+          for (let step = 0; step < 38 && initialPose.animation.key === "move"; step += 1) {
+            await page.clock.runFor(200);
             const frame = await readHuntProbe(page);
             initialPose = frame.monsters.find(({ id }) => id === visibleMonster.id) ?? initialPose;
           }

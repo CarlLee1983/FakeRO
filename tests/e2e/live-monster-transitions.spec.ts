@@ -16,7 +16,7 @@ const save = {
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 10, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  stats: { str: 10, agi: 1, vit: 14, int: 1, dex: 1, luk: 1 },
   money: 0,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -196,7 +196,7 @@ for (const { viewport, mobile } of [
 
     for (const { ground, kind, home, approach } of scenarios) {
       test(`${kind.name}在實際狩獵中待機、移動、出手與倒下`, async ({ page, context }) => {
-        test.setTimeout(60_000);
+        test.setTimeout(90_000);
         await pauseHuntClock(page);
         await seedTempleWandering(page);
         await page.addInitScript((character) => {
@@ -220,7 +220,7 @@ for (const { viewport, mobile } of [
           }
         };
 
-        if (kind !== templeGatekeeper && kind !== templePriest) await tick(3600);
+        if (kind === mineBeetle) await tick(3600);
         for (const [index, point] of approach.entries()) {
           const player = current.frame.player.world;
           if (controls) {

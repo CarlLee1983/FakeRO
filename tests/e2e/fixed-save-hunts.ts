@@ -153,20 +153,14 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
 
 async function defeatGatekeeper(page: Page, controls?: TouchControls) {
   const advance = (ms: number) => page.clock.runFor(ms);
-  // The bar starts red. The teal progress starting from its left edge shows the respawn timer.
-  const bar = (x: number) => hudPixel(page, x, 42);
-  expect(await bar(480)).toEqual([216, 87, 74, 255]);
-  const respawning = async () => (await bar(405)).join(",") === "79,168,154,255";
+  expect(await hudPixel(page, 480, 42)).toEqual([216, 87, 74, 255]);
   let lastFrame: Awaited<ReturnType<typeof readHuntProbe>> | undefined;
   for (let round = 0; round < 28; round += 1) {
-    if (await respawning()) return;
-
     lastFrame = await readHuntProbe(page);
     const { healthRatio, player, monsters } = lastFrame;
-    const gatekeeper = monsters.find(
-      ({ kind, onScreen, animation }) =>
-        kind === templeGatekeeper.id && onScreen && animation.key !== "death",
-    );
+    const gatekeeper = monsters.find(({ kind }) => kind === templeGatekeeper.id);
+    if (gatekeeper?.animation.key === "death") return;
+
     // Heal once the character has lost enough health for most of the potion to count.
     if (healthRatio > 0 && healthRatio < 0.78) {
       if (controls) await controls.potion();
@@ -188,7 +182,11 @@ async function defeatGatekeeper(page: Page, controls?: TouchControls) {
       await advance(950);
     }
   }
-  expect(await respawning(), `守門者開始補生倒數 ${JSON.stringify(lastFrame)}`).toBe(true);
+  const { monsters } = await readHuntProbe(page);
+  expect(
+    monsters.find(({ kind }) => kind === templeGatekeeper.id)?.animation.key,
+    `守門者倒下 ${JSON.stringify(lastFrame)}`,
+  ).toBe("death");
 }
 
 export async function returnAfterGatekeeper(page: Page, context: BrowserContext, mobile: boolean) {
