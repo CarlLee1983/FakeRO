@@ -25,7 +25,7 @@ function runtimeAssets(base: string): Plugin {
       ".json",
     );
     const images = collect(
-      "assets/art/terrain/*/{tile-*,prop-*}.png",
+      "assets/art/terrain/*/{tile-*,prop-*,decoration-*,overlay-*,border-*}.png",
       "assets/art/terrain/",
       ".png",
     );

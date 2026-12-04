@@ -22,9 +22,19 @@ export interface DecorationSpec {
   readonly layer: SceneryLayer;
 }
 
+export interface FlatScenerySpec {
+  readonly materialKey: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface HuntSceneryData {
   /** Maps "WxH" footprint string to texture key for each obstacle size in this field. */
   readonly obstacleMaterials: Readonly<Record<string, string>>;
+  readonly groundOverlays: readonly FlatScenerySpec[];
+  readonly borderStrips: readonly FlatScenerySpec[];
   readonly decorations: readonly DecorationSpec[];
 }
 
@@ -40,9 +50,16 @@ export function buildScenery(
   ground: Pick<HuntGround, "obstacles">,
   data: HuntSceneryData,
 ): readonly SceneryFragment[] {
-  const flat: SceneryFragment[] = data.decorations
-    .filter((d) => d.layer === "flat")
-    .map((d) => ({ ...d, sortY: Number.NEGATIVE_INFINITY }));
+  const toFlat = (spec: FlatScenerySpec): SceneryFragment => ({
+    ...spec,
+    layer: "flat",
+    sortY: Number.NEGATIVE_INFINITY,
+  });
+  const flat: SceneryFragment[] = [
+    ...data.groundOverlays.map(toFlat),
+    ...data.borderStrips.map(toFlat),
+    ...data.decorations.filter((d) => d.layer === "flat").map(toFlat),
+  ];
 
   const upright: SceneryFragment[] = [
     ...ground.obstacles.map((o) => ({
