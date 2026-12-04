@@ -2,18 +2,75 @@
   "tiles": ["abandoned-mine-floor.png"],
   "props": {
     "224x320": {
-      "sheet": "abandoned-mine-224x320.png",
+      "sheet": "abandoned-mine-buttress-v2.png",
       "footWidth": 224,
       "footHeight": 320,
       "width": 224,
-      "height": 320
+      "height": 377
     },
     "112x112": {
-      "sheet": "abandoned-mine-112x112.png",
+      "sheet": "abandoned-mine-pillar-v2.png",
       "footWidth": 112,
       "footHeight": 112,
       "width": 112,
-      "height": 112
+      "height": 154
+    }
+  },
+  "decorations": {
+    "portal": {
+      "sheet": "abandoned-mine-decoration-portal.png",
+      "width": 154,
+      "height": 107
+    },
+    "waymark": {
+      "sheet": "abandoned-mine-decoration-waymark.png",
+      "width": 25,
+      "height": 21
+    },
+    "scatter-gravel": {
+      "sheet": "abandoned-mine-decoration-scatter-gravel.png",
+      "width": 30,
+      "height": 13
+    },
+    "scatter-timber": {
+      "sheet": "abandoned-mine-decoration-scatter-timber.png",
+      "width": 24,
+      "height": 14
+    },
+    "scatter-shale": {
+      "sheet": "abandoned-mine-decoration-scatter-shale.png",
+      "width": 30,
+      "height": 14
+    }
+  },
+  "groundOverlays": {
+    "floor": {
+      "sheet": "abandoned-mine-overlay-floor.png",
+      "width": 1626,
+      "height": 1390,
+      "outline": false
+    }
+  },
+  "borderStrips": {
+    "north": {
+      "sheet": "abandoned-mine-border-north.png",
+      "width": 1922,
+      "height": 166
+    },
+    "west": {
+      "sheet": "abandoned-mine-border-west.png",
+      "width": 166,
+      "height": 1208
+    },
+    "east": {
+      "sheet": "abandoned-mine-border-east.png",
+      "width": 166,
+      "height": 1208
+    },
+    "south": {
+      "sheet": "abandoned-mine-border-south.png",
+      "width": 1922,
+      "height": 165
     }
   }
 }

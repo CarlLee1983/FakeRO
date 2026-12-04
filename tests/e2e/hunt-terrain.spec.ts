@@ -178,6 +178,46 @@ for (const ground of huntingGrounds) {
       return data.subarray(start, start + info.channels).toString("hex");
     };
 
+    if (ground.id === abandonedMine.id) {
+      const terrain = "../../assets/art/terrain/abandoned-mine/";
+      const floor = sharp(fileURLToPath(new URL(`${terrain}overlay-floor.png`, import.meta.url)));
+      const foothold = sharp(fileURLToPath(new URL(`${terrain}prop-224x320.png`, import.meta.url)));
+      const floorPixel = async (worldX: number, worldY: number) =>
+        (
+          await floor
+            .clone()
+            .extract({ left: worldX + 12, top: worldY + 12, width: 1, height: 1 })
+            .removeAlpha()
+            .raw()
+            .toBuffer()
+        ).toString("hex");
+      const worldPixel = (x: number, y: number) =>
+        pixel(Math.round(x - scrollX), Math.round(y - scrollY));
+      for (const point of [
+        { x: 980, y: 900 },
+        { x: 1055, y: 919 },
+        { x: 988, y: 963 },
+      ]) {
+        expect(worldPixel(point.x, point.y)).toBe(await floorPixel(point.x, point.y));
+      }
+
+      const { data: prop, info: propSize } = await foothold
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const row = (propSize.height - 1) * propSize.width * 4;
+      const footX = Array.from({ length: propSize.width }, (_, x) => x).find(
+        (x) => prop[row + x * 4 + 3] === 255,
+      );
+      if (footX === undefined) throw new Error("主礦柱缺少貼地的腳底像素");
+      const worldX = 688 + footX;
+      const groundY = 720;
+      const propPixel = prop.subarray(row + footX * 4, row + footX * 4 + 3).toString("hex");
+      expect(worldPixel(worldX, groundY - 1)).toBe(propPixel);
+      expect(worldPixel(worldX, groundY)).toBe(await floorPixel(worldX, groundY));
+      return;
+    }
+
     const sampleX = Math.round(
       Math.min(ground.world.width - 64, Math.max(64, player.world.x + 32)) - scrollX,
     );
@@ -288,7 +328,8 @@ test("角色走到岩丘北側時部分被遮住，走到南側時在岩丘前�
 for (const { ground, at, color, edge } of [
   // The lane continues through the western forest gap into the camera border.
   { ground: meadow, at: { x: 64, y: 270 }, color: "c3a685", edge: { x: 13, y: 600 } },
-  { ground: abandonedMine, at: { x: 580, y: 460 }, color: "6b5544", edge: { x: 900, y: 1187 } },
+  // Sample the southern rock face beside the open timber portal.
+  { ground: abandonedMine, at: { x: 620, y: 460 }, color: "53423d", edge: { x: 940, y: 1187 } },
   { ground: sunkenTemple, at: { x: 580, y: 460 }, color: "3d5c56", edge: { x: 900, y: 1187 } },
 ]) {
   test(`${ground.name}顯示世界外邊界帶，點擊後角色停在可站立的邊緣`, async ({ page, hasTouch }) => {
