@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { changeEquipment, createCharacter, gainEquipment, gainHuntReward } from "./character";
+import {
+  changeEquipment,
+  createCharacter,
+  experienceRequired,
+  gainEquipment,
+  gainHuntReward,
+  levelCurves,
+} from "./character";
 import { leatherArmor, mineBlade, oldBlade, redPotion } from "./items";
 import { restoreCharacter, saveCharacter } from "./save-format";
 
@@ -59,4 +66,18 @@ test("發號會超出安全整數時保留角色與背包", () => {
   expect(final.inventory.equipment.at(-1)?.id).toBe(Number.MAX_SAFE_INTEGER - 1);
   expect(final.nextEquipmentId).toBe(Number.MAX_SAFE_INTEGER);
   expect(gainEquipment(final, mineBlade)).toBe(final);
+});
+
+test("Base 前四級需求低，從第 5 級起每級需求約為前一級的 1.1–1.2 倍", () => {
+  const requiredAt = (level: number) => experienceRequired(levelCurves.base, level);
+  const firstStep = requiredAt(5);
+  for (let level = 1; level <= 4; level += 1) {
+    expect(requiredAt(level)).toBeGreaterThan(0);
+    expect(requiredAt(level)).toBeLessThanOrEqual(firstStep / 3);
+  }
+  for (let level = 6; level < 50; level += 1) {
+    const ratio = requiredAt(level) / requiredAt(level - 1);
+    expect(ratio).toBeGreaterThanOrEqual(1.1);
+    expect(ratio).toBeLessThanOrEqual(1.2);
+  }
 });

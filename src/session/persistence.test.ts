@@ -14,9 +14,14 @@ import {
 } from "../domain/items";
 import { grassRat, meadow, thornBee } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
-import type { CharacterSaveV2, CharacterSaveV3 } from "../domain/save-format";
+import {
+  type CharacterSaveV2,
+  type CharacterSaveV3,
+  restoreCharacter,
+} from "../domain/save-format";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
+import { townDetails } from "./town-details";
 
 const primary = "fakero:save";
 const backup = "fakero:save-backup";
@@ -236,6 +241,18 @@ const savedProgress = {
   equipped: { weapon: 1, armor: null },
   nextEquipmentId: 3,
 } satisfies CharacterSaveV3;
+
+test("存檔只保留六維基礎值，剩餘素質點由 Base 等級與已花點數重算", () => {
+  const storage = memoryStorage();
+  const saves = createCharacterSave(() => storage);
+  // Base 2 有 51 點，STR 從 1 加到 21 花費 50 點。
+  const save = { ...savedProgress, stats: { ...defaultStats, str: 21 } };
+  expect(saves.write(restoreCharacter(save))).toBe(true);
+  expect(JSON.parse(storage.getItem(primary) ?? "null")).toEqual(save);
+
+  const session = new GameSession(saves);
+  expect(townDetails(session.getSnapshot().character).statPanel.remainingPoints).toBe(1);
+});
 
 /** v2 格式舊存檔，用於測試「舊版存檔，請開新角色」路徑。 */
 const legacySaveV2 = JSON.stringify({

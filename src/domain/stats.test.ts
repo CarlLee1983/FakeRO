@@ -59,6 +59,15 @@ test("remainingStatPoints: 新角色全 1 剩 48，加過 1 點後剩 46", () =>
   expect(remainingStatPoints(1, str2)).toBe(46); // 48 - cost(1)=2
 });
 
+test("Base 1 到 50 含起始素質點共 420 點，以升級前的等級計算給點", () => {
+  const stats = { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 };
+  expect(remainingStatPoints(4, stats)).toBe(57);
+  expect(remainingStatPoints(5, stats)).toBe(60);
+  expect(remainingStatPoints(6, stats)).toBe(64);
+  expect(remainingStatPoints(49, stats)).toBe(408);
+  expect(remainingStatPoints(50, stats)).toBe(420);
+});
+
 // ── HIT / FLEE ────────────────────────────────────────────
 
 test("HIT = Base Lv + DEX", () => {
