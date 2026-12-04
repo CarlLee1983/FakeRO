@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createCharacter, withCharacterStats } from "../../src/domain/character";
+import { crossesInterior } from "../../src/domain/hunting-ground";
 import { saveCharacter } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper } from "../../src/domain/temple";
 import { clickWorldPoint } from "./hunt-canvas";
@@ -58,7 +59,18 @@ test("看到守門者直射前搖後走出射線，出手時角色不扣血", as
   const axisDistance = (point: typeof player) =>
     Math.abs((point.x - origin.x) * beam.facing.y - (point.y - origin.y) * beam.facing.x);
   expect(axisDistance(player)).toBeLessThan(14);
-  await clickWorldPoint(page, sunkenTemple, player, { x: player.x + 95, y: player.y });
+  const dodge = [56, -56]
+    .map((side) => ({
+      x: player.x - side * beam.facing.y,
+      y: player.y + side * beam.facing.x,
+    }))
+    .find(
+      (point) =>
+        point.y <= 380 &&
+        sunkenTemple.obstacles.every((obstacle) => !crossesInterior(player, point, obstacle)),
+    );
+  if (!dodge) throw new Error("守門者直射旁沒有閃避空間");
+  await clickWorldPoint(page, sunkenTemple, player, dodge);
   let beforeRelease = current.frame;
   for (let i = 0; i < 70 && current.boss.windup; i += 1) {
     beforeRelease = current.frame;

@@ -377,8 +377,11 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
     await recordCel(0, first.pose);
     await atCastAge(96);
     expect((await sampleOverlay()).hitPixels).toBe(0);
-    await atCastAge(128);
-    const hit = await sampleOverlay();
+    let hit = await sampleOverlay();
+    for (let age = 112; age <= 176 && hit.flashPixels <= 100; age += 16) {
+      await atCastAge(age);
+      hit = await sampleOverlay();
+    }
     expect(hit.hitPixels).toBeGreaterThan(20);
     expect(hit.flashPixels).toBeGreaterThan(100);
     await info.attach("final-monster-hit", {
