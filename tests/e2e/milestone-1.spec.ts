@@ -89,6 +89,8 @@ async function startFromTown(page: Page, phone: boolean) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name: "角色", exact: true })).toBeFocused();
       await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "技能", exact: true })).toBeFocused();
+      await page.keyboard.press("Tab");
       await expect(depart).toBeFocused();
       await page.keyboard.press("Enter");
     }
