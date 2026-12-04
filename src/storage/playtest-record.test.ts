@@ -3,7 +3,7 @@ import { createCharacter } from "../domain/character";
 import { createPlaytestStorage, parsePlaytestExport } from "./playtest-record";
 
 const legacyExample = {
-  version: 1,
+  version: 1 as const,
   playTimeMs: 1000,
   baseLevel: 2,
   jobLevel: 2,
@@ -74,4 +74,30 @@ test("先前預覽的完整 V1 紀錄可在原角色接續，換新角色後不�
     record: { ...example, firsts: { ...example.firsts, firstStatAllocation: null } },
   });
   expect(storage.load({ generation: 1, character })).toEqual({ status: "empty" });
+});
+
+test.each([
+  { name: "同角色只學了基本技能", generation: 1, jobLevel: 10, basic: 1, firstJob10: 950 },
+  { name: "Job 10 尚未存檔", generation: 1, jobLevel: 9, basic: 1, firstJob10: null },
+  { name: "待確認的技能尚未存檔", generation: 1, jobLevel: 10, basic: 3, firstJob10: null },
+  { name: "已換新角色", generation: 2, jobLevel: 10, basic: 1, firstJob10: null },
+])("$name 時是否接續待確認的首達", ({ generation, jobLevel, basic, firstJob10 }) => {
+  let saved: string | null = null;
+  const storage = createPlaytestStorage(() => ({
+    getItem: () => saved,
+    setItem: (_key, value) => {
+      saved = value;
+    },
+  }));
+  const character = { ...createCharacter(), jobLevel, skills: { basic: 2 } };
+  const confirmed = { identity: { generation, character }, record: { ...example, jobLevel } };
+  const pending = {
+    identity: { generation: 1, character: { ...character, jobLevel: 10, skills: { basic } } },
+    record: { ...example, jobLevel: 10, firsts: { ...example.firsts, firstJob10: 950 } },
+  };
+  expect(storage.write(confirmed, pending)).toBe(true);
+  expect(storage.load({ generation, character })).toMatchObject({
+    status: "loaded",
+    record: { firsts: { firstJob10 } },
+  });
 });
