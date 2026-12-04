@@ -1,8 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import { readImage } from "../cli/art/images";
+import type { Rectangle } from "../domain/hunting-ground";
 import { huntingGrounds } from "../domain/hunting-grounds";
 import { meadow } from "../domain/meadow";
 import { sceneryByField } from "./scenery-data";
-import { buildScenery, type SceneryFragment } from "./scenery-layout";
+import { buildScenery } from "./scenery-layout";
 
 const meadowData = sceneryByField[meadow.id];
 if (!meadowData) throw new Error("meadow scenery data missing");
@@ -13,81 +16,190 @@ test("同一輸入兩次呼叫輸出完全相同", () => {
   expect(second).toEqual(first);
 });
 
-test("輸出的每個元素字面值相同（確保純函式）", () => {
+test("風車地標在北側密林內，腳底在可走範圍外", () => {
   const fragments = buildScenery(meadow, meadowData);
-  expect(fragments).toEqual([
-    {
-      materialKey: "windmill-meadow/overlay-meadow-patch",
-      x: 120,
-      y: 520,
-      width: 80,
-      height: 56,
-      layer: "flat",
-      sortY: Number.NEGATIVE_INFINITY,
-    },
-    {
-      materialKey: "windmill-meadow/border-meadow-woods",
-      x: 0,
-      y: 0,
-      width: 320,
-      height: 96,
-      layer: "flat",
-      sortY: Number.NEGATIVE_INFINITY,
-    },
-    {
-      materialKey: "windmill-meadow/decoration-meadow-clump",
-      x: 280,
-      y: 570,
-      width: 28,
-      height: 22,
-      layer: "flat",
-      sortY: Number.NEGATIVE_INFINITY,
-    },
-    {
-      materialKey: "windmill-meadow/prop-108x96",
-      x: 1088,
-      y: 280,
-      width: 108,
-      height: 96,
-      layer: "upright",
-      sortY: 376,
-    },
-    {
-      materialKey: "windmill-meadow/prop-448x280",
-      x: 576,
-      y: 460,
-      width: 448,
-      height: 280,
-      layer: "upright",
-      sortY: 740,
-    },
-    {
-      materialKey: "windmill-meadow/prop-112x88",
-      x: 1248,
-      y: 786,
-      width: 112,
-      height: 88,
-      layer: "upright",
-      sortY: 874,
-    },
-  ] satisfies SceneryFragment[]);
+  expect(fragments).toEqual(
+    expect.arrayContaining([
+      {
+        materialKey: "windmill-meadow/decoration-windmill",
+        x: 846,
+        y: -154,
+        width: 124,
+        height: 142,
+        layer: "upright",
+        sortY: -12,
+      },
+    ]),
+  );
+  expect(fragments).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        materialKey: "windmill-meadow/border-north-woods",
+        x: -160,
+        y: -160,
+        width: 1920,
+        height: 160,
+        layer: "flat",
+        sortY: Number.NEGATIVE_INFINITY,
+      }),
+    ]),
+  );
 });
 
-test("障礙物片段的排序基準 y 等於碰撞矩形下緣", () => {
-  const fragments = buildScenery(meadow, meadowData).filter((f) => f.layer === "upright");
-  for (const fragment of fragments) {
-    expect(fragment.sortY).toBe(fragment.y + fragment.height);
+test("入口小路連通西側缺口，在中央岩丘前分岔通往東北與東南", async () => {
+  const fragments = buildScenery(meadow, meadowData);
+  const road = fragments.find(
+    (fragment) => fragment.materialKey === "windmill-meadow/overlay-road",
+  );
+  expect(road).toMatchObject({ layer: "flat", sortY: Number.NEGATIVE_INFINITY });
+  if (!road) throw new Error("風車草原缺少小路");
+  const image = await readImage(
+    fileURLToPath(new URL(`../../assets/art/terrain/${road.materialKey}.png`, import.meta.url)),
+  );
+  const { width, height, data } = image;
+  const offsetAt = (x: number, y: number) => (y - road.y) * width + x - road.x;
+  const alpha = (offset: number) => data[offset * 4 + 3];
+  const entrance = offsetAt(-154, 600);
+  expect(alpha(entrance)).toBe(255);
+
+  const connected = new Uint8Array(width * height);
+  const pending = [entrance];
+  connected[entrance] = 1;
+  for (const offset of pending) {
+    const x = offset % width;
+    const y = Math.floor(offset / width);
+    for (const [px, py] of [
+      [x - 1, y],
+      [x + 1, y],
+      [x, y - 1],
+      [x, y + 1],
+    ] as const) {
+      if (px < 0 || px >= width || py < 0 || py >= height) continue;
+      const neighbor = py * width + px;
+      if (connected[neighbor] || alpha(neighbor) !== 255) continue;
+      connected[neighbor] = 1;
+      pending.push(neighbor);
+    }
+  }
+
+  for (const [x, y] of [
+    [200, 600],
+    [482, 600],
+    [542, 440],
+    [720, 360],
+    [1250, 198],
+    [1418, 178],
+    [550, 770],
+    [728, 860],
+    [1160, 956],
+    [1446, 1039],
+  ] as const) {
+    expect(connected[offsetAt(x, y)], `西側入口應連通 (${x}, ${y})`).toBe(1);
+  }
+  expect(alpha(offsetAt(560, 600))).toBe(0);
+  expect(alpha(offsetAt(792, 600))).toBe(0);
+});
+
+test("入口鋪面貼合安全區，路牌落在入口鋪面上", () => {
+  const fragments = buildScenery(meadow, meadowData);
+  expect(fragments).toEqual(
+    expect.arrayContaining([
+      {
+        materialKey: "windmill-meadow/overlay-entrance",
+        x: 80,
+        y: 506,
+        width: 240,
+        height: 188,
+        layer: "flat",
+        sortY: Number.NEGATIVE_INFINITY,
+      },
+      {
+        materialKey: "windmill-meadow/decoration-road-sign",
+        x: 276,
+        y: 523,
+        width: 30,
+        height: 26,
+        layer: "flat",
+        sortY: Number.NEGATIVE_INFINITY,
+      },
+    ]),
+  );
+});
+
+function overlaps(a: Rectangle, b: Rectangle) {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+test("可走範圍內的直立外觀都由既有障礙物支撐", () => {
+  const fragments = buildScenery(meadow, meadowData);
+  const walkable = { x: 0, y: 0, ...meadow.world };
+  const upright = fragments.filter(
+    (fragment) => fragment.layer === "upright" && overlaps(fragment, walkable),
+  );
+  expect(upright.map(({ x, y, width, height }) => ({ x, y, width, height }))).toEqual(
+    expect.arrayContaining([...meadow.obstacles]),
+  );
+  expect(upright).toHaveLength(meadow.obstacles.length);
+});
+
+test("矮裝飾物散佈在草地，不蓋住小路、入口或障礙物腳底", async () => {
+  const fragments = buildScenery(meadow, meadowData);
+  const scatter = fragments.filter(({ materialKey }) =>
+    materialKey.includes("/decoration-scatter-"),
+  );
+  const materials = new Set(scatter.map(({ materialKey }) => materialKey));
+  expect(materials).toEqual(
+    new Set([
+      "windmill-meadow/decoration-scatter-grass",
+      "windmill-meadow/decoration-scatter-flowers-gold",
+      "windmill-meadow/decoration-scatter-flowers-coral",
+      "windmill-meadow/decoration-scatter-gravel",
+      "windmill-meadow/decoration-scatter-mushrooms",
+    ]),
+  );
+  const road = fragments.find(({ materialKey }) => materialKey === "windmill-meadow/overlay-road");
+  if (!road) throw new Error("風車草原缺少小路");
+  const image = await readImage(
+    fileURLToPath(new URL(`../../assets/art/terrain/${road.materialKey}.png`, import.meta.url)),
+  );
+  for (const material of materials) {
+    const texture = await readImage(
+      fileURLToPath(new URL(`../../assets/art/terrain/${material}.png`, import.meta.url)),
+    );
+    expect(scatter.find(({ materialKey }) => materialKey === material)).toMatchObject({
+      width: texture.width,
+      height: texture.height,
+    });
+  }
+  for (const fragment of scatter) {
+    const { x, y, width, height } = fragment;
+    expect(fragment.layer).toBe("flat");
+    expect(fragment.sortY).toBe(Number.NEGATIVE_INFINITY);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(x + width).toBeLessThanOrEqual(meadow.world.width);
+    expect(y + height).toBeLessThanOrEqual(meadow.world.height);
+    for (const blocked of [meadow.entrance, ...meadow.obstacles]) {
+      expect(overlaps(fragment, blocked), `佈景 ${x},${y}`).toBe(false);
+    }
+    for (let px = Math.max(x, road.x); px < Math.min(x + width, road.x + road.width); px++) {
+      for (let py = Math.max(y, road.y); py < Math.min(y + height, road.y + road.height); py++) {
+        const alpha = image.data[((py - road.y) * image.width + px - road.x) * 4 + 3];
+        if (alpha) throw new Error(`佈景 ${x},${y} 蓋住小路像素 ${px},${py}`);
+      }
+    }
   }
 });
 
-test("風車草原含有四類佈景樣本的平面片段", () => {
+test("障礙物片段的排序基準 y 等於碰撞矩形下緣", () => {
   const fragments = buildScenery(meadow, meadowData);
-  const flat = fragments.filter((f) => f.layer === "flat");
-  expect(flat.map((f) => f.materialKey)).toEqual([
-    "windmill-meadow/overlay-meadow-patch",
-    "windmill-meadow/border-meadow-woods",
-    "windmill-meadow/decoration-meadow-clump",
-  ]);
+  expect(fragments).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ materialKey: "windmill-meadow/prop-108x96", x: 1088, sortY: 376 }),
+      expect.objectContaining({ materialKey: "windmill-meadow/prop-448x280", x: 576, sortY: 740 }),
+      expect.objectContaining({ materialKey: "windmill-meadow/prop-112x88", x: 1248, sortY: 874 }),
+    ]),
+  );
 });
 
 test("平面裝飾物排在最前且 sortY 為 -Infinity", () => {

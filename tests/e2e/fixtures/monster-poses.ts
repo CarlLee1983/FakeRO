@@ -2,7 +2,8 @@ import Phaser from "phaser";
 import { HuntActor } from "../../../src/game/hunt-actor";
 import { AssetLoadingScene } from "../../../src/game/load-assets";
 
-const kind = new URLSearchParams(location.search).get("kind") ?? "";
+const params = new URLSearchParams(location.search);
+const kind = params.get("kind") ?? "";
 const host = document.querySelector<HTMLElement>("#game");
 const control = document.querySelector<HTMLButtonElement>("#step");
 if (!host || !control) throw new Error("找不到怪物驗證介面");
@@ -22,6 +23,22 @@ const game = new Phaser.Game({
 
 class PoseScene extends Phaser.Scene {
   create() {
+    if (params.has("occlusion")) {
+      const body = this.physics.add.image(480, 290, "__WHITE").setDisplaySize(1, 1);
+      const actor = new HuntActor(this, kind, body);
+      this.add.rectangle(480, 260, 96, 80, 0x00ff80).setDepth(300);
+      control?.addEventListener("click", () => {
+        actor.syncAnchor({ x: 480, y: control.value === "south" ? 310 : 290 });
+        game.step(2, 1);
+      });
+      queueMicrotask(() => {
+        game.loop.sleep();
+        game.step(1, 1);
+        host?.setAttribute("data-ready", "true");
+      });
+      return;
+    }
+
     const body = this.physics.add.image(480, 300, "__WHITE").setDisplaySize(1, 1);
     let actor = new HuntActor(this, kind, body);
     let time = 0;
