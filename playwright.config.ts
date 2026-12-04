@@ -4,10 +4,19 @@ const port = Number(process.env.PLAYWRIGHT_PREVIEW_PORT ?? 4173);
 const previewURL = `http://127.0.0.1:${port}/FakeRO/`;
 const deployedURL = process.env.PLAYWRIGHT_BASE_URL;
 const milestoneFiveMatrix = process.env.PLAYWRIGHT_M5_MATRIX === "1";
+const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  use: { baseURL: deployedURL ?? previewURL },
+  fullyParallel: true,
+  forbidOnly: isCI,
+  retries: isCI ? 1 : 0,
+  workers: isCI ? 1 : undefined,
+  reporter: isCI ? [["github"], ["list"]] : "list",
+  use: {
+    baseURL: deployedURL ?? previewURL,
+    trace: "on-first-retry",
+  },
   projects: milestoneFiveMatrix
     ? [
         {
