@@ -1,14 +1,15 @@
 import { expect, test } from "vitest";
 import {
   expectedBasicAttackDamage,
-  expectedBasicAttacksToDefeat,
+  expectedBasicAttackPacing,
   hitRate,
   monsterBasicAttacker,
+  monsterBasicDefender,
   playerBasicAttacker,
   rollBasicAttack,
   surroundedDefense,
 } from "./basic-combat";
-import { changeEquipment, createCharacter, gainLoot } from "./character";
+import { allocateStats, changeEquipment, createCharacter, gainLoot } from "./character";
 import { tideBlade } from "./items";
 import { grassRat } from "./meadow";
 import { seededRng } from "./rng";
@@ -176,8 +177,27 @@ test("期望擊殺刀數包括首刀落空，以及傷害浮動後需要的完�
     softDef: 0,
   } as const;
   const monster = { actor: "monster", hit: 0, attackRange: { min: 8, max: 8 } } as const;
-  expect(expectedBasicAttacksToDefeat(monster, hero, 7)).toBe(2); // A 50% one-shot.
-  expect(
-    expectedBasicAttacksToDefeat({ ...monster, hit: 50, attackRange: { min: 3, max: 5 } }, hero, 7),
-  ).toBeCloseTo(19 / 9); // Two hits suffice unless both rolled 3.
+  expect(expectedBasicAttackPacing(monster, hero, 7).attempts).toBe(2); // A 50% one-shot.
+  const twoHits = expectedBasicAttackPacing(
+    { ...monster, hit: 50, attackRange: { min: 3, max: 5 } },
+    hero,
+    7,
+  );
+  expect(twoHits.attempts).toBeCloseTo(19 / 9); // Two hits suffice unless both rolled 3.
+  expect(twoHits.provocationChance).toBe(1);
+  expect(twoHits.attemptsAfterProvocation).toBeCloseTo(10 / 9);
+});
+
+test("開局一刀擊倒草鼠只計落空重試，草鼠沒有反擊機會", () => {
+  const novice = createCharacter();
+  const character = allocateStats(novice, { ...novice.stats, str: 9, agi: 9, dex: 9 });
+  const pacing = expectedBasicAttackPacing(
+    playerBasicAttacker(character),
+    monsterBasicDefender(grassRat),
+    grassRat.health,
+  );
+  // 1.1333% crits, then 85% normal hit chance. Every hit kills.
+  expect(pacing.attempts).toBeCloseTo(1.1741223435481978);
+  expect(pacing.provocationChance).toBe(0);
+  expect(pacing.attemptsAfterProvocation).toBe(0);
 });

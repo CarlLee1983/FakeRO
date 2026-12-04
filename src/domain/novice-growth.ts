@@ -1,6 +1,6 @@
 import {
   expectedBasicAttackDamage,
-  expectedBasicAttacksToDefeat,
+  expectedBasicAttackPacing,
   monsterBasicAttacker,
   monsterBasicDefender,
   playerBasicAttacker,
@@ -46,6 +46,8 @@ const minuteMs = 60_000;
 const defaultDurationMs = 70 * minuteMs;
 const defaultRuns = 2_000;
 const maxEncounters = 2_000;
+
+type AttackPacing = ReturnType<typeof expectedBasicAttackPacing>;
 
 interface NoviceGrowthParameters {
   readonly durationMs?: number;
@@ -113,39 +115,47 @@ function fight(
   character: Character,
   monster: MonsterDefinition,
   kitingRate: number,
-  rounds: Map<string, number>,
+  rounds: Map<string, AttackPacing>,
 ) {
   const attacker = playerBasicAttacker(character);
   const key = JSON.stringify([monster.id, attacker]);
-  let attempts = rounds.get(key);
-  if (attempts === undefined) {
-    attempts = expectedBasicAttacksToDefeat(
-      attacker,
-      monsterBasicDefender(monster),
-      monster.health,
-    );
-    rounds.set(key, attempts);
+  let pacing = rounds.get(key);
+  if (!pacing) {
+    pacing = expectedBasicAttackPacing(attacker, monsterBasicDefender(monster), monster.health);
+    rounds.set(key, pacing);
   }
+  const { attempts, provocationChance, attemptsAfterProvocation } = pacing;
   if (!Number.isFinite(attempts)) return { durationMs: Infinity, incomingDamage: 0 };
 
   // The first swing is immediate. Each subsequent attempt waits for an ASPD interval.
-  const durationMs = Math.max(0, attempts - 1) * characterAttackIntervalMs(character);
-  const monsterAttacks = Math.ceil(durationMs / monster.attackIntervalMs);
+  const intervalMs = characterAttackIntervalMs(character);
+  const durationMs = Math.max(0, attempts - 1) * intervalMs;
+  // A passive monster starts retaliating only after a nonlethal hit.
+  const timeAfterProvocation = attemptsAfterProvocation * intervalMs;
+  const monsterAttacks =
+    provocationChance * Math.ceil(timeAfterProvocation / monster.attackIntervalMs);
   const basicDamage =
     monsterAttacks *
     expectedBasicAttackDamage(monsterBasicAttacker(monster), playerBasicDefender(character, 1));
   const skill = monster.attackPattern;
-  if (skill.type !== "dash" || skill.trigger.condition.type !== "chasing" || durationMs === 0) {
+  if (
+    skill.type !== "dash" ||
+    skill.trigger.condition.type !== "chasing" ||
+    provocationChance === 0
+  ) {
     return { durationMs, incomingDamage: basicDamage };
   }
 
   // A bee only dashes while pursuing a provocation. A brief kite permits at most one proc.
-  const kiteMs = Math.min(800, durationMs, skill.trigger.cooldownMs);
+  const kiteMs = Math.min(800, timeAfterProvocation, skill.trigger.cooldownMs);
   const tries = Math.floor(kiteMs / monsterThinkIntervalMs);
-  const expectedDashes = kitingRate * (1 - (1 - skill.trigger.chancePerThousand / 1000) ** tries);
+  const expectedDashes =
+    provocationChance * kitingRate * (1 - (1 - skill.trigger.chancePerThousand / 1000) ** tries);
   return {
     durationMs:
-      durationMs + kiteMs * kitingRate + expectedDashes * (skill.windupMs + skill.durationMs),
+      durationMs +
+      kiteMs * provocationChance * kitingRate +
+      expectedDashes * (skill.windupMs + skill.durationMs),
     incomingDamage:
       basicDamage +
       expectedDashes *
@@ -206,7 +216,7 @@ function countProjectedCards(
   return cards;
 }
 
-function noviceTrial(durationMs: number, rng: Rng, rounds: Map<string, number>) {
+function noviceTrial(durationMs: number, rng: Rng, rounds: Map<string, AttackPacing>) {
   const attention = rng.next();
   const pace = 0.75 + attention * 0.5;
   const travelFactor = 1 + attention * 0.175;
@@ -355,7 +365,7 @@ export function simulateNoviceGrowth(
   }
 
   const rng = seededRng(seed);
-  const rounds = new Map<string, number>();
+  const rounds = new Map<string, AttackPacing>();
   const trials = Array.from({ length: runs }, () =>
     noviceTrial(durationMs, seededRng(rng.next() * 2 ** 32), rounds),
   );

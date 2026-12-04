@@ -207,7 +207,7 @@ export function rollBasicAttack(
   };
 }
 
-function basicDamageDistribution(attacker: BasicAttacker, defender: BasicDefender) {
+function landedDamageDistribution(attacker: BasicAttacker, defender: BasicDefender) {
   const defense = basicDefense(defender);
   const { min, max } = attacker.attackRange;
   const critical = criticalRate(attacker, defender) / 100;
@@ -217,7 +217,7 @@ function basicDamageDistribution(attacker: BasicAttacker, defender: BasicDefende
   const normalRoll = normalHit / (max - min + 1);
   const damages = new Map<number, number>();
   const add = (damage: number, chance: number) => {
-    if (damage > 0 && chance > 0) damages.set(damage, (damages.get(damage) ?? 0) + chance);
+    if (chance > 0) damages.set(damage, (damages.get(damage) ?? 0) + chance);
   };
   for (let roll = min; roll <= max; roll += 1) {
     add(basicDamage(attacker, defender, defense, roll, false), normalRoll);
@@ -232,32 +232,49 @@ export function expectedBasicAttackDamage(
   defender: BasicDefender,
 ): number {
   let expected = 0;
-  for (const [damage, chance] of basicDamageDistribution(attacker, defender)) {
+  for (const [damage, chance] of landedDamageDistribution(attacker, defender)) {
     expected += damage * chance;
   }
   return expected;
 }
 
-export function expectedBasicAttacksToDefeat(
+export function expectedBasicAttackPacing(
   attacker: BasicAttacker,
   defender: BasicDefender,
   health: number,
-): number {
-  if (health <= 0) return 0;
-  const damages = basicDamageDistribution(attacker, defender);
-  const progress = [...damages.values()].reduce((sum, chance) => sum + chance, 0);
-  if (progress === 0) return Infinity;
+) {
+  const required = Math.ceil(health);
+  if (required <= 0) return { attempts: 0, provocationChance: 0, attemptsAfterProvocation: 0 };
 
-  // E(h) = (1 + Σ P(d)E(h − d)) / P(progress). A zero-damage swing retries at the same HP.
+  const damages = landedDamageDistribution(attacker, defender);
+  const landedChance = [...damages.values()].reduce((sum, chance) => sum + chance, 0);
+  const progress = landedChance - (damages.get(0) ?? 0);
+  if (progress === 0) {
+    return { attempts: Infinity, provocationChance: 0, attemptsAfterProvocation: 0 };
+  }
+
+  // E(h) = (1 + Σ P(d)E(h − d)) / P(progress). Zero damage retries at the same HP.
   const attempts = [0];
   let expected = 0;
-  for (let hp = 1; hp <= Math.ceil(health); hp += 1) {
+  for (let hp = 1; hp <= required; hp += 1) {
     let remaining = 1;
     for (const [damage, chance] of damages) {
-      remaining += chance * (attempts[hp - damage] ?? 0);
+      if (damage > 0) remaining += chance * (attempts[hp - damage] ?? 0);
     }
     expected = remaining / progress;
     attempts.push(expected);
   }
-  return expected;
+
+  let nonlethalChance = 0;
+  let remainingAfterProvocation = 0;
+  for (const [damage, chance] of damages) {
+    if (damage >= required) continue;
+    nonlethalChance += chance;
+    remainingAfterProvocation += chance * (attempts[required - damage] ?? 0);
+  }
+  return {
+    attempts: expected,
+    provocationChance: nonlethalChance / landedChance,
+    attemptsAfterProvocation: nonlethalChance > 0 ? remainingAfterProvocation / nonlethalChance : 0,
+  };
 }
