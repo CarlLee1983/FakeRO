@@ -109,12 +109,23 @@ function returnTravelMs(from: SpawnZone | null): number {
   );
 }
 
-function fight(character: Character, monster: MonsterDefinition, kitingRate: number) {
-  const attempts = expectedBasicAttacksToDefeat(
-    playerBasicAttacker(character),
-    monsterBasicDefender(monster),
-    monster.health,
-  );
+function fight(
+  character: Character,
+  monster: MonsterDefinition,
+  kitingRate: number,
+  rounds: Map<string, number>,
+) {
+  const attacker = playerBasicAttacker(character);
+  const key = JSON.stringify([monster.id, attacker]);
+  let attempts = rounds.get(key);
+  if (attempts === undefined) {
+    attempts = expectedBasicAttacksToDefeat(
+      attacker,
+      monsterBasicDefender(monster),
+      monster.health,
+    );
+    rounds.set(key, attempts);
+  }
   if (!Number.isFinite(attempts)) return { durationMs: Infinity, incomingDamage: 0 };
 
   // The first swing is immediate. Each subsequent attempt waits for an ASPD interval.
@@ -195,7 +206,7 @@ function countProjectedCards(
   return cards;
 }
 
-function noviceTrial(durationMs: number, rng: Rng) {
+function noviceTrial(durationMs: number, rng: Rng, rounds: Map<string, number>) {
   const attention = rng.next();
   const pace = 0.75 + attention * 0.5;
   const travelFactor = 1 + attention * 0.175;
@@ -248,7 +259,7 @@ function noviceTrial(durationMs: number, rng: Rng) {
     recoverWhileStanding(approachMs);
     from = zone;
 
-    const { durationMs: battleMs, incomingDamage } = fight(character, monster, kitingRate);
+    const { durationMs: battleMs, incomingDamage } = fight(character, monster, kitingRate, rounds);
     if (health - incomingDamage < character.maxHealth * 0.25) {
       const used = useRedPotion(character);
       if (used !== character) {
@@ -344,8 +355,9 @@ export function simulateNoviceGrowth(
   }
 
   const rng = seededRng(seed);
+  const rounds = new Map<string, number>();
   const trials = Array.from({ length: runs }, () =>
-    noviceTrial(durationMs, seededRng(rng.next() * 2 ** 32)),
+    noviceTrial(durationMs, seededRng(rng.next() * 2 ** 32), rounds),
   );
   const job10 = distribution(trials.map((trial) => trial.job10));
   const { p10, p50, p90 } = job10;
