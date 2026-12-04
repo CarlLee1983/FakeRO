@@ -146,7 +146,7 @@ export const thornBee = {
   drops: beeDrops,
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
-  pursuit: { stopDistance: 64 },
+  pursuit: { stopDistance: 40 },
   attackPattern: {
     type: "dash",
     triggerRange: 72,
@@ -154,7 +154,7 @@ export const thornBee = {
     durationMs: 180,
     speed: 400,
     hitRadius: 28,
-    cooldownMs: 720,
+    trigger: { condition: { type: "chasing" }, chancePerThousand: 50, cooldownMs: 3000 },
     multiplier: 1,
   },
 } as const satisfies MonsterDefinition;

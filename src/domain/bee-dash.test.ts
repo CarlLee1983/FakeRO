@@ -16,7 +16,7 @@ test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短�
   }
 
   const position = { x: 1300, y: 400 };
-  const close = { x: 1340, y: 400 };
+  const close = { x: 1343, y: 400 };
   const sidestep = { x: 1368, y: 445 };
   const frame = (player: Point) => ({
     character,
@@ -24,7 +24,12 @@ test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短�
     intent: {},
   });
 
-  const warning = advanceHunt(initial, 0, { ...frame(close), intent: { basicAttack: true } }, rng);
+  const warning = advanceHunt(
+    initial,
+    100,
+    { ...frame(close), intent: { basicAttack: true } },
+    { next: () => 0.02 },
+  );
   const early = advanceHunt(warning.state, 599, frame(sidestep), rng);
   const waitingBee = early.state.monsters[bee.id];
   if (!waitingBee) {
@@ -61,13 +66,13 @@ test.each([
   };
   const warning = advanceHunt(
     initial,
-    0,
+    100,
     {
       ...encounter,
       positions: { ...encounter.positions, player: { x: 1343, y: 400 } },
       intent: { basicAttack: true },
     },
-    rng,
+    { next: () => 0.02 },
   );
   const dash = advanceHunt(warning.state, 600, encounter, rng);
   const beforeImpact = advanceHunt(dash.state, 179, encounter, rng);

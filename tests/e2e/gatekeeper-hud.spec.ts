@@ -14,7 +14,6 @@ import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import {
   lockGatekeeper,
-  seedTempleWandering,
   templeTouchControls,
   walkInsideTempleHall,
   walkTempleFrom,
@@ -22,11 +21,11 @@ import {
 
 const save = {
   schemaVersion: 3,
-  baseLevel: 5,
+  baseLevel: 25,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 10, agi: 1, vit: 14, int: 1, dex: 1, luk: 1 },
+  stats: { str: 26, agi: 12, vit: 14, int: 1, dex: 15, luk: 1 },
   money: 20,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -49,7 +48,7 @@ for (const { name, viewport, isMobile } of [
   { name: "手機橫向", viewport: { width: 844, height: 390 }, isMobile: true },
 ] as const) {
   test.describe(name, () => {
-    test.use({ viewport, isMobile, hasTouch: isMobile });
+    test.use({ viewport, isMobile, hasTouch: isMobile, locale: "zh-TW" });
 
     test("守門者條隨所在位置、血量和十分鐘補生進度更新", async ({ page, context }, testInfo) => {
       // 擊倒首領與確認倒數會推進多段遊戲時鐘。
@@ -58,8 +57,7 @@ for (const { name, viewport, isMobile } of [
       await page.addInitScript((character) => {
         localStorage.setItem("fakero:save", JSON.stringify(character));
       }, save);
-      if (!isMobile) await seedTempleWandering(page);
-      await page.goto("./?e2e");
+      await page.goto("./?e2e&seed=7");
       await page.clock.runFor(500);
       const departure = page.getByRole("button", { name: "出發前往沉沒神殿" });
       if (isMobile) await departure.tap();
@@ -86,7 +84,7 @@ for (const { name, viewport, isMobile } of [
         await walk({ x: 800, y: 340 });
       }
       expect(await barPixel()).toEqual(health);
-      await capture("01-beam");
+      await capture("01-full-health");
       // The live boss rises into the panel here. Read its full interior HP strip,
       // including the bottom row where the sprite can cover the fill.
       const fill = await page.screenshot({
@@ -117,20 +115,16 @@ for (const { name, viewport, isMobile } of [
         await lockGatekeeper(page);
       }
 
-      const spin = touch?.spin ?? (() => page.keyboard.press("F1"));
       const potion = touch?.potion ?? (() => page.keyboard.press("F2"));
       const attack = touch?.attack ?? ((ms: number) => page.clock.runFor(ms));
-      await attack(450);
-      await capture("03-sweep");
-      await spin();
-      await attack(100);
+      await attack(1200);
       expect(await barPixel(550)).toEqual(track);
+      await capture("03-injured");
 
       for (let dose = 0; dose < 4; dose += 1) {
         await attack(2100);
         if ((await barPixel(404))[0] !== health[0]) break;
         await potion();
-        await spin();
       }
 
       expect((await barPixel(404))[0], "守門者應已死亡").not.toBe(health[0]);

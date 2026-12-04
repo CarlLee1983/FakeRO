@@ -244,24 +244,34 @@ test("被打死的草鼠補生後回到被動怪", () => {
   expect(respawned.state.monsters[0]?.provoked).toBeUndefined();
 });
 
-test("刺蜂靠近角色時不出手，命中後才以短衝反擊", () => {
+test("刺蜂維持被動直到受傷，激怒時追擊才會使用短衝", () => {
   const bee = createHunt(character, meadow).monsters.find(({ kind }) => kind.id === thornBee.id);
   if (!bee) throw new Error("缺少刺蜂");
   const position = { x: 1300, y: 500 };
-  const player = { x: 1325, y: 500 };
+  const player = { x: 1345, y: 500 };
   const frame = frameOf(player, { [bee.id]: position });
   const nearby = runFor(createHunt(character, meadow), 10_000, 100, frame);
   expect(nearby.events).toEqual([]);
   expect(nearby.state.monsters[bee.id]?.dash).toBeUndefined();
 
-  const warning = advanceHunt(nearby.state, 0, { ...frame, intent: { basicAttack: true } }, noDrop);
+  const warning = advanceHunt(
+    nearby.state,
+    100,
+    { ...frame, intent: { basicAttack: true } },
+    { next: () => 0.02 },
+  );
   expect(warning.state.monsters[bee.id]?.dash).toMatchObject({
     phase: "windup",
     remainingMs: 600,
   });
   const dashing = advanceHunt(warning.state, 600, frame, noDrop);
   expect(dashing.state.monsters[bee.id]?.dash?.phase).toBe("dashing");
-  const strike = advanceHunt(dashing.state, 180, frame, noDrop);
+  const strike = advanceHunt(
+    dashing.state,
+    180,
+    frameOf(player, { [bee.id]: { x: 1372, y: 500 } }),
+    noDrop,
+  );
   expect(strike.events).toContainEqual({ type: "player-hurt", damage: 7 });
 });
 

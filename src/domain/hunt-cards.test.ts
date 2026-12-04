@@ -134,18 +134,24 @@ test("礦甲蟲命中 6 點近戰傷害時，穿戴甲蟲卡結算為 4 點", ()
   const charge = (character: ReturnType<typeof createCharacter>) => {
     const frame = {
       character,
-      positions: { player: { x: 800, y: 882 }, monsters: { 0: { x: 800, y: 850 } } },
+      positions: { player: { x: 800, y: 895 }, monsters: { 0: { x: 800, y: 850 } } },
       intent: {},
       chargeGeometry: {
         player: { from: { x: 800, y: 882 }, to: { x: 800, y: 882 }, halfWidth: 13, halfHeight: 13 },
         monsters: { 0: { halfWidth: 11, halfHeight: 9 } },
       },
     };
-    const windup = advanceHunt(
+    const provoked = advanceHunt(
       createHunt(character, abandonedMine),
       0,
       { ...frame, intent: { basicAttack: true } },
       rng,
+    );
+    const windup = advanceHunt(
+      provoked.state,
+      100,
+      { ...frame, positions: { ...frame.positions, player: { x: 800, y: 925 } } },
+      { next: () => 0.02 },
     );
     return advanceHunt(windup.state, 880, frame, rng);
   };
@@ -217,7 +223,12 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
     positions: { player: inside, monsters: { [bee.id]: bee.spawnPosition } },
     intent: {},
   };
-  const beeWindup = advanceHunt(bees, 0, { ...beeAttack, intent: { basicAttack: true } }, rng);
+  const beeWindup = advanceHunt(
+    bees,
+    100,
+    { ...beeAttack, intent: { basicAttack: true } },
+    { next: () => 0.02 },
+  );
   const beeDashes = advanceHunt(beeWindup.state, 600, beeAttack, rng);
   const contact = {
     ...beeAttack,

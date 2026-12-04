@@ -64,17 +64,14 @@ test("刺蜂的短衝越過上限會取消命中，回補生區前不重新追�
   const outside = { x: 869, y: 500 };
   const nearby = { x: 850, y: 500 };
   const hit = step(initial, bee.id, { x: 1300, y: 500 }, { x: 1260, y: 500 }, 0, true);
-  const dashed = step(hit.state, bee.id, inside, { x: 800, y: 500 }, 600);
-  const cooled = step(dashed.state, bee.id, inside, { x: 800, y: 500 }, 180);
-  const pursued = step(cooled.state, bee.id, inside, { x: 800, y: 500 }, 720);
-  const pursuingBee = pursued.state.monsters[bee.id];
+  const pursuingBee = hit.state.monsters[bee.id];
   if (!pursuingBee) throw new Error("缺少刺蜂");
   expect(monsterPursuit(pursuingBee, inside, { x: 800, y: 500 }, meadow)).toEqual({
     x: -160,
     y: 0,
   });
 
-  const winding = step(pursued.state, bee.id, inside, nearby);
+  const winding = step(hit.state, bee.id, inside, nearby, 100, false, { next: () => 0.02 });
   const dashing = step(winding.state, bee.id, inside, nearby, 600);
   expect(dashing.state.monsters[bee.id]?.dash?.phase).toBe("dashing");
 

@@ -20,6 +20,7 @@ import type { DropItem } from "./items";
 import type { Id, MonsterDefinition, Point } from "./meadow";
 import { advanceMonsterBasicAttacks } from "./monster-basic-attack";
 import { rollMonsterLoot } from "./monster-loot";
+import { advanceMonsterSkills, type MonsterSkill } from "./monster-skills";
 import { advancePotion } from "./potion";
 import type { Rng } from "./rng";
 import { advanceWander, canEngage, canWander, type Wander, wanderVelocity } from "./wander";
@@ -71,6 +72,8 @@ export interface HuntMonster {
   readonly returnTarget?: Point;
   readonly wander?: Wander;
   readonly basicCooldownMs?: number;
+  readonly skillReadyAt?: Readonly<Partial<Record<MonsterSkill, number>>>;
+  readonly hitByPlayerSkill?: true;
   readonly aimedAttack?: AimedAttack;
   readonly dash?: Dash;
 }
@@ -85,6 +88,7 @@ export interface HuntState {
   readonly potions: number;
   readonly potionIntervalRemainingMs: number;
   readonly lastMovement: Point;
+  readonly monsterSkillTimeMs: number;
   readonly basicCooldownMs: number;
   readonly spinCooldownMs: number;
   readonly energy: number;
@@ -188,6 +192,7 @@ export function createHunt(
     potionIntervalRemainingMs: 0,
     lastMovement: { x: 1, y: 0 },
     basicCooldownMs: 0,
+    monsterSkillTimeMs: 0,
     spinCooldownMs: 0,
     energy: reviveVitals?.sp ?? energyRules.maximum,
     monsters,
@@ -378,7 +383,8 @@ export function advanceHunt(
     lootRng,
     previous.sitting || sitting ? undefined : nextLockTarget,
   );
-  const monsterBasics = advanceMonsterBasicAttacks(attacks.state, dtMs, frame, rng);
+  const monsterSkills = advanceMonsterSkills(attacks.state, dtMs, frame.positions, rng);
+  const monsterBasics = advanceMonsterBasicAttacks(monsterSkills, dtMs, frame, rng);
   const dash = advanceDash(monsterBasics.state, dtMs, frame);
   const aimed = advanceAimedAttack(dash.state, dtMs, frame);
   const wandering = advanceWander(aimed.state, dtMs, frame, rng);
@@ -564,7 +570,14 @@ function advancePlayerAttacks(
       return monster.health > 0 &&
         position &&
         distanceSquared(position, positions.player) <= radius ** 2
-        ? hit(monster, position, damageFor(character.attack, multiplier, monster.kind.hardDef))
+        ? {
+            ...hit(
+              monster,
+              position,
+              damageFor(character.attack, multiplier, monster.kind.hardDef),
+            ),
+            hitByPlayerSkill: true as const,
+          }
         : monster;
     });
   }

@@ -28,7 +28,7 @@ export const mineBeetle = {
   },
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
-  pursuit: { stopDistance: 128 },
+  pursuit: { stopDistance: 40 },
   attackPattern: {
     type: "charge",
     triggerRange: 128,
@@ -36,7 +36,11 @@ export const mineBeetle = {
     durationMs: 400,
     speed: 400,
     maxDistance: 160,
-    cooldownMs: 1200,
+    trigger: {
+      condition: { type: "chasing", beyond: 64 },
+      chancePerThousand: 30,
+      cooldownMs: 5000,
+    },
     multiplier: 1,
   },
 } as const satisfies MonsterDefinition;

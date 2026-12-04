@@ -27,19 +27,30 @@ test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵�
     intent: {},
   };
   const initial = { ...createHunt(character, ground), health: 12 };
-  const provoked = advanceHunt(initial, 0, { ...frame, intent: { spinAttack: true } }, rng).state;
+  const charging = {
+    ...initial,
+    monsters: initial.monsters.map((monster) => {
+      if (monster.id > 1) return monster;
+      const x = monster.id === 0 ? 1 : -1;
+      return {
+        ...monster,
+        provoked: true,
+        dash: { phase: "dashing" as const, facing: { x, y: 0 }, remainingMs: 400 },
+      };
+    }),
+  };
   const withBatAt = (y: number): HuntFrame => ({
     ...frame,
     positions: { player, monsters: { ...frame.positions.monsters, 2: { x: 850, y } } },
   });
-  const warning = advanceHunt(provoked, 450, withBatAt(895), rng).state;
-  const charging = advanceHunt(warning, 350, withBatAt(895), rng).state;
   const terminal = advanceHunt(charging, 50, withBatAt(895), rng);
 
   expect(terminal.monsterMoves.get(0)).toEqual({ x: 804, y: 830 });
   expect(terminal.monsterMoves.get(1)).toEqual({ x: 874, y: 830 });
   expect(terminal.events).toEqual([{ type: "player-hurt", damage: 12 }, { type: "player-death" }]);
-  const released = terminal.state.monsters.filter(({ dash }) => dash?.phase === "cooldown");
+  const released = charging.monsters.filter(
+    ({ id, dash }) => dash && !terminal.state.monsters[id]?.dash,
+  );
   expect(released.map(({ id }) => id)).toEqual([0, 1]);
   expect(lethalAttackSource(released)?.id).toBe(1);
 });

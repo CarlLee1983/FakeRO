@@ -419,7 +419,7 @@ export class HuntScene extends Phaser.Scene {
           if (contacts) {
             actor.syncAnchor(body.body.center);
             actor.update(this.presentationTimeMs);
-            contacts.push(monster);
+            contacts.push(before);
           }
         }
       }
@@ -490,11 +490,7 @@ export class HuntScene extends Phaser.Scene {
             this.drawBeamWindup(origin, end, progress);
           }
         }
-        if (
-          (attackPattern.type === "dash" || attackPattern.type === "charge") &&
-          monster.dash &&
-          monster.dash.phase !== "cooldown"
-        ) {
+        if ((attackPattern.type === "dash" || attackPattern.type === "charge") && monster.dash) {
           const { speed, durationMs, windupMs } = attackPattern;
           const { phase, facing, remainingMs } = monster.dash;
           const fullDistance = (speed * durationMs) / 1000;

@@ -102,17 +102,17 @@ test("使用短衝的被動怪仍等到受擊後才開始前搖", () => {
     spawnZones: [{ ...meadow.spawnZones[0], kind: sweeper, count: 1 }],
   };
   const hunt = createHunt(character, ground);
-  const rng = { next: () => 0.5 };
+  const rng = { next: () => 0.02 };
   const frame = {
     character,
-    positions: { player: { x: 460, y: 230 }, monsters: { 0: { x: 430, y: 230 } } },
+    positions: { player: { x: 475, y: 230 }, monsters: { 0: { x: 430, y: 230 } } },
     intent: {},
   };
   let next = advanceHunt(hunt, 600, frame, rng);
   expect(next.events).toEqual([]);
   expect(next.state.monsters[0]?.dash).toBeUndefined();
 
-  next = advanceHunt(next.state, 0, { ...frame, intent: { basicAttack: true } }, rng);
+  next = advanceHunt(next.state, 100, { ...frame, intent: { basicAttack: true } }, rng);
   next = advanceHunt(next.state, 600, frame, rng);
   expect(next.events).toEqual([]);
   expect(next.state.monsters[0]?.dash?.phase).toBe("dashing");

@@ -46,19 +46,25 @@ test("出發預覽列出廢棄礦坑，從南側入口入場並配置四區礦�
   ).toHaveLength(8);
 });
 
-test("礦甲蟲只在激怒後追近，128 px 內鎖定方向，側移後仍朝原方向直衝", () => {
+test("礦甲蟲只在激怒後追近，距離在 64–128 px 時鎖定方向，側移後仍朝原方向直衝", () => {
   const character = createCharacter();
   const rng = { next: () => 0.5 };
   const hunt = createHunt(character, abandonedMine);
   const start = { x: 760, y: 830 };
   const face = { x: 801, y: 830 };
   const side = { x: 800, y: 888 };
-  function step(previous: HuntState, elapsed: number, player: Point, basicAttack = false) {
+  function step(
+    previous: HuntState,
+    elapsed: number,
+    player: Point,
+    basicAttack = false,
+    roll = rng,
+  ) {
     return advanceHunt(
       previous,
       elapsed,
       { character, positions: { player, monsters: { 0: start } }, intent: { basicAttack } },
-      rng,
+      roll,
     );
   }
   const quiet = step(hunt, 0, face);
@@ -70,7 +76,8 @@ test("礦甲蟲只在激怒後追近，128 px 內鎖定方向，側移後仍朝�
     monsterPursuit({ ...beetle, dash: undefined }, start, { x: 889, y: 830 }, abandonedMine),
   ).toEqual({ x: 80, y: 0 });
 
-  const windingUp = step(provoked.state, 799, side);
+  const cast = step(provoked.state, 100, { x: 830, y: 830 }, false, { next: () => 0.02 });
+  const windingUp = step(cast.state, 799, side);
   expect(windingUp.state.monsters[0]?.dash).toMatchObject({
     phase: "windup",
     facing: { x: 1, y: 0 },
@@ -91,9 +98,9 @@ function chargeFixture(obstacles: readonly Rectangle[] = abandonedMine.obstacles
     previous: HuntState,
     elapsed: number,
     positions: HuntPositions,
-    options: { intent?: HuntFrame["intent"]; playerStart?: Point } = {},
+    options: { intent?: HuntFrame["intent"]; playerStart?: Point; roll?: typeof rng } = {},
   ) {
-    const { intent = {}, playerStart = positions.player } = options;
+    const { intent = {}, playerStart = positions.player, roll = rng } = options;
     return advanceHunt(
       previous,
       elapsed,
@@ -106,14 +113,20 @@ function chargeFixture(obstacles: readonly Rectangle[] = abandonedMine.obstacles
           monsters: { 0: { halfWidth: 11, halfHeight: 9 } },
         },
       },
-      rng,
+      roll,
     );
   }
-  const provoked = step(
+  const struck = step(
     initial,
     0,
     { player: facingPlayer, monsters: { 0: start } },
     { intent: { basicAttack: true } },
+  );
+  const provoked = step(
+    struck.state,
+    100,
+    { player: { x: 830, y: 830 }, monsters: { 0: start } },
+    { roll: { next: () => 0.02 } },
   );
   const charging = step(provoked.state, 800, {
     player: facingPlayer,
@@ -144,9 +157,7 @@ test.each([
     } else {
       expect(lingering.events).toEqual([]);
     }
-    expect(lingering.state.monsters[0]?.dash).toEqual({ phase: "cooldown", remainingMs: 1 });
-    const ready = step(lingering.state, 1, { player, monsters: { 0: stop } });
-    expect(ready.state.monsters[0]?.dash?.phase).toBe("windup");
+    expect(lingering.state.monsters[0]?.dash).toBeUndefined();
   },
 );
 
@@ -160,7 +171,7 @@ test.each([920, 921])(
     const second = step(first.state, 900, { player, monsters: { 0: { x: 810, y: 830 } } });
     expect(second.monsterMoves.get(0)).toEqual({ x: 920, y: 830 });
     expect(second.state.health).toBe(contactX === 920 ? 38 : 50);
-    expect(second.state.monsters[0]?.dash?.phase).toBe("cooldown");
+    expect(second.state.monsters[0]?.dash).toBeUndefined();
   },
 );
 

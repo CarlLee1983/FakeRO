@@ -9,15 +9,15 @@ import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Leg, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
-import { seedTempleWandering, templeTouchControls } from "./temple-playthrough";
+import { templeTouchControls } from "./temple-playthrough";
 
 const save = {
   schemaVersion: 3,
-  baseLevel: 5,
+  baseLevel: 15,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 10, agi: 1, vit: 14, int: 1, dex: 1, luk: 1 },
+  stats: { str: 17, agi: 6, vit: 14, int: 1, dex: 10, luk: 1 },
   money: 0,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -164,7 +164,7 @@ async function observePoses(
     }
     if (windup && !states.has("windup")) {
       const pattern = kind.attackPattern.type;
-      expect(windup.kind).toBe(pattern);
+      expect([pattern, ...(kind === templeGatekeeper ? ["sweep"] : [])]).toContain(windup.kind);
       expect(monster.facing, "前搖朝向鎖定目標").toBe(facing(windup.facing));
       expect(animation).toEqual({ key: "attack", frame: 0 });
       states.add("windup");
@@ -238,11 +238,10 @@ for (const { viewport, mobile } of [
           });
         }
         await pauseHuntClock(page);
-        await seedTempleWandering(page);
         await page.addInitScript((character) => {
           window.localStorage.setItem("fakero:save", JSON.stringify(character));
         }, save);
-        await page.goto("./?e2e");
+        await page.goto("./?e2e&seed=7");
         await page.clock.runFor(500);
         const depart = page.getByRole("button", { name: `出發前往${ground.name}`, exact: true });
         if (mobile) await depart.tap();
@@ -315,8 +314,8 @@ for (const { viewport, mobile } of [
           if (controls) await controls.move(steer(player.world, hold, speed));
           else await clickWorldPoint(page, ground, player.world, hold);
           await tick(mobile ? 3200 : 1600);
-          const { intervalMs, windupMs } = templePriest.attackPattern;
-          const castWindowMs = intervalMs + windupMs + 1200;
+          const { trigger, windupMs } = templePriest.attackPattern;
+          const castWindowMs = trigger.cooldownMs + windupMs + 1200;
           for (let left = castWindowMs; left > 0 && !states.has("attack"); left -= 32) {
             await tick(32);
           }
@@ -327,7 +326,6 @@ for (const { viewport, mobile } of [
 
         let sidestepped = false;
         let locked = false;
-        let usedSpin = false;
         let clearedCorpse = false;
         for (let step = 0; step < 410 && !states.has("fallen"); step += 1) {
           const {
@@ -365,16 +363,6 @@ for (const { viewport, mobile } of [
                 y: player.world.y,
               });
             await tick(controls ? 32 : 360);
-          } else if (
-            kind === templeGatekeeper &&
-            states.has("attack") &&
-            !usedSpin &&
-            distance(player.world, monster.world) < 65
-          ) {
-            usedSpin = true;
-            if (controls) await controls.spin();
-            else await page.keyboard.press("F1");
-            await tick(32);
           } else if (!states.has("attack") && monster.injured) {
             // Give the enemy time to complete its first attack before finishing the kill.
             if (locked && !controls) {

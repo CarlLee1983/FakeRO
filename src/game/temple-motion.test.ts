@@ -10,7 +10,7 @@ test("守門者隔小柱察覺後，沿不撞柱的路徑追近並開始直射",
   const gatekeeper = state.monsters.find(({ kind }) => kind.id === templeGatekeeper.id);
   if (!gatekeeper) throw new Error("神殿缺少守門者");
   const { id } = gatekeeper;
-  const rng = { next: () => 0.5 };
+  const rng = { next: () => 0.02 };
   const player = { x: 570, y: 230 };
   const dt = 1000 / 60;
   const halfWidth = 11;
@@ -18,7 +18,7 @@ test("守門者隔小柱察覺後，沿不撞柱的路徑追近並開始直射",
   let center = { x: 770, y: 230 };
   let startedBeam = false;
 
-  for (let frame = 0; frame < 180; frame += 1) {
+  for (let frame = 0; frame < 300; frame += 1) {
     state = advanceHunt(
       state,
       dt,
@@ -27,8 +27,8 @@ test("守門者隔小柱察覺後，沿不撞柱的路徑追近並開始直射",
     ).state;
     const monster = state.monsters[id];
     if (!monster) throw new Error("戰況缺少守門者");
-    if (monster.aimedAttack?.phase === "windup") {
-      startedBeam = monster.aimedAttack.type === "beam";
+    if (monster.aimedAttack?.type === "beam") {
+      startedBeam = true;
       break;
     }
     const velocity = huntMonsterVelocity(

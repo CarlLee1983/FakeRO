@@ -6,8 +6,7 @@ export function lethalAttackSource(contacts: readonly HuntMonster[]): HuntMonste
   for (const contact of contacts) {
     // advanceHunt settles basic attacks, then dash/charge, then beam/sweep, in roster
     // order within each pass. After lethal damage no later attack can settle.
-    const pass =
-      contact.aimedAttack?.phase === "cooldown" ? 3 : contact.dash?.phase === "cooldown" ? 2 : 0;
+    const pass = contact.aimedAttack ? 3 : contact.dash ? 2 : 0;
     if (pass === 0 || pass < latestPass) continue;
     source = contact;
     latestPass = pass;

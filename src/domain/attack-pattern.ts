@@ -1,14 +1,29 @@
 import type { AttackType } from "./damage";
 
+type LowHealthCondition = { readonly type: "low-health"; readonly belowPercent: number };
+
+type SkillCondition =
+  | LowHealthCondition
+  | { readonly type: "chasing"; readonly beyond?: number }
+  | { readonly type: "attacking" | "idle" | "hit-by-skill" };
+
+export interface MonsterSkillTrigger {
+  readonly condition: SkillCondition;
+  readonly chancePerThousand: number;
+  readonly cooldownMs: number;
+  readonly lowHealthBonus?: LowHealthCondition & { readonly chancePerThousand: number };
+}
+
 export interface BeamRules {
   readonly type: "beam";
   readonly range: number;
   readonly width: number;
-  readonly intervalMs: number;
+  readonly trigger: MonsterSkillTrigger;
   readonly windupMs: number;
   readonly multiplier: number;
   readonly sweep?: {
     readonly range: number;
+    readonly trigger: MonsterSkillTrigger;
     readonly halfAngle: number;
     readonly multiplier: number;
   };
@@ -27,7 +42,7 @@ export type AttackPattern =
       readonly durationMs: number;
       readonly speed: number;
       readonly hitRadius: number;
-      readonly cooldownMs: number;
+      readonly trigger: MonsterSkillTrigger;
       readonly multiplier: number;
     }
   | {
@@ -37,7 +52,7 @@ export type AttackPattern =
       readonly durationMs: number;
       readonly speed: number;
       readonly maxDistance: number;
-      readonly cooldownMs: number;
+      readonly trigger: MonsterSkillTrigger;
       readonly multiplier: number;
     };
 
