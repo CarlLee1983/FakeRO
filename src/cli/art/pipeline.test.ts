@@ -267,13 +267,115 @@ test("rejects a floor variant whose edge would show a seam", async () => {
   expect(result.stderr).toContain("edge seam");
 });
 
+test("builds scenery overlays, border strips, decorations, and tall props", async () => {
+  await mkdir(join(assets, "terrain"));
+  await writeFile(
+    join(assets, "terrain/meadow.json"),
+    JSON.stringify({
+      tiles: ["meadow.png"],
+      props: {
+        stump: {
+          sheet: "stump.png",
+          footWidth: 24,
+          footHeight: 16,
+          width: 24,
+          height: 28,
+        },
+      },
+      decorations: {
+        clump: { sheet: "clump.png", width: 18, height: 14 },
+      },
+      groundOverlays: {
+        patch: { sheet: "patch.png", width: 40, height: 30 },
+      },
+      borderStrips: {
+        woods: { sheet: "woods.png", width: 48, height: 24 },
+      },
+    }),
+  );
+  await sharp({
+    create: { width: 64, height: 64, channels: 3, background: "#858f5c" },
+  })
+    .png()
+    .toFile(join(assets, "raw/meadow.png"));
+
+  const magenta = (width: number, height: number, draw: (x: number, y: number) => boolean) => {
+    const pixels = Buffer.alloc(width * height * 3);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        pixels.set(draw(x, y) ? [114, 128, 91] : [255, 0, 255], (y * width + x) * 3);
+      }
+    }
+    return sharp(pixels, { raw: { width, height, channels: 3 } })
+      .png()
+      .toBuffer();
+  };
+  await writeFile(
+    join(assets, "raw/stump.png"),
+    await magenta(16, 24, (x, y) => x > 3 && x < 12 && y > 6),
+  );
+  await writeFile(
+    join(assets, "raw/clump.png"),
+    await magenta(18, 14, (x, y) => x > 4 && x < 13 && y > 5 && y < 11),
+  );
+  await writeFile(
+    join(assets, "raw/patch.png"),
+    await magenta(40, 30, (x, y) => {
+      const dx = x - 20;
+      const dy = y - 15;
+      return dx * dx + dy * dy < 80 && y > 4 && y < 26;
+    }),
+  );
+  const woods = Buffer.alloc(48 * 24 * 3);
+  for (let y = 0; y < 24; y++) {
+    for (let x = 0; x < 48; x++) {
+      woods.set(y > 10 && x % 9 > 2 ? [114, 128, 91] : [91, 96, 71], (y * 48 + x) * 3);
+    }
+  }
+  await writeFile(
+    join(assets, "raw/woods.png"),
+    await sharp(woods, { raw: { width: 48, height: 24, channels: 3 } })
+      .png()
+      .toBuffer(),
+  );
+  await build();
+
+  expect(await sharp(join(assets, "terrain/meadow/prop-stump.png")).metadata()).toMatchObject({
+    width: 24,
+    height: 28,
+  });
+  expect(await sharp(join(assets, "terrain/meadow/decoration-clump.png")).metadata()).toMatchObject(
+    {
+      width: 18,
+      height: 14,
+    },
+  );
+  expect(await sharp(join(assets, "terrain/meadow/overlay-patch.png")).metadata()).toMatchObject({
+    width: 40,
+    height: 30,
+  });
+  expect(await sharp(join(assets, "terrain/meadow/border-woods.png")).metadata()).toMatchObject({
+    width: 48,
+    height: 24,
+  });
+  expect(run("check").status).toBe(0);
+});
+
 test("builds 32px floor variants and a separate prop at its requested dimensions", async () => {
   await mkdir(join(assets, "terrain"));
   await writeFile(
     join(assets, "terrain/meadow.json"),
     JSON.stringify({
       tiles: ["meadow.png"],
-      props: { column: { sheet: "column.png", width: 34, height: 46 } },
+      props: {
+        column: {
+          sheet: "column.png",
+          footWidth: 34,
+          footHeight: 46,
+          width: 34,
+          height: 46,
+        },
+      },
     }),
   );
   await sharp({

@@ -5,7 +5,7 @@ export const assetManifestMeta = "fakero-runtime-assets";
 export const assetTimeoutMs = 30_000;
 
 const assetKey = z.string().regex(/^[\w-]+$/);
-const terrainKey = z.string().regex(/^[\w-]+\/(?:tile|prop)-[\w-]+$/);
+const terrainKey = z.string().regex(/^[\w-]+\/(?:tile|prop|decoration|overlay|border)-[\w-]+$/);
 const actorKeys = new Set<string>([
   "hero",
   ...huntingGrounds.flatMap(({ spawnZones }) => spawnZones.map(({ kind }) => kind.id)),

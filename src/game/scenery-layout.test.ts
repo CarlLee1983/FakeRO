@@ -17,6 +17,33 @@ test("輸出的每個元素字面值相同（確保純函式）", () => {
   const fragments = buildScenery(meadow, meadowData);
   expect(fragments).toEqual([
     {
+      materialKey: "windmill-meadow/overlay-meadow-patch",
+      x: 120,
+      y: 520,
+      width: 80,
+      height: 56,
+      layer: "flat",
+      sortY: Number.NEGATIVE_INFINITY,
+    },
+    {
+      materialKey: "windmill-meadow/border-meadow-woods",
+      x: 0,
+      y: 0,
+      width: 320,
+      height: 96,
+      layer: "flat",
+      sortY: Number.NEGATIVE_INFINITY,
+    },
+    {
+      materialKey: "windmill-meadow/decoration-meadow-clump",
+      x: 280,
+      y: 570,
+      width: 28,
+      height: 22,
+      layer: "flat",
+      sortY: Number.NEGATIVE_INFINITY,
+    },
+    {
       materialKey: "windmill-meadow/prop-108x96",
       x: 1088,
       y: 280,
@@ -47,15 +74,20 @@ test("輸出的每個元素字面值相同（確保純函式）", () => {
 });
 
 test("障礙物片段的排序基準 y 等於碰撞矩形下緣", () => {
-  const fragments = buildScenery(meadow, meadowData);
+  const fragments = buildScenery(meadow, meadowData).filter((f) => f.layer === "upright");
   for (const fragment of fragments) {
     expect(fragment.sortY).toBe(fragment.y + fragment.height);
   }
 });
 
-test("無裝飾物時無平面片段", () => {
+test("風車草原含有四類佈景樣本的平面片段", () => {
   const fragments = buildScenery(meadow, meadowData);
-  expect(fragments.every((f) => f.layer === "upright")).toBe(true);
+  const flat = fragments.filter((f) => f.layer === "flat");
+  expect(flat.map((f) => f.materialKey)).toEqual([
+    "windmill-meadow/overlay-meadow-patch",
+    "windmill-meadow/border-meadow-woods",
+    "windmill-meadow/decoration-meadow-clump",
+  ]);
 });
 
 test("平面裝飾物排在最前且 sortY 為 -Infinity", () => {

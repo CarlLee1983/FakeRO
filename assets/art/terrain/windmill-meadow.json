@@ -3,17 +3,44 @@
   "props": {
     "448x280": {
       "sheet": "windmill-meadow-448x280.png",
+      "footWidth": 448,
+      "footHeight": 280,
       "width": 448,
       "height": 280
     },
     "112x88": {
       "sheet": "windmill-meadow-112x88.png",
+      "footWidth": 112,
+      "footHeight": 88,
       "width": 112,
       "height": 88
     },
     "108x96": {
       "sheet": "windmill-meadow-108x96.png",
+      "footWidth": 108,
+      "footHeight": 96,
       "width": 108,
+      "height": 120
+    }
+  },
+  "decorations": {
+    "meadow-clump": {
+      "sheet": "windmill-meadow-decoration-clump.png",
+      "width": 28,
+      "height": 22
+    }
+  },
+  "groundOverlays": {
+    "meadow-patch": {
+      "sheet": "windmill-meadow-overlay-patch.png",
+      "width": 80,
+      "height": 56
+    }
+  },
+  "borderStrips": {
+    "meadow-woods": {
+      "sheet": "windmill-meadow-border-north.png",
+      "width": 320,
       "height": 96
     }
   }
