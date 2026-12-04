@@ -247,8 +247,10 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
   await walk({ x: 800, y: 384 });
   await walk({ x: 760, y: 440 });
   await walk({ x: 650, y: 520 });
-  await walk({ x: 650, y: 720 });
-  await walk({ x: 650, y: 920 });
+  // Leave room under each destination for the fixed shortcut bar.
+  await walk({ x: 650, y: 670 });
+  await walk({ x: 650, y: 820 });
+  await walk({ x: 650, y: 970 });
   await walk({ x: 800, y: 1060 });
   await expect(home).toBeVisible();
 }
