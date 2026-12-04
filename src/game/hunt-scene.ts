@@ -117,9 +117,9 @@ export class HuntScene extends Phaser.Scene {
 
     this.playerActor = new HuntActor(this, "hero", this.player);
 
-    const character = this.session.getSnapshot().character;
+    const { character, reviveVitals } = this.session.getSnapshot();
     this.playerActor.setAppearances(huntAppearances(character, this.appearanceSwap));
-    this.hunt = createHunt(character, ground);
+    this.hunt = createHunt(character, ground, reviveVitals);
     const monsters = this.physics.add.group({ collideWorldBounds: true });
     this.monsterBodies.clear();
     for (const monster of this.hunt.monsters) {
@@ -422,7 +422,11 @@ export class HuntScene extends Phaser.Scene {
       this.hunt = null;
     }
     if (result.events.length > 0) {
-      this.session.dispatch({ type: "hunt-events", events: result.events });
+      this.session.dispatch({
+        type: "hunt-events",
+        events: result.events,
+        remainingSp: hunt.energy,
+      });
     }
   }
 

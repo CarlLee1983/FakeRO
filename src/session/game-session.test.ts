@@ -17,6 +17,8 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
   expect(observedMaps).toEqual([meadow.id, "town"]);
   expect(session.getSnapshot()).toEqual({
     map: "town",
+    downed: null,
+    reviveVitals: null,
     saveFailed: false,
     pickupNotices: [],
     unsavedPlay: false,

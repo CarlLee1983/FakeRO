@@ -49,7 +49,7 @@ export function createGame(
     const context = overlay.getContext("2d");
     if (!context) return;
 
-    // Returning to town shuts down HuntScene. Finish rendering the last hits here.
+    // The hunt stops when the hero falls. Finish rendering the last hits here.
     parent.append(overlay);
     const draw = (age: number) => {
       context.clearRect(0, 0, overlay.width, overlay.height);
@@ -101,12 +101,13 @@ export function createGame(
     game.scene.add(huntSceneKey, huntScene);
     let activeMap: SessionSnapshot["map"] | undefined;
     const syncScene = () => {
-      const { map } = session.getSnapshot();
-      if (activeMap === map) {
+      const { map, downed } = session.getSnapshot();
+      const nextMap = downed ? undefined : map;
+      if (activeMap === nextMap) {
         return;
       }
-      activeMap = map;
-      const ground = map === "town" ? undefined : findHuntGround(map);
+      activeMap = nextMap;
+      const ground = nextMap && nextMap !== "town" ? findHuntGround(nextMap) : undefined;
       if (ground) {
         clearDeathOverlay?.();
         game.scene.start(huntSceneKey, ground);

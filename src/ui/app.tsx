@@ -32,14 +32,23 @@ interface AppProps {
 }
 
 export function App({ session, touch, mountGame }: AppProps) {
-  const { map, character, saveFailed, loadProblem, unsavedPlay, pickupNotices } =
-    useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const {
+    map,
+    character,
+    downed,
+    reviveVitals,
+    saveFailed,
+    loadProblem,
+    unsavedPlay,
+    pickupNotices,
+  } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [atEntrance, setAtEntrance] = useState(false);
   const [assets, reportAssets] = useState<AssetLoadStatus>({ type: "loading" });
   const [displayedPickups, setDisplayedPickups] = useState<readonly DisplayedPickup[]>([]);
   const deliveredPickups = useRef(new WeakSet<PickupNotice>());
   const canvasHost = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
+  const deathMenu = useRef<HTMLDialogElement>(null);
   const [touchMode, setTouchMode] = useState(() => matchMedia(primaryTouch).matches);
   const [portrait, setPortrait] = useState(
     () => touchMode && matchMedia(portraitOrientation).matches,
@@ -119,7 +128,12 @@ export function App({ session, touch, mountGame }: AppProps) {
   }, [map]);
 
   useLayoutEffect(() => {
-    if (map === "town") {
+    const dialog = deathMenu.current;
+    if (downed && !portrait && dialog && !dialog.open) dialog.showModal();
+  }, [downed, portrait, assets.type]);
+
+  useLayoutEffect(() => {
+    if (map === "town" || downed) {
       deliveredPickups.current = new WeakSet();
       setDisplayedPickups([]);
       return;
@@ -141,7 +155,7 @@ export function App({ session, touch, mountGame }: AppProps) {
       ]);
     }
     session.acknowledgePickupNotices(pickupNotices);
-  }, [map, pickupNotices, session]);
+  }, [map, downed, pickupNotices, session]);
 
   const nextExpiry = displayedPickups[0]?.expiresAt;
   useEffect(() => {
@@ -210,6 +224,7 @@ export function App({ session, touch, mountGame }: AppProps) {
         ) : town ? (
           <Town
             details={town}
+            reviveVitals={reviveVitals}
             session={session}
             grounds={session.huntingGroundPreviews}
             onEquipmentChange={(equipmentId, action) => {
@@ -222,6 +237,31 @@ export function App({ session, touch, mountGame }: AppProps) {
             shop={<Shop details={town} session={session} saveWarning={saveWarning} />}
             depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />
+        ) : downed ? (
+          !portrait && (
+            <dialog
+              ref={deathMenu}
+              class="pause-menu death-menu"
+              data-touch-mode={touchMode ? "" : undefined}
+              aria-labelledby="death-title"
+              closedby="none"
+              onCancel={(event) => event.preventDefault()}
+            >
+              <h1 id="death-title">角色已倒下</h1>
+              {(downed.experienceLoss.base > 0 || downed.experienceLoss.job > 0) && (
+                <p>
+                  損失 Base {downed.experienceLoss.base}、Job {downed.experienceLoss.job} 經驗
+                </p>
+              )}
+              {saveWarning && <p role="alert">{saveWarning}</p>}
+              <button
+                type="button"
+                onClick={() => session.dispatch({ type: "return-to-save-point" })}
+              >
+                回到存點
+              </button>
+            </dialog>
+          )
         ) : (
           <>
             <div class="hunt-controls" data-touch-mode={touchMode ? "" : undefined}>
