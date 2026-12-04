@@ -6,21 +6,78 @@
       "footWidth": 96,
       "footHeight": 96,
       "width": 96,
-      "height": 96
+      "height": 176
     },
     "64x64": {
       "sheet": "sunken-temple-64x64.png",
       "footWidth": 64,
       "footHeight": 64,
       "width": 64,
-      "height": 64
+      "height": 76
     },
     "588x40": {
       "sheet": "sunken-temple-588x40.png",
       "footWidth": 588,
       "footHeight": 40,
       "width": 588,
-      "height": 40
+      "height": 87
+    }
+  },
+  "decorations": {
+    "fallen-pillar": {
+      "sheet": "sunken-temple-decoration-fallen-pillar.png",
+      "width": 170,
+      "height": 79
+    },
+    "fallen-shaft": {
+      "sheet": "sunken-temple-decoration-fallen-shaft.png",
+      "width": 136,
+      "height": 91
+    },
+    "waymark": {
+      "sheet": "sunken-temple-decoration-waymark.png",
+      "width": 37,
+      "height": 18
+    },
+    "stone-chips": {
+      "sheet": "sunken-temple-decoration-stone-chips.png",
+      "width": 24,
+      "height": 11
+    },
+    "reeds": {
+      "sheet": "sunken-temple-decoration-reeds.png",
+      "width": 21,
+      "height": 14
+    }
+  },
+  "groundOverlays": {
+    "floor": {
+      "sheet": "sunken-temple-overlay-floor.png",
+      "width": 1624,
+      "height": 1372,
+      "outline": false
+    }
+  },
+  "borderStrips": {
+    "north-pools": {
+      "sheet": "sunken-temple-border-north-pools.png",
+      "width": 1920,
+      "height": 160
+    },
+    "south-pools": {
+      "sheet": "sunken-temple-border-south-pools.png",
+      "width": 1920,
+      "height": 160
+    },
+    "west-pools": {
+      "sheet": "sunken-temple-border-west-pools.png",
+      "width": 160,
+      "height": 1200
+    },
+    "east-pools": {
+      "sheet": "sunken-temple-border-east-pools.png",
+      "width": 160,
+      "height": 1200
     }
   }
 }

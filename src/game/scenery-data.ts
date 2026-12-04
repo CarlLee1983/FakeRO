@@ -4,6 +4,7 @@ import { abandonedMine } from "../domain/mine";
 import { sunkenTemple } from "../domain/temple";
 import { mineScenery } from "./mine-scenery";
 import type { DecorationSpec, FlatScenerySpec, HuntSceneryData } from "./scenery-layout";
+import { templeScenery } from "./temple-scenery";
 
 function meadowPlacements(
   texture: string,
@@ -145,17 +146,6 @@ function flat(spec: FlatScenerySpec): DecorationSpec {
 function upright(spec: FlatScenerySpec): DecorationSpec {
   return { ...spec, layer: "upright" };
 }
-
-const templeScenery: HuntSceneryData = {
-  obstacleMaterials: {
-    "588x40": `${sunkenTemple.id}/prop-588x40`,
-    "96x96": `${sunkenTemple.id}/prop-96x96`,
-    "64x64": `${sunkenTemple.id}/prop-64x64`,
-  },
-  groundOverlays: [],
-  borderStrips: [],
-  decorations: [],
-};
 
 /** Scenery constants keyed by hunt-field ID.  Game layer only — not in domain (ADR 0005). */
 export const sceneryByField: Readonly<Partial<Record<HuntGround["id"], HuntSceneryData>>> = {
