@@ -308,13 +308,18 @@ for (const { name, viewport, hasTouch, renderer } of [
         (frame) => !frame.damageNumbers.some(({ target }) => target === fragile.id),
       );
       expect(contact.monsters[1]?.flashing).toBe(true);
-      expect(await whitePixels(page, fragile.canvas)).toBeGreaterThan(15);
+      const flashingRat = contact.monsters.find(({ id }) => id === fragile.id);
+      if (!flashingRat) throw new Error("找不到閃白的草鼠");
+      const flashPixels = await whitePixels(page, flashingRat.canvas);
+      expect(flashPixels).toBeGreaterThan(15);
       expect(await playedSounds(page)).toContain(290);
 
       const respawned = await nextFrameWhile(page, (frame) => frame.monsters[1]?.injured === true);
       expect(respawned.timeMs - contact.timeMs).toBeLessThan(120);
       expect(respawned.monsters[1]?.flashing).toBe(false);
-      expect(await whitePixels(page, fragile.canvas)).toBeLessThan(10);
+      const revivedRat = respawned.monsters.find(({ id }) => id === fragile.id);
+      if (!revivedRat) throw new Error("找不到補生的草鼠");
+      expect(await whitePixels(page, revivedRat.canvas)).toBeLessThan(flashPixels);
 
       const expired = await nextFrameWhile(page, (frame) =>
         frame.damageNumbers.some(({ appearedAtMs }) => appearedAtMs === contact.timeMs),

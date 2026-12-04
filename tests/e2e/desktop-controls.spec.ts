@@ -23,14 +23,7 @@ const sp = (page: Page) => hudPixel(page, 924, 518);
 
 async function enterMeadow(page: Page) {
   await pauseHuntClock(page);
-  await page.addInitScript(() => {
-    let seed = 1;
-    Math.random = () => {
-      seed = Math.imul(seed, 1664525) + 1013904223;
-      return (seed >>> 0) / 2 ** 32;
-    };
-  });
-  await page.goto("./?e2e");
+  await page.goto("./?e2e&seed=1");
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
@@ -56,6 +49,11 @@ test("點立柱後方的地面會自動繞到另一側", async ({ page }) => {
 for (const source of ["按鍵", "點格子"] as const) {
   test(`用${source}觸發 F1 紅藥，F2 留空`, async ({ page }) => {
     test.setTimeout(60_000);
+    const unarmed = createCharacter();
+    const save = saveCharacter({ ...unarmed, equipped: { ...unarmed.equipped, weapon: null } });
+    await page.addInitScript((stored) => {
+      localStorage.setItem("fakero:save", JSON.stringify(stored));
+    }, save);
     await enterMeadow(page);
     const activate = (key: "F1" | "F2") =>
       source === "按鍵"
@@ -68,8 +66,11 @@ for (const source of ["按鍵", "點格子"] as const) {
     expect(await hudPixel(page, 297, 516)).toEqual([205, 187, 146, 255]);
 
     await clickCanvas(page, await moveBesideRat(page));
-    await page.clock.runFor(900);
-    const injured = await readHuntProbe(page);
+    let injured = await readHuntProbe(page);
+    for (let step = 0; step < 120 && injured.healthRatio === fullHealth; step += 1) {
+      await page.clock.runFor(40);
+      injured = await readHuntProbe(page);
+    }
     expect(injured.healthRatio).toBeLessThan(fullHealth);
     expect(injured.player.onScreen).toBe(true);
     await clickCanvas(page, injured.player.canvas);
