@@ -26,25 +26,23 @@ function step(
 
 test("受傷草鼠超過自己的補生區中心 480 px 就停止攻擊，走回去後得再被打中才反擊", () => {
   const initial = createHunt(character, meadow);
-  const provoked = step(initial, 0, { x: 480, y: 250 }, { x: 515, y: 250 }, 0, true);
+  const provoked = step(initial, 0, { x: 480, y: 250 }, { x: 525, y: 250 }, 0, true);
   const atLimit = { x: 960, y: 250 };
   const playerAtLimit = { x: 995, y: 250 };
-  const warning = step(provoked.state, 0, atLimit, playerAtLimit);
-  expect(warning.state.monsters[0]?.melee?.phase).toBe("windup");
+  const struck = step(provoked.state, 0, atLimit, playerAtLimit);
+  expect(struck.events).toContainEqual({ type: "player-hurt", damage: 3 });
 
   const outside = { x: 961, y: 250 };
-  const abandoned = step(warning.state, 0, outside, playerAtLimit, 500);
+  const abandoned = step(struck.state, 0, outside, playerAtLimit, 500);
   const rat = abandoned.state.monsters[0];
   if (!rat) throw new Error("缺少草鼠");
   expect(abandoned.events).toEqual([]);
   expect(rat.health).toBe(8);
-  expect(rat.melee).toBeUndefined();
   expect(monsterPursuit(rat, outside, { x: 200, y: 600 }, meadow)).toEqual({ x: -128, y: 0 });
   expect(confineWanderingMonster(rat, outside, meadow)).toEqual(outside);
 
   const nearingHome = step(abandoned.state, 0, { x: 585, y: 250 }, { x: 610, y: 250 }, 500);
   expect(nearingHome.events).toEqual([]);
-  expect(nearingHome.state.monsters[0]?.melee).toBeUndefined();
 
   const home = { x: 580, y: 250 };
   const nearby = { x: 610, y: 250 };
@@ -52,11 +50,9 @@ test("受傷草鼠超過自己的補生區中心 480 px 就停止攻擊，走回
   expect(arrived.state.monsters[0]?.health).toBe(8);
   expect(step(arrived.state, 0, home, nearby, 500).events).toEqual([]);
 
-  const hit = step(arrived.state, 0, home, nearby, 550, true, { next: () => 0.25 });
+  const hit = step(arrived.state, 0, home, nearby, 1294, true, { next: () => 0.25 });
   expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 4 });
-  expect(step(hit.state, 0, home, nearby, 500).events).toEqual([
-    { type: "player-hurt", damage: 3 },
-  ]);
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 2 });
 });
 
 test("刺蜂的短衝越過上限會取消命中，回補生區前不重新追擊", () => {

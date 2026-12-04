@@ -89,13 +89,17 @@ test("坐下受傷會起身，致死時即使坐滿 3 秒也不回血", () => {
     positions: { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } },
   };
   const wounded = { ...createHunt(character, meadow), health: 5 };
-  const warned = step(wounded, 0, { ...encounter, intent: { basicAttack: true } }).state;
-  const seated = step(warned, 0, { ...encounter, intent: { toggleSitting: true } }).state;
+  const provoked = step(wounded, 0, {
+    ...encounter,
+    positions: { ...encounter.positions, player: { x: 525, y: 250 } },
+    intent: { basicAttack: true },
+  }).state;
+  const seated = step(provoked, 0, toggle).state;
   expect(seated.sitting).toBe(true);
 
   const hurt = step(seated, 500, encounter);
   expect(hurt.state).toMatchObject({ health: 2, sitting: false });
-  expect(hurt.events).toEqual([{ type: "player-hurt", damage: 3 }]);
+  expect(hurt.events).toContainEqual({ type: "player-hurt", damage: 3 });
 
   const fatal = step({ ...seated, health: 3 }, 3000, encounter);
   expect(fatal.state).toMatchObject({ health: 0, sitting: false });
@@ -127,10 +131,15 @@ test("同一幀喝紅藥補滿又受傷時，站立回復重新計時", () => {
     positions: { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } },
   };
   const wounded = step({ ...createHunt(character, meadow), health: 47 }, 5500).state;
-  const warned = step(wounded, 0, { ...encounter, intent: { basicAttack: true } }).state;
-  const result = step(warned, 500, { ...encounter, intent: { potion: true } });
+  const provoked = step(wounded, 0, {
+    ...encounter,
+    positions: { ...encounter.positions, player: { x: 525, y: 250 } },
+    intent: { basicAttack: true },
+  }).state;
+  const result = step(provoked, 500, { ...encounter, intent: { potion: true } });
 
-  expect(result.events).toEqual([{ type: "potion-used" }, { type: "player-hurt", damage: 3 }]);
+  expect(result.events[0]).toEqual({ type: "potion-used" });
+  expect(result.events).toContainEqual({ type: "player-hurt", damage: 3 });
   expect(result.state.health).toBe(47);
   const beforeTick = step(result.state, 5999);
   expect(beforeTick.state.health).toBe(47);

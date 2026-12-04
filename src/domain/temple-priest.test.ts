@@ -68,7 +68,7 @@ test("祭司鎖定直射方向，射線截斷在路徑中的第一根立柱", ()
   expect(fired.events).toEqual([
     { type: "beam-fired", origin: position, end: { x: 512, y: 560 }, width: 16 },
   ]);
-  expect(fired.state.health).toBe(state.health);
+  expect(fired.state.health).toBe(casting.state.health);
 });
 
 test("角色移到立柱後方，即使仍在未遮擋的直射邊緣也不受傷", () => {

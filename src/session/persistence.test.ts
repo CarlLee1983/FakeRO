@@ -320,11 +320,12 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   const ratPosition = { x: 1300, y: 475 };
 
   function advance(session: GameSession, state: HuntState, x: number, y: number, attack = false) {
+    const { character } = session.getSnapshot();
     const result = advanceHunt(
       state,
-      550,
+      1294,
       {
-        character: session.getSnapshot().character,
+        character,
         positions: { player: { x, y }, monsters: { 0: ratPosition, 8: beePosition } },
         intent: { basicAttack: attack },
       },
@@ -374,7 +375,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   );
   const unpicked = advanceHunt(
     firstHit,
-    550,
+    firstHit.basicCooldownMs,
     {
       character: session.getSnapshot().character,
       positions: { player: { x: 1260, y: 475 }, monsters: { 0: ratPosition } },

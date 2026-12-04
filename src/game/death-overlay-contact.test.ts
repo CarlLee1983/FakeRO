@@ -19,14 +19,14 @@ test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵�
   const beetleBody = { halfWidth: 11, halfHeight: 9 };
   const frame: HuntFrame = {
     character,
-    positions: { player, monsters: { 0: { x: 800, y: 830 }, 1: { x: 890, y: 830 } } },
+    positions: { player, monsters: { 0: { x: 800, y: 830 }, 1: { x: 891, y: 830 } } },
     chargeGeometry: {
       player: { from: player, to: player, halfWidth: 13, halfHeight: 13 },
       monsters: { 0: beetleBody, 1: beetleBody },
     },
     intent: {},
   };
-  const initial = { ...createHunt(character, ground), health: 10 };
+  const initial = { ...createHunt(character, ground), health: 12 };
   const provoked = {
     ...initial,
     monsters: initial.monsters.map((monster) =>
@@ -47,18 +47,14 @@ test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵�
     ...frame,
     positions: { player, monsters: { ...frame.positions.monsters, 2: { x: 850, y } } },
   });
-  const warning = advanceHunt(provoked, 450, withBatAt(865), rng).state;
-  const charging = advanceHunt(warning, 350, withBatAt(865), rng).state;
-  expect(charging.monsters[2]?.melee?.phase).toBe("windup");
-  const terminal = advanceHunt(charging, 50, withBatAt(875), rng);
+  const warning = advanceHunt(provoked, 450, withBatAt(895), rng).state;
+  const charging = advanceHunt(warning, 350, withBatAt(895), rng).state;
+  const terminal = advanceHunt(charging, 50, withBatAt(895), rng);
 
   expect(terminal.monsterMoves.get(0)).toEqual({ x: 804, y: 830 });
   expect(terminal.monsterMoves.get(1)).toEqual({ x: 874, y: 830 });
   expect(terminal.events).toEqual([{ type: "player-hurt", damage: 12 }, { type: "player-death" }]);
-  // The bat also finishes its missed bite in the melee pass, before either charge.
-  const released = terminal.state.monsters.filter(
-    ({ dash, melee }) => dash?.phase === "cooldown" || melee?.phase === "cooldown",
-  );
-  expect(released.map(({ id }) => id)).toEqual([0, 1, 2]);
+  const released = terminal.state.monsters.filter(({ dash }) => dash?.phase === "cooldown");
+  expect(released.map(({ id }) => id)).toEqual([0, 1]);
   expect(lethalAttackSource(released)?.id).toBe(1);
 });

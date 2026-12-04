@@ -61,7 +61,7 @@ test("坐下時點怪物會起身、改為追蹤怪物當前位置，進入 48px
   ).toBeUndefined();
 });
 
-test("鎖定後只向指定怪物出手，到達普攻距離才開始並依 550ms 冷卻續打", () => {
+test("鎖定後只向指定怪物出手，到達普攻距離才開始並依 1294ms 冷卻續打", () => {
   const initial = createHunt(character, meadow);
   const positions = {
     player: { x: 200, y: 600 },
@@ -78,7 +78,7 @@ test("鎖定後只向指定怪物出手，到達普攻距離才開始並依 550m
     { type: "hit", target: 0, damage: 8 },
   ]);
 
-  const beforeReady = step(first.state, {}, inRange, 549);
+  const beforeReady = step(first.state, {}, inRange, 1293);
   expect(beforeReady.events).toEqual([]);
   const next = step(beforeReady.state, {}, inRange, 1);
   expect(next.events).toContainEqual({ type: "hit", target: 0, damage: 8 });
@@ -87,7 +87,7 @@ test("鎖定後只向指定怪物出手，到達普攻距離才開始並依 550m
 test("鎖定中的怪物被打倒時解除鎖定，補生不會恢復舊鎖定", () => {
   const positions = { player: { x: 200, y: 600 }, monsters: { 0: { x: 248, y: 600 } } };
   const first = step(createHunt(character, meadow), { lockTarget: 0 }, positions);
-  const killed = step(first.state, {}, positions, 550);
+  const killed = step(first.state, {}, positions, 1294);
 
   expect(killed.events).toContainEqual(expect.objectContaining({ type: "kill", target: 0 }));
   expect(killed.state.lockTarget).toBeUndefined();
@@ -102,8 +102,8 @@ test("鎖定中的怪物被打倒時解除鎖定，補生不會恢復舊鎖定",
 test.each([{}, { moveTo: { x: 450, y: 400 } }])("角色死亡時清除狩獵移動與鎖定 %j", (intent) => {
   const positions = { player: { x: 368, y: 400 }, monsters: { 0: { x: 400, y: 400 } } };
   const wounded = { ...createHunt(character, meadow), health: 1 };
-  const warned = step(wounded, { lockTarget: 0 }, positions).state;
-  const fatal = step(warned, intent, positions, 500);
+  const provoked = step(wounded, { lockTarget: 0 }, { ...positions, player: { x: 355, y: 400 } });
+  const fatal = step(provoked.state, intent, positions);
 
   expect(fatal.events).toContainEqual({ type: "player-death" });
   expect(fatal.state.health).toBe(0);
@@ -115,10 +115,10 @@ test.each([{}, { moveTo: { x: 450, y: 400 } }])("角色死亡時清除狩獵移�
 test("點另一隻怪物會切換鎖定和下一次普攻對象", () => {
   const positions = {
     player: { x: 200, y: 600 },
-    monsters: { 0: { x: 240, y: 600 }, 1: { x: 248, y: 600 } },
+    monsters: { 0: { x: 242, y: 600 }, 1: { x: 248, y: 600 } },
   };
   const first = step(createHunt(character, meadow), { lockTarget: 0 }, positions);
-  const switched = step(first.state, { lockTarget: 1 }, positions, 550);
+  const switched = step(first.state, { lockTarget: 1 }, positions, 1294);
 
   expect(switched.state.lockTarget).toBe(1);
   expect(switched.events).toContainEqual({ type: "hit", target: 1, damage: 8 });
@@ -131,13 +131,13 @@ test.each([{}, { lockTarget: 1 }])("點地面會解除鎖定並立刻改走目�
     monsters: { 0: { x: 400, y: 400 }, 1: { x: 350, y: 400 } },
   };
   const warned = step(createHunt(character, meadow), { lockTarget: 0 }, near);
-  expect(warned.state.monsters[0]?.melee?.phase).toBe("windup");
+  expect(warned.events).toContainEqual({ type: "player-hurt", damage: 3 });
 
   const moveTo = { x: 310, y: 400 };
   const disengaged = step(warned.state, { ...intent, moveTo }, near);
   expect(disengaged.state.lockTarget).toBeUndefined();
   expect(playerDestination(disengaged.state, near)).toEqual({ x: 310, y: 400 });
-  expect(step(disengaged.state, {}, { ...near, player: { x: 352, y: 400 } }, 550).events).toEqual(
+  expect(step(disengaged.state, {}, { ...near, player: { x: 352, y: 400 } }, 1294).events).toEqual(
     [],
   );
 });
@@ -146,7 +146,7 @@ test("被激怒的怪物放棄追擊時，角色繼續鎖定並往牠返程的�
   const close = { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } };
   const locked = step(createHunt(character, meadow), { lockTarget: 0 }, close).state;
   const outsideLeash = { player: { x: 1020, y: 250 }, monsters: { 0: { x: 961, y: 250 } } };
-  const returning = step(locked, {}, outsideLeash, 550).state;
+  const returning = step(locked, {}, outsideLeash, 1294).state;
   expect(returning.monsters[0]?.returnTarget).toEqual({ x: 480, y: 250 });
   expect(returning.lockTarget).toBe(0);
   expect(
@@ -169,7 +169,7 @@ test("離開並回到獵場時，新戰況不沿用先前的鎖定或移動", ()
   const locked = step(createHunt(character, meadow), { lockTarget: 0 }, positions);
   expect(locked.state.lockTarget).toBe(0);
 
-  const reentered = step(createHunt(character, meadow), {}, positions, 550);
+  const reentered = step(createHunt(character, meadow), {}, positions, 1294);
   expect(reentered.state.lockTarget).toBeUndefined();
   expect(playerDestination(reentered.state, positions)).toBeUndefined();
   expect(reentered.events).toEqual([]);
@@ -178,14 +178,14 @@ test("離開並回到獵場時，新戰況不沿用先前的鎖定或移動", ()
 test("切換到觸控時清除舊鎖定，首下普攻命中最近的怪物", () => {
   const positions = {
     player: { x: 200, y: 600 },
-    monsters: { 0: { x: 300, y: 600 }, 1: { x: 225, y: 600 } },
+    monsters: { 0: { x: 300, y: 600 }, 1: { x: 242, y: 600 } },
   };
   const locked = step(createHunt(character, meadow), { lockTarget: 0 }, positions).state;
   const switched = step(locked, { cancelMouseCommand: true, basicAttack: true }, positions);
 
   expect(switched.state.lockTarget).toBeUndefined();
   expect(switched.events).toEqual([
-    { type: "swing", facing: { x: 25, y: 0 } },
+    { type: "swing", facing: { x: 42, y: 0 } },
     { type: "hit", target: 1, damage: 8 },
   ]);
   expect(playerDestination(step(switched.state).state, positions)).toBeUndefined();

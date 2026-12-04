@@ -172,12 +172,14 @@ async function observePoses(
     if (
       sample &&
       !windup &&
-      lastWindup &&
+      (lastWindup || kind === tideGuard) &&
       animation.key === "attack" &&
       animation.frame === 1 &&
       !states.has("attack")
     ) {
-      expect(monster.facing, "出手仍朝向前搖鎖定的方向").toBe(facing(lastWindup.facing));
+      if (lastWindup) {
+        expect(monster.facing, "出手仍朝向前搖鎖定的方向").toBe(facing(lastWindup.facing));
+      }
       if (samplePixels) await expectLiveMonster(page, monster);
       states.add("attack");
     }
@@ -350,7 +352,7 @@ for (const { viewport, mobile } of [
             await tick(32);
           } else if (
             !sidestepped &&
-            ((kind === tideGuard && monster.windup?.kind === "melee") ||
+            ((kind === tideGuard && monster.animation.key === "attack") ||
               (kind === mineBeetle && monster.windup?.kind === "charge"))
           ) {
             sidestepped = true;
@@ -395,7 +397,7 @@ for (const { viewport, mobile } of [
           "idle",
           "idle-pixels",
           "move",
-          "windup",
+          ...(kind === tideGuard ? [] : ["windup"]),
         ]);
       });
     }

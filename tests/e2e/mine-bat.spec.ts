@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { oldBlade, redPotion } from "../../src/domain/items";
-import type { Point } from "../../src/domain/meadow";
 import { abandonedMine, caveBat } from "../../src/domain/mine";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
@@ -25,11 +26,15 @@ const save = {
   },
 } satisfies CharacterSaveV3;
 
+let fixtureBundle: Buffer | undefined;
+
 for (const route of [
   { name: "左", direction: -1 },
   { name: "右", direction: 1 },
 ] as const) {
-  test(`由礦柱${route.name}側通道深入，舊刀三擊拾取皮甲，再走回城鎮`, async ({ page }) => {
+  test(`由礦柱${route.name}側通道深入，舊刀普攻擊倒穴蝠並拾取皮甲，再走回城鎮`, async ({
+    page,
+  }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1200, height: 800 });
     await pauseHuntClock(page);
@@ -37,12 +42,21 @@ for (const route of [
       if (!localStorage.getItem("fakero:save")) {
         localStorage.setItem("fakero:save", JSON.stringify(character));
       }
-      let seed = 1;
-      Math.random = () => {
-        seed = Math.imul(seed, 1664525) + 1013904223;
-        return ((seed >>> 0) / 2 ** 32) * 0.015;
-      };
     }, save);
+    fixtureBundle ??= execFileSync(
+      "bun",
+      [
+        "build",
+        fileURLToPath(new URL("./fixtures/mine-bat.ts", import.meta.url)),
+        "--target=browser",
+      ],
+      { maxBuffer: 8 * 1024 * 1024 },
+    );
+    await page.route(
+      "**/assets/index-*.js",
+      (route) => route.fulfill({ contentType: "text/javascript", body: fixtureBundle }),
+      { times: 1 },
+    );
     await page.goto("./?e2e");
     await page.clock.runFor(500);
 
@@ -55,16 +69,24 @@ for (const route of [
     await expect(returnButton).toBeVisible();
 
     const passageX = 800 + route.direction * 190;
-    let previous: Point = abandonedMine.arrival;
     for (const waypoint of [
+      { x: passageX, y: 860 },
       { x: passageX, y: 760 },
       { x: passageX, y: 560 },
       { x: passageX, y: 376 },
       { x: passageX + route.direction * 160, y: 376 },
     ]) {
-      await clickWorldPoint(page, abandonedMine, previous, waypoint);
-      await page.clock.runFor(previous === abandonedMine.arrival ? 1800 : 1050);
-      previous = waypoint;
+      const { player } = await readHuntProbe(page);
+      await clickWorldPoint(page, abandonedMine, player.world, waypoint);
+      const distance = Math.hypot(waypoint.x - player.world.x, waypoint.y - player.world.y);
+      await page.clock.runFor(
+        Math.ceil((1000 * distance) / abandonedMine.playerMovementSpeed) + 300,
+      );
+      const { player: arrived } = await readHuntProbe(page);
+      expect(
+        Math.hypot(waypoint.x - arrived.world.x, waypoint.y - arrived.world.y),
+        JSON.stringify({ waypoint, arrived: arrived.world }),
+      ).toBeLessThan(12);
     }
     await expect(returnButton).toBeHidden();
 
@@ -82,9 +104,12 @@ for (const route of [
     await clickCanvas(page, bat.canvas);
 
     const notice = page.getByRole("status");
-    await page.clock.runFor(1050);
+    await page.clock.runFor(600);
     await expect(notice).not.toHaveText("拾取稀有物品 皮甲");
-    await page.clock.runFor(850);
+    for (let strike = 0; strike < 8; strike += 1) {
+      await page.clock.runFor(500);
+      if ((await notice.allTextContents())[0] === "拾取稀有物品 皮甲") break;
+    }
     await expect(notice).toHaveText("拾取稀有物品 皮甲");
 
     for (let step = 0; step < 5 && !(await returnButton.isVisible()); step += 1) {
@@ -101,7 +126,7 @@ for (const route of [
     const armor = page.getByRole("region", { name: "+0 皮甲 #2" });
     const candidate = armor.getByRole("region", { name: "換穿後" });
     await expect(candidate.getByText("空洞")).toBeVisible();
-    await expect(candidate.getByText("+3", { exact: true })).toBeVisible();
-    await expect(armor.getByText("1 → 4")).toBeVisible();
+    await expect(candidate.getByText("+5", { exact: true })).toBeVisible();
+    await expect(armor.getByText("1 → 6")).toBeVisible();
   });
 }

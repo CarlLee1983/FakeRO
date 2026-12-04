@@ -48,7 +48,7 @@ test("沉沒神殿從南側入口入場，三群潮衛沿中央走道分布", ()
   ).toHaveLength(6);
 });
 
-test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並以前搖 600 ms 的近戰攻擊", () => {
+test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並立即近戰普攻", () => {
   const initial = createHunt(beginner, sunkenTemple);
   const guard = firstTideGuard(initial);
   const position = guard.spawnPosition;
@@ -66,7 +66,6 @@ test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並以前搖 600 ms �
   const pursuing = advanceHunt(initial, 0, reach, rng);
   const pursuingGuard = firstTideGuard(pursuing.state);
   expect(pursuing.events).toEqual([]);
-  expect(pursuingGuard.melee).toBeUndefined();
   expect(monsterPursuit(pursuingGuard, position, reach.positions.player, sunkenTemple)).toEqual({
     x: 100,
     y: 0,
@@ -77,23 +76,17 @@ test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並以前搖 600 ms �
     y: 0,
   });
 
-  const windup = advanceHunt(pursuing.state, 0, close, rng);
-  const stopped = firstTideGuard(windup.state);
-  expect(stopped.melee).toMatchObject({ phase: "windup", remainingMs: 600 });
-  expect(monsterPursuit(stopped, position, reach.positions.player, sunkenTemple)).toEqual({
-    x: 0,
+  const hit = advanceHunt(pursuing.state, 0, close, rng);
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 13 });
+  const guardAfterHit = firstTideGuard(hit.state);
+  expect(monsterPursuit(guardAfterHit, position, reach.positions.player, sunkenTemple)).toEqual({
+    x: 100,
     y: 0,
   });
-  const beforeHit = advanceHunt(windup.state, 599, close, rng);
-  expect(beforeHit.events).toEqual([]);
-  const hit = advanceHunt(beforeHit.state, 1, close, rng);
-  expect(hit.events).toEqual([{ type: "player-hurt", damage: 13 }]);
-
-  const beforeReady = advanceHunt(hit.state, 899, close, rng);
-  expect(firstTideGuard(beforeReady.state).melee?.phase).toBe("cooldown");
+  const beforeReady = advanceHunt(hit.state, 1499, close, rng);
+  expect(beforeReady.events).toEqual([]);
   const ready = advanceHunt(beforeReady.state, 1, close, rng);
-  expect(firstTideGuard(ready.state).melee).toMatchObject({ phase: "windup", remainingMs: 600 });
-  expect(ready.events).toEqual([]);
+  expect(ready.events).toContainEqual({ type: "player-hurt", damage: 13 });
 });
 
 test.each([
@@ -124,7 +117,7 @@ test.each([
     let result = advanceHunt(initial, 0, frame, rng, lootRng);
     for (let swing = 1; swing < 68; swing += 1) {
       expect(result.events).not.toContainEqual(expect.objectContaining({ type: "kill" }));
-      result = advanceHunt(result.state, 550, frame, rng, lootRng);
+      result = advanceHunt(result.state, 1294, frame, rng, lootRng);
     }
     expect(result.events).toContainEqual(
       expect.objectContaining({

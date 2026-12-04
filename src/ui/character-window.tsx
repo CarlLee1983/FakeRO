@@ -69,7 +69,14 @@ export function CharacterWindow({
       title="角色素質"
       label="角色"
       onClose={onClose}
-      headerActions={headerActions}
+      headerActions={
+        <>
+          <span>
+            HP 上限 <PreviewValue before={character.maxHealth} after={preview.maxHealth} />
+          </span>
+          {headerActions}
+        </>
+      }
     >
       <div class="character-window-columns">
         <div>
@@ -143,12 +150,7 @@ export function CharacterWindow({
       </div>
       <footer>
         <div aria-live="polite">
-          <p class="character-window-totals">
-            <strong>剩餘素質點 {remaining}</strong>
-            <span>
-              HP 上限 <PreviewValue before={character.maxHealth} after={preview.maxHealth} />
-            </span>
-          </p>
+          <strong>剩餘素質點 {remaining}</strong>
           {preview !== character && <span>預覽花費 {remaining - previewRemaining} 點</span>}
         </div>
         <button type="button" disabled={preview === character} onClick={() => setDraft(undefined)}>

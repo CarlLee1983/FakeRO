@@ -159,10 +159,10 @@ async function huntTempleWithTouch(page: Page, controls: TouchControls, info: Te
   await move({ x: 0, y: -1, ms: 360 });
 
   const blade = pickup("潮紋刀");
-  for (let round = 0; round < 6 && !(await blade.isVisible()); round += 1) {
+  for (let round = 0; round < 14 && !(await blade.isVisible()); round += 1) {
     await attack(1550);
     if (await blade.isVisible()) break;
-    await potion();
+    if ((await readHuntProbe(page)).healthRatio < 0.75) await potion();
     await attack(450);
   }
   await expect(blade).toBeVisible({ timeout: 1500 });
@@ -247,10 +247,10 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
   await lockGatekeeper(page);
 
   const blade = pickup("潮紋刀");
-  for (let round = 0; round < 6 && !(await blade.isVisible()); round += 1) {
+  for (let round = 0; round < 14 && !(await blade.isVisible()); round += 1) {
     await advance(1550);
     if (await blade.isVisible()) break;
-    await page.keyboard.press("F1");
+    if ((await readHuntProbe(page)).healthRatio < 0.75) await page.keyboard.press("F1");
     await advance(450);
   }
   await expect(blade).toBeVisible({ timeout: 1500 });

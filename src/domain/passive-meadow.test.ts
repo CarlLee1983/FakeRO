@@ -35,7 +35,7 @@ test("未被命中的草鼠，角色站在旁邊十秒也不出手、不追上�
 
   expect(result.events).toEqual([]);
   expect(result.state.health).toBe(50);
-  expect(result.state.monsters[0]?.melee).toBeUndefined();
+  expect(result.state.monsters[0]?.basicCooldownMs).toBeUndefined();
   expect(result.state.monsters[0]?.provoked).toBeUndefined();
   const speed = Math.hypot(
     monsterPursuit(result.state.monsters[0] ?? rat, position, frame.positions.player, meadow).x,
@@ -171,7 +171,7 @@ test("碰撞推擠後，停頓的草鼠仍留在補生區，激怒後則能跨�
   expect(confineWanderingMonster(provokedRat, displaced, meadow)).toEqual(displaced);
 });
 
-test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群其他草鼠不受影響", () => {
+test("普攻命中一隻草鼠後牠激怒追擊並立即反擊，同群其他草鼠不受影響", () => {
   const frame = frameOf(
     { x: 400, y: 400 },
     { 0: { x: 430, y: 400 }, 1: { x: 400, y: 430 } },
@@ -182,32 +182,13 @@ test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群�
   expect(hit.state.monsters[0]?.provoked).toBe(true);
   expect(hit.state.monsters[1]?.provoked).toBeUndefined();
 
-  const quiet = frameOf({ x: 400, y: 400 }, frame.positions.monsters);
-  expect(hit.state.monsters[0]?.melee).toEqual({
-    phase: "windup",
-    remainingMs: 500,
-    facing: { x: -30, y: 0 },
-  });
-  const windup = advanceHunt(hit.state, 100, quiet, noDrop);
-  expect(windup.state.monsters[0]?.melee).toEqual({
-    phase: "windup",
-    remainingMs: 400,
-    facing: { x: -30, y: 0 },
-  });
-  expect(windup.state.monsters[1]?.melee).toBeUndefined();
-
-  const strike = advanceHunt(windup.state, 400, quiet, noDrop);
-  expect(strike.events).toEqual([{ type: "player-hurt", damage: 3 }]);
-  expect(strike.state.monsters[1]?.melee).toBeUndefined();
-
-  const rat = strike.state.monsters[0];
+  expect(hit.events.filter(({ type }) => type === "monster-swing")).toEqual([
+    { type: "monster-swing", target: 0, facing: { x: -30, y: 0 } },
+  ]);
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 3 });
+  const rat = hit.state.monsters[0];
   if (!rat) throw new Error("缺少草鼠");
-  const farAway = monsterPursuit(
-    { ...rat, melee: undefined },
-    { x: 1000, y: 400 },
-    { x: 400, y: 400 },
-    meadow,
-  );
+  const farAway = monsterPursuit(rat, { x: 1000, y: 400 }, { x: 400, y: 400 }, meadow);
   expect(farAway).toEqual({ x: -128, y: 0 });
 });
 

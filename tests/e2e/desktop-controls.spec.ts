@@ -131,14 +131,24 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   expect(afterSpace.healthRatio).toBe(fullHealth);
   expect(await hudPixel(page, 26, 457)).toEqual([201, 180, 138, 255]);
 
-  await clickCanvas(page, rat);
-  await page.clock.runFor(35);
+  const target = await nearestMeadowRat(page);
+  await clickCanvas(page, target.rat);
   let counterattack = await readHuntProbe(page);
+  for (
+    let tick = 0;
+    tick < 90 &&
+    !counterattack.monsters.some(({ kind, injured }) => kind === grassRat.id && injured);
+    tick += 1
+  ) {
+    await page.clock.runFor(40);
+    counterattack = await readHuntProbe(page);
+  }
   expect(counterattack.monsters.some(({ kind, injured }) => kind === grassRat.id && injured)).toBe(
     true,
   );
-  // A provoked grass rat may have to walk into melee range before its windup.
-  for (let tick = 0; tick < 30 && counterattack.healthRatio === fullHealth; tick += 1) {
+  await clickCanvas(page, counterattack.player.canvas);
+  // Allow the provoked rat to reach melee range and retry if its first swing misses.
+  for (let tick = 0; tick < 90 && counterattack.healthRatio === fullHealth; tick += 1) {
     await page.clock.runFor(40);
     counterattack = await readHuntProbe(page);
   }

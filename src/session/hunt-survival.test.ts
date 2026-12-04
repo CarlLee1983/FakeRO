@@ -19,7 +19,7 @@ test("初心者倒下後必須按回到存點，復活保留狩獵進度與剩�
   };
   const first = advanceHunt({ ...hunt, health: 45 }, 0, frame, noDrop);
   expect(first.state.sp).toBe(character.maxSp);
-  const second = advanceHunt(first.state, 550, frame, noDrop);
+  const second = advanceHunt(first.state, 1294, frame, noDrop);
   session.dispatch({ type: "hunt-events", events: [...first.events, ...second.events] });
   expect(second.state.monsters[0]?.health).toBe(0);
 
@@ -29,13 +29,7 @@ test("初心者倒下後必須按回到存點，復活保留狩獵進度與剩�
     intent: {},
   };
   const provoke = { ...threatened, intent: { basicAttack: true } };
-  const warning = advanceHunt(
-    { ...second.state, health: 3, basicCooldownMs: 0 },
-    0,
-    provoke,
-    noDrop,
-  );
-  const fatal = advanceHunt(warning.state, 500, threatened, noDrop);
+  const fatal = advanceHunt({ ...second.state, health: 3, basicCooldownMs: 0 }, 0, provoke, noDrop);
   session.dispatch({ type: "hunt-events", events: fatal.events, remainingSp: 0 });
 
   session.dispatch({ type: "return-to-town" });

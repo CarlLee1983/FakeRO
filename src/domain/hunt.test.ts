@@ -57,19 +57,19 @@ test("普攻自動轉向最近的活怪", () => {
     0,
     {
       character,
-      positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 40, y: 0 }, 1: { x: 0, y: 20 } } },
+      positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 48, y: 0 }, 1: { x: 0, y: 42 } } },
       intent: { basicAttack: true, movement: { x: -1, y: 0 } },
     },
     regularRoll,
   );
 
   expect(result.events).toEqual([
-    { type: "swing", facing: { x: 0, y: 20 } },
+    { type: "swing", facing: { x: 0, y: 42 } },
     { type: "hit", target: 1, damage: 8 },
   ]);
 });
 
-test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
+test("按住普攻每隔 1294ms 命中，草鼠死亡只結算一次", () => {
   const character = createCharacter();
   const frame = {
     character,
@@ -79,7 +79,7 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
   // Each deterministic roll deals 8 damage, so the second hit kills the rat.
   const initial = createHunt(character, meadow);
   const first = advanceHunt(initial, 0, frame, regularRoll, noDrop);
-  const beforeReady = advanceHunt(first.state, 549, frame, regularRoll, noDrop);
+  const beforeReady = advanceHunt(first.state, 1293, frame, regularRoll, noDrop);
   expect(initial.monsters[0]?.health).toBe(16);
   expect(beforeReady.events).toEqual([]);
 
@@ -95,7 +95,7 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
     drops: [],
   });
 
-  expect(advanceHunt(second.state, 550, frame, regularRoll, noDrop).events).toEqual([
+  expect(advanceHunt(second.state, 1294, frame, regularRoll, noDrop).events).toEqual([
     { type: "swing", facing: { x: 1, y: 0 } },
   ]);
 });

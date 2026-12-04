@@ -1,7 +1,13 @@
 import { followsTargetAroundObstacles } from "./attack-pattern";
 import { monsterBasicDefender, playerBasicAttacker, rollBasicAttack } from "./basic-combat";
 import { type AimedAttack, advanceAimedAttack } from "./beam";
-import { type Character, canSit, gainLoot, useRedPotion } from "./character";
+import {
+  type Character,
+  canSit,
+  characterAttackIntervalMs,
+  gainLoot,
+  useRedPotion,
+} from "./character";
 import type { BodyExtents, BodyMotion } from "./charge-sweep";
 import { advanceDash, type Dash } from "./dash";
 import type { ReviveVitals } from "./death";
@@ -10,7 +16,7 @@ import { type HuntGround, isInside, isWithinPursuitBounds, movementSpeed } from 
 import { countPotion } from "./inventory";
 import type { DropItem } from "./items";
 import type { Id, MonsterDefinition, Point } from "./meadow";
-import { advanceMelee, type Melee } from "./melee";
+import { advanceMonsterBasicAttacks } from "./monster-basic-attack";
 import { rollMonsterLoot } from "./monster-loot";
 import { recoverVitals } from "./natural-recovery";
 import { advancePotion } from "./potion";
@@ -23,7 +29,6 @@ export type { Rng } from "./rng";
 export const basicAttack = {
   id: "basic-attack" as Id<"skill">,
   range: 48,
-  cooldownMs: 550,
 } as const;
 
 const noMovement: Point = { x: 0, y: 0 };
@@ -49,7 +54,7 @@ export interface HuntMonster {
   readonly tracking?: true;
   readonly returnTarget?: Point;
   readonly wander?: Wander;
-  readonly melee?: Melee;
+  readonly basicCooldownMs?: number;
   readonly aimedAttack?: AimedAttack;
   readonly dash?: Dash;
 }
@@ -118,6 +123,7 @@ export type HuntEvent =
   | { readonly type: "player-death" }
   | { readonly type: "potion-used" }
   | { readonly type: "swing"; readonly facing: Point }
+  | { readonly type: "monster-swing"; readonly target: number; readonly facing: Point }
   | {
       readonly type: "hit";
       readonly target: number;
@@ -198,7 +204,6 @@ export function monsterPursuit(
   }
   const distance = Math.hypot(player.x - from.x, player.y - from.y);
   if (
-    monster.melee?.phase === "windup" ||
     monster.dash?.phase === "windup" ||
     isInside(player, ground.entrance) ||
     !canEngage(monster, distance, ground, player) ||
@@ -354,14 +359,14 @@ export function advanceHunt(
     lootRng,
     previous.sitting || sitting ? undefined : nextLockTarget,
   );
-  const melee = advanceMelee(attacks.state, dtMs, frame, rng);
-  const dash = advanceDash(melee.state, dtMs, frame);
+  const monsterBasics = advanceMonsterBasicAttacks(attacks.state, dtMs, frame, rng);
+  const dash = advanceDash(monsterBasics.state, dtMs, frame);
   const aimed = advanceAimedAttack(dash.state, dtMs, frame);
   const wandering = advanceWander(aimed.state, dtMs, frame, rng);
   const events = [
     ...potion.events,
     ...attacks.events,
-    ...melee.events,
+    ...monsterBasics.events,
     ...dash.events,
     ...aimed.events,
   ];
@@ -486,7 +491,7 @@ function advancePlayerAttacks(
         ? { x: target.position.x - positions.player.x, y: target.position.y - positions.player.y }
         : lastMovement;
     events.push({ type: "swing", facing });
-    state = { ...state, basicCooldownMs: basicAttack.cooldownMs };
+    state = { ...state, basicCooldownMs: characterAttackIntervalMs(character) };
     if (target) {
       const outcome = rollBasicAttack(
         playerBasicAttacker(character),

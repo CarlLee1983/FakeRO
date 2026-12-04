@@ -101,6 +101,7 @@ for (const { name, viewport, hasTouch } of [
       page,
       context,
     }, info) => {
+      test.setTimeout(60_000);
       await pauseHuntClock(page);
       await page.addInitScript(() => {
         let seed = 1;
@@ -239,26 +240,29 @@ for (const { name, viewport, hasTouch } of [
         await clickCanvas(page, nearby.rat.canvas);
       }
       await page.clock.runFor(32);
-      const windup = await readHuntProbe(page);
-      expect(windup.player.animation).toEqual({ key: "attack", frame: 0 });
-      expect(ratIn(windup)?.windup?.kind).toBe("melee");
-      expect(ratIn(windup)?.animation).toEqual({ key: "attack", frame: 0 });
-      // Sample inside the contact cel, allowing one more fixed physics tick for touch input.
-      await page.clock.runFor(125);
-      expect((await readHuntProbe(page)).player.animation).toEqual({ key: "attack", frame: 1 });
-
-      await page.clock.runFor(380);
       const contact = await readHuntProbe(page);
-      expect(ratIn(contact)?.animation).toEqual({ key: "attack", frame: 1 });
+      expect(contact.player.animation).toEqual({ key: "attack", frame: 0 });
       expect(ratIn(contact)?.windup).toBeNull();
-      expect(contact.healthRatio).toBeLessThan(1);
-      if (hasTouch) {
-        await page.clock.runFor(45);
-        await blade.tap();
-      }
-      await page.clock.runFor(90);
 
-      const defeated = ratIn(await readHuntProbe(page));
+      let defeated = ratIn(contact);
+      if (defeated?.animation.key !== "death") {
+        // Sample inside the player's contact cel, then observe successive attacks.
+        await page.clock.runFor(125);
+        expect((await readHuntProbe(page)).player.animation).toEqual({ key: "attack", frame: 1 });
+        if (hasTouch) {
+          for (let strike = 0; strike < 6 && defeated?.animation.key !== "death"; strike += 1) {
+            await page.clock.runFor(1300);
+            await blade.tap();
+            await page.clock.runFor(32);
+            defeated = ratIn(await readHuntProbe(page));
+          }
+        } else {
+          for (let tick = 0; tick < 215 && defeated?.animation.key !== "death"; tick += 1) {
+            await page.clock.runFor(32);
+            defeated = ratIn(await readHuntProbe(page));
+          }
+        }
+      }
       if (!defeated) throw new Error("找不到倒地草鼠");
       expect(defeated.animation).toEqual({ key: "death", frame: 0 });
       const cels = [await actorPixels(page, defeated.canvas)];

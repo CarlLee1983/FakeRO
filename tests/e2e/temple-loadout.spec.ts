@@ -48,7 +48,7 @@ for (const { name, viewport, mobile } of [
       await page.goto("./?e2e");
       await page.clock.runFor(100);
       const town = page.getByRole("region", { name: "角色狀態" });
-      await expect(town.getByText("Base 等級 5")).toBeVisible();
+      await expect(town.getByText("Base 等級 26")).toBeVisible();
       await expect(town.getByText("Job 等級 4")).toBeVisible();
       await expect(town.getByRole("progressbar", { name: "Base 經驗" })).toHaveAttribute(
         "value",
@@ -68,7 +68,6 @@ for (const { name, viewport, mobile } of [
 
       async function checkRewards() {
         const money = Number(await value(town, "錢").textContent());
-        // The priest and boss pay 29. A tide guard pulled into the fight pays another 4.
         expect(money).toBe(20);
         await expect(value(town, "礦石")).toHaveText("3");
         await expect(value(town, "紅藥")).toHaveText(/^[0-4]$/);
@@ -95,8 +94,8 @@ for (const { name, viewport, mobile } of [
       const equipment = page.getByRole("region", { name: "裝備清單" });
       await activate(button("查來源 潮紋刀", equipment));
       const bladeEntry = codex.getByRole("region", { name: "潮紋刀", exact: true });
-      await expect(button("潮衛 + 沉沒神殿 + 5%", bladeEntry)).toBeVisible();
-      await expect(button("守門者 + 沉沒神殿 + 35%", bladeEntry)).toBeVisible();
+      await expect(button("潮衛 + 沉沒神殿 + 1%", bladeEntry)).toBeVisible();
+      await expect(button("守門者 + 沉沒神殿 + 25%", bladeEntry)).toBeVisible();
       await activate(button("關閉圖鑑", codex));
 
       await expect(button("+0 舊刀 #1", equipment)).toBeVisible();
@@ -153,8 +152,8 @@ for (const { name, viewport, mobile } of [
       });
       await activate(button("穿戴 +0 潮紋刀 #4"));
       const equip = page.getByRole("dialog", { name: "穿戴 +0 潮紋刀 #4" });
-      await expect(value(equip, "總攻擊")).toHaveText("52 → 66");
-      await expect(value(equip, "總防禦")).toHaveText("22 → 22");
+      await expect(value(equip, "總攻擊")).toHaveText("84 → 98");
+      await expect(value(equip, "總防禦")).toHaveText("21 → 21");
       await complete(equip, "已穿戴 +0 潮紋刀 #4");
       await expect(button("+0 潮紋刀 #4 穿戴中", equipment)).toBeVisible();
 

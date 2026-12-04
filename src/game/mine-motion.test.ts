@@ -61,7 +61,7 @@ test("礦甲蟲放棄追擊後繞過中央礦柱，回到南側補生區", () =>
   expect(center.y).toBeLessThanOrEqual(910);
 });
 
-test("穴蝠隔柱察覺，咬擊落空後繼續繞柱直到咬中", () => {
+test("穴蝠隔柱察覺，礦柱擋住普攻時繼續繞柱直到咬中", () => {
   const character = createCharacter();
   const rng = { next: () => 0.5 };
   let state = createHunt(character, abandonedMine);
@@ -96,7 +96,6 @@ test("穴蝠隔柱察覺，咬擊落空後繼續繞柱直到咬中", () => {
       rng,
     ).state;
   state = advance(0);
-  expect(state.monsters[bat.id]?.melee?.phase).toBe("windup");
   state = advance(400);
   expect(state.health).toBe(50);
   for (let frame = 0; frame < 120 && state.health === 50; frame += 1) {

@@ -18,6 +18,7 @@ import {
 import type { Id } from "./meadow";
 import {
   aspd,
+  attackIntervalMs,
   critRate,
   flee,
   hit,
@@ -159,6 +160,11 @@ export function equippedWeapon({ equipped, inventory }: Pick<Character, "equippe
   const item = inventory.equipment.find(({ id }) => id === equipped.weapon);
   const kind = equipmentCatalog.find(({ id }) => id === item?.kindId);
   return item && kind?.slot === "weapon" ? { item, kind } : undefined;
+}
+
+export function characterAttackIntervalMs(character: Character): number {
+  const { agi, dex } = character.stats;
+  return attackIntervalMs(novice, equippedWeapon(character)?.kind.weaponType ?? "none", agi, dex);
 }
 
 /** 角色視窗顯示的衍生值，把裝備加成和素質一併納入。 */
