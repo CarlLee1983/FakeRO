@@ -640,3 +640,58 @@ test("第一次升到 Job 10 的時間在後續擊殺與重開後保留", () => 
     800,
   );
 });
+
+test("Job 10 的角色存檔成功後，即使確認失敗且普通模式學了基本技能，重開仍保留首達", () => {
+  vi.useFakeTimers();
+  const original = memoryStorage({
+    "fakero:save": JSON.stringify(saveCharacter({ ...createCharacter(), jobLevel: 9 })),
+  });
+  let playtestWrites = 0;
+  const gameStorage = {
+    ...original,
+    setItem(key: string, value: string) {
+      if (key === "fakero:playtest" && ++playtestWrites === 3) {
+        throw new Error("QuotaExceededError");
+      }
+      original.setItem(key, value);
+    },
+  };
+  const saves = createCharacterSave(() => gameStorage);
+  const options = { now: Date.now, storage: createPlaytestStorage(() => gameStorage) };
+  const session = new GameSession(saves, undefined, options);
+  vi.advanceTimersByTime(2000);
+  expect(session.getSnapshot().saveFailed).toBe(false);
+  expect(session.getPlaytestExport()).toMatchObject({ jobLevel: 9, firsts: { firstJob10: null } });
+
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  vi.advanceTimersByTime(300);
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "kill",
+        target: 0,
+        kind: grassRat.id,
+        position: { x: 0, y: 0 },
+        reward: { baseExperience: 0, jobExperience: 4000 },
+        drops: [],
+      },
+    ],
+  });
+  session.dispatch({ type: "visibility-changed", hidden: true });
+  expect(session.getSnapshot().saveFailed).toBe(true);
+  expect(saves.load()).toMatchObject({ status: "loaded", character: { jobLevel: 10 } });
+  const pendingRecord = original.getItem("fakero:playtest");
+
+  const ordinary = new GameSession(saves);
+  ordinary.dispatch({ type: "learn-basic-skill", level: 1 });
+  expect(saves.load()).toMatchObject({
+    status: "loaded",
+    character: { jobLevel: 10, skills: { basic: 1 } },
+  });
+  expect(playtestWrites).toBe(3);
+  expect(original.getItem("fakero:playtest")).toBe(pendingRecord);
+
+  const reopened = new GameSession(saves, undefined, options);
+  expect(reopened.getPlaytestExport()?.firsts.firstJob10).toBe(2300);
+});

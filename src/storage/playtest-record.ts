@@ -73,6 +73,27 @@ export function getPlaytestCharacterKey(character: Character): string {
   );
 }
 
+const checkpointSkillsSchema = z.object({ skills: z.object({ basic: count }).optional() });
+
+function matchesPendingCharacter(character: Character, characterKey: string): boolean {
+  if (characterKey === getPlaytestCharacterKey(character)) return true;
+  if (character.skills.basic === 0) return false;
+
+  // Ordinary mode can learn Basic without promoting the pending playtest record.
+  // Every other saved field must still match to prove the character write succeeded.
+  try {
+    const parsed = checkpointSkillsSchema.safeParse(JSON.parse(characterKey));
+    if (!parsed.success) return false;
+    const basic = parsed.data.skills?.basic ?? 0;
+    return (
+      basic < character.skills.basic &&
+      characterKey === getPlaytestCharacterKey({ ...character, skills: { basic } })
+    );
+  } catch {
+    return false;
+  }
+}
+
 function encodeCheckpoint({ identity, record }: PlaytestCheckpoint) {
   return {
     generation: identity.generation,
@@ -114,7 +135,7 @@ export function createPlaytestStorage(
         const { confirmed, pending } = parsed.data;
         if (
           pending?.generation === identity.generation &&
-          pending.characterKey === getPlaytestCharacterKey(identity.character)
+          matchesPendingCharacter(identity.character, pending.characterKey)
         ) {
           return { status: "loaded", record: pending.record };
         }
