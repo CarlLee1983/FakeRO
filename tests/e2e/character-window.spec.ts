@@ -58,14 +58,17 @@ test("桌機預覽與取消加點，確認才扣點並留下首次加點紀錄",
 test("獵場可開關角色視窗，開著時草鼠仍移動和出手", async ({ page, isMobile }) => {
   test.skip(isMobile, "手機版面由另一張 ticket 驗收");
   await pauseHuntClock(page);
-  await page.addInitScript(() => {
-    let seed = 1;
-    Math.random = () => {
-      seed = Math.imul(seed, 1664525) + 1013904223;
-      return (seed >>> 0) / 2 ** 32;
-    };
-  });
-  await page.goto("./?e2e");
+  // Bare hands leave the rat alive long enough to retaliate.
+  const save = saveCharacter(createCharacter());
+  await page.addInitScript(
+    (stored) => {
+      if (!localStorage.getItem("fakero:save")) {
+        localStorage.setItem("fakero:save", JSON.stringify(stored));
+      }
+    },
+    { ...save, equipped: { ...save.equipped, weapon: null } },
+  );
+  await page.goto("./?e2e&seed=1");
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
   const rat = await moveBesideRat(page);
@@ -74,9 +77,17 @@ test("獵場可開關角色視窗，開著時草鼠仍移動和出手", async ({
   const panel = page.getByRole("dialog", { name: "角色素質" });
   await expect(panel).toBeVisible();
   await clickCanvas(page, rat);
-  await page.clock.runFor(900);
-  const after = await readHuntProbe(page);
-  expect(after.healthRatio).toBeLessThan(before.healthRatio);
+  // A hit, Miss, or Lucky on the player proves the monster completed an attack.
+  const ratAttacked = (frame: typeof before) =>
+    frame.damageNumbers.some(
+      ({ target, appearedAtMs }) => target === "player" && appearedAtMs > before.timeMs,
+    );
+  let after = before;
+  for (let step = 0; step < 40 && !ratAttacked(after); step += 1) {
+    await page.clock.runFor(100);
+    after = await readHuntProbe(page);
+  }
+  expect(ratAttacked(after)).toBe(true);
   expect(after.monsters.map(({ world }) => world)).not.toEqual(
     before.monsters.map(({ world }) => world),
   );
