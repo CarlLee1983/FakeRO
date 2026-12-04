@@ -6,7 +6,7 @@ import { hudRegion } from "./hud-sampler";
 
 let bundle: Buffer | undefined;
 
-export async function expectMonsterPoses(page: Page, kind: string, hasTouch: boolean) {
+async function openMonsterFixture(page: Page, kind: string, occlusion = false) {
   bundle ??= execFileSync(
     "bun",
     [
@@ -30,11 +30,17 @@ export async function expectMonsterPoses(page: Page, kind: string, hasTouch: boo
         <script type="module" src="./monster-poses.js"></script>`,
     }),
   );
-  await page.goto(`./monster-poses.html?kind=${encodeURIComponent(kind)}`);
+  await page.goto(
+    `./monster-poses.html?kind=${encodeURIComponent(kind)}${occlusion ? "&occlusion" : ""}`,
+  );
 
   const host = page.locator("#game");
   await expect(host).toHaveAttribute("data-ready", "true");
-  const control = page.getByRole("button", { name: "切換姿勢" });
+  return { host, control: page.getByRole("button", { name: "切換姿勢" }) };
+}
+
+export async function expectMonsterPoses(page: Page, kind: string, hasTouch: boolean) {
+  const { host, control } = await openMonsterFixture(page, kind);
   const clip = await hudRegion(page, 360, 188, 240, 142);
   const poses = new Map<string, Buffer>();
   async function check(action: string, facing: string, key: string, frame: number) {
@@ -80,4 +86,32 @@ export async function expectMonsterPoses(page: Page, kind: string, hasTouch: boo
     await check("collapse", facing, "death", 1);
     await check("collapse", facing, "death", 2);
   }
+}
+
+export async function expectMonsterOcclusion(page: Page, kind: string) {
+  const { control } = await openMonsterFixture(page, kind, true);
+  const clip = await hudRegion(page, 460, 250, 40, 40);
+  const visibleMonsterPixels = async () => {
+    const screenshot = await page.screenshot({ clip, scale: "css" });
+    const pixels = await sharp(screenshot).removeAlpha().raw().toBuffer();
+    let visible = 0;
+    for (let offset = 0; offset < pixels.length; offset += 3) {
+      if (pixels[offset] !== 0 || pixels[offset + 1] !== 255 || pixels[offset + 2] !== 128) {
+        visible++;
+      }
+    }
+    return visible;
+  };
+  const move = async (side: "north" | "south") => {
+    await control.evaluate((button: HTMLButtonElement, value) => {
+      button.value = value;
+    }, side);
+    await control.click();
+  };
+
+  expect.soft(await visibleMonsterPixels(), "草鼠起初在障礙物北側").toBe(0);
+  await move("south");
+  expect(await visibleMonsterPixels(), "草鼠移到障礙物南側").toBeGreaterThan(60);
+  await move("north");
+  expect(await visibleMonsterPixels(), "草鼠移回障礙物北側").toBe(0);
 }

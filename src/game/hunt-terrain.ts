@@ -33,6 +33,10 @@ function colorTexture(textures: Phaser.Textures.TextureManager, key: string, col
 
 type TerrainScene = Pick<Phaser.Scene, "add" | "renderer" | "textures">;
 
+// Keep flat terrain below any upright scenery, even in the camera border.
+const floorDepth = -huntCameraBorderPx - 2;
+const flatSceneryDepth = floorDepth + 1;
+
 const borderPlaceholderByField: Readonly<Record<string, number>> = {
   [meadow.id]: 0x5a7348,
   [abandonedMine.id]: 0x6b5544,
@@ -45,7 +49,7 @@ function drawBorderStrip(
   color: number,
 ) {
   const pad = huntCameraBorderPx;
-  const band = add.graphics().setDepth(-2);
+  const band = add.graphics().setDepth(floorDepth);
   band.fillStyle(color, 1);
   band.fillRect(-pad, -pad, width + 2 * pad, pad);
   band.fillRect(-pad, height, width + 2 * pad, pad);
@@ -59,7 +63,7 @@ function addFloor(
   key: string,
 ) {
   const before = renderer.type === Phaser.CANVAS ? new Set(textures.getTextureKeys()) : undefined;
-  const floor = add.tileSprite(0, 0, width, height, key).setOrigin(0).setDepth(-2);
+  const floor = add.tileSprite(0, 0, width, height, key).setOrigin(0).setDepth(floorDepth);
   if (!before) return;
 
   // Canvas TileSprite registers its display canvas under a new key. Its own
@@ -104,7 +108,7 @@ export function drawHuntTerrain(scene: TerrainScene, ground: HuntGround) {
           : (texture as HTMLCanvasElement).height;
       const y =
         fragment.layer === "upright" ? fragment.y + fragment.height - artHeight : fragment.y;
-      const depth = fragment.layer === "flat" ? -1 : fragment.sortY;
+      const depth = fragment.layer === "flat" ? flatSceneryDepth : fragment.sortY;
       add.image(fragment.x, y, prop).setOrigin(0).setDepth(depth);
     }
   }

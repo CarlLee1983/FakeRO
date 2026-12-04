@@ -1,4 +1,4 @@
-import type { HuntGround } from "../domain/hunting-ground";
+import type { HuntGround, Rectangle } from "../domain/hunting-ground";
 
 export type SceneryLayer = "flat" | "upright";
 
@@ -22,13 +22,18 @@ export interface DecorationSpec {
   readonly layer: SceneryLayer;
 }
 
-export interface FlatScenerySpec {
+export interface FlatScenerySpec extends Rectangle {
   readonly materialKey: string;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
 }
+
+interface SceneryScatter {
+  readonly seed: number;
+  readonly spacing: number;
+  readonly materials: readonly Omit<FlatScenerySpec, "x" | "y">[];
+  readonly exclude: readonly Rectangle[];
+}
+
+type SceneryGround = Pick<HuntGround, "world" | "entrance" | "obstacles">;
 
 export interface HuntSceneryData {
   /** Maps "WxH" footprint string to texture key for each obstacle size in this field. */
@@ -36,6 +41,43 @@ export interface HuntSceneryData {
   readonly groundOverlays: readonly FlatScenerySpec[];
   readonly borderStrips: readonly FlatScenerySpec[];
   readonly decorations: readonly DecorationSpec[];
+  readonly scatter?: SceneryScatter;
+}
+
+function scatterDecorations(
+  { world, entrance, obstacles }: SceneryGround,
+  { seed, spacing, materials, exclude }: SceneryScatter,
+): FlatScenerySpec[] {
+  const blocked = [entrance, ...obstacles, ...exclude];
+  const next = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const decorations: FlatScenerySpec[] = [];
+  const margin = Math.floor(spacing / 4);
+  for (let row = margin; row < world.height - margin; row += spacing) {
+    for (let column = margin; column < world.width - margin; column += spacing) {
+      const material = materials[Math.floor(next() * materials.length)];
+      if (!material) continue;
+      const { width, height } = material;
+      // Vary positions across each cell without overlapping neighboring cells.
+      const x = column + Math.floor(next() * (spacing - width));
+      const y = row + Math.floor(next() * (spacing - height));
+      if (x + width > world.width - margin || y + height > world.height - margin) continue;
+      if (
+        blocked.some(
+          (area) =>
+            x < area.x + area.width &&
+            area.x < x + width &&
+            y < area.y + area.height &&
+            area.y < y + height,
+        )
+      )
+        continue;
+      decorations.push({ ...material, x, y });
+    }
+  }
+  return decorations;
 }
 
 /**
@@ -47,7 +89,7 @@ export interface HuntSceneryData {
  * rect for obstacles, bottom edge of visual for decorations).
  */
 export function buildScenery(
-  ground: Pick<HuntGround, "obstacles">,
+  ground: SceneryGround,
   data: HuntSceneryData,
 ): readonly SceneryFragment[] {
   const toFlat = (spec: FlatScenerySpec): SceneryFragment => ({
@@ -59,6 +101,7 @@ export function buildScenery(
     ...data.groundOverlays.map(toFlat),
     ...data.borderStrips.map(toFlat),
     ...data.decorations.filter((d) => d.layer === "flat").map(toFlat),
+    ...(data.scatter ? scatterDecorations(ground, data.scatter).map(toFlat) : []),
   ];
 
   const upright: SceneryFragment[] = [

@@ -1,11 +1,11 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import sharp from "sharp";
 import { huntingGrounds } from "../../src/domain/hunting-grounds";
-import { meadow } from "../../src/domain/meadow";
+import { meadow, type Point } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
 import { sunkenTemple } from "../../src/domain/temple";
 import { huntCameraScroll } from "../../src/game/hunt-camera";
-import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint, worldToLogicalCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
@@ -88,12 +88,14 @@ for (const ground of huntingGrounds) {
       return data.subarray(start, start + info.channels).toString("hex");
     };
 
-    // Sample below the meadow entrance to clear the grass clump at (280, 570).
-    const floorOffsetY = ground.id === meadow.id ? 32 : -32;
-    const sampleWorld = {
-      x: Math.min(ground.world.width - 64, Math.max(64, player.world.x + 32)),
-      y: Math.min(ground.world.height - 64, Math.max(64, player.world.y + floorOffsetY)),
-    };
+    // In the meadow, use the exposed grass southwest of the fork.
+    const sampleWorld =
+      ground.id === meadow.id
+        ? { x: 368, y: 744 }
+        : {
+            x: Math.min(ground.world.width - 64, Math.max(64, player.world.x + 32)),
+            y: Math.min(ground.world.height - 64, Math.max(64, player.world.y - 32)),
+          };
     const { scrollX, scrollY } = huntCameraScroll(ground.world, player.world);
     const sampleX = Math.round(sampleWorld.x - scrollX);
     const sampleY = Math.round(sampleWorld.y - scrollY);
@@ -124,8 +126,89 @@ for (const ground of huntingGrounds) {
   });
 }
 
+test("角色走到草原北側時能看見密林前的風車", async ({ page, hasTouch }) => {
+  test.setTimeout(60_000);
+  await openTown(page, "./?e2e", hasTouch);
+  await activate(page.getByRole("button", { name: "出發前往風車草原" }), hasTouch);
+  await page.clock.runFor(150);
+
+  const north = { x: 780, y: 142 };
+  for (const to of [{ x: 468, y: 610 }, { x: 457, y: 410 }, { x: 440, y: 155 }, north]) {
+    const { player } = await readHuntProbe(page);
+    await clickWorldPoint(page, meadow, player.world, to);
+    await page.clock.runFor(2500);
+  }
+  const { player } = await readHuntProbe(page);
+  expect(Math.hypot(player.world.x - north.x, player.world.y - north.y)).toBeLessThan(2);
+
+  // The wooden wall at the center of the mill has a light tan patch.
+  const { x, y } = worldToLogicalCanvas(meadow.world, player.world, { x: 909, y: -43 });
+  const frame = await readCanvasFrame(page);
+  await test.info().attach("meadow-windmill", { body: frame, contentType: "image/png" });
+  const pixels = await sharp(frame)
+    .extract({ left: Math.round(x), top: Math.round(y), width: 3, height: 3 })
+    .removeAlpha()
+    .raw()
+    .toBuffer();
+  expect(pixels.includes(Buffer.from("cdac8c", "hex"))).toBe(true);
+});
+
+test("角色走到岩丘北側時部分被遮住，走到南側時在岩丘前方", async ({ page, hasTouch }) => {
+  await openTown(page, "./?e2e", hasTouch);
+  await activate(page.getByRole("button", { name: "出發前往風車草原" }), hasTouch);
+  await page.clock.runFor(100);
+
+  const move = async (to: Point) => {
+    const { player } = await readHuntProbe(page);
+    const distance = Math.hypot(to.x - player.world.x, to.y - player.world.y);
+    const travelMs = Math.ceil((distance * 1000) / meadow.playerMovementSpeed);
+    await clickWorldPoint(page, meadow, player.world, to);
+    await page.clock.runFor(travelMs + 50);
+    const { player: arrived } = await readHuntProbe(page);
+    expect(Math.hypot(arrived.world.x - to.x, arrived.world.y - to.y)).toBeLessThan(2);
+  };
+  const sample = async (at: Point) => {
+    const { player } = await readHuntProbe(page);
+    const { x, y } = worldToLogicalCanvas(meadow.world, player.world, at);
+    const frame = await readCanvasFrame(page);
+    const row = (offset: number) =>
+      sharp(frame)
+        .extract({ left: Math.round(x) - 12, top: Math.round(y) + offset, width: 24, height: 16 })
+        .removeAlpha()
+        .raw()
+        .toBuffer();
+    return { head: await row(-48), body: await row(-21) };
+  };
+  const north = { x: 700, y: 443 };
+  await move({ x: 440, y: north.y });
+  const northBefore = await sample(north);
+  await move(north);
+  const northAfter = await sample(north);
+  await test.info().attach("meadow-mound-north", {
+    body: await readCanvasFrame(page),
+    contentType: "image/png",
+  });
+  expect(northAfter.head.equals(northBefore.head)).toBe(false);
+  expect(northAfter.body.equals(northBefore.body)).toBe(true);
+
+  const south = { x: 700, y: 754 };
+  await move({ x: 500, y: north.y });
+  await move({ x: 500, y: 595 });
+  await move({ x: 500, y: south.y });
+  const southBefore = await sample(south);
+  await move(south);
+  const southAfter = await sample(south);
+  await test.info().attach("meadow-mound-south", {
+    body: await readCanvasFrame(page),
+    contentType: "image/png",
+  });
+  expect(southAfter.head.equals(southBefore.head)).toBe(false);
+  expect(southAfter.body.equals(southBefore.body)).toBe(false);
+});
+
 for (const { ground, at, color, edge } of [
-  { ground: meadow, at: { x: 64, y: 270 }, color: "5a7348", edge: { x: 13, y: 600 } },
+  // The lane continues through the western forest gap into the camera border.
+  { ground: meadow, at: { x: 64, y: 270 }, color: "cdac8c", edge: { x: 13, y: 600 } },
   { ground: abandonedMine, at: { x: 580, y: 460 }, color: "6b5544", edge: { x: 900, y: 1187 } },
   { ground: sunkenTemple, at: { x: 580, y: 460 }, color: "3d5c56", edge: { x: 900, y: 1187 } },
 ]) {

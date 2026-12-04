@@ -16,6 +16,6 @@
 
 ## 地磚與障礙物
 
-地磚原圖為一張正方形 PNG，其他素材各用一張洋紅底 PNG 放入 `raw/`。在 `terrain/<map>.json` 的 `tiles` 依序寫入地磚檔名；`props` 以腳底尺寸 ID（例如 `448x280`）指定 `sheet`、`footWidth`、`footHeight`，以及成品圖高 `width`（等於腳底寬）與 `height`（可高於腳底）；`decorations`、`groundOverlays`、`borderStrips` 各以 ID 指定 `sheet`、`width`、`height`。成品分別為 `terrain/<map>/tile-<index>.png`、`prop-<id>.png`、`decoration-<id>.png`、`overlay-<id>.png`、`border-<id>.png`。
+原圖各用一張 PNG 放入 `raw/`。地磚使用正方形原圖，障礙物、裝飾物與地面覆蓋圖可用透明底或洋紅底，邊界帶使用不透明原圖。在 `terrain/<map>.json` 的 `tiles` 依序寫入地磚檔名；`props` 以腳底尺寸 ID（例如 `448x280`）指定 `sheet`、`footWidth`、`footHeight`，以及成品尺寸 `width`（等於腳底寬）與 `height`（可高於腳底）；`decorations`、`groundOverlays`、`borderStrips` 各以 ID 指定 `sheet`、`width`、`height`。成品分別為 `terrain/<map>/tile-<index>.png`、`prop-<id>.png`、`decoration-<id>.png`、`overlay-<id>.png`、`border-<id>.png`。
 
 每張地磚為 32×32 px。檢查將同一獵場所有變體兩兩對接（含自身），相鄰兩個邊緣像素的 RGB 歐氏距離必須小於 48。裝飾物與地面覆蓋圖須有透明背景與 1 px 描邊；地面覆蓋圖還須有不規則透明邊緣。邊界帶為不透明成品。障礙物圖的寬度等於腳底寬、下緣對齊腳底。成品共用 `palette.json` 的固定 32 色。

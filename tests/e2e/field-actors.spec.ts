@@ -1,12 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { basicAttack } from "../../src/domain/hunt";
-import { meadow, thornBee } from "../../src/domain/meadow";
+import { grassRat, meadow, thornBee } from "../../src/domain/meadow";
 import { abandonedMine, caveBat, mineBeetle } from "../../src/domain/mine";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Move, pauseHuntClock, stickMove, stickRadius } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
-import { expectMonsterPoses } from "./monster-poses";
+import { expectMonsterOcclusion, expectMonsterPoses } from "./monster-poses";
+
+test("草鼠依腳底位置被障礙物遮住或出現在前方", ({ page }) =>
+  expectMonsterOcclusion(page, grassRat.id));
 
 const hunts = [
   {
@@ -254,9 +257,12 @@ for (const { name, viewport, hasTouch } of [
               }),
             );
           } else {
+            // Move to the north side of this dash so the bee draws in front of the
+            // player on contact. The lateral step stays inside the dash hit radius.
+            const sidestep = 20;
             await clickWorldPoint(page, ground, from, {
-              x: from.x + x * retreat,
-              y: from.y + y * retreat,
+              x: from.x + x * retreat - y * sidestep,
+              y: from.y + y * retreat + x * sidestep,
             });
           }
         }
@@ -267,10 +273,15 @@ for (const { name, viewport, hasTouch } of [
           if (withStick) {
             await withStick((steer) => steer({ x: direction(dx), y: direction(dy), ms: 330 }));
           } else {
+            // Meet the charge with the side of the player's collision box so
+            // the player and the damage number leave more of the attack cel visible.
             const from = windup.player.world;
+            const x = dx / distance;
+            const y = dy / distance;
+            const sidestep = 20;
             await clickWorldPoint(page, ground, from, {
-              x: from.x + (dx / distance) * 74,
-              y: from.y + (dy / distance) * 74,
+              x: from.x + x * 74 + y * sidestep,
+              y: from.y + y * 74 - x * sidestep,
             });
           }
         }
