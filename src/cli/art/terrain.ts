@@ -81,12 +81,16 @@ function checkTransparentCutout(image: Image, label: string, irregularEdges: boo
   }
   if (!irregularEdges) return;
   const bounds = unionBounds([image], label);
-  if (
-    bounds.left === 0 &&
-    bounds.top === 0 &&
-    bounds.width === image.width &&
-    bounds.height === image.height
-  ) {
+  const right = bounds.left + bounds.width - 1;
+  const bottom = bounds.top + bounds.height - 1;
+  const visible = (x: number, y: number) => image.data[(y * image.width + x) * 4 + 3] !== 0;
+  const horizontal = [bounds.top, bottom].every((y) =>
+    Array.from({ length: bounds.width }, (_, i) => bounds.left + i).every((x) => visible(x, y)),
+  );
+  const vertical = [bounds.left, right].every((x) =>
+    Array.from({ length: bounds.height }, (_, i) => bounds.top + i).every((y) => visible(x, y)),
+  );
+  if (horizontal && vertical) {
     throw new Error(`${label}: ground overlay must have irregular transparent edges`);
   }
 }

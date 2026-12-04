@@ -421,6 +421,30 @@ test("rebuilds an unoutlined ground overlay with extended colors without recolor
   expect(invalid.stderr).toContain("overlay-legacy.png: color outside the frozen palette");
 });
 
+test("rejects a rectangular ground overlay even with transparent padding", async () => {
+  await mkdir(join(assets, "terrain"));
+  await writeFile(
+    join(assets, "terrain/meadow.json"),
+    JSON.stringify({
+      tiles: ["meadow.png"],
+      groundOverlays: { rectangle: { sheet: "patch.png", width: 16, height: 16, outline: false } },
+    }),
+  );
+  for (const name of ["meadow.png", "patch.png"]) {
+    await sharp({ create: { width: 32, height: 32, channels: 4, background: "#B1AA7D" } })
+      .png()
+      .toFile(join(assets, "raw", name));
+  }
+  const result = run("build");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("ground overlay must have irregular transparent edges");
+  const checked = run("check");
+  expect(checked.status).toBe(1);
+  expect(checked.stderr).toContain(
+    "overlay-rectangle.png: ground overlay must have irregular transparent edges",
+  );
+});
+
 test("builds 32px floor variants and a separate prop at its requested dimensions", async () => {
   await mkdir(join(assets, "terrain"));
   await writeFile(
