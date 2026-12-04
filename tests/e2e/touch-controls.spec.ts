@@ -98,6 +98,49 @@ test("回城接受點按和鍵盤，拖出按鈕或取消觸控時留在獵場",
   await expect(depart).toBeVisible();
 });
 
+test("角色與技能鈕接受點按和鍵盤，拖出或取消觸控時不開啟", async ({ page, context }) => {
+  await page.goto("./");
+  const depart = page.getByRole("button", { name: "出發前往風車草原" });
+  const role = page.getByRole("button", { name: "角色", exact: true });
+  const character = page.getByRole("dialog", { name: "角色素質" });
+  await depart.tap();
+  await expect(role).toBeVisible();
+  const point = await center(role);
+  const touch = await context.newCDPSession(page);
+
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: point.x - 150, y: point.y }],
+  });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(character).toHaveCount(0);
+
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await expect(character).toHaveCount(0);
+
+  // Model a touch that reaches the button without a compatibility click reaching the app.
+  await role.evaluate((button) => {
+    const swallow = (event: Event) => event.stopImmediatePropagation();
+    Reflect.set(button, "__swallowClick", swallow);
+    button.addEventListener("click", swallow, { capture: true });
+  });
+  await role.tap();
+  await expect(character).toBeVisible();
+  await role.evaluate((button) => {
+    const swallow = Reflect.get(button, "__swallowClick") as EventListener | undefined;
+    if (swallow) button.removeEventListener("click", swallow, { capture: true });
+  });
+
+  // A normal tap closes once without double-toggling from a follow-up click.
+  await role.tap();
+  await expect(character).toBeHidden();
+
+  await role.press("Enter");
+  await expect(character).toBeVisible();
+});
+
 test("手機直向會提示轉為橫向，轉回橫向後可以出發", async ({ page }) => {
   await page.setViewportSize({ width: phone.viewport.height, height: phone.viewport.width });
   await page.goto("./");
