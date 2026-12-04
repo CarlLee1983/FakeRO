@@ -6,7 +6,7 @@ import { GameSession } from "./game-session";
 
 const noDrop = { next: () => 0.5 };
 
-test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生命與能量全滿且草鼠重新生成", () => {
+test("初心者倒下後必須按回到存點，復活保留狩獵進度與剩餘紅藥", () => {
   const session = new GameSession();
   session.dispatch({ type: "depart", groundId: meadow.id });
   const character = session.getSnapshot().character;
@@ -36,10 +36,16 @@ test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生�
     noDrop,
   );
   const fatal = advanceHunt(warning.state, 500, threatened, noDrop);
-  session.dispatch({ type: "hunt-events", events: fatal.events });
+  session.dispatch({ type: "hunt-events", events: fatal.events, remainingSp: 0 });
+
+  session.dispatch({ type: "return-to-town" });
+  expect(session.getSnapshot()).toMatchObject({ map: meadow.id, downed: { remainingSp: 0 } });
+  session.dispatch({ type: "return-to-save-point" });
 
   expect(session.getSnapshot()).toMatchObject({
     map: "town",
+    downed: null,
+    reviveVitals: { health: 25, sp: 1 },
     character: {
       baseExperience: 5,
       jobExperience: 2,
@@ -49,7 +55,11 @@ test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生�
   });
 
   session.dispatch({ type: "depart", groundId: meadow.id });
-  const next = createHunt(session.getSnapshot().character, meadow);
-  expect(next).toMatchObject({ health: 50, energy: 30, potions: 2, potionCooldownMs: 0 });
+  const next = createHunt(
+    session.getSnapshot().character,
+    meadow,
+    session.getSnapshot().reviveVitals,
+  );
+  expect(next).toMatchObject({ health: 25, energy: 1, potions: 2, potionCooldownMs: 0 });
   expect(next.monsters[0]).toMatchObject({ kind: { id: grassRat.id }, health: 16 });
 });

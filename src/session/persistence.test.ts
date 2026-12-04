@@ -335,7 +335,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   session.dispatch({ type: "hunt-events", events: unpicked.events });
   expect(unpicked.state.groundDrops).toHaveLength(2);
   session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }] });
-  expect(session.getSnapshot()).toMatchObject({ map: "town", pickupNotices: [] });
+  expect(session.getSnapshot()).toMatchObject({ map: meadow.id, pickupNotices: [] });
 
   const reloaded = new GameSession(saves);
   expect(reloaded.getSnapshot()).toMatchObject({
