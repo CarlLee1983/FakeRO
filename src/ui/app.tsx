@@ -268,7 +268,6 @@ export function App({ session, touch, mountGame }: AppProps) {
                 {!touchMode && <span>點地移動／按住跟隨　點怪物鎖定　Insert 坐下</span>}
               </div>
               <div class="hunt-menu-buttons">
-                {characterButton}
                 {atEntrance && (
                   <button
                     type="button"
@@ -304,6 +303,7 @@ export function App({ session, touch, mountGame }: AppProps) {
                 >
                   暫停
                 </button>
+                {characterButton}
               </div>
             </div>
             {touchMode && !paused && <TouchControls input={touch} />}

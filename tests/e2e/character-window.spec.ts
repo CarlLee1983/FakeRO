@@ -81,8 +81,18 @@ test("獵場可開關角色視窗，開著時草鼠仍移動和出手", async ({
     before.monsters.map(({ world }) => world),
   );
   await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "增加 AGI", exact: true }).click();
+  await panel.getByRole("button", { name: "確認加點" }).click();
+  await expect(panel.getByText("剩餘素質點 46", { exact: true })).toBeVisible();
   await page.keyboard.press("Alt+KeyA");
   await expect(panel).toBeHidden();
+
+  await page.reload();
+  await page.getByRole("button", { name: "角色", exact: true }).click();
+  await expect(panel.getByText("剩餘素質點 46", { exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole("row", { name: /^AGI / }).getByText("2 + 0", { exact: true }),
+  ).toBeVisible();
 });
 
 test("Base 1 花完 48 點時仍能查看角色素質", async ({ page, isMobile }) => {
