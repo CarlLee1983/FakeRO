@@ -2,12 +2,14 @@ import { expect, test } from "vitest";
 import {
   expectedBasicAttackDamage,
   hitRate,
+  monsterBasicAttacker,
   playerBasicAttacker,
   rollBasicAttack,
   surroundedDefense,
 } from "./basic-combat";
 import { changeEquipment, createCharacter, gainLoot } from "./character";
 import { tideBlade } from "./items";
+import { grassRat } from "./meadow";
 import { seededRng } from "./rng";
 
 test("普攻命中率限制在 5–100%", () => {
@@ -80,10 +82,10 @@ test("完全迴避優先於命中；怪物只擲完全迴避、命中與傷害",
 });
 
 test("期望傷害包含扣除 LUK 的爆擊並平均每個已取整的普攻值", () => {
-  // Four normal weapon rolls (20–23) give 18, 18, 18 and 19. Crit deals 42.
+  // Five normal weapon rolls (20–24) give 18, 18, 18, 19 and 21. Crit deals 42.
   expect(
     expectedBasicAttackDamage({ ...attacker, attackRange: { min: 20, max: 24 } }, defender),
-  ).toBeCloseTo(2.966875, 8);
+  ).toBeCloseTo(2.993, 8);
 });
 
 test("怪物固定傷害仍計入完全迴避", () => {
@@ -132,8 +134,8 @@ test("潮紋刀的水屬性對地 2、水 1、水 2 的倍率各異", () => {
       { ...defender, flee: 0, size: "medium", hardDef: 0, softDef: 0, element, elementLevel },
       rng(0.5, 0, 0.4),
     );
-  expect(damageAgainst("earth", 2)).toEqual({ type: "hit", damage: 23 });
-  expect(damageAgainst("water", 1)).toEqual({ type: "hit", damage: 5 });
+  expect(damageAgainst("earth", 2)).toEqual({ type: "hit", damage: 24 });
+  expect(damageAgainst("water", 1)).toEqual({ type: "hit", damage: 6 });
   expect(damageAgainst("water", 2)).toEqual({ type: "hit", damage: 0 });
 });
 
@@ -141,3 +143,24 @@ function gainLootAndEquipTideBlade() {
   const character = gainLoot(createCharacter(), { category: "equipment", ...tideBlade });
   return changeEquipment(character, 2, "equip");
 }
+
+test("草鼠的普攻可以擲出表定傷害上限", () => {
+  const hero = {
+    actor: "player",
+    perfectDodge: 0,
+    flee: 0,
+    hardDef: 0,
+    softDef: 0,
+    attackers: 1,
+  } as const;
+  expect(rollBasicAttack(monsterBasicAttacker(grassRat), hero, rng(0, 0, 0.999))).toEqual({
+    type: "hit",
+    damage: 5,
+  });
+});
+
+test("初心者的 1 點 LUK 保留 1⅓% 爆擊率並扣除怪物 LUK", () => {
+  const novice = playerBasicAttacker(createCharacter());
+  expect(rollBasicAttack(novice, { ...defender, luk: 1 }, rng(0.011, 0.99)).type).toBe("critical");
+  expect(rollBasicAttack(novice, { ...defender, luk: 1 }, rng(0.012, 0.99)).type).toBe("miss");
+});

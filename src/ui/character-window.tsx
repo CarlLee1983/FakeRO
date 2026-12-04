@@ -22,7 +22,7 @@ function combatValues(character: Character, touchMode: boolean) {
     FLEE: touchMode ? `${values.flee} + ${dodge}%` : `${values.flee}（完全迴避 ${dodge}%）`,
     DEF: `${values.hardDef} + ${values.softDef}`,
     MDEF: `0 + ${values.softMdef}`,
-    爆擊: `${values.critRate}%`,
+    爆擊: `${Number(values.critRate.toFixed(2))}%`,
     ASPD: String(values.aspd),
   };
 }

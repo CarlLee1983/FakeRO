@@ -199,7 +199,7 @@ export function rollBasicAttack(
   if (!critical && rng.next() * 100 >= hitRate(attacker.hit, defense.flee)) return { type: "miss" };
 
   const { min, max } = attacker.attackRange;
-  const weaponAttack = critical || min === max ? max : min + Math.floor(rng.next() * (max - min));
+  const weaponAttack = critical || min === max ? max : min + Math.floor(rng.next() * (max - min + 1));
   return {
     type: critical ? "critical" : "hit",
     damage: basicDamage(attacker, defender, defense, weaponAttack, critical),
@@ -213,7 +213,7 @@ export function expectedBasicAttackDamage(
 ): number {
   const defense = basicDefense(defender);
   const { min, max } = attacker.attackRange;
-  const outcomes = Math.max(1, max - min);
+  const outcomes = max - min + 1;
   let totalNormal = 0;
   for (let roll = 0; roll < outcomes; roll += 1) {
     totalNormal += basicDamage(attacker, defender, defense, min + roll, false);

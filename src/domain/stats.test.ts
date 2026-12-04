@@ -129,8 +129,8 @@ test("softDef = VIT", () => {
   expect(softDef(30)).toBe(30);
 });
 
-test("critRate: 1 + floor(LUK/3)，LUK=1 → 1%，LUK=30 → 11%", () => {
-  expect(critRate(1)).toBe(1); // 1 + floor(1/3)=0
+test("critRate: 1 + LUK/3，LUK=1 → 1⅓%，LUK=30 → 11%", () => {
+  expect(critRate(1)).toBeCloseTo(4 / 3);
   expect(critRate(3)).toBe(2); // 1 + 1
   expect(critRate(30)).toBe(11); // 1 + 10
   expect(critRate(99)).toBe(34); // 1 + 33

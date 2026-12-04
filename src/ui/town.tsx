@@ -162,7 +162,7 @@ export function Town({
               </div>
               <div>
                 <dt>爆擊率</dt>
-                <dd>{details.statPanel.derived.critRate}%</dd>
+                <dd>{Number(details.statPanel.derived.critRate.toFixed(2))}%</dd>
               </div>
               <div>
                 <dt>完全迴避</dt>

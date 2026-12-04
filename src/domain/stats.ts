@@ -126,9 +126,9 @@ export function softDef(vit: number): number {
   return vit;
 }
 
-/** 爆擊率（%）= 1 + floor(LUK/3) */
+/** 爆擊率（%）= 1 + LUK/3 */
 export function critRate(luk: number): number {
-  return 1 + Math.floor(luk / 3);
+  return 1 + luk / 3;
 }
 
 /** 完全迴避率（%）= 1 + LUK × 0.1 */
