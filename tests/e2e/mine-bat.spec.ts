@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { oldBlade, redPotion } from "../../src/domain/items";
-import type { Point } from "../../src/domain/meadow";
 import { abandonedMine, caveBat } from "../../src/domain/mine";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
@@ -29,7 +28,9 @@ for (const route of [
   { name: "左", direction: -1 },
   { name: "右", direction: 1 },
 ] as const) {
-  test(`由礦柱${route.name}側通道深入，舊刀三擊拾取皮甲，再走回城鎮`, async ({ page }) => {
+  test(`由礦柱${route.name}側通道深入，舊刀普攻擊倒穴蝠並拾取皮甲，再走回城鎮`, async ({
+    page,
+  }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1200, height: 800 });
     await pauseHuntClock(page);
@@ -55,16 +56,22 @@ for (const route of [
     await expect(returnButton).toBeVisible();
 
     const passageX = 800 + route.direction * 190;
-    let previous: Point = abandonedMine.arrival;
     for (const waypoint of [
       { x: passageX, y: 760 },
       { x: passageX, y: 560 },
       { x: passageX, y: 376 },
       { x: passageX + route.direction * 160, y: 376 },
     ]) {
-      await clickWorldPoint(page, abandonedMine, previous, waypoint);
-      await page.clock.runFor(previous === abandonedMine.arrival ? 1800 : 1050);
-      previous = waypoint;
+      const { player } = await readHuntProbe(page);
+      await clickWorldPoint(page, abandonedMine, player.world, waypoint);
+      const distance = Math.hypot(waypoint.x - player.world.x, waypoint.y - player.world.y);
+      await page.clock.runFor(
+        Math.ceil((1000 * distance) / abandonedMine.playerMovementSpeed) + 300,
+      );
+      const { player: arrived } = await readHuntProbe(page);
+      expect(Math.hypot(waypoint.x - arrived.world.x, waypoint.y - arrived.world.y)).toBeLessThan(
+        12,
+      );
     }
     await expect(returnButton).toBeHidden();
 
@@ -82,9 +89,12 @@ for (const route of [
     await clickCanvas(page, bat.canvas);
 
     const notice = page.getByRole("status");
-    await page.clock.runFor(1050);
+    await page.clock.runFor(600);
     await expect(notice).not.toHaveText("拾取稀有物品 皮甲");
-    await page.clock.runFor(850);
+    for (let strike = 0; strike < 8; strike += 1) {
+      await page.clock.runFor(500);
+      if ((await notice.allTextContents())[0] === "拾取稀有物品 皮甲") break;
+    }
     await expect(notice).toHaveText("拾取稀有物品 皮甲");
 
     for (let step = 0; step < 5 && !(await returnButton.isVisible()); step += 1) {

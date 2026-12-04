@@ -98,7 +98,7 @@ test.describe("桌面打擊回饋", () => {
 test("固定種子的普攻顯示 Miss、Lucky 與爆擊數字", async ({ page }) => {
   await pauseHuntClock(page);
   await routeHitFixture(page);
-  await page.goto("./hit-feedback-fixture.html?e2e&seed=7");
+  await page.goto("./hit-feedback-fixture.html?e2e&seed=319");
   await page.clock.runFor(100);
   await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
 

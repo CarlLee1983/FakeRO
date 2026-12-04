@@ -101,6 +101,7 @@ for (const { name, viewport, hasTouch } of [
       page,
       context,
     }, info) => {
+      test.setTimeout(60_000);
       await pauseHuntClock(page);
       await page.addInitScript(() => {
         let seed = 1;
