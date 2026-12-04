@@ -33,6 +33,7 @@ export interface PlaytestExport {
   readonly baseLevel: number;
   readonly jobLevel: number;
   readonly firsts: {
+    readonly firstStatAllocation: number | null;
     readonly firstBaseLevelUp: number | null;
     readonly firstSocketedEquipment: number | null;
     readonly firstRefine: number | null;
@@ -52,6 +53,7 @@ export function createPlaytestRecord({ baseLevel, jobLevel }: Levels): PlaytestE
     baseLevel,
     jobLevel,
     firsts: {
+      firstStatAllocation: null,
       firstBaseLevelUp: null,
       firstSocketedEquipment: null,
       firstRefine: null,
@@ -125,6 +127,10 @@ export function isSocketedEquipmentDrop(item: DropItem): boolean {
 export function recordPlaytestPickup(record: PlaytestExport, item: DropItem): PlaytestExport {
   if (item.category === "card") return recordFirst(record, "firstCard");
   return isSocketedEquipmentDrop(item) ? recordFirst(record, "firstSocketedEquipment") : record;
+}
+
+export function recordPlaytestStatAllocation(record: PlaytestExport): PlaytestExport {
+  return recordFirst(record, "firstStatAllocation");
 }
 
 export function recordPlaytestRefine(record: PlaytestExport): PlaytestExport {

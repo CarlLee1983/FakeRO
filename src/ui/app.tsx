@@ -6,6 +6,7 @@ import type { GameSession, PickupNotice } from "../session/game-session";
 import type { TouchControlInput } from "../session/touch-controls";
 import { townDetails } from "../session/town-details";
 
+import { CharacterWindow, characterWindowId } from "./character-window";
 import { PlaytestClock } from "./playtest-clock";
 import { SaveRecovery } from "./save-recovery";
 import { Shop } from "./shop";
@@ -44,6 +45,7 @@ export function App({ session, touch, mountGame }: AppProps) {
   const [portrait, setPortrait] = useState(
     () => touchMode && matchMedia(portraitOrientation).matches,
   );
+  const [characterWindowOpen, setCharacterWindowOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const syncPause = useRef(() => {});
 
@@ -118,6 +120,27 @@ export function App({ session, touch, mountGame }: AppProps) {
     }
   }, [map]);
 
+  const characterWindowAvailable = assets.type === "ready" && !loadProblem && !touchMode;
+  useLayoutEffect(() => {
+    if (!characterWindowAvailable) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.code !== "KeyA" ||
+        !event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.defaultPrevented ||
+        document.querySelector("dialog:modal")
+      )
+        return;
+      event.preventDefault();
+      if (!event.repeat) setCharacterWindowOpen((open) => !open);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [characterWindowAvailable]);
+
   useLayoutEffect(() => {
     if (map === "town") {
       deliveredPickups.current = new WeakSet();
@@ -177,6 +200,17 @@ export function App({ session, touch, mountGame }: AppProps) {
       ? "存檔寫入失敗，最新進度尚未儲存。"
       : null;
 
+  const characterButton = characterWindowAvailable && (
+    <button
+      type="button"
+      aria-keyshortcuts="Alt+A"
+      aria-expanded={characterWindowOpen}
+      aria-controls={characterWindowOpen ? characterWindowId : undefined}
+      onClick={() => setCharacterWindowOpen((open) => !open)}
+    >
+      角色
+    </button>
+  );
   const canvas = <div ref={canvasHost} class="game-canvas" aria-hidden="true" />;
   if (assets.type !== "ready") {
     return (
@@ -219,6 +253,7 @@ export function App({ session, touch, mountGame }: AppProps) {
             }}
             saveWarning={saveWarning}
             playtest={showPlaytest}
+            characterButton={characterButton}
             shop={<Shop details={town} session={session} saveWarning={saveWarning} />}
             depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />
@@ -233,6 +268,7 @@ export function App({ session, touch, mountGame }: AppProps) {
                 {!touchMode && <span>點地移動／按住跟隨　點怪物鎖定　Insert 坐下</span>}
               </div>
               <div class="hunt-menu-buttons">
+                {characterButton}
                 {atEntrance && (
                   <button
                     type="button"
@@ -272,6 +308,13 @@ export function App({ session, touch, mountGame }: AppProps) {
             </div>
             {touchMode && !paused && <TouchControls input={touch} />}
           </>
+        )}
+        {characterWindowAvailable && characterWindowOpen && (
+          <CharacterWindow
+            character={character}
+            onClose={() => setCharacterWindowOpen(false)}
+            confirm={(stats) => session.dispatch({ type: "allocate-stats", stats })}
+          />
         )}
         {town && showPlaytest && <PlaytestClock session={session} paused={paused} town />}
         <div role="status" class="hunt-pickup">

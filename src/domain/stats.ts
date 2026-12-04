@@ -9,6 +9,15 @@ export interface Stats {
   readonly luk: number;
 }
 
+export const statKeys = [
+  "str",
+  "agi",
+  "vit",
+  "int",
+  "dex",
+  "luk",
+] as const satisfies readonly (keyof Stats)[];
+
 /** 新角色可分配的素質點 */
 export const startingStatPoints = 48;
 
@@ -27,11 +36,13 @@ export interface JobData {
   readonly spPerLevel: number;
   /** 等級 0 時的基礎 SP */
   readonly baseSp: number;
-  /** ASPD 基礎值（供後續攻速公式使用）。 */
-  readonly aspdBase: number;
+  /** 各武器種類的基礎攻擊動作時間（毫秒）。 */
+  readonly attackMotionMs: Readonly<Record<WeaponType, number>>;
   /** 此職業可使用的武器種類 ID。 */
   readonly usableWeapons: readonly string[];
 }
+
+type WeaponType = "none" | "dagger" | "one-hand-sword";
 
 /** 初心者職業資料（Pre-renewal RO 預設）。 */
 export const novice: JobData = {
@@ -41,7 +52,7 @@ export const novice: JobData = {
   baseHp: 40,
   spPerLevel: 2,
   baseSp: 11,
-  aspdBase: 156,
+  attackMotionMs: { none: 500, dagger: 650, "one-hand-sword": 700 },
   usableWeapons: ["none", "dagger", "one-hand-sword"],
 };
 
@@ -121,6 +132,18 @@ export function critRate(luk: number): number {
 /** 完全迴避率（%）= 1 + LUK × 0.1 */
 export function perfectDodge(luk: number): number {
   return 1 + luk * 0.1;
+}
+
+/** 軟 MDEF = INT + floor(VIT / 2) */
+export function softMdef(int: number, vit: number): number {
+  return int + Math.floor(vit / 2);
+}
+
+/** Pre-renewal 角色視窗顯示的攻速。 */
+export function aspd(job: JobData, weapon: WeaponType, agi: number, dex: number): number {
+  const baseMotion = job.attackMotionMs[weapon];
+  const motion = Math.max(100, baseMotion - Math.floor((baseMotion * (4 * agi + dex)) / 1000));
+  return Math.floor((2000 - motion) / 10);
 }
 
 // ── HP / SP 上限 ───────────────────────────────────────────

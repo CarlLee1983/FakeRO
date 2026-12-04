@@ -1,10 +1,12 @@
 import {
+  allocateStats,
   type Character,
   changeEquipment,
   createCharacter,
   type EquipmentAction,
   gainHuntReward,
   gainLoot,
+  type Stats,
   useRedPotion,
 } from "../domain/character";
 import type { GroundDrop, HuntEvent, Rng } from "../domain/hunt";
@@ -19,6 +21,7 @@ import {
   recordPlaytestKill,
   recordPlaytestPickup,
   recordPlaytestRefine,
+  recordPlaytestStatAllocation,
   recordPlaytestTownVisit,
   syncPlaytestLevels,
 } from "../domain/playtest";
@@ -56,6 +59,7 @@ export interface SessionSnapshot {
 export type SessionCommand =
   | { type: "depart"; groundId: Id<"hunting-ground"> }
   | { type: "return-to-town" }
+  | { type: "allocate-stats"; stats: Stats }
   | { type: "set-equipment"; equipmentId: EquipmentInstanceId; action: EquipmentAction }
   | { type: "hunt-events"; events: readonly HuntEvent[] }
   | { type: "visibility-changed"; hidden: boolean }
@@ -394,6 +398,13 @@ export class GameSession {
       case "return-to-town":
         map = "town";
         forceSave = true;
+        break;
+      case "allocate-stats":
+        character = allocateStats(character, command.stats);
+        forceSave = character !== this.state.character;
+        if (forceSave && this.playtestRecord) {
+          this.updatePlaytest(recordPlaytestStatAllocation(this.playtestRecord));
+        }
         break;
       case "set-equipment":
         if (map === "town") {
