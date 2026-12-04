@@ -6,6 +6,7 @@ import {
   type EquipmentAction,
   gainHuntReward,
   gainLoot,
+  learnBasicSkill,
   type Stats,
   useRedPotion,
 } from "../domain/character";
@@ -70,6 +71,7 @@ export type SessionCommand =
   | { type: "return-to-town" }
   | { type: "return-to-save-point" }
   | { type: "allocate-stats"; stats: Stats }
+  | { type: "learn-basic-skill"; level: number }
   | { type: "set-equipment"; equipmentId: EquipmentInstanceId; action: EquipmentAction }
   | { type: "hunt-events"; events: readonly HuntEvent[]; remainingSp?: number }
   | { type: "visibility-changed"; hidden: boolean }
@@ -427,6 +429,12 @@ export class GameSession {
         forceSave = character !== this.state.character;
         if (forceSave && this.playtestRecord) {
           this.updatePlaytest(recordPlaytestStatAllocation(this.playtestRecord));
+        }
+        break;
+      case "learn-basic-skill":
+        if (!downed) {
+          character = learnBasicSkill(character, command.level);
+          forceSave = character !== this.state.character;
         }
         break;
       case "set-equipment":

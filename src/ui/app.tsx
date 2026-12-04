@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { AssetLoadStatus } from "../asset-load-status";
+import { canSit } from "../domain/character";
 import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession, PickupNotice } from "../session/game-session";
 import type { TouchControlInput } from "../session/touch-controls";
@@ -10,12 +11,18 @@ import { CharacterWindow, characterWindowId } from "./character-window";
 import { PlaytestClock } from "./playtest-clock";
 import { SaveRecovery } from "./save-recovery";
 import { Shop } from "./shop";
+import { SkillWindow, skillWindowId } from "./skill-window";
 import { TouchControls } from "./touch-controls";
 import { Town } from "./town";
 
 const primaryTouch = "(pointer: coarse)";
 const portraitOrientation = "(orientation: portrait)";
 const pickupNoticeMs = 3000;
+const progressWindows = [
+  { id: characterWindowId, label: "角色", shortcut: "A" },
+  { id: skillWindowId, label: "技能", shortcut: "S" },
+] as const;
+type ProgressWindowId = (typeof progressWindows)[number]["id"];
 
 interface DisplayedPickup {
   readonly notice: PickupNotice;
@@ -54,7 +61,10 @@ export function App({ session, touch, mountGame }: AppProps) {
   const [portrait, setPortrait] = useState(
     () => touchMode && matchMedia(portraitOrientation).matches,
   );
-  const [characterWindowOpen, setCharacterWindowOpen] = useState(false);
+  const [progressWindow, setProgressWindow] = useState<ProgressWindowId | null>(null);
+  const toggleProgressWindow = (id: ProgressWindowId) => {
+    setProgressWindow((open) => (open === id ? null : id));
+  };
   const [paused, setPaused] = useState(false);
   const syncPause = useRef(() => {});
 
@@ -129,12 +139,13 @@ export function App({ session, touch, mountGame }: AppProps) {
     }
   }, [map]);
 
-  const characterWindowAvailable = assets.type === "ready" && !loadProblem && !touchMode;
+  const progressWindowsAvailable = assets.type === "ready" && !loadProblem && !downed && !touchMode;
   useLayoutEffect(() => {
-    if (!characterWindowAvailable) return;
+    if (!progressWindowsAvailable) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      const progress = progressWindows.find(({ shortcut }) => event.code === `Key${shortcut}`);
       if (
-        event.code !== "KeyA" ||
+        !progress ||
         !event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
@@ -144,11 +155,11 @@ export function App({ session, touch, mountGame }: AppProps) {
       )
         return;
       event.preventDefault();
-      if (!event.repeat) setCharacterWindowOpen((open) => !open);
+      if (!event.repeat) toggleProgressWindow(progress.id);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [characterWindowAvailable]);
+  }, [progressWindowsAvailable]);
 
   useLayoutEffect(() => {
     const dialog = deathMenu.current;
@@ -214,17 +225,20 @@ export function App({ session, touch, mountGame }: AppProps) {
       ? "存檔寫入失敗，最新進度尚未儲存。"
       : null;
 
-  const characterButton = characterWindowAvailable && (
-    <button
-      type="button"
-      aria-keyshortcuts="Alt+A"
-      aria-expanded={characterWindowOpen}
-      aria-controls={characterWindowOpen ? characterWindowId : undefined}
-      onClick={() => setCharacterWindowOpen((open) => !open)}
-    >
-      角色
-    </button>
-  );
+  const progressButtons =
+    progressWindowsAvailable &&
+    progressWindows.map(({ id, label, shortcut }) => (
+      <button
+        key={id}
+        type="button"
+        aria-keyshortcuts={`Alt+${shortcut}`}
+        aria-expanded={progressWindow === id}
+        aria-controls={progressWindow === id ? id : undefined}
+        onClick={() => toggleProgressWindow(id)}
+      >
+        {label}
+      </button>
+    ));
   const canvas = <div ref={canvasHost} class="game-canvas" aria-hidden="true" />;
   if (assets.type !== "ready") {
     return (
@@ -268,7 +282,7 @@ export function App({ session, touch, mountGame }: AppProps) {
             }}
             saveWarning={saveWarning}
             playtest={showPlaytest}
-            characterButton={characterButton}
+            progressButtons={progressButtons}
             shop={<Shop details={town} session={session} saveWarning={saveWarning} />}
             depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />
@@ -343,17 +357,26 @@ export function App({ session, touch, mountGame }: AppProps) {
                 >
                   暫停
                 </button>
-                {characterButton}
+                {progressButtons}
               </div>
             </div>
-            {touchMode && !paused && <TouchControls input={touch} />}
+            {touchMode && !paused && (
+              <TouchControls input={touch} sittingUnlocked={canSit(character)} />
+            )}
           </>
         )}
-        {characterWindowAvailable && characterWindowOpen && (
+        {progressWindowsAvailable && progressWindow === characterWindowId && (
           <CharacterWindow
             character={character}
-            onClose={() => setCharacterWindowOpen(false)}
+            onClose={() => setProgressWindow(null)}
             confirm={(stats) => session.dispatch({ type: "allocate-stats", stats })}
+          />
+        )}
+        {progressWindowsAvailable && progressWindow === skillWindowId && (
+          <SkillWindow
+            character={character}
+            onClose={() => setProgressWindow(null)}
+            learn={(level) => session.dispatch({ type: "learn-basic-skill", level })}
           />
         )}
         {town && showPlaytest && <PlaytestClock session={session} paused={paused} town />}

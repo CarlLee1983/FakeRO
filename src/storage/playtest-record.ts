@@ -17,6 +17,7 @@ const playtestSchema = z
     firsts: z.strictObject({
       firstStatAllocation: milliseconds.nullable().default(null),
       firstBaseLevelUp: milliseconds.nullable(),
+      firstJob10: milliseconds.nullable().default(null),
       firstSocketedEquipment: milliseconds.nullable(),
       firstRefine: milliseconds.nullable(),
       firstCard: milliseconds.nullable(),
@@ -60,7 +61,10 @@ const storageSchema = z.strictObject({
 });
 
 export function getPlaytestCharacterKey(character: Character): string {
-  return JSON.stringify(saveCharacter(character), (_key, value: unknown) =>
+  const { skills, ...progress } = saveCharacter(character);
+  // Zero learned levels have the same identity as pre-skill v3 checkpoints.
+  const save = skills.basic === 0 ? progress : { ...progress, skills };
+  return JSON.stringify(save, (_key, value: unknown) =>
     value !== null && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(
           Object.entries(value).sort(([left], [right]) => left.localeCompare(right)),

@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { remainingSkillPoints } from "../domain/character";
 import { advanceHunt, createHunt, type GroundDrop, type HuntState } from "../domain/hunt";
 import {
   beeStinger,
@@ -79,6 +80,7 @@ test("狩獵進度從首次變動起等兩秒，合併期間的擊殺", () => {
   expect(JSON.parse(storage.getItem(primary) ?? "null")).toEqual({
     schemaVersion: 3,
     stats: defaultStats,
+    skills: { basic: 0 },
     baseLevel: 1,
     baseExperience: 10,
     jobLevel: 1,
@@ -246,12 +248,36 @@ test("存檔只保留六維基礎值，剩餘素質點由 Base 等級與已花�
   const storage = memoryStorage();
   const saves = createCharacterSave(() => storage);
   // Base 2 有 51 點，STR 從 1 加到 21 花費 50 點。
-  const save = { ...savedProgress, stats: { ...defaultStats, str: 21 } };
+  const save = { ...savedProgress, stats: { ...defaultStats, str: 21 }, skills: { basic: 0 } };
   expect(saves.write(restoreCharacter(save))).toBe(true);
   expect(JSON.parse(storage.getItem(primary) ?? "null")).toEqual(save);
 
   const session = new GameSession(saves);
   expect(townDetails(session.getSnapshot().character).statPanel.remainingPoints).toBe(1);
+});
+
+test("舊 v3 存檔可學基本技能，只保存已學等級並重算剩餘技能點", () => {
+  const storage = memoryStorage({ [primary]: JSON.stringify({ ...savedProgress, jobLevel: 4 }) });
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+  session.dispatch({ type: "learn-basic-skill", level: 2 });
+  session.dispatch({ type: "learn-basic-skill", level: 1 });
+  session.dispatch({ type: "learn-basic-skill", level: 1 });
+
+  expect(JSON.parse(storage.getItem(primary) ?? "null")).toEqual({
+    ...savedProgress,
+    jobLevel: 4,
+    skills: { basic: 1 },
+  });
+  const { jobLevel, skills } = new GameSession(saves).getSnapshot().character;
+  expect(remainingSkillPoints(jobLevel, skills)).toBe(2);
+});
+
+test.each([2, 10])("拒絕 Job 2 的 v3 存檔帶有基本技能 %i 級", (basic) => {
+  const storage = memoryStorage({
+    [primary]: JSON.stringify({ ...savedProgress, skills: { basic } }),
+  });
+  expect(createCharacterSave(() => storage).load()).toEqual({ status: "recovery", backup: null });
 });
 
 /** v2 格式舊存檔，用於測試「舊版存檔，請開新角色」路徑。 */

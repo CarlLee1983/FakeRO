@@ -1,10 +1,16 @@
 import { expect, test } from "vitest";
-import { levelCurves } from "./character";
+import { experienceRequired, levelCurves } from "./character";
 import { simulateGrowth } from "./growth-sim";
 import { grassRat, meadow, thornBee } from "./meadow";
 import { abandonedMine, caveBat } from "./mine";
 import type { PlaytestExport } from "./playtest";
 import { sunkenTemple, templeGatekeeper } from "./temple";
+
+const jobCapKills = Math.ceil(
+  Array.from({ length: levelCurves.job.maxLevel - 1 }, (_, index) =>
+    experienceRequired(levelCurves.job, index + 1),
+  ).reduce((total, required) => total + required, 0) / templeGatekeeper.reward.jobExperience,
+);
 
 function playtest(overrides: Partial<PlaytestExport> = {}): PlaytestExport {
   return {
@@ -15,6 +21,7 @@ function playtest(overrides: Partial<PlaytestExport> = {}): PlaytestExport {
     firsts: {
       firstStatAllocation: null,
       firstBaseLevelUp: 600,
+      firstJob10: null,
       firstSocketedEquipment: null,
       firstRefine: null,
       firstCard: null,
@@ -75,10 +82,10 @@ test("keeps the last kill and Job cap when normalizing a delayed export with no 
       playtest: playtest({
         playTimeMs: 1_805_400,
         baseLevel: 5,
-        jobLevel: 5,
+        jobLevel: levelCurves.job.maxLevel,
         firsts: { ...playtest().firsts, firstBaseLevelUp: 1_800_094 },
-        kills: { [templeGatekeeper.id]: 4 },
-        groundPlayTimeMs: { [sunkenTemple.id]: 4 },
+        kills: { [templeGatekeeper.id]: jobCapKills },
+        groundPlayTimeMs: { [sunkenTemple.id]: jobCapKills },
       }),
       observedStopMs: 1_800_000,
       observedJobCapMs: 1_800_100,
@@ -104,7 +111,7 @@ test.each([
     {
       playtest: playtest({
         playTimeMs: 1_805_400,
-        jobLevel: 5,
+        jobLevel: levelCurves.job.maxLevel,
         firsts: { ...playtest().firsts, firstBaseLevelUp: time },
         kills: { [templeGatekeeper.id]: 7 },
         groundPlayTimeMs: { [sunkenTemple.id]: 420_000 },
@@ -198,9 +205,9 @@ test("uses sub-millisecond intervals and reports the simulated Job cap without i
     {
       playtest: playtest({
         playTimeMs: 1,
-        jobLevel: 5,
+        jobLevel: levelCurves.job.maxLevel,
         firsts: { ...playtest().firsts, firstBaseLevelUp: 1 },
-        kills: { [templeGatekeeper.id]: 8 },
+        kills: { [templeGatekeeper.id]: jobCapKills * 2 },
         groundPlayTimeMs: { [sunkenTemple.id]: 1 },
         townVisits: 1,
       }),
@@ -209,13 +216,13 @@ test("uses sub-millisecond intervals and reports the simulated Job cap without i
     },
     42,
   );
-  expect(result.firsts.firstBaseLevelUp.p50).toBe(0.125);
+  expect(result.firsts.firstBaseLevelUp.p50).toBe(1 / (jobCapKills * 2));
   expect(result.jobCap).toMatchObject({
     reachedRate: 1,
     p50: 0.5,
     observed: { status: "unavailable" },
   });
-  expect(result.endJobLevel.counts).toEqual({ 5: 2 });
+  expect(result.endJobLevel.counts).toEqual({ [levelCurves.job.maxLevel]: 2 });
 });
 
 test("does not count unfinished kills or lose the human endpoint level rank to export delay", () => {

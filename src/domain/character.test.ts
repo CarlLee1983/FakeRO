@@ -5,7 +5,9 @@ import {
   experienceRequired,
   gainEquipment,
   gainHuntReward,
+  learnBasicSkill,
   levelCurves,
+  remainingSkillPoints,
 } from "./character";
 import { leatherArmor, mineBlade, oldBlade, redPotion } from "./items";
 import { restoreCharacter, saveCharacter } from "./save-format";
@@ -80,4 +82,21 @@ test("Base 前四級需求低，從第 5 級起每級需求約為前一級的 1.
     expect(ratio).toBeGreaterThanOrEqual(1.1);
     expect(ratio).toBeLessThanOrEqual(1.2);
   }
+});
+
+test("技能點由 Job 等級與已學基本技能推導", () => {
+  expect(remainingSkillPoints(1, { basic: 0 })).toBe(0);
+  expect(remainingSkillPoints(4, { basic: 1 })).toBe(2);
+  expect(remainingSkillPoints(10, { basic: 9 })).toBe(0);
+});
+
+test("基本技能以 9 級為上限，且每級需要一點 Job 升級所得點數", () => {
+  const beginner = createCharacter();
+  expect(learnBasicSkill(beginner, 1)).toBe(beginner);
+
+  const jobTen = gainHuntReward(beginner, { baseExperience: 0, jobExperience: 4000, money: 0 });
+  let current = jobTen;
+  for (let level = 1; level <= 9; level += 1) current = learnBasicSkill(current, level);
+  expect(current.skills.basic).toBe(9);
+  expect(learnBasicSkill(current, 10)).toBe(current);
 });

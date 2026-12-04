@@ -1,6 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { allocateStats, type Character, characterCombatStats } from "../domain/character";
 import { remainingStatPoints, type Stats, statCap, statKeys, statPointCost } from "../domain/stats";
+
+import { ProgressWindow } from "./progress-window";
 
 export const characterWindowId = "character-window";
 
@@ -38,7 +40,6 @@ export function CharacterWindow({
   onClose: () => void;
   confirm: (stats: Stats) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<Stats>();
   const preview = draft ? allocateStats(character, draft) : character;
   const remaining = remainingStatPoints(character.baseLevel, character.stats);
@@ -46,29 +47,12 @@ export function CharacterWindow({
   const originalValues = combatValues(character);
   const previewValues = combatValues(preview);
 
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.show();
-    return () => element?.close();
-  }, []);
-
   const adjust = (key: keyof Stats, delta: -1 | 1) => {
     setDraft({ ...preview.stats, [key]: preview.stats[key] + delta });
   };
 
   return (
-    <dialog
-      id={characterWindowId}
-      ref={dialog}
-      class="character-window"
-      aria-labelledby="character-window-title"
-    >
-      <header>
-        <h2 id="character-window-title">角色素質</h2>
-        <button type="button" aria-label="關閉角色視窗" onClick={onClose}>
-          ×
-        </button>
-      </header>
+    <ProgressWindow id={characterWindowId} title="角色素質" label="角色" onClose={onClose}>
       <div class="character-window-columns">
         <div>
           <table class="stat-allocation" aria-label="六維素質">
@@ -147,6 +131,6 @@ export function CharacterWindow({
           確認加點
         </button>
       </footer>
-    </dialog>
+    </ProgressWindow>
   );
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Character, levelCurves } from "../domain/character";
+import { basicSkill, type Character, levelCurves, remainingSkillPoints } from "../domain/character";
 import { refineLevels } from "../domain/inventory";
 import {
   cardCatalog,
@@ -91,6 +91,7 @@ const saveSchema = z
     jobLevel: z.int().min(1).max(levelCurves.job.maxLevel),
     jobExperience: count,
     stats: z.strictObject({ str: stat, agi: stat, vit: stat, int: stat, dex: stat, luk: stat }),
+    skills: z.strictObject({ basic: count.max(basicSkill.maxLevel) }).default({ basic: 0 }),
     money: count,
     inventory: z.strictObject({
       materials: stackCounts(materialCatalog),
@@ -103,7 +104,8 @@ const saveSchema = z
   })
   .refine(hasValidSavedExperience)
   .refine(hasValidSavedEquipment)
-  .refine((save) => remainingStatPoints(save.baseLevel, save.stats) >= 0);
+  .refine((save) => remainingStatPoints(save.baseLevel, save.stats) >= 0)
+  .refine((save) => remainingSkillPoints(save.jobLevel, save.skills) >= 0);
 
 function readSave(raw: string | null) {
   if (raw === null) {

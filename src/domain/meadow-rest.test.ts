@@ -4,7 +4,7 @@ import { advanceHunt, createHunt, type HuntFrame, type HuntState } from "./hunt"
 import { meadow } from "./meadow";
 
 const noDrop = { next: () => 0.5 };
-const character = createCharacter();
+const character = { ...createCharacter(), jobLevel: 4, skills: { basic: 3 } };
 const quiet: HuntFrame = {
   character,
   positions: { player: { x: 200, y: 600 }, monsters: {} },
@@ -33,6 +33,13 @@ test("站著每 6 秒、坐下每 3 秒回復生命，能補多次且不超過�
 });
 
 const toggle = { ...quiet, intent: { toggleSitting: true } };
+
+test("基本技能未滿 3 級時，坐下意圖不改變站姿", () => {
+  for (const locked of [createCharacter(), { ...character, jobLevel: 3, skills: { basic: 2 } }]) {
+    const { state } = step(createHunt(locked, meadow), 0, { ...toggle, character: locked });
+    expect(state.sitting).toBe(false);
+  }
+});
 
 test.each([
   { maxHealth: 108, health: 98, recovered: 100.16 },
