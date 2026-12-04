@@ -387,7 +387,7 @@ button:focus-visible {
 
 .touch-controls {
   position: absolute;
-  inset: auto 0 0;
+  inset: 0;
   display: flex;
   align-items: end;
   justify-content: space-between;
@@ -435,10 +435,10 @@ button:focus-visible {
   cursor: default;
 }
 
-.touch-action-stack {
-  display: grid;
-  justify-items: end;
-  gap: 0.35rem;
+.touch-progress-buttons {
+  position: absolute;
+  /* Keep the combat HUD below the toggles and above the bottom action row. */
+  inset: auto 0.65rem 40% auto;
 }
 
 .touch-progress-buttons button {

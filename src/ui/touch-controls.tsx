@@ -69,41 +69,39 @@ export function TouchControls({
       >
         <span aria-hidden="true" style={{ translate: `${thumb.x * 65}% ${thumb.y * 65}%` }} />
       </button>
-      <div class="touch-action-stack">
-        <div class="touch-progress-buttons">{progressButtons}</div>
-        <div class="touch-actions">
-          {actions.map(({ label, action }) => (
-            <button
-              key={action}
-              type="button"
-              onPointerDown={(event) => {
-                if (event.button !== 0) return;
-                event.preventDefault();
-                event.currentTarget.setPointerCapture(event.pointerId);
-                if (action === "basicAttack") {
-                  attackPointers.current.add(event.pointerId);
-                  input.basicAttackHeld = true;
-                }
-                input.press(action);
-              }}
-              onPointerUp={releaseAttack}
-              onPointerCancel={releaseAttack}
-              onLostPointerCapture={releaseAttack}
-              onClick={(event) => {
-                if (event.detail === 0) input.press(action);
-              }}
-            >
-              {label}
-            </button>
-          ))}
+      <div class="touch-progress-buttons">{progressButtons}</div>
+      <div class="touch-actions">
+        {actions.map(({ label, action }) => (
           <button
+            key={action}
             type="button"
-            disabled={!sittingUnlocked}
-            onClick={() => input.press("toggleSitting")}
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              event.preventDefault();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              if (action === "basicAttack") {
+                attackPointers.current.add(event.pointerId);
+                input.basicAttackHeld = true;
+              }
+              input.press(action);
+            }}
+            onPointerUp={releaseAttack}
+            onPointerCancel={releaseAttack}
+            onLostPointerCapture={releaseAttack}
+            onClick={(event) => {
+              if (event.detail === 0) input.press(action);
+            }}
           >
-            坐下
+            {label}
           </button>
-        </div>
+        ))}
+        <button
+          type="button"
+          disabled={!sittingUnlocked}
+          onClick={() => input.press("toggleSitting")}
+        >
+          坐下
+        </button>
       </div>
     </div>
   );
