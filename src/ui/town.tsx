@@ -79,7 +79,7 @@ export function Town({
           <h1 id="town-title">風車鎮</h1>
         </div>
         <div class="town-header-actions">
-          {characterButton}
+          {showWorkbench && characterButton}
           {playtest && (
             <button type="button" onClick={() => downloadPlaytest(session)}>
               匯出試玩紀錄
@@ -198,6 +198,7 @@ export function Town({
               >
                 圖鑑
               </button>
+              {characterButton}
             </div>
           </section>
           {grounds.map(({ id, name, monsters, drops, recommendedLevel }) => (
