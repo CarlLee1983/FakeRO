@@ -83,8 +83,7 @@ test("坐下喝紅藥可補血，同時起身；滿血嘗試喝藥也會起身",
 });
 
 test("坐下受傷會起身，致死時即使坐滿 3 秒也不回血", () => {
-  // grassRat.attack=5, character.defense=1 → damage=4
-  // health=5: first hit→1 (alive); health=1: second hit→0 (fatal)
+  // The deterministic bite deals 3 damage.
   const encounter = {
     ...quiet,
     positions: { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } },
@@ -95,12 +94,10 @@ test("坐下受傷會起身，致死時即使坐滿 3 秒也不回血", () => {
   expect(seated.sitting).toBe(true);
 
   const hurt = step(seated, 500, encounter);
-  expect(hurt.state).toMatchObject({ health: 1, sitting: false });
-  expect(hurt.events).toEqual([{ type: "player-hurt", damage: 4 }]);
+  expect(hurt.state).toMatchObject({ health: 2, sitting: false });
+  expect(hurt.events).toEqual([{ type: "player-hurt", damage: 3 }]);
 
-  // 防具=0 時傷害=5，1點生命被致死
-  const rival = { ...encounter, character: { ...character, defense: 0 } };
-  const fatal = step(seated, 3000, rival);
+  const fatal = step({ ...seated, health: 3 }, 3000, encounter);
   expect(fatal.state).toMatchObject({ health: 0, sitting: false });
   expect(fatal.events).toContainEqual({ type: "player-death" });
   expect(step(fatal.state, 60_000).state.health).toBe(0);
@@ -123,19 +120,19 @@ test("起身後重新計算站立回復時間，持續移動時不會坐下", ()
 });
 
 test("同一幀喝紅藥補滿又受傷時，站立回復重新計時", () => {
-  // maxHealth=50, healing=40, damage=4
-  // health=46: recovery tick(5500→6000ms) → 47; potion → 50; hurt → 46 = starting health
+  // maxHealth=50, healing=40, damage=3
+  // health=47: recovery tick(5500→6000ms) → 48; potion → 50; hurt → 47 = starting health
   const encounter = {
     ...quiet,
     positions: { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } },
   };
-  const wounded = step({ ...createHunt(character, meadow), health: 46 }, 5500).state;
+  const wounded = step({ ...createHunt(character, meadow), health: 47 }, 5500).state;
   const warned = step(wounded, 0, { ...encounter, intent: { basicAttack: true } }).state;
   const result = step(warned, 500, { ...encounter, intent: { potion: true } });
 
-  expect(result.events).toEqual([{ type: "potion-used" }, { type: "player-hurt", damage: 4 }]);
-  expect(result.state.health).toBe(46);
+  expect(result.events).toEqual([{ type: "potion-used" }, { type: "player-hurt", damage: 3 }]);
+  expect(result.state.health).toBe(47);
   const beforeTick = step(result.state, 5999);
-  expect(beforeTick.state.health).toBe(46);
-  expect(step(beforeTick.state, 1).state.health).toBe(47);
+  expect(beforeTick.state.health).toBe(47);
+  expect(step(beforeTick.state, 1).state.health).toBe(48);
 });

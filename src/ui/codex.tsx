@@ -14,6 +14,19 @@ const itemCategories = {
   consumable: "消耗品",
 } as const;
 
+const elementNames = {
+  neutral: "無",
+  water: "水",
+  earth: "地",
+  fire: "火",
+  wind: "風",
+  poison: "毒",
+  holy: "聖",
+  dark: "暗",
+  ghost: "念",
+  undead: "不死",
+} satisfies Record<Monster["element"], string>;
+const sizeNames = { small: "小型", medium: "中型", large: "大型" } as const;
 const attackNames = { melee: "近戰", "non-melee": "非近戰" } as const;
 const dropRate = new Intl.NumberFormat("zh-TW", { style: "percent", maximumFractionDigits: 4 });
 
@@ -43,6 +56,10 @@ export function ItemSource({
 function MonsterDetails({ monster, select }: { monster: Monster; select: (entry: Entry) => void }) {
   return (
     <>
+      <p>
+        等級 {monster.level} · 屬性 {elementNames[monster.element]} {monster.elementLevel} 級 · 體型{" "}
+        {sizeNames[monster.size]}
+      </p>
       <ul class="codex-list">
         {monster.grounds.map(({ id, name, recommendedLevel }) => (
           <li key={id}>

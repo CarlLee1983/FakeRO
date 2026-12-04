@@ -12,10 +12,8 @@ import {
   type EquipmentDefinition,
   type EquipmentSlot,
   equipmentCatalog,
-  mineBlade,
   oldBlade,
   redPotion,
-  tideBlade,
 } from "./items";
 import type { Id } from "./meadow";
 import {
@@ -146,16 +144,17 @@ export function allocateStats(character: Character, stats: Stats): Character {
   return withCharacterStats({ ...character, stats: { ...stats } });
 }
 
+export function equippedWeapon({ equipped, inventory }: Pick<Character, "equipped" | "inventory">) {
+  const item = inventory.equipment.find(({ id }) => id === equipped.weapon);
+  const kind = equipmentCatalog.find(({ id }) => id === item?.kindId);
+  return item && kind?.slot === "weapon" ? { item, kind } : undefined;
+}
+
 /** 角色視窗顯示的衍生值，把裝備加成和素質一併納入。 */
 export function characterCombatStats(character: Character) {
-  const { baseLevel, stats, equipped, inventory, attack, defense } = character;
+  const { baseLevel, stats, attack, defense } = character;
   const { agi, dex, int, luk, vit } = stats;
-  const weapon = inventory.equipment.find(({ id }) => id === equipped.weapon)?.kindId;
-  const weaponType = !weapon
-    ? "none"
-    : weapon === mineBlade.id || weapon === tideBlade.id
-      ? "one-hand-sword"
-      : "dagger";
+  const weaponType = equippedWeapon(character)?.kind.weaponType ?? "none";
   return {
     attack,
     matk: matk(int),

@@ -10,7 +10,7 @@ const leveled = gainHuntReward(createCharacter(), {
 });
 const character = withCharacterStats({
   ...leveled,
-  stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  stats: { str: 16, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
 });
 const fallen = { x: 760, y: 830 };
 const worldRng = { next: () => 0.5 };

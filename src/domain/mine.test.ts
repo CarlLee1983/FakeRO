@@ -247,14 +247,14 @@ test("入口保護可擋下已起手的衝鋒，礦坑內也可坐下回血", ()
   expect(rest.state.health).toBe(39);
 });
 
-test("str=8 Lv.3 穿舊刀普攻七刀才擊倒滿血礦甲蟲", () => {
+test("STR 16、Base 3 穿舊刀普攻七刀才擊倒滿血礦甲蟲", () => {
   const leveled = gainHuntReward(createCharacter(), {
     baseExperience: 90,
     jobExperience: 0,
   });
   const character = withCharacterStats({
     ...leveled,
-    stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+    stats: { str: 16, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   });
   expect(character.baseLevel).toBe(3);
   const rng = { next: () => 0.5 };

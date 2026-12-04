@@ -89,7 +89,7 @@ test.each([
   { rolls: [0.65, 0.0199], drops: ["short-blade"] },
   { rolls: [0.65, 0.02], drops: [] },
 ])(
-  "刺蜂承受六次普攻後結算 Base 和 Job 經驗，蜂針 65%、短刀 2% 各自掉落（亂數 $rolls）",
+  "刺蜂承受四次普攻後結算 Base 和 Job 經驗，蜂針 65%、短刀 2% 各自掉落（亂數 $rolls）",
   ({ rolls, drops }) => {
     const initial = createHunt(character, meadow);
     const bee = initial.monsters.find(({ kind }) => kind.id === thornBee.id);
@@ -104,21 +104,16 @@ test.each([
     };
     const sequence = rolls.values();
     const loot = { roll: () => sequence.next().value ?? 1 };
-    // thornBee.health=24, thornBee.hardDef=1, character.attack=5 → damage=4
-    // 6 hits to kill: 24→20→16→12→8→4→0
+    // The deterministic attacks deal 7 damage each: 24 → 17 → 10 → 3 → 0.
     const first = advanceHunt(initial, 0, strike, rng, loot);
-    expect(first.state.monsters[bee.id]?.health).toBe(20);
-    expect(first.events).toContainEqual({ type: "hit", target: bee.id, damage: 4 });
+    expect(first.state.monsters[bee.id]?.health).toBe(17);
+    expect(first.events).toContainEqual({ type: "hit", target: bee.id, damage: 7 });
     const second = advanceHunt(first.state, 550, strike, rng, loot);
-    expect(second.state.monsters[bee.id]?.health).toBe(16);
+    expect(second.state.monsters[bee.id]?.health).toBe(10);
     const third = advanceHunt(second.state, 550, strike, rng, loot);
-    expect(third.state.monsters[bee.id]?.health).toBe(12);
+    expect(third.state.monsters[bee.id]?.health).toBe(3);
     const fourth = advanceHunt(third.state, 550, strike, rng, loot);
-    expect(fourth.state.monsters[bee.id]?.health).toBe(8);
-    const fifth = advanceHunt(fourth.state, 550, strike, rng, loot);
-    expect(fifth.state.monsters[bee.id]?.health).toBe(4);
-    const sixth = advanceHunt(fifth.state, 550, strike, rng, loot);
-    expect(sixth.events).toContainEqual({
+    expect(fourth.events).toContainEqual({
       type: "kill",
       target: bee.id,
       kind: "thorn-bee",
@@ -126,8 +121,8 @@ test.each([
       reward: { baseExperience: 8, jobExperience: 8 },
       drops: drops.map((id) => expect.objectContaining({ id })),
     });
-    expect(sixth.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
-    const next = advanceHunt(sixth.state, 550, strike, rng, loot);
+    expect(fourth.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
+    const next = advanceHunt(fourth.state, 550, strike, rng, loot);
     expect(next.events.filter(({ type }) => type === "pickup")).toEqual(
       drops.map((id) => ({
         type: "pickup",

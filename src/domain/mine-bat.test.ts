@@ -32,7 +32,7 @@ test("穴蝠咬擊等滿 400 ms，使用結算當幀的距離與礦柱遮擋", (
   expect(windup.monsters[bat.id]?.melee?.phase).toBe("windup");
   const waiting = step(windup, 399);
   expect(waiting.events).toEqual([]);
-  expect(step(waiting.state, 1).events).toEqual([{ type: "player-hurt", damage: 8 }]);
+  expect(step(waiting.state, 1).events).toEqual([{ type: "player-hurt", damage: 7 }]);
   expect(step(waiting.state, 1, { x: 564, y: 596 }).events).toEqual([]);
   expect(step(waiting.state, 1, { x: 550, y: 572 }).events).toEqual([]);
 });
@@ -128,7 +128,7 @@ function huntBat(oreRoll: number, armorRoll: number) {
   };
   const roll = (_monster: typeof bat, item: { category: string }) =>
     item.category === "material" ? oreRoll : armorRoll;
-  for (const remaining of [19, 8]) {
+  for (const remaining of [17, 4]) {
     const result = advanceHunt(
       state,
       550,

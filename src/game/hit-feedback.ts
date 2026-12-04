@@ -12,13 +12,12 @@ type SoundKey = "attack-hit" | "player-hurt" | "pickup";
 
 export interface DamageNumber {
   readonly target: "player" | number;
-  readonly value: number;
+  readonly value: number | "Miss" | "Lucky";
+  readonly critical?: true;
   readonly appearedAtMs: number;
 }
 
-interface MonsterHit {
-  readonly target: number;
-  readonly value: number;
+interface PendingNumber extends Omit<DamageNumber, "appearedAtMs"> {
   readonly at: Point;
   readonly sprites?: readonly Sprite[];
   readonly deadlineMs: number;
@@ -166,20 +165,19 @@ function captureWhiteSprite(sprite: Sprite, { x, y }: Point): OverlayFlash["draw
 }
 
 export class HitFeedback {
-  // Drawing a number must never consume a hunt's seeded rolls.
-  private readonly driftRng = new Phaser.Math.RandomDataGenerator([String(performance.now())]);
-  private readonly pending = new Set<MonsterHit>();
+  private driftIndex = 0;
+  private readonly pending = new Set<PendingNumber>();
   private readonly flashes = new Map<Sprite, number>();
   private readonly numbers = new Set<ActiveNumber>();
 
   constructor(private readonly scene: Phaser.Scene) {}
 
-  queueMonsterHit(hit: MonsterHit): void {
+  queueNumber(hit: PendingNumber): void {
     this.pending.add({ ...hit, at: { ...hit.at } });
   }
 
   playerHurt(at: Point, value: number, nowMs: number): void {
-    this.showNumber(at, { target: "player", value, appearedAtMs: nowMs }, "#ffc0af");
+    this.showNumber(at, { target: "player", value, appearedAtMs: nowMs });
     this.playSound("player-hurt");
   }
 
@@ -194,11 +192,13 @@ export class HitFeedback {
       for (const sprite of hit.sprites ?? []) {
         if (sprite.scene && sprite.visible) this.startFlash(sprite, nowMs);
       }
-      this.showNumber(
-        hit.at,
-        { target: hit.target, value: hit.value, appearedAtMs: nowMs },
-        monsterNumberColor,
-      );
+      const { target, value, critical } = hit;
+      this.showNumber(hit.at, {
+        target,
+        value,
+        ...(critical && { critical }),
+        appearedAtMs: nowMs,
+      });
       if (hit.basicAttack) this.playSound("attack-hit");
     }
 
@@ -242,11 +242,11 @@ export class HitFeedback {
     for (const hit of this.pending) {
       const startMs = Math.max(0, hit.deadlineMs - nowMs);
       const origin = numberOrigin(toCanvas(hit.at));
-      const text = this.createText(origin, hit.value, monsterNumberColor);
+      const text = this.createText(origin, hit);
       numbers.push({
         image: copyTextCanvas(text.canvas),
         origin,
-        drift: this.driftRng.between(-28, 28),
+        drift: this.nextDrift(),
         startMs,
       });
       text.destroy();
@@ -281,6 +281,7 @@ export class HitFeedback {
   }
 
   clear(): void {
+    this.driftIndex = 0;
     this.pending.clear();
     for (const sprite of this.flashes.keys()) this.stopFlash(sprite);
     for (const { text } of this.numbers) text.destroy();
@@ -303,13 +304,31 @@ export class HitFeedback {
     this.flashes.delete(sprite);
   }
 
-  private showNumber(at: Point, damage: DamageNumber, color: string): void {
-    const origin = numberOrigin(at);
-    const text = this.createText(origin, damage.value, color).setScale(1.6).setDepth(2003);
-    this.numbers.add({ damage, text, origin, drift: this.driftRng.between(-28, 28) });
+  private nextDrift(): number {
+    // Vary the horizontal offset without consuming the gameplay RNG.
+    this.driftIndex = (this.driftIndex + 23) % 57;
+    return this.driftIndex - 28;
   }
 
-  private createText(origin: Point, value: number, color: string): Phaser.GameObjects.Text {
+  private showNumber(at: Point, damage: DamageNumber): void {
+    const origin = numberOrigin(at);
+    const text = this.createText(origin, damage).setScale(1.6).setDepth(2003);
+    this.numbers.add({ damage, text, origin, drift: this.nextDrift() });
+  }
+
+  private createText(
+    origin: Point,
+    { target, value, critical }: Omit<DamageNumber, "appearedAtMs">,
+  ): Phaser.GameObjects.Text {
+    const color = critical
+      ? "#fff3de"
+      : value === "Lucky"
+        ? "#c0f692"
+        : value === "Miss"
+          ? "#edf4ff"
+          : target === "player"
+            ? "#ffc0af"
+            : monsterNumberColor;
     return this.scene.add
       .text(origin.x, origin.y, String(value), {
         color,
@@ -317,7 +336,11 @@ export class HitFeedback {
         strokeThickness: 5,
         fontFamily: "system-ui",
         fontStyle: "bold",
-        fontSize: "26px",
+        fontSize: critical ? "34px" : "26px",
+        ...(critical && {
+          backgroundColor: "#b23e32",
+          padding: { x: 7, y: 2 },
+        }),
       })
       .setOrigin(0.5);
   }

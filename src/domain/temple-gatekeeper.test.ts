@@ -40,7 +40,7 @@ test("守門者獨自補生，擊倒獎勵包含潮門印 70%、潮紋刀 25%、
   const weakened = {
     ...state,
     monsters: state.monsters.map((monster) =>
-      monster.id === gatekeeper.id ? { ...monster, health: 6 } : monster,
+      monster.id === gatekeeper.id ? { ...monster, health: 2 } : monster,
     ),
   };
   const frame = {
@@ -51,18 +51,19 @@ test("守門者獨自補生，擊倒獎勵包含潮門印 70%、潮紋刀 25%、
     },
     intent: { basicAttack: true },
   };
-  const kill = (roll: number) => advanceHunt(weakened, 0, frame, rng, { roll: () => roll });
+  const combatRoll = { next: () => 0.25 };
+  const kill = (roll: number) => advanceHunt(weakened, 0, frame, combatRoll, { roll: () => roll });
   const atThreshold = kill(0.25);
-  expect(atThreshold.events).toContainEqual({ type: "hit", target: gatekeeper.id, damage: 5 });
+  expect(atThreshold.events).toContainEqual({ type: "hit", target: gatekeeper.id, damage: 1 });
   expect(atThreshold.state.groundDrops).toHaveLength(0);
 
   const lethal = {
     ...weakened,
     monsters: weakened.monsters.map((monster) =>
-      monster.id === gatekeeper.id ? { ...monster, health: 5 } : monster,
+      monster.id === gatekeeper.id ? { ...monster, health: 1 } : monster,
     ),
   };
-  const dropsAt = (roll: number) => advanceHunt(lethal, 0, frame, rng, { roll: () => roll });
+  const dropsAt = (roll: number) => advanceHunt(lethal, 0, frame, combatRoll, { roll: () => roll });
   const killed = dropsAt(0.2499);
   expect(killed.events).toContainEqual(
     expect.objectContaining({
@@ -268,8 +269,8 @@ test("Base 5 穿 +0 皮甲時，甲蟲卡只減守門者扇掃，隔小柱扇掃
     return [damage(sweepHit), damage(beamHit), damage(priestHit)];
   }
 
-  expect(damageTaken(empty)).toEqual([[18], [18], [14]]);
-  expect(damageTaken(carded)).toEqual([[14], [18], [14]]);
+  expect(damageTaken(empty)).toEqual([[16], [16], [12]]);
+  expect(damageTaken(carded)).toEqual([[12], [16], [12]]);
 });
 
 test("守門者補生 600 秒後仍等待距角色超過 200 px，補生後回滿血且先直射", () => {

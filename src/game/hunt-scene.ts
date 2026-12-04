@@ -11,7 +11,6 @@ import {
   type HuntState,
   type LootRng,
   playerDestination,
-  type Rng,
 } from "../domain/hunt";
 import { type HuntGround, isInside, type Rectangle } from "../domain/hunting-ground";
 import { isRareDrop } from "../domain/items";
@@ -46,7 +45,6 @@ interface FadingEffect {
 }
 
 const dragThreshold = 6;
-const rng: Rng = { next: Math.random };
 function hasModifier(event: KeyboardEvent | PointerEvent): boolean {
   return event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
 }
@@ -356,7 +354,7 @@ export class HuntScene extends Phaser.Scene {
           toggleSitting,
         },
       },
-      rng,
+      this.session.rng,
       this.lootRng,
     );
     const hunt = result.state;
@@ -830,13 +828,29 @@ export class HuntScene extends Phaser.Scene {
       case "hit": {
         const at = positions.monsters[event.target];
         if (at) {
-          this.hitFeedback.queueMonsterHit({
+          this.hitFeedback.queueNumber({
             at,
             target: event.target,
             value: event.damage,
+            critical: event.critical,
             sprites: this.monsterActors.get(event.target)?.layerSprites,
             deadlineMs: this.presentationTimeMs + attackContactMs,
             basicAttack: basicHit,
+          });
+        }
+        break;
+      }
+      case "miss":
+      case "lucky": {
+        const { target } = event;
+        const at = target === "player" ? positions.player : positions.monsters[target];
+        if (at) {
+          this.hitFeedback.queueNumber({
+            at,
+            target,
+            value: event.type === "miss" ? "Miss" : "Lucky",
+            deadlineMs: this.presentationTimeMs + attackContactMs,
+            basicAttack: false,
           });
         }
         break;
