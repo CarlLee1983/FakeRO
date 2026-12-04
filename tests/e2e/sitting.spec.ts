@@ -7,8 +7,8 @@ import { clickCanvas } from "./hunt-canvas";
 import { type Move, moveBesideRat, pauseHuntClock, stickMove } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
-// This point is filled at 99/100 HP and empty at 97/100 HP.
-const recoveryPixel = (page: Page, touchMode = false) => hudPixel(page, 210, touchMode ? 317 : 421);
+// This point is filled at 47/50 HP and empty at 46/50 HP.
+const recoveryPixel = (page: Page, touchMode = false) => hudPixel(page, 200, touchMode ? 317 : 421);
 const healthFill = [216, 87, 74, 255];
 const emptyBar = [201, 180, 138, 255];
 const seatedBadge = [217, 197, 149, 255];
@@ -147,6 +147,13 @@ test("桌面快速按實體 Insert，角色坐姿與 HUD 隨同一次切換", as
 
 test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ page }) => {
   test.setTimeout(60_000);
+  const save = saveCharacter({
+    ...createCharacter(),
+    stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  });
+  await page.addInitScript((stored) => {
+    localStorage.setItem("fakero:save", stored);
+  }, JSON.stringify(save));
   await enterMeadow(page, (button) => button.click());
   await clickCanvas(page, await moveBesideRat(page));
   await page.clock.runFor(900);
@@ -251,6 +258,13 @@ test.describe("手機橫向", () => {
   });
 
   test("點坐下後，狩獵受傷的角色回復生命", async ({ page, context }) => {
+    const save = saveCharacter({
+      ...createCharacter(),
+      stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+    });
+    await page.addInitScript((stored) => {
+      localStorage.setItem("fakero:save", stored);
+    }, JSON.stringify(save));
     await enterMeadow(page, (button) => button.tap(), true);
     const touch = await context.newCDPSession(page);
     const stick = page.getByRole("button", { name: "移動搖桿" });

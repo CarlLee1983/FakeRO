@@ -11,17 +11,18 @@ import {
   tideBlade,
   tidePriestCard,
 } from "../../../src/domain/items";
-import type { CharacterSaveV2 } from "../../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../../src/domain/save-format";
 import { templeGatekeeper, templePriest } from "../../../src/domain/temple";
 import { GameSession } from "../../../src/session/game-session";
 import { createCharacterSave } from "../../../src/storage/character-save";
 
 const save = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   baseLevel: 5,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
+  stats: { str: 10, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 20,
   equipped: { weapon: 2, armor: 3 },
   nextEquipmentId: 4,
@@ -35,7 +36,7 @@ const save = {
       { id: 3, kindId: leatherArmor.id, refine: 3, sockets: [oreBeetleCard.id] },
     ],
   },
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 
 const priestDropRolls = new Map<string, number>([
   [tidePriestCard.id, 0],

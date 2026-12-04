@@ -16,12 +16,17 @@ import {
   redPotion,
 } from "./items";
 import type { Id } from "./meadow";
+import { maxHp, novice, remainingStatPoints, type Stats, softDef, statusAtk } from "./stats";
+
+export type { Stats } from "./stats";
+export { remainingStatPoints } from "./stats";
 
 export interface Character {
   readonly baseLevel: number;
   readonly baseExperience: number;
   readonly jobLevel: number;
   readonly jobExperience: number;
+  readonly stats: Stats;
   readonly maxHealth: number;
   readonly attack: number;
   readonly defense: number;
@@ -31,47 +36,49 @@ export interface Character {
   readonly nextEquipmentId: number;
 }
 
-const characterRules = {
-  id: "starting-character" as Id<"character-rules">,
-  initialMaxHealth: 100,
-  initialAttack: 6,
-  initialDefense: 2,
-} as const;
+/** 新角色所有素質的初始值。 */
+const defaultStats: Stats = {
+  str: 1,
+  agi: 1,
+  vit: 1,
+  int: 1,
+  dex: 1,
+  luk: 1,
+};
 
 export const levelCurves = {
   base: {
     id: "base" as Id<"level-curve">,
     experiencePerLevel: 30,
     maxLevel: 15,
-    healthPerLevel: 8,
-    attackPerLevel: 1,
   },
   job: { id: "job" as Id<"level-curve">, experiencePerLevel: 20, maxLevel: 5 },
 } as const;
 
-export function characterStatsAt(baseLevel: number) {
-  const gainedBaseLevels = baseLevel - 1;
+/** 由等級與素質計算衍生的基礎值（裝備加成前）。 */
+export function characterStatsAt(baseLevel: number, stats: Stats) {
   return {
-    maxHealth: characterRules.initialMaxHealth + gainedBaseLevels * levelCurves.base.healthPerLevel,
-    attack: characterRules.initialAttack + gainedBaseLevels * levelCurves.base.attackPerLevel,
-    defense: characterRules.initialDefense,
+    maxHealth: maxHp(novice, baseLevel, stats.vit),
+    attack: statusAtk(stats.str, stats.dex, stats.luk),
+    defense: softDef(stats.vit),
   };
 }
 
 type CharacterProgress = Omit<Character, "maxHealth" | "attack" | "defense">;
 
 export function withCharacterStats(character: CharacterProgress): Character {
-  const stats = characterStatsAt(character.baseLevel);
+  const derived = characterStatsAt(character.baseLevel, character.stats);
+  let { attack, defense } = derived;
   for (const id of [character.equipped.weapon, character.equipped.armor]) {
     const item = character.inventory.equipment.find((instance) => instance.id === id);
     const kind = equipmentCatalog.find((definition) => definition.id === item?.kindId);
     if (item && kind) {
       const bonus = equipmentStats(item, kind);
-      stats.attack += bonus.attack;
-      stats.defense += bonus.defense;
+      attack += bonus.attack;
+      defense += bonus.defense;
     }
   }
-  return { ...character, ...stats };
+  return { ...character, maxHealth: derived.maxHealth, attack, defense };
 }
 
 export function equippedCardEffects(
@@ -114,6 +121,7 @@ export function createCharacter(): Character {
     baseExperience: 0,
     jobLevel: 1,
     jobExperience: 0,
+    stats: defaultStats,
     money: 0,
     inventory: {
       materials: {},
@@ -219,4 +227,10 @@ export function gainEquipment(character: Character, kind: EquipmentDefinition): 
     },
     nextEquipmentId: id + 1,
   };
+}
+
+/** 以素質與等級推導，不存入存檔的衍生值（城鎮視窗用）。 */
+export function derivedStats(character: Character) {
+  const { baseLevel, stats } = character;
+  return remainingStatPoints(baseLevel, stats);
 }

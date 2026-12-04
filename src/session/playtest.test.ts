@@ -43,7 +43,7 @@ test("城鎮與獵場只計前景未暫停時間，無擊殺也會儲存並接�
     },
   });
   expect(JSON.parse(gameStorage.getItem("fakero:save") ?? "null")).toMatchObject({
-    schemaVersion: 2,
+    schemaVersion: 3,
   });
   session.dispatch({ type: "depart", groundId: meadow.id });
   vi.advanceTimersByTime(500);

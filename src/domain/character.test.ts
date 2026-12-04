@@ -5,8 +5,9 @@ import { restoreCharacter, saveCharacter } from "./save-format";
 
 test("新角色持有並穿戴舊刀 #1，且防具欄為空", () => {
   expect(createCharacter()).toMatchObject({
-    attack: 10,
-    defense: 2,
+    stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+    attack: 5,
+    defense: 1,
     inventory: {
       materials: {},
       consumables: { [redPotion.id]: 3 },
@@ -18,20 +19,24 @@ test("新角色持有並穿戴舊刀 #1，且防具欄為空", () => {
   });
 });
 
-test("卸下舊刀攻擊回到 6，升級按當前穿戴重算攻防", () => {
+test("卸下舊刀攻擊回到素質攻擊值，升級按當前穿戴重算 HP 與裝備加成", () => {
   const initial = createCharacter();
   const bare = changeEquipment(initial, 1, "unequip");
-  expect(bare.attack).toBe(6);
-  expect(changeEquipment(bare, 1, "equip").attack).toBe(10);
+  // statusAtk(1,1,1)=1，無裝備
+  expect(bare.attack).toBe(1);
+  expect(changeEquipment(bare, 1, "equip").attack).toBe(5); // +4 (oldBlade)
 
   const withArmor = gainEquipment(initial, leatherArmor);
   const wearing = changeEquipment(withArmor, 2, "equip");
+  // Level 2: maxHp = floor((40+10*2)*1.01) = floor(60.6) = 60
+  // attack = statusAtk(1,1,1) + oldBlade(4) = 5（升等不影響素質攻擊）
+  // defense = softDef(1) + leatherArmor(3+0) = 4
   expect(gainHuntReward(wearing, { baseExperience: 30, jobExperience: 0, money: 0 })).toMatchObject(
     {
       baseLevel: 2,
-      attack: 11,
-      defense: 5,
-      maxHealth: 108,
+      attack: 5,
+      defense: 4,
+      maxHealth: 60,
     },
   );
 });

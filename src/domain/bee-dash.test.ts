@@ -45,8 +45,9 @@ test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短�
 });
 
 test.each([
-  { player: { x: 1368, y: 400 }, health: 94, damage: [{ type: "player-hurt", damage: 6 }] },
-  { player: { x: 1350, y: 430 }, health: 100, damage: [] },
+  // thornBee.attack=8, character.defense=1 → damage=7; maxHealth=50 → 50-7=43
+  { player: { x: 1368, y: 400 }, health: 43, damage: [{ type: "player-hurt", damage: 7 }] },
+  { player: { x: 1350, y: 430 }, health: 50, damage: [] },
 ])("刺蜂只在短衝結束時判定命中（角色位於 $player）", ({ player, health, damage }) => {
   const initial = createHunt(character, meadow);
   const bee = initial.monsters.find(({ kind }) => kind.id === thornBee.id);
@@ -94,13 +95,21 @@ test.each([
     };
     const sequence = rolls.values();
     const loot = { roll: () => sequence.next().value ?? 1 };
+    // thornBee.health=24, thornBee.defense=1, character.attack=5 → damage=4
+    // 6 hits to kill: 24→20→16→12→8→4→0
     const first = advanceHunt(initial, 0, strike, rng, loot);
-    expect(first.state.monsters[bee.id]?.health).toBe(15);
-    expect(first.events).toContainEqual({ type: "hit", target: bee.id, damage: 9 });
+    expect(first.state.monsters[bee.id]?.health).toBe(20);
+    expect(first.events).toContainEqual({ type: "hit", target: bee.id, damage: 4 });
     const second = advanceHunt(first.state, 550, strike, rng, loot);
-    expect(second.state.monsters[bee.id]?.health).toBe(6);
+    expect(second.state.monsters[bee.id]?.health).toBe(16);
     const third = advanceHunt(second.state, 550, strike, rng, loot);
-    expect(third.events).toContainEqual({
+    expect(third.state.monsters[bee.id]?.health).toBe(12);
+    const fourth = advanceHunt(third.state, 550, strike, rng, loot);
+    expect(fourth.state.monsters[bee.id]?.health).toBe(8);
+    const fifth = advanceHunt(fourth.state, 550, strike, rng, loot);
+    expect(fifth.state.monsters[bee.id]?.health).toBe(4);
+    const sixth = advanceHunt(fifth.state, 550, strike, rng, loot);
+    expect(sixth.events).toContainEqual({
       type: "kill",
       target: bee.id,
       kind: "thorn-bee",
@@ -108,8 +117,8 @@ test.each([
       reward: { baseExperience: 8, jobExperience: 3, money: 2 },
       drops: drops.map((id) => expect.objectContaining({ id })),
     });
-    expect(third.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
-    const next = advanceHunt(third.state, 550, strike, rng, loot);
+    expect(sixth.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
+    const next = advanceHunt(sixth.state, 550, strike, rng, loot);
     expect(next.events.filter(({ type }) => type === "pickup")).toEqual(
       drops.map((id) => ({
         type: "pickup",

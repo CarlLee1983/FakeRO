@@ -7,6 +7,20 @@ export function SaveRecovery({
   problem: NonNullable<SessionSnapshot["loadProblem"]>;
   session: GameSession;
 }) {
+  if (problem.status === "legacy-save") {
+    return (
+      <section class="town save-recovery" aria-labelledby="recovery-title">
+        <h1 id="recovery-title">舊版存檔，請開新角色</h1>
+        <p>這份存檔是舊版格式，無法繼續使用。請開新角色重新開始。</p>
+        <div class="save-actions">
+          <button type="button" onClick={() => session.dispatch({ type: "start-new-character" })}>
+            開新角色
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   if (problem.status === "read-failed") {
     return (
       <section class="town save-recovery" aria-labelledby="recovery-title">

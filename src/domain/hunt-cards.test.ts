@@ -19,7 +19,10 @@ const rng = { next: () => 0.999 };
 const closeToRat = { player: { x: 368, y: 400 }, monsters: { 0: { x: 400, y: 400 } } };
 
 test("草鼠卡只在穿戴的武器擊殺時回復 2 能量，29 點仍最多回到 30", () => {
-  const adventurer = withCharacterStats({ ...createCharacter(), baseLevel: 11 });
+  const adventurer = withCharacterStats({
+    ...createCharacter(),
+    stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  });
   const gained = gainEquipment(gainEquipment(adventurer, mineBlade), mineBlade);
   const withCards = {
     ...gained,
@@ -54,12 +57,15 @@ test("草鼠卡只在穿戴的武器擊殺時回復 2 能量，29 點仍最多�
   };
   expect(hunt(withoutCard, 20).state.energy).toBe(20);
 
-  const noKill = hunt(withCharacterStats({ ...cardBlade, baseLevel: 1 }), 20);
+  const noKill = hunt(
+    withCharacterStats({ ...cardBlade, stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 } }),
+    20,
+  );
   expect(noKill.events).toContainEqual(expect.objectContaining({ type: "hit" }));
   expect(noKill.events).not.toContainEqual(expect.objectContaining({ type: "kill" }));
   expect(noKill.state.energy).toBe(20);
 
-  const unworn = hunt(changeEquipment(cardBlade, 3, "unequip"), 20);
+  const unworn = hunt(changeEquipment(cardBlade, 2, "equip"), 20);
   expect(unworn.events).toContainEqual(expect.objectContaining({ type: "kill" }));
   expect(unworn.state.energy).toBe(20);
 
@@ -102,7 +108,7 @@ test("穿戴潮祭卡的迴旋斬命中 90 px 的潮衛，110 px 仍在範圍外
   expect(cast(changeEquipment(cardBlade, 1, "equip"))).toEqual([{ type: "spin", radius: 80 }]);
   expect(cast(cardBlade)).toEqual([
     { type: "spin", radius: 100 },
-    { type: "hit", target: near.id, damage: 18 },
+    { type: "hit", target: near.id, damage: 11 },
   ]);
 });
 
@@ -145,11 +151,11 @@ test("礦甲蟲命中 7 點近戰傷害時，穿戴甲蟲卡結算為 5 點", ()
 
   expect(charge(armoredCharacter(1, false)).events).toContainEqual({
     type: "player-hurt",
-    damage: 7,
+    damage: 8,
   });
   expect(charge(armoredCharacter(1, true)).events).toContainEqual({
     type: "player-hurt",
-    damage: 5,
+    damage: 6,
   });
 });
 
@@ -196,7 +202,7 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
   );
   expect(advanceHunt(ratWindup.state, 500, ratAttack, rng).events).toContainEqual({
     type: "player-hurt",
-    damage: 2,
+    damage: 3,
   });
 
   const bees = createHunt(character, meadow);
@@ -212,6 +218,6 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
   const beeDashes = advanceHunt(beeWindup.state, 600, beeAttack, rng);
   expect(advanceHunt(beeDashes.state, 180, beeAttack, rng).events).toContainEqual({
     type: "player-hurt",
-    damage: 2,
+    damage: 3,
   });
 });

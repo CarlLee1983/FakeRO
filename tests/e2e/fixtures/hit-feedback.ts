@@ -17,7 +17,7 @@ const ground: HuntGround = {
     // Keep this rat in basic attack range and outside its melee range so the
     // windup overlay does not color the silhouette pixels being sampled.
     { id: "sturdy-rat", x: 461, health: 70, respawnDelayMs: 10_000 },
-    { id: "fragile-rat", x: 359, health: 12, respawnDelayMs: 205 },
+    { id: "fragile-rat", x: 359, health: 7, respawnDelayMs: 205 },
   ].map(({ id, x, health, respawnDelayMs }) => ({
     id: id as Id<"spawn-zone">,
     x: x - 10,

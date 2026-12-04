@@ -102,7 +102,10 @@ test("找不到裝備、缺卡、部位不符或無洞時保留角色與存檔",
 
 test("為已穿戴的礦刀插卡後，下一次狩獵立即生效且存檔移除歸零的堆疊", () => {
   const fresh = gainEquipment(
-    withCharacterStats({ ...createCharacter(), baseLevel: 3 }),
+    withCharacterStats({
+      ...createCharacter(),
+      stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+    }),
     mineBlade,
   );
   const { session, reload } = startWorkbench({
@@ -140,11 +143,13 @@ test("為已穿戴的礦刀插卡後，下一次狩獵立即生效且存檔移�
   expect(reload().inventory.cards).toEqual({});
 });
 
-test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v2 後仍保留", () => {
-  const fresh = gainEquipment(
-    gainEquipment(withCharacterStats({ ...createCharacter(), baseLevel: 5 }), mineBlade),
-    leatherArmor,
-  );
+test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v3 後仍保留", () => {
+  const base = gainEquipment(gainEquipment(createCharacter(), mineBlade), leatherArmor);
+  const fresh = withCharacterStats({
+    ...base,
+    stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+    equipped: { weapon: 2, armor: 3 },
+  });
   const { session, reload, stored } = startWorkbench(fresh);
   expect(
     townDetails(session.getSnapshot().character).codex.monsters.find(({ name }) => name === "祭司"),
@@ -209,7 +214,7 @@ test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v
   });
   expect(reload().inventory.cards).toEqual({});
   expect(reload().inventory.equipment.find(({ id }) => id === 2)?.sockets).toEqual([drop.id]);
-  expect(JSON.parse(stored.get("fakero:save") ?? "null").schemaVersion).toBe(2);
+  expect(JSON.parse(stored.get("fakero:save") ?? "null").schemaVersion).toBe(3);
 });
 
 test("工作桌快照提供換穿兩側與插卡確認的卡片效果和適用情境", () => {
