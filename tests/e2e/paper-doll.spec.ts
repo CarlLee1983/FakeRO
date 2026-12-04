@@ -39,6 +39,12 @@ test("卸下武器後進獵場沒有武器層", async ({ page }) => {
 });
 
 test("坐下時武器層隱藏，起身後恢復", async ({ page }) => {
+  await page.addInitScript(
+    (save) => {
+      localStorage.setItem("fakero:save", JSON.stringify(save));
+    },
+    saveCharacter({ ...createCharacter(), jobLevel: 4, skills: { basic: 3 } }),
+  );
   await enterMeadow(page);
   await page.keyboard.press("Insert");
   await page.clock.runFor(50);

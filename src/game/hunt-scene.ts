@@ -6,12 +6,10 @@ import {
   createHunt,
   type GroundDrop,
   type HuntEvent,
-  type HuntMonster,
   type HuntPositions,
   type HuntState,
   type LootRng,
   playerDestination,
-  type Rng,
 } from "../domain/hunt";
 import { type HuntGround, isInside, type Rectangle } from "../domain/hunting-ground";
 import { isRareDrop } from "../domain/items";
@@ -22,12 +20,11 @@ import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession } from "../session/game-session";
 import type { TouchAction } from "../session/touch-controls";
 import { huntAppearances } from "./appearances";
-import { lethalAttackSource } from "./death-overlay-contact";
 import { type DeathHitFeedback, HitFeedback } from "./hit-feedback";
 import { type ActorCel, attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
 import { huntCameraBounds, huntCameraScroll } from "./hunt-camera";
 import { HuntHotbar, hotbarAction } from "./hunt-hotbar";
-import { EnergyHud, GatekeeperHud, HuntHud } from "./hunt-hud";
+import { GatekeeperHud, HuntHud, SpHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPlayerVelocity, huntPositions } from "./hunt-motion";
 import {
   groundDropRadius,
@@ -46,7 +43,6 @@ interface FadingEffect {
 }
 
 const dragThreshold = 6;
-const rng: Rng = { next: Math.random };
 function hasModifier(event: KeyboardEvent | PointerEvent): boolean {
   return event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
 }
@@ -67,7 +63,6 @@ export class HuntScene extends Phaser.Scene {
   private readonly dropLabels = new Map<GroundDrop, Phaser.GameObjects.Text>();
   private monsterTelegraphs!: Phaser.GameObjects.Graphics;
   private swing!: Phaser.GameObjects.Graphics;
-  private spin!: Phaser.GameObjects.Graphics;
   private presentationTimeMs = 0;
   private readonly hitFeedback = new HitFeedback(this);
   private readonly fadingEffects = new Map<
@@ -77,7 +72,7 @@ export class HuntScene extends Phaser.Scene {
   private hunt: HuntState | null = null;
   private hud!: HuntHud;
   private gatekeeperHud?: GatekeeperHud;
-  private energyHud!: EnergyHud;
+  private spHud!: SpHud;
   private hotbar!: HuntHotbar;
   private destinationMarker!: Phaser.GameObjects.Graphics;
   private lockRing!: Phaser.GameObjects.Graphics;
@@ -180,7 +175,6 @@ export class HuntScene extends Phaser.Scene {
     this.monsterTelegraphs = this.add.graphics().setDepth(2001);
     this.monsterHealth = this.add.graphics().setDepth(2002);
     this.swing = this.add.graphics().setDepth(2002).setAlpha(0);
-    this.spin = this.add.graphics().setDepth(2002).setAlpha(0);
     this.destinationMarker = this.add.graphics().setDepth(0.75).setAlpha(0);
     this.lockRing = this.add.graphics().setDepth(0.75);
     this.hud = new HuntHud(this);
@@ -188,7 +182,7 @@ export class HuntScene extends Phaser.Scene {
     this.gatekeeperHud = gatekeeperZone
       ? new GatekeeperHud(this, gatekeeperZone.respawnDelayMs ?? ground.respawn.delayMs)
       : undefined;
-    this.energyHud = new EnergyHud(this);
+    this.spHud = new SpHud(this);
     this.hotbar = new HuntHotbar(this);
     this.updateHud(this.hunt);
     this.setAtEntrance(isInside(arrival, ground.entrance));
@@ -261,6 +255,7 @@ export class HuntScene extends Phaser.Scene {
         })
         .map(({ item, position }) => ({ ...toCanvas(position), rare: isRareDrop(item) })),
       healthRatio: this.hud.healthRatio,
+      spLabel: this.spHud.label,
       damageNumbers: this.hitFeedback.readDamageNumbers(),
     };
   }
@@ -297,7 +292,6 @@ export class HuntScene extends Phaser.Scene {
     this.keepWanderingMonstersInZone();
     const basicAttackPressed =
       this.touchMode && (this.touch.consume("basicAttack") || this.touch.basicAttackHeld);
-    const spinPressed = this.consumeShortcut("spinAttack");
     const drinkPotion = this.consumeShortcut("potion");
     const toggleSitting = this.consumeShortcut("toggleSitting");
     this.shortcuts.clear();
@@ -330,7 +324,7 @@ export class HuntScene extends Phaser.Scene {
         character: this.session.getSnapshot().character,
         positions,
         pickupCandidates: this.pickupCandidates,
-        chargeGeometry: {
+        physics: {
           player: {
             from: {
               x: prev.x + halfWidth,
@@ -351,12 +345,11 @@ export class HuntScene extends Phaser.Scene {
           cancelMouseCommand,
           movement: this.touchMode ? { x: direction.x, y: direction.y } : undefined,
           basicAttack: basicAttackPressed,
-          spinAttack: spinPressed,
           potion: drinkPotion,
           toggleSitting,
         },
       },
-      rng,
+      this.session.rng,
       this.lootRng,
     );
     const hunt = result.state;
@@ -380,12 +373,9 @@ export class HuntScene extends Phaser.Scene {
           dtSeconds,
         );
     this.player.setVelocity(velocity.x, velocity.y);
-    for (const [index, event] of result.events.entries()) {
-      // A basic hit immediately follows its swing. Spin starts its own set of hits.
-      const basicHit = event.type === "hit" && result.events[index - 1]?.type === "swing";
-      this.showHuntEvent(event, positions, basicHit);
+    for (const event of result.events) {
+      this.showHuntEvent(event, positions);
     }
-    const contacts: HuntMonster[] | undefined = hunt.health <= 0 ? [] : undefined;
     for (const [index, monster] of hunt.monsters.entries()) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active && !result.monsterMoves.has(monster.id)) {
@@ -396,32 +386,27 @@ export class HuntScene extends Phaser.Scene {
       const actor = this.monsterActors.get(monster.id);
       const before = previous.monsters[index];
       const windup = monsterWindup(monster);
-      if (windup) {
+      const release = result.skillReleases.get(monster.id);
+      if (release) {
+        actor?.release(this.presentationTimeMs, release);
+      } else if (windup) {
         actor?.windUp(windup.facing);
-      } else if (
-        before &&
-        (monsterWindup(before) || before.dash?.phase === "dashing") &&
-        monster.dash?.phase !== "dashing"
-      ) {
-        // A dash or charge may settle only after traveling, or on the first step of a charge.
-        if (monster.returnTarget) {
-          actor?.cancelWindup();
-        } else if (actor) {
-          actor.release(this.presentationTimeMs);
-          if (contacts) {
-            actor.syncAnchor(body.body.center);
-            actor.update(this.presentationTimeMs);
-            contacts.push(monster);
-          }
-        }
+      } else if (before && monsterWindup(before)) {
+        actor?.cancelWindup();
       }
     }
-    if (contacts) {
-      // The hunt will stop before its next render. Carry the lethal contact into the overlay.
+    if (hunt.health <= 0) {
+      // The hunt stops before the next render, so resolve the attacker's contact cel now.
+      const death = result.events.find((event) => event.type === "player-death");
+      const attacker = death && this.monsterActors.get(death.attacker.id);
+      const body = death && this.monsterBodies.get(death.attacker.id);
+      if (death && attacker && body) {
+        attacker.release(this.presentationTimeMs, death.attacker.facing);
+        attacker.syncAnchor(body.body.center);
+        attacker.update(this.presentationTimeMs);
+      }
       const { scrollX, scrollY } = this.cameras.main;
       const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
-      const source = lethalAttackSource(contacts);
-      const attacker = source && this.monsterActors.get(source.id);
       this.showHeroDeath?.(
         this.playerActor.deathPresentation(toCanvas(player)),
         this.hitFeedback.captureDeath(this.presentationTimeMs, toCanvas),
@@ -433,7 +418,7 @@ export class HuntScene extends Phaser.Scene {
       this.session.dispatch({
         type: "hunt-events",
         events: result.events,
-        remainingSp: hunt.energy,
+        remainingSp: hunt.sp,
       });
     }
   }
@@ -482,18 +467,7 @@ export class HuntScene extends Phaser.Scene {
             this.drawBeamWindup(origin, end, progress);
           }
         }
-        if (attackPattern.type === "melee" && monster.melee?.phase === "windup") {
-          this.drawMeleeTelegraph(
-            body.body.center,
-            monster.melee.facing,
-            monster.kind.attackDistance,
-          );
-        }
-        if (
-          (attackPattern.type === "dash" || attackPattern.type === "charge") &&
-          monster.dash &&
-          monster.dash.phase !== "cooldown"
-        ) {
+        if ((attackPattern.type === "dash" || attackPattern.type === "charge") && monster.dash) {
           const { speed, durationMs, windupMs } = attackPattern;
           const { phase, facing, remainingMs } = monster.dash;
           const fullDistance = (speed * durationMs) / 1000;
@@ -533,7 +507,7 @@ export class HuntScene extends Phaser.Scene {
       this.touchMode,
       this.playerActor.seated,
     );
-    this.energyHud.update(hunt, this.touchMode);
+    this.spHud.update(hunt.sp, this.session.getSnapshot().character.maxSp, this.touchMode);
     this.hotbar.setVisible(!this.touchMode);
     if (this.touchMode) return;
 
@@ -580,11 +554,7 @@ export class HuntScene extends Phaser.Scene {
       "keydown",
       (event) => {
         if (!this.sys.isActive() || event.defaultPrevented || hasModifier(event)) return;
-        if (this.touchMode) {
-          // Preserve the existing keyboard shortcut alongside the touch controls.
-          if (event.code === "KeyQ" && !event.repeat) this.shortcuts.add("spinAttack");
-          return;
-        }
+        if (this.touchMode) return;
         const { key } = event;
         const sittingKey = isSittingKey(event);
         if (!sittingKey && !/^F[1-9]$/.test(key)) return;
@@ -800,7 +770,7 @@ export class HuntScene extends Phaser.Scene {
     }
   }
 
-  private showHuntEvent(event: HuntEvent, positions: HuntPositions, basicHit: boolean): void {
+  private showHuntEvent(event: HuntEvent, positions: HuntPositions): void {
     switch (event.type) {
       case "swing": {
         this.playerActor.attack(this.presentationTimeMs, event.facing);
@@ -816,27 +786,35 @@ export class HuntScene extends Phaser.Scene {
         this.fadeEffect(this.swing, 160);
         break;
       }
-      case "spin": {
-        this.playerActor.attack(this.presentationTimeMs);
-        this.spin
-          .clear()
-          .setPosition(positions.player.x, positions.player.y)
-          .setAlpha(1)
-          .lineStyle(5, 0x8dcfff)
-          .strokeCircle(0, 0, event.radius);
-        this.fadeEffect(this.spin, 260);
+      case "monster-swing":
+        this.monsterActors.get(event.target)?.release(this.presentationTimeMs, event.facing);
         break;
-      }
       case "hit": {
         const at = positions.monsters[event.target];
         if (at) {
-          this.hitFeedback.queueMonsterHit({
+          this.hitFeedback.queueNumber({
             at,
             target: event.target,
             value: event.damage,
+            critical: event.critical,
             sprites: this.monsterActors.get(event.target)?.layerSprites,
             deadlineMs: this.presentationTimeMs + attackContactMs,
-            basicAttack: basicHit,
+            basicAttack: true,
+          });
+        }
+        break;
+      }
+      case "miss":
+      case "lucky": {
+        const { target } = event;
+        const at = target === "player" ? positions.player : positions.monsters[target];
+        if (at) {
+          this.hitFeedback.queueNumber({
+            at,
+            target,
+            value: event.type === "miss" ? "Miss" : "Lucky",
+            deadlineMs: this.presentationTimeMs + attackContactMs,
+            basicAttack: false,
           });
         }
         break;
@@ -967,24 +945,6 @@ export class HuntScene extends Phaser.Scene {
         );
       }
     }
-  }
-
-  private drawMeleeTelegraph({ x, y }: Point, facing: Point, range: number): void {
-    const angle = Math.atan2(facing.y, facing.x);
-    this.monsterTelegraphs
-      .fillStyle(0xff994d, 0.3)
-      .fillCircle(x, y, range)
-      .lineStyle(2, 0xffa353)
-      .strokeCircle(x, y, range)
-      .fillStyle(0xffd685)
-      .fillTriangle(
-        x + Math.cos(angle) * range,
-        y + Math.sin(angle) * range,
-        x + Math.cos(angle - 0.4) * (range - 14),
-        y + Math.sin(angle - 0.4) * (range - 14),
-        x + Math.cos(angle + 0.4) * (range - 14),
-        y + Math.sin(angle + 0.4) * (range - 14),
-      );
   }
 
   private drawBeamWindup(origin: Point, end: Point, progress: number): void {

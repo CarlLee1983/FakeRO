@@ -1,7 +1,7 @@
 import { createCharacter, gainHuntReward, gainLoot, levelCurves } from "./character";
-import type { Rng } from "./hunt";
 import { huntGroundMonsters } from "./hunting-ground";
 import { huntingGrounds } from "./hunting-grounds";
+import { materialCatalog, ore } from "./items";
 import type { MonsterDefinition } from "./meadow";
 import { rollMonsterLoot } from "./monster-loot";
 import {
@@ -10,6 +10,7 @@ import {
   playtestCalibrationV1,
   playtestMonsterIds,
 } from "./playtest";
+import { type Rng, seededRng } from "./rng";
 import { settleTownTransaction } from "./town-transaction";
 
 const defaultDurationMs = 30 * 60_000;
@@ -51,7 +52,7 @@ type LevelDistribution = Quantiles & {
   readonly observed: Observation;
 };
 
-type SimulatedFirst = Exclude<keyof PlaytestExport["firsts"], "firstStatAllocation">;
+type SimulatedFirst = Exclude<keyof PlaytestExport["firsts"], "firstStatAllocation" | "firstJob10">;
 
 interface GrowthResult {
   readonly runs: number;
@@ -61,18 +62,6 @@ interface GrowthResult {
   readonly endBaseLevel: LevelDistribution;
   readonly endJobLevel: LevelDistribution;
   readonly jobCap: MilestoneDistribution;
-}
-
-function seededRng(seed: number): Rng {
-  return {
-    // Mulberry32 uses 32-bit integer arithmetic.
-    next() {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let mixed = Math.imul(seed ^ (seed >>> 15), seed | 1);
-      mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-      return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
-    },
-  };
 }
 
 interface HuntSegment {
@@ -237,6 +226,19 @@ function trial(
     if (!town || !startingWeapon || visit === 0 || firsts.firstRefine !== null) return;
     const returnMs = (visit - 1) * town.periodMs + town.huntPerPeriodMs;
     if (snapInteger(returnMs / durationMs) > 1) return;
+    if (!character.inventory.materials[ore.id]) return;
+    // Sell the hunt proceeds while keeping one ore for the first refinement.
+    for (const material of materialCatalog) {
+      const held = character.inventory.materials[material.id] ?? 0;
+      const quantity = held - (material.id === ore.id ? 1 : 0);
+      if (quantity > 0) {
+        character = settleTownTransaction(
+          character,
+          { type: "sell-item", itemId: material.id, quantity },
+          rng,
+        ).character;
+      }
+    }
     const { character: refined, outcome } = settleTownTransaction(
       character,
       { type: "refine", equipmentId: startingWeapon.id, from: startingWeapon.refine },
@@ -289,7 +291,7 @@ function rank(samples: readonly number[], value: number, total: number) {
   return { status: "ranked" as const, value, percentile: ((lower + tied / 2) / total) * 100 };
 }
 
-function quantiles(sorted: readonly number[], total: number): Quantiles {
+export function quantiles(sorted: readonly number[], total: number): Quantiles {
   const at = (p: number) => sorted[Math.ceil(p * total) - 1] ?? null;
   return { p10: at(0.1), p50: at(0.5), p90: at(0.9) };
 }

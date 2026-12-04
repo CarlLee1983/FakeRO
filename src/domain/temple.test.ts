@@ -1,11 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  type Character,
-  changeEquipment,
-  createCharacter,
-  gainEquipment,
-  withCharacterStats,
-} from "./character";
+import { createCharacter } from "./character";
 import {
   advanceHunt,
   createHunt,
@@ -14,7 +8,6 @@ import {
   type LootRng,
   monsterPursuit,
 } from "./hunt";
-import { grassRatCard, mineBlade } from "./items";
 import { sunkenTemple, tideGuard } from "./temple";
 
 const rng = { next: () => 0.5 };
@@ -55,7 +48,7 @@ test("沉沒神殿從南側入口入場，三群潮衛沿中央走道分布", ()
   ).toHaveLength(6);
 });
 
-test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並以前搖 600 ms 的近戰攻擊", () => {
+test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並立即近戰普攻", () => {
   const initial = createHunt(beginner, sunkenTemple);
   const guard = firstTideGuard(initial);
   const position = guard.spawnPosition;
@@ -73,7 +66,6 @@ test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並以前搖 600 ms �
   const pursuing = advanceHunt(initial, 0, reach, rng);
   const pursuingGuard = firstTideGuard(pursuing.state);
   expect(pursuing.events).toEqual([]);
-  expect(pursuingGuard.melee).toBeUndefined();
   expect(monsterPursuit(pursuingGuard, position, reach.positions.player, sunkenTemple)).toEqual({
     x: 100,
     y: 0,
@@ -84,32 +76,26 @@ test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並以前搖 600 ms �
     y: 0,
   });
 
-  const windup = advanceHunt(pursuing.state, 0, close, rng);
-  const stopped = firstTideGuard(windup.state);
-  expect(stopped.melee).toMatchObject({ phase: "windup", remainingMs: 600 });
-  expect(monsterPursuit(stopped, position, reach.positions.player, sunkenTemple)).toEqual({
-    x: 0,
+  const hit = advanceHunt(pursuing.state, 0, close, rng);
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 13 });
+  const guardAfterHit = firstTideGuard(hit.state);
+  expect(monsterPursuit(guardAfterHit, position, reach.positions.player, sunkenTemple)).toEqual({
+    x: 100,
     y: 0,
   });
-  const beforeHit = advanceHunt(windup.state, 599, close, rng);
-  expect(beforeHit.events).toEqual([]);
-  const hit = advanceHunt(beforeHit.state, 1, close, rng);
-  expect(hit.events).toEqual([{ type: "player-hurt", damage: 15 }]);
-
-  const beforeReady = advanceHunt(hit.state, 899, close, rng);
-  expect(firstTideGuard(beforeReady.state).melee?.phase).toBe("cooldown");
+  const beforeReady = advanceHunt(hit.state, 1499, close, rng);
+  expect(beforeReady.events).toEqual([]);
   const ready = advanceHunt(beforeReady.state, 1, close, rng);
-  expect(firstTideGuard(ready.state).melee).toMatchObject({ phase: "windup", remainingMs: 600 });
-  expect(ready.events).toEqual([]);
+  expect(ready.events).toContainEqual({ type: "player-hurt", damage: 13 });
 });
 
 test.each([
-  { armor: 0.1199, blade: 0.0499, drops: ["leather-armor", "tide-blade"] },
-  { armor: 0.1199, blade: 0.05, drops: ["leather-armor"] },
-  { armor: 0.12, blade: 0.0499, drops: ["tide-blade"] },
-  { armor: 0.12, blade: 0.05, drops: [] },
+  { armor: 0.0199, blade: 0.0099, drops: ["leather-armor", "tide-blade"] },
+  { armor: 0.0199, blade: 0.01, drops: ["leather-armor"] },
+  { armor: 0.02, blade: 0.0099, drops: ["tide-blade"] },
+  { armor: 0.02, blade: 0.01, drops: [] },
 ])(
-  "潮衛獎勵 18／12 經驗和 4 金，皮甲與潮紋刀各自擲骰（$armor／$blade）",
+  "潮衛獎勵 Base 18／Job 12 經驗，皮甲與潮紋刀各自擲骰（$armor／$blade）",
   ({ armor, blade, drops }) => {
     const initial = createHunt(beginner, sunkenTemple);
     const guard = initial.monsters.find(({ kind }) => kind.id === tideGuard.id);
@@ -122,6 +108,7 @@ test.each([
     };
     const lootRng: LootRng = {
       roll: (_, item) => {
+        if (item.id === "tide-guard-scale") return 0.65;
         if (item.id === "leather-armor") return armor;
         if (item.id === "tide-blade") return blade;
         throw new Error(`非預期的掉落 ${item.id}`);
@@ -130,12 +117,12 @@ test.each([
     let result = advanceHunt(initial, 0, frame, rng, lootRng);
     for (let swing = 1; swing < 68; swing += 1) {
       expect(result.events).not.toContainEqual(expect.objectContaining({ type: "kill" }));
-      result = advanceHunt(result.state, 550, frame, rng, lootRng);
+      result = advanceHunt(result.state, 1294, frame, rng, lootRng);
     }
     expect(result.events).toContainEqual(
       expect.objectContaining({
         type: "kill",
-        reward: { baseExperience: 18, jobExperience: 12, money: 4 },
+        reward: { baseExperience: 18, jobExperience: 12 },
       }),
     );
     expect(result.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
@@ -146,57 +133,3 @@ test.each([
     ).toEqual(drops);
   },
 );
-
-test("相同時間與招式清完三群潮衛後，草鼠卡多回 12 能量且未碰上限", () => {
-  const mineHunter = gainEquipment(
-    withCharacterStats({
-      ...beginner,
-      stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
-      jobLevel: 4,
-    }),
-    mineBlade,
-  );
-  const uncarded = changeEquipment(mineHunter, 2, "equip");
-  const carded = {
-    ...uncarded,
-    inventory: {
-      ...uncarded.inventory,
-      equipment: uncarded.inventory.equipment.map((item) =>
-        item.id === 2 ? { ...item, sockets: [grassRatCard.id] } : item,
-      ),
-    },
-  };
-  const initial = { ...createHunt(uncarded, sunkenTemple), energy: 27 };
-
-  function defeatThreeGroups(character: Character): number {
-    let state = initial;
-    let groupIndex = 0;
-    for (const zone of initial.ground.spawnZones.filter(({ kind }) => kind.id === tideGuard.id)) {
-      const group = initial.monsters.filter(({ spawnZoneId }) => spawnZoneId === zone.id);
-      const positions = {
-        player: { x: zone.x + 60, y: zone.y + 80 },
-        monsters: Object.fromEntries(group.map(({ id, spawnPosition }) => [id, spawnPosition])),
-      };
-      const steps = [
-        { dt: groupIndex === 0 ? 0 : 3500, intent: { spinAttack: true }, event: "spin", kills: 0 },
-        { dt: 4500, intent: { spinAttack: true }, event: "spin", kills: 0 },
-        { dt: 0, intent: { basicAttack: true }, event: "swing", kills: 1 },
-        { dt: 1000, intent: { basicAttack: true }, event: "swing", kills: 1 },
-      ];
-      for (const { dt, intent, event, kills } of steps) {
-        // Energy recovery precedes attack costs, so check both sides of each step.
-        expect(state.energy + dt / 1000).toBeLessThan(30);
-        const result = advanceHunt(state, dt, { character, positions, intent }, rng);
-        expect(result.events).toContainEqual(expect.objectContaining({ type: event }));
-        expect(result.events.filter(({ type }) => type === "kill")).toHaveLength(kills);
-        expect(result.state.energy).toBeLessThan(30);
-        state = result.state;
-      }
-      groupIndex += 1;
-    }
-    expect(groupIndex).toBe(3);
-    return state.energy;
-  }
-
-  expect(defeatThreeGroups(carded) - defeatThreeGroups(uncarded)).toBe(12);
-});

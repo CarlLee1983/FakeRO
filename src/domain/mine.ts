@@ -17,18 +17,18 @@ export const mineBeetle = {
   elementLevel: 2,
   size: "medium",
   movementDelayMs: 400,
-  reward: { baseExperience: 12, jobExperience: 8, money: 3 },
+  reward: { baseExperience: 12, jobExperience: 8 },
   drops: {
     id: "mine-beetle-drops" as Id<"drop-table">,
     entries: [
-      { item: { category: "material", ...ore }, chance: 0.4 },
-      { item: { category: "equipment", ...mineBlade }, chance: 0.08 },
-      { item: { category: "card", ...oreBeetleCard }, chance: 0.02 },
+      { item: { category: "material", ...ore }, chancePerTenThousand: 6500 },
+      { item: { category: "equipment", ...mineBlade }, chancePerTenThousand: 150 },
+      { item: { category: "card", ...oreBeetleCard }, chancePerTenThousand: 40 },
     ],
   },
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
-  pursuit: { stopDistance: 128 },
+  pursuit: { stopDistance: 40 },
   attackPattern: {
     type: "charge",
     triggerRange: 128,
@@ -36,7 +36,11 @@ export const mineBeetle = {
     durationMs: 400,
     speed: 400,
     maxDistance: 160,
-    cooldownMs: 1200,
+    trigger: {
+      condition: { type: "chasing", beyond: 64 },
+      chancePerThousand: 30,
+      cooldownMs: 5000,
+    },
     multiplier: 1,
   },
 } as const satisfies MonsterDefinition;
@@ -56,22 +60,18 @@ export const caveBat = {
   elementLevel: 1,
   size: "small",
   movementDelayMs: 120,
-  reward: { baseExperience: 8, jobExperience: 5, money: 2 },
+  reward: { baseExperience: 8, jobExperience: 5 },
   drops: {
     id: "cave-bat-drops" as Id<"drop-table">,
     entries: [
-      { item: { category: "material", ...ore }, chance: 0.2 },
-      { item: { category: "equipment", ...leatherArmor }, chance: 0.1 },
+      { item: { category: "material", ...ore }, chancePerTenThousand: 5500 },
+      { item: { category: "equipment", ...leatherArmor }, chancePerTenThousand: 150 },
     ],
   },
   temperament: "aggressive",
   pursuit: { noticeRadius: 240, stopDistance: 40 },
-  attackPattern: {
-    type: "melee",
-    windupMs: 400,
-    multiplier: 1,
-    requiresSight: true,
-  },
+  basicAttackRequiresSight: true,
+  attackPattern: { type: "none" },
 } as const satisfies MonsterDefinition;
 
 function mineZone(

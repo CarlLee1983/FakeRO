@@ -1,225 +1,118 @@
 import { expect, test } from "vitest";
-import { changeEquipment, createCharacter, gainEquipment, withCharacterStats } from "./character";
+import {
+  monsterBasicAttacker,
+  monsterBasicDefender,
+  playerBasicAttacker,
+  playerBasicDefender,
+  rollBasicAttack,
+} from "./basic-combat";
+import { changeEquipment, characterCombatStats, createCharacter, gainEquipment } from "./character";
 import { hurtPlayer } from "./damage";
 import { advanceHunt, createHunt } from "./hunt";
-import type { RefineLevel } from "./inventory";
 import {
+  type CardDefinition,
+  type EquipmentDefinition,
   grassRatCard,
   leatherArmor,
   mineBlade,
   oreBeetleCard,
-  tideBlade,
   tidePriestCard,
 } from "./items";
-import { meadow, thornBee } from "./meadow";
+import { grassRat } from "./meadow";
 import { abandonedMine } from "./mine";
-import { sunkenTemple, tideGuard } from "./temple";
+import { settleTownTransaction } from "./town-transaction";
 
-const rng = { next: () => 0.999 };
-const closeToRat = { player: { x: 368, y: 400 }, monsters: { 0: { x: 400, y: 400 } } };
-
-test("草鼠卡只在穿戴的武器擊殺時回復 2 能量，29 點仍最多回到 30", () => {
-  const adventurer = withCharacterStats({
-    ...createCharacter(),
-    stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
-  });
-  const gained = gainEquipment(gainEquipment(adventurer, mineBlade), mineBlade);
-  const withCards = {
-    ...gained,
-    inventory: {
-      ...gained.inventory,
-      cards: { [grassRatCard.id]: 1 },
-      equipment: gained.inventory.equipment.map((item) =>
-        item.id === 3 ? { ...item, sockets: [grassRatCard.id] } : item,
-      ),
-    },
+function equipWithCard(kind: EquipmentDefinition, card: CardDefinition) {
+  const character = changeEquipment(gainEquipment(createCharacter(), kind), 2, "equip");
+  const supplied = {
+    ...character,
+    inventory: { ...character.inventory, cards: { [card.id]: 1 } },
   };
-  const emptyBlade = changeEquipment(withCards, 2, "equip");
-  const cardBlade = changeEquipment(emptyBlade, 3, "equip");
-  const hunt = (character: typeof cardBlade, energy: number) =>
-    advanceHunt(
-      { ...createHunt(character, meadow), energy },
-      0,
-      { character, positions: closeToRat, intent: { basicAttack: true } },
-      rng,
-    );
-
-  const plainKill = hunt(emptyBlade, 20);
-  expect(plainKill.events).toContainEqual(expect.objectContaining({ type: "kill" }));
-  expect(plainKill.state.energy).toBe(20);
-  const cardKill = hunt(cardBlade, 20);
-  expect(cardKill.events).toContainEqual(expect.objectContaining({ type: "kill" }));
-  expect(cardKill.state.energy).toBe(22);
-  expect(hunt(cardBlade, 29).state.energy).toBe(30);
-  const withoutCard = {
-    ...emptyBlade,
-    inventory: { ...emptyBlade.inventory, cards: {}, equipment: gained.inventory.equipment },
-  };
-  expect(hunt(withoutCard, 20).state.energy).toBe(20);
-
-  const noKill = hunt(
-    withCharacterStats({ ...cardBlade, stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 } }),
-    20,
-  );
-  expect(noKill.events).toContainEqual(expect.objectContaining({ type: "hit" }));
-  expect(noKill.events).not.toContainEqual(expect.objectContaining({ type: "kill" }));
-  expect(noKill.state.energy).toBe(20);
-
-  const unworn = hunt(changeEquipment(cardBlade, 2, "equip"), 20);
-  expect(unworn.events).toContainEqual(expect.objectContaining({ type: "kill" }));
-  expect(unworn.state.energy).toBe(20);
-
-  const spin = advanceHunt(
-    { ...createHunt(cardBlade, meadow), energy: 20 },
-    0,
+  const result = settleTownTransaction(
+    supplied,
     {
-      character: cardBlade,
-      positions: { ...closeToRat, monsters: { ...closeToRat.monsters, 1: { x: 400, y: 425 } } },
-      intent: { spinAttack: true },
+      type: "insert-card",
+      equipmentId: 2,
+      socketIndex: 0,
+      cardId: card.id,
     },
-    rng,
+    { next: () => 0 },
   );
-  expect(spin.events.filter(({ type }) => type === "kill")).toHaveLength(2);
-  expect(spin.state.energy).toBe(16);
-});
-
-test("穿戴潮祭卡的迴旋斬命中 90 px 的潮衛，110 px 仍在範圍外", () => {
-  const emptyBlade = changeEquipment(gainEquipment(createCharacter(), tideBlade), 2, "equip");
-  const cardBlade = {
-    ...emptyBlade,
-    inventory: {
-      ...emptyBlade.inventory,
-      equipment: emptyBlade.inventory.equipment.map((item) =>
-        item.id === 2 ? { ...item, sockets: [tidePriestCard.id] } : item,
-      ),
-    },
-  };
-  const state = createHunt(emptyBlade, sunkenTemple);
-  const [near, far] = state.monsters.filter(({ kind }) => kind.id === tideGuard.id);
-  if (!near || !far) throw new Error("神殿缺少兩隻潮衛");
-  const positions = {
-    player: { x: 930, y: 840 },
-    monsters: { [near.id]: { x: 840, y: 840 }, [far.id]: { x: 820, y: 840 } },
-  };
-  const cast = (character: typeof emptyBlade) =>
-    advanceHunt(state, 0, { character, positions, intent: { spinAttack: true } }, rng).events;
-
-  expect(cast(emptyBlade)).toEqual([{ type: "spin", radius: 80 }]);
-  expect(cast(changeEquipment(cardBlade, 1, "equip"))).toEqual([{ type: "spin", radius: 80 }]);
-  expect(cast(cardBlade)).toEqual([
-    { type: "spin", radius: 100 },
-    { type: "hit", target: near.id, damage: 11 },
-  ]);
-});
-
-function armoredCharacter(refine: RefineLevel, inserted: boolean) {
-  const adventurer = gainEquipment(createCharacter(), leatherArmor);
-  return changeEquipment(
-    {
-      ...adventurer,
-      inventory: {
-        ...adventurer.inventory,
-        equipment: adventurer.inventory.equipment.map((item) =>
-          item.id === 2 ? { ...item, refine, sockets: [inserted ? oreBeetleCard.id : null] } : item,
-        ),
-      },
-    },
-    2,
-    "equip",
-  );
+  expect(result.outcome).toEqual({ type: "inserted-card" });
+  return result.character;
 }
 
-test("礦甲蟲命中 7 點近戰傷害時，穿戴甲蟲卡結算為 5 點", () => {
-  const charge = (character: ReturnType<typeof createCharacter>) => {
-    const frame = {
-      character,
-      positions: { player: { x: 800, y: 882 }, monsters: { 0: { x: 800, y: 850 } } },
-      intent: {},
-      chargeGeometry: {
-        player: { from: { x: 800, y: 882 }, to: { x: 800, y: 882 }, halfWidth: 13, halfHeight: 13 },
-        monsters: { 0: { halfWidth: 11, halfHeight: 9 } },
-      },
-    };
-    const windup = advanceHunt(
-      createHunt(character, abandonedMine),
-      0,
-      { ...frame, intent: { basicAttack: true } },
-      rng,
-    );
-    return advanceHunt(windup.state, 880, frame, rng);
-  };
+test("身體草鼠卡立即增加 VIT、軟 DEF 與 HP 上限，卸下後還原", () => {
+  const character = equipWithCard(leatherArmor, grassRatCard);
+  expect(character.stats.vit).toBe(1);
+  expect(characterCombatStats(character)).toMatchObject({ hardDef: 5, softDef: 2 });
+  expect(character.maxHealth).toBe(151);
+  const attacker = monsterBasicAttacker({ ...grassRat, attackRange: { min: 20, max: 20 } });
+  expect(rollBasicAttack(attacker, playerBasicDefender(character, 1), { next: () => 0.5 })).toEqual(
+    {
+      type: "hit",
+      damage: 17,
+    },
+  );
+  const bare = changeEquipment(character, 2, "unequip");
+  expect(characterCombatStats(bare)).toMatchObject({ hardDef: 0, softDef: 1 });
+  expect(bare.maxHealth).toBe(50);
+});
 
-  expect(charge(armoredCharacter(1, false)).events).toContainEqual({
+test("甲蟲卡減少中型怪的傷害 15% 並保留最低 1 點", () => {
+  const armored = equipWithCard(leatherArmor, oreBeetleCard);
+  const damage = (size: "small" | "medium" | "large", damage: number) =>
+    hurtPlayer(100, armored, {
+      monsterSize: size,
+      damage,
+      attacker: { id: 0, facing: { x: 1, y: 0 } },
+    }).health;
+  expect(damage("medium", 20)).toBe(83);
+  expect(damage("small", 20)).toBe(80);
+  expect(damage("large", 20)).toBe(80);
+  expect(damage("medium", 1)).toBe(99);
+});
+
+test("已穿戴甲蟲卡會降低中型怪物的實際普攻傷害", () => {
+  const armored = changeEquipment(gainEquipment(createCharacter(), leatherArmor), 2, "equip");
+  const hit = (character: ReturnType<typeof createCharacter>) => {
+    const hunt = createHunt(character, abandonedMine);
+    return advanceHunt(
+      {
+        ...hunt,
+        monsters: hunt.monsters.map((monster) =>
+          monster.id === 0 ? { ...monster, provoked: true } : monster,
+        ),
+      },
+      0,
+      {
+        character,
+        positions: { player: { x: 800, y: 882 }, monsters: { 0: { x: 800, y: 850 } } },
+        intent: {},
+      },
+      { next: () => 0.5 },
+    ).events;
+  };
+  expect(hit(armored)).toContainEqual({ type: "player-hurt", damage: 10 });
+  expect(hit(equipWithCard(leatherArmor, oreBeetleCard))).toContainEqual({
     type: "player-hurt",
     damage: 8,
   });
-  expect(charge(armoredCharacter(1, true)).events).toContainEqual({
-    type: "player-hurt",
-    damage: 6,
-  });
 });
 
-test("甲蟲卡保留 1 點傷害下限，非近戰與卸下的卡皆維持原傷害", () => {
-  const character = armoredCharacter(1, true);
-  expect(hurtPlayer(100, character, { type: "melee", damage: 1 })).toEqual({
-    health: 99,
-    events: [{ type: "player-hurt", damage: 1 }],
-  });
-  expect(hurtPlayer(100, character, { type: "non-melee", damage: 7 })).toEqual({
-    health: 93,
-    events: [{ type: "player-hurt", damage: 7 }],
-  });
-  expect(
-    hurtPlayer(100, changeEquipment(character, 2, "unequip"), { type: "melee", damage: 7 }),
-  ).toEqual({
-    health: 93,
-    events: [{ type: "player-hurt", damage: 7 }],
-  });
-});
-
-test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
-  const character = armoredCharacter(0, true);
-  const ratAttack = {
-    character,
-    positions: closeToRat,
-    intent: {},
-  };
-  const rats = createHunt(character, meadow);
-  const strongerRat = {
-    ...rats,
-    monsters: rats.monsters.map((monster) =>
-      monster.id === 0
-        ? { ...monster, kind: { ...monster.kind, attackRange: { min: 8, max: 8 } } }
-        : monster,
-    ),
-  };
-  const ratWindup = advanceHunt(
-    strongerRat,
-    0,
-    {
-      ...ratAttack,
-      intent: { basicAttack: true },
-    },
-    rng,
-  );
-  expect(advanceHunt(ratWindup.state, 500, ratAttack, rng).events).toContainEqual({
-    type: "player-hurt",
-    damage: 3,
-  });
-
-  const bees = createHunt(character, meadow);
-  const bee = bees.monsters.find(({ kind }) => kind.id === thornBee.id);
-  if (!bee) throw new Error("風車草原缺少刺蜂");
-  const inside = { x: bee.spawnPosition.x - 20, y: bee.spawnPosition.y };
-  const beeAttack = {
-    character,
-    positions: { player: inside, monsters: { [bee.id]: bee.spawnPosition } },
-    intent: {},
-  };
-  const beeWindup = advanceHunt(bees, 0, { ...beeAttack, intent: { basicAttack: true } }, rng);
-  const beeDashes = advanceHunt(beeWindup.state, 600, beeAttack, rng);
-  expect(advanceHunt(beeDashes.state, 180, beeAttack, rng).events).toContainEqual({
-    type: "player-hurt",
-    damage: 3,
-  });
+test("潮祭卡只對火屬性怪物增加 20% 普攻傷害", () => {
+  const armed = equipWithCard(mineBlade, tidePriestCard);
+  const attack = (character: ReturnType<typeof createCharacter>, element: "fire" | "water") =>
+    rollBasicAttack(
+      playerBasicAttacker(character),
+      monsterBasicDefender({
+        ...grassRat,
+        element,
+        hardDef: 0,
+        stats: { ...grassRat.stats, vit: 0 },
+      }),
+      { next: () => 0 },
+    );
+  expect(attack(armed, "fire")).toEqual({ type: "critical", damage: 34 });
+  expect(attack(armed, "water")).toEqual({ type: "critical", damage: 29 });
 });

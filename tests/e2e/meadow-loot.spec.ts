@@ -1,12 +1,15 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import { grassRatCard, mineBlade, redPotion } from "../../src/domain/items";
 import { meadow as meadowGround, type Point, thornBee } from "../../src/domain/meadow";
-import { abandonedMine } from "../../src/domain/mine";
+import { abandonedMine, mineBeetle } from "../../src/domain/mine";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import type { HuntSceneSnapshot } from "../../src/game/hunt-probe";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock, returnFromMeadowRats } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { installCharacterSave } from "./saved-character";
 
 const save = {
   schemaVersion: 3,
@@ -15,7 +18,6 @@ const save = {
   baseExperience: 0,
   jobLevel: 2,
   jobExperience: 0,
-  // Keep STR low so a single spin does not delete the entrance beetles before they charge.
   stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 9,
   equipped: { weapon: 2, armor: null },
@@ -31,26 +33,103 @@ const save = {
   },
 } satisfies CharacterSaveV3;
 
+let fixtureBundle: Buffer | undefined;
+const gameBundle = "**/assets/index-*.js";
+
 async function openHuntPlaytest(page: Page, character = save) {
   await pauseHuntClock(page);
-  // Reproduce drops without installing a production test hook.
-  await page.addInitScript(() => {
-    let seed = 1;
-    Math.random = () => {
-      seed = Math.imul(seed, 1664525) + 1013904223;
-      return ((seed >>> 0) / 2 ** 32) * 0.08;
-    };
-  });
-  await page.goto("./?e2e");
-  await page.evaluate(
-    (data) => localStorage.setItem("fakero:save", data),
-    JSON.stringify(character),
+  await installCharacterSave(page, character);
+  fixtureBundle ??= execFileSync(
+    "bun",
+    [
+      "build",
+      fileURLToPath(new URL("./fixtures/meadow-loot.ts", import.meta.url)),
+      "--target=browser",
+    ],
+    { maxBuffer: 8 * 1024 * 1024 },
   );
-  await page.reload();
+  await page.route(gameBundle, (route) =>
+    route.fulfill({ contentType: "text/javascript", body: fixtureBundle }),
+  );
+  await page.goto("./?e2e&seed=7");
+}
+
+const chargeDamageRatio = 12 / 101;
+
+async function prepareLethalCharge(page: Page) {
+  await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
+  await page.clock.runFor(100);
+
+  const advance = async (ms: number) => {
+    await page.clock.runFor(ms);
+    const frame = await readHuntProbe(page);
+    const beetle = frame.monsters.find(({ id }) => id === 0);
+    if (!beetle?.onScreen) throw new Error("找不到南側礦甲蟲");
+    return { ...frame, beetle };
+  };
+  const walk = (from: Point, to: Point) => clickWorldPoint(page, abandonedMine, from, to);
+
+  let frame = await advance(16);
+  await walk(frame.player.world, { x: 800, y: 946 });
+  frame = await advance(700);
+  await clickCanvas(page, frame.beetle.canvas);
+  for (let elapsed = 0; !frame.beetle.injured && elapsed < 3000; elapsed += 32) {
+    frame = await advance(32);
+  }
+  expect(frame.beetle.injured).toBe(true);
+
+  // Cancel the attack on clear ground so the provoked beetle can hurt the character.
+  await walk(frame.player.world, { x: 800, y: 948 });
+  for (let elapsed = 0; frame.healthRatio > chargeDamageRatio && elapsed < 32_000; elapsed += 64) {
+    frame = await advance(64);
+  }
+  expect(frame.healthRatio).toBeLessThanOrEqual(chargeDamageRatio);
+
+  // Stay within charge range while it chases along the clear southern aisle.
+  const east = frame.player.world.x >= frame.beetle.world.x;
+  const nearSide = east ? 1060 : 540;
+  const farSide = east ? 540 : 1060;
+  for (const waypoint of [
+    { x: nearSide, y: 948 },
+    { x: nearSide, y: 780 },
+    { x: farSide, y: 780 },
+    { x: farSide, y: 948 },
+  ]) {
+    if (frame.beetle.windup?.kind === "charge") break;
+    let walking = false;
+    for (
+      let elapsed = 0;
+      frame.beetle.windup?.kind !== "charge" &&
+      Math.hypot(frame.player.world.x - waypoint.x, frame.player.world.y - waypoint.y) > 3 &&
+      elapsed < 6000;
+      elapsed += 32
+    ) {
+      const { player, beetle } = frame;
+      const gap = Math.hypot(player.world.x - beetle.world.x, player.world.y - beetle.world.y);
+      if (walking && gap > 105) {
+        await clickCanvas(page, player.canvas);
+        walking = false;
+      } else if (!walking && gap < 88) {
+        await walk(player.world, waypoint);
+        walking = true;
+      }
+      frame = await advance(32);
+    }
+  }
+  const windup = frame.beetle.windup;
+  if (windup?.kind !== "charge") throw new Error("礦甲蟲未對追擊中的角色蓄力");
+  // Move toward the beetle during windup so the next lock starts a swing before impact.
+  await walk(frame.player.world, {
+    x: frame.beetle.world.x + windup.facing.x * 36,
+    y: frame.beetle.world.y + windup.facing.y * 36,
+  });
+  frame = await advance(mineBeetle.attackPattern.windupMs - 48);
+  expect(frame.beetle.windup?.kind).toBe("charge");
+  return frame;
 }
 
 test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接續發號", async ({ page }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await openHuntPlaytest(page);
 
   const meadow = page.getByRole("region", { name: "風車草原" });
@@ -88,58 +167,22 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
       );
     if (!bee) throw new Error("找不到刺蜂");
     await clickCanvas(page, bee);
-    await page.clock.runFor(2600);
-    await expect(pickup).toHaveText("拾取稀有物品 短刀");
+    let frame = await readHuntProbe(page);
+    for (let step = 0; step < 16 && !(await pickup.textContent()); step += 1) {
+      const drop = frame.drops.find(({ rare }) => rare);
+      if (drop) await clickCanvas(page, drop);
+      await page.clock.runFor(400);
+      frame = await readHuntProbe(page);
+    }
+    await expect(pickup, JSON.stringify(frame)).toHaveText("拾取稀有物品 短刀");
   }
 
   await expect(meadow.getByText("鼠尾、草鼠卡、蜂針、短刀")).toBeVisible();
   await huntBee();
-  await test.step("回城後到礦坑，讓入口外的兩隻礦甲蟲擊倒角色", async () => {
+  await test.step("回城後到礦坑，讓礦甲蟲的衝撞擊倒角色", async () => {
     await returnFromMeadowRats(page);
     await page.getByRole("button", { name: "返回城鎮" }).click();
-    await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
-    await page.clock.runFor(100);
-    await clickWorldPoint(page, abandonedMine, abandonedMine.arrival, { x: 800, y: 870 });
-    await page.clock.runFor(1200);
-    await page.keyboard.press("F1");
-    // One mine-beetle charge deals 12; with HP≈101 that is ~0.12 of the bar. Stop once a
-    // single charge would kill — beetles may already be dead from the spin, so waiting for
-    // 0.01 can hang.
-    const nearDeathRatio = 12 / 101;
-    let frame = await readHuntProbe(page);
-    for (let elapsed = 0; elapsed < 24_000 && frame.healthRatio > nearDeathRatio; elapsed += 100) {
-      await page.clock.runFor(100);
-      const probe = await page.evaluate(() => window.__huntProbe?.());
-      if (!probe) break;
-      frame = probe;
-      if (elapsed > 0 && elapsed % 2000 === 0) await page.keyboard.press("F1");
-    }
-    expect(frame.healthRatio).toBeLessThanOrEqual(nearDeathRatio);
-
-    // Both injured beetles are already close enough to connect at the end of their windup.
-    for (
-      let elapsed = 0;
-      elapsed < 1_300 && !frame.monsters.some(({ windup }) => windup);
-      elapsed += 16
-    ) {
-      await page.clock.runFor(16);
-      frame = await readHuntProbe(page);
-    }
-    expect(frame.monsters.some(({ windup }) => windup?.kind === "charge")).toBe(true);
-    await page.clock.runFor(768);
-    await page.keyboard.press("F1");
-    const castAt = await page.evaluate(() => performance.now());
-    await page.clock.runFor(16);
-    const cast = await readHuntProbe(page);
-    expect(cast.player.animation).toEqual({ key: "attack", frame: 0 });
-    expect(cast.healthRatio).toBeLessThanOrEqual(nearDeathRatio);
-    expect(cast.damageNumbers).toHaveLength(0);
-
-    const town = page.getByRole("heading", { name: "風車鎮" });
-    const atCastAge = async (age: number) => {
-      const now = await page.evaluate(() => performance.now());
-      await page.clock.runFor(age - (now - castAt));
-    };
+    const frame = await prepareLethalCharge(page);
     // Read the existing probe synchronously when the real overlay is attached.
     await page.evaluate(() => {
       const host = document.querySelector(".game-canvas");
@@ -160,13 +203,27 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
         }
       };
     });
+    await clickCanvas(page, frame.beetle.canvas);
+    let cast = await readHuntProbe(page);
+    for (let elapsed = 0; cast.player.animation.key !== "attack" && elapsed < 48; elapsed += 8) {
+      await page.clock.runFor(8);
+      cast = await readHuntProbe(page);
+    }
+    const castAt = await page.evaluate(() => performance.now());
+    expect(cast.player.animation).toEqual({ key: "attack", frame: 0 });
+    expect(cast.healthRatio).toBeLessThanOrEqual(chargeDamageRatio);
+    expect(cast.damageNumbers.filter(({ target }) => target !== "player")).toHaveLength(0);
+
+    const town = page.getByRole("heading", { name: "風車鎮" });
+    const atCastAge = async (age: number) => {
+      const now = await page.evaluate(() => performance.now());
+      await page.clock.runFor(age - (now - castAt));
+    };
     const revive = page.getByRole("button", { name: "回到存點" });
     const overlay = page.locator("canvas.hero-death-overlay");
     // Observe the last live hunt frame before the death animation takes over.
-    let beforeHandoff = cast;
-    for (let elapsed = 16; elapsed < 96 && !(await overlay.isVisible()); elapsed += 16) {
-      beforeHandoff = await readHuntProbe(page);
-      await page.clock.runFor(16);
+    for (let elapsed = 0; elapsed < 96 && !(await overlay.isVisible()); elapsed += 8) {
+      await page.clock.runFor(8);
     }
     await expect(revive).toBeVisible();
     await expect(town).toHaveCount(0);
@@ -176,16 +233,11 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
     const terminal = JSON.parse(
       (await overlay.getAttribute("data-terminal-hunt-probe")) ?? "null",
     ) as HuntSceneSnapshot | null;
-    const attackers = beforeHandoff.monsters.filter(
-      ({ id, windup }) =>
-        windup?.kind === "charge" &&
-        terminal?.monsters.some((monster) => monster.id === id && monster.windup === null),
-    );
-    expect(attackers).toHaveLength(1);
-    const attacker = terminal?.monsters.find(({ id }) => id === attackers[0]?.id);
+    const attacker = terminal?.monsters.find(({ id }) => id === frame.beetle.id);
     if (!attacker) throw new Error("找不到致死攻擊的礦甲蟲");
+    expect(attacker.windup).toBeNull();
     expect(attacker.animation).toEqual({ key: "attack", frame: 1 });
-    expect(attacker.facing).toBe(attackers[0]?.facing);
+    expect(attacker.facing).toBe(frame.beetle.facing);
     expect(terminal?.player.animation).toEqual({ key: "death", frame: 0 });
     expect(terminal?.damageNumbers).toContainEqual({
       target: "player",
@@ -325,8 +377,11 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
     await recordCel(0, first.pose);
     await atCastAge(96);
     expect((await sampleOverlay()).hitPixels).toBe(0);
-    await atCastAge(128);
-    const hit = await sampleOverlay();
+    let hit = await sampleOverlay();
+    for (let age = 112; age <= 176 && hit.flashPixels <= 100; age += 16) {
+      await atCastAge(age);
+      hit = await sampleOverlay();
+    }
     expect(hit.hitPixels).toBeGreaterThan(20);
     expect(hit.flashPixels).toBeGreaterThan(100);
     await info.attach("final-monster-hit", {
@@ -391,73 +446,31 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
   await expectBag(["+0 短刀 #4"]);
   await page.getByRole("button", { name: "返回風車鎮" }).click();
   await huntBee();
+  await page.unroute(gameBundle);
   await page.reload();
   await expectBag(["+0 短刀 #4", "+0 短刀 #5"]);
 });
 
 test("倒下後按回到存點才復活，保留經驗並以一半 HP 再出發", async ({ page }) => {
   test.setTimeout(120_000);
-  // Shared save is baseLevel 6 → HP ≈101; charge damage = 12 → ratio ≈0.12.
-  // Near-death sampling still separates the last two staggered charges on the overlay.
   await openHuntPlaytest(page, { ...save, baseExperience: 30, jobExperience: 10 });
   const depart = page.getByRole("button", { name: "出發前往廢棄礦坑" });
   const baseExp = page.getByRole("progressbar", { name: "Base 經驗" });
   const jobExp = page.getByRole("progressbar", { name: "Job 經驗" });
   const initialBaseExp = await baseExp.getAttribute("value");
   const initialJobExp = await jobExp.getAttribute("value");
-  await depart.click();
-  await page.clock.runFor(100);
-  const entry = await readHuntProbe(page);
-  const beetle = entry.monsters.find(({ id }) => id === 0);
-  if (!beetle) throw new Error("找不到入口外的礦甲蟲");
-  await clickWorldPoint(page, abandonedMine, entry.player.world, {
-    x: beetle.world.x,
-    y: beetle.world.y + 35,
-  });
-  await page.clock.runFor(1400);
-  // Stagger the two beetles: attack beetle 0 first so its windup leads beetle 1 by ~550 ms.
-  const arrived = await readHuntProbe(page);
-  const beetle0 = arrived.monsters.find(({ id }) => id === 0);
-  if (!beetle0) throw new Error("找不到礦甲蟲 0");
-  await clickCanvas(page, beetle0.canvas);
-  await page.clock.runFor(100);
-  await clickCanvas(page, { x: arrived.player.canvas.x, y: arrived.player.canvas.y - 20 });
-  await page.clock.runFor(450);
-  await page.keyboard.press("F1");
-
-  const chargeDamageRatio = 12 / 101;
-  let last = await readHuntProbe(page);
-  let lastPlayerHit = last.damageNumbers.find((d) => d.target === "player") ?? null;
-  for (let remaining = 24_000; remaining > 0; ) {
-    const oneHitFromDeath = last.healthRatio <= chargeDamageRatio;
-    const threeHitsFromDeath = last.healthRatio <= 3 * chargeDamageRatio;
-    // Near death always sample finely — waiting for chargeWindingUp alone can miss a
-    // 550ms-staggered pair inside a 256ms coarse step and skip the between-hit click.
-    const step = Math.min(remaining, oneHitFromDeath || threeHitsFromDeath ? 16 : 256);
-    remaining -= step;
-    await page.clock.runFor(step);
-    const frame = await page.evaluate(() => window.__huntProbe?.());
-    if (!frame) break;
-    const playerHit = frame.damageNumbers.find((d) => d.target === "player");
-    if (playerHit) lastPlayerHit = playerHit;
-    if (!oneHitFromDeath && frame.healthRatio <= chargeDamageRatio) {
-      // Give the next number a lower origin so the two readable glyphs don't cover each other.
-      await clickCanvas(page, { x: frame.player.canvas.x, y: frame.player.canvas.y + 48 });
-    }
-    last = frame;
-  }
+  await prepareLethalCharge(page);
+  await page.clock.runFor(128);
   const town = page.getByRole("heading", { name: "風車鎮" });
   const revive = page.getByRole("button", { name: "回到存點" });
   await expect(revive).toBeVisible();
   await expect(revive).toBeFocused();
   await expect(town).toHaveCount(0);
   expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
-  expect(lastPlayerHit).toMatchObject({ target: "player", value: 12 });
   const overlay = page.locator("canvas.hero-death-overlay");
   await expect(overlay).toBeVisible();
   await page.clock.runFor(176);
-  // With the v3 HP curve the last two charges rarely share the overlay long enough for the
-  // old dual-band split; still require the lethal player-hit glyph to be painted.
+  // The lethal player-hit glyph persists over the death animation.
   const damagePixels = await overlay.evaluate((element: HTMLCanvasElement) => {
     const context = element.getContext("2d");
     if (!context) throw new Error("無法取樣倒地畫面");

@@ -2,6 +2,7 @@ import {
   type Character,
   changeEquipment,
   type EquipmentAction,
+  effectiveVitality,
   experienceRequired,
   levelCurves,
   remainingStatPoints,
@@ -27,15 +28,13 @@ import {
   flee,
   hit,
   matk,
-  maxHp,
-  maxSp,
-  novice,
   perfectDodge,
   softDef,
   statPointCost,
   statusAtk,
 } from "../domain/stats";
 import {
+  materialBuybackPrice,
   maxRedPotionPurchase,
   refinementStepFor,
   shopTotal,
@@ -119,6 +118,7 @@ function workbenchDetails(character: Character) {
 export function townDetails(character: Character) {
   const potions = countPotion(character.inventory);
   const { baseLevel, stats } = character;
+  const vit = effectiveVitality(character);
   return {
     base: {
       level: character.baseLevel,
@@ -132,7 +132,7 @@ export function townDetails(character: Character) {
     },
     /** 六維素質（唯讀顯示）。 */
     statPanel: {
-      stats,
+      stats: { ...stats, vit },
       remainingPoints: remainingStatPoints(baseLevel, stats),
       nextCost: {
         str: statPointCost(stats.str),
@@ -148,11 +148,11 @@ export function townDetails(character: Character) {
         flee: flee(baseLevel, stats.agi),
         statusAtk: statusAtk(stats.str, stats.dex, stats.luk),
         matk: matk(stats.int),
-        softDef: softDef(stats.vit),
+        softDef: softDef(vit),
         critRate: critRate(stats.luk),
         perfectDodge: perfectDodge(stats.luk),
-        maxHp: maxHp(novice, baseLevel, stats.vit),
-        maxSp: maxSp(novice, baseLevel, stats.int),
+        maxHp: character.maxHealth,
+        maxSp: character.maxSp,
       },
     },
     maxHealth: character.maxHealth,
@@ -168,13 +168,17 @@ export function townDetails(character: Character) {
       purchaseMaximum: maxRedPotionPurchase(character.money, potions),
       totalFor: (quantity: number) => shopTotal(redPotion.purchasePrice, quantity),
     },
-    materials: materialCatalog.map(({ id, name, salePrice }) => ({
-      id,
-      name,
-      salePrice,
-      count: character.inventory.materials[id] ?? 0,
-      totalFor: (quantity: number) => shopTotal(salePrice, quantity),
-    })),
+    materials: materialCatalog.map((material) => {
+      const { id, name } = material;
+      const salePrice = materialBuybackPrice(material);
+      return {
+        id,
+        name,
+        salePrice,
+        count: character.inventory.materials[id] ?? 0,
+        totalFor: (quantity: number) => shopTotal(salePrice, quantity),
+      };
+    }),
   };
 }
 

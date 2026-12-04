@@ -6,14 +6,14 @@ export function advancePotion(
   dtMs: number,
   { character, intent }: HuntFrame,
 ): { state: HuntState; events: readonly HuntEvent[] } {
-  const potionCooldownMs = Math.max(0, previous.potionCooldownMs - dtMs);
+  const potionIntervalRemainingMs = Math.max(0, previous.potionIntervalRemainingMs - dtMs);
   if (
     !intent.potion ||
-    potionCooldownMs > 0 ||
+    potionIntervalRemainingMs > 0 ||
     previous.potions <= 0 ||
     previous.health >= character.maxHealth
   ) {
-    return { state: { ...previous, potionCooldownMs }, events: [] };
+    return { state: { ...previous, potionIntervalRemainingMs }, events: [] };
   }
 
   return {
@@ -21,7 +21,7 @@ export function advancePotion(
       ...previous,
       potions: previous.potions - 1,
       health: Math.min(character.maxHealth, previous.health + redPotion.healing),
-      potionCooldownMs: redPotion.cooldownMs,
+      potionIntervalRemainingMs: redPotion.useIntervalMs,
     },
     events: [{ type: "potion-used" }],
   };

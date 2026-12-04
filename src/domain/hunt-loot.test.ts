@@ -1,13 +1,24 @@
-import { expect, test } from "vitest";
-import { createCharacter } from "./character";
+import { expect, expectTypeOf, test } from "vitest";
+import { createCharacter, gainHuntReward } from "./character";
 import { advanceHunt, createHunt, type HuntState, type LootRng } from "./hunt";
-import { meadow } from "./meadow";
+import { grassRat, meadow } from "./meadow";
+
+import type { DropTable } from "./monster-loot";
+
+test("掉落表最多八格", () => {
+  const pair = grassRat.drops.entries;
+  const eight = [...pair, ...pair, ...pair, ...pair] as const;
+  const nine = [...eight, pair[0]] as const;
+
+  expectTypeOf(eight).toExtend<DropTable["entries"]>();
+  expectTypeOf(nine).not.toExtend<DropTable["entries"]>();
+});
 
 const character = createCharacter();
 const player = { x: 410, y: 365 };
 const fallen = { x: 440, y: 365 };
 const noDrop = { next: () => 0.5 };
-const noLoot = { roll: () => 0.5 };
+const noLoot = { roll: () => 0.9 };
 
 function killRat(state: HuntState, target: number, rng: LootRng) {
   const frame = {
@@ -15,18 +26,16 @@ function killRat(state: HuntState, target: number, rng: LootRng) {
     positions: { player, monsters: { [target]: fallen } },
     intent: { basicAttack: true },
   };
-  let current = advanceHunt(state, 550, frame, noDrop, rng);
-  current = advanceHunt(current.state, 550, frame, noDrop, rng);
-  current = advanceHunt(current.state, 550, frame, noDrop, rng);
-  return advanceHunt(current.state, 550, frame, noDrop, rng);
+  const current = advanceHunt(state, 1294, frame, noDrop, rng);
+  return advanceHunt(current.state, 1294, frame, noDrop, rng);
 }
 
 test.each([
-  { rolls: [0.4999, 0.0199], drops: ["rat-tail", "grass-rat-card"] },
-  { rolls: [0.5, 0.0199], drops: ["grass-rat-card"] },
-  { rolls: [0.4999, 0.02], drops: ["rat-tail"] },
-  { rolls: [0.5, 0.02], drops: [] },
-])("草鼠依鼠尾 50%、草鼠卡 2% 的獨立機率掉落（亂數 $rolls）", ({ rolls, drops }) => {
+  { rolls: [0.5999, 0.0012], drops: ["rat-tail", "grass-rat-card"] },
+  { rolls: [0.6, 0.0012], drops: ["grass-rat-card"] },
+  { rolls: [0.5999, 0.0013], drops: ["rat-tail"] },
+  { rolls: [0.6, 0.0013], drops: [] },
+])("草鼠依鼠尾 60%、草鼠卡 0.13% 的獨立機率掉落（亂數 $rolls）", ({ rolls, drops }) => {
   const sequence = rolls.values();
   const killed = killRat(createHunt(character, meadow), 0, {
     roll(monster) {
@@ -40,9 +49,12 @@ test.each([
   expect(killed.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 5, jobExperience: 5, money: 1 },
+      reward: { baseExperience: 5, jobExperience: 5 },
     }),
   );
+  const kill = killed.events.find((event) => event.type === "kill");
+  if (!kill) throw new Error("預期擊殺草鼠");
+  expect(gainHuntReward({ ...character, money: 10 }, kill.reward).money).toBe(10);
   expect(killed.events.some(({ type }) => type === "pickup")).toBe(false);
   expect(killed.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
   expect(killed.state.groundDrops.every(({ position }) => position === fallen)).toBe(true);

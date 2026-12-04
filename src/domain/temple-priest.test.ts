@@ -5,7 +5,7 @@ import { leatherArmor, oreBeetleCard } from "./items";
 import { sunkenTemple } from "./temple";
 
 const character = createCharacter();
-const rng = { next: () => 0.5 };
+const rng = { next: () => 0.02 };
 
 function priestEncounter() {
   const state = createHunt(character, sunkenTemple);
@@ -22,7 +22,7 @@ test("祭司在 360 px 內看得到角色才開始前搖", () => {
   const tick = (x: number, y: number) =>
     advanceHunt(
       state,
-      0,
+      100,
       {
         character,
         positions: { player: { x, y }, monsters: { [priest.id]: position } },
@@ -55,7 +55,7 @@ test("祭司鎖定直射方向，射線截斷在路徑中的第一根立柱", ()
       obstacles: [{ x: 700, y: 550, width: 20, height: 20 }, ...state.ground.obstacles],
     },
   };
-  const casting = advanceHunt(twoPillars, 0, frame(480, 560), rng);
+  const casting = advanceHunt(twoPillars, 100, frame(480, 560), rng);
   const before = advanceHunt(casting.state, 999, frame(640, 550), rng);
   expect(before.events).toEqual([]);
   expect(before.state.monsters.find(({ id }) => id === priest.id)?.aimedAttack).toEqual({
@@ -68,7 +68,7 @@ test("祭司鎖定直射方向，射線截斷在路徑中的第一根立柱", ()
   expect(fired.events).toEqual([
     { type: "beam-fired", origin: position, end: { x: 512, y: 560 }, width: 16 },
   ]);
-  expect(fired.state.health).toBe(state.health);
+  expect(fired.state.health).toBe(casting.state.health);
 });
 
 test("角色移到立柱後方，即使仍在未遮擋的直射邊緣也不受傷", () => {
@@ -79,7 +79,7 @@ test("角色移到立柱後方，即使仍在未遮擋的直射邊緣也不受�
     positions: { player: { x: 620, y }, monsters: { [priest.id]: position } },
     intent: {},
   });
-  const casting = advanceHunt(state, 0, frame(488), rng);
+  const casting = advanceHunt(state, 100, frame(488), rng);
   const exposed = advanceHunt(casting.state, 1000, frame(488), rng);
   const covered = advanceHunt(casting.state, 1000, frame(494), rng);
 
@@ -87,7 +87,7 @@ test("角色移到立柱後方，即使仍在未遮擋的直射邊緣也不受�
   expect(covered.events).toEqual(exposed.events.filter(({ type }) => type === "beam-fired"));
 });
 
-test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 2000 ms", () => {
+test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 4000 ms", () => {
   const { state, priest, position } = priestEncounter();
   const armoured = changeEquipment(gainEquipment(character, leatherArmor), 2, "equip");
   const protectedCharacter = {
@@ -99,7 +99,13 @@ test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 2000
       ),
     },
   };
-  const tick = (previous: HuntState, elapsed: number, x: number, y: number) =>
+  const tick = (
+    previous: HuntState,
+    elapsed: number,
+    x: number,
+    y: number,
+    roll = { next: () => 0.25 },
+  ) =>
     advanceHunt(
       previous,
       elapsed,
@@ -108,7 +114,7 @@ test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 2000
         positions: { player: { x, y }, monsters: { [priest.id]: position } },
         intent: {},
       },
-      { next: () => 0.25 },
+      roll,
     );
   const priestIn = (current: HuntState) => {
     const found = current.monsters.find(({ id }) => id === priest.id);
@@ -121,22 +127,20 @@ test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 2000
     monsterPursuit(priestIn(walking.state), position, { x: 360, y: 930 }, sunkenTemple).x,
   ).toBeLessThan(0);
 
-  const cast = tick(walking.state, 0, position.x, position.y);
+  const success = { next: () => 0.02 };
+  const cast = tick(walking.state, 75, position.x, position.y, success);
   expect(priestIn(cast.state).aimedAttack).toMatchObject({ phase: "windup", remainingMs: 1000 });
   expect(monsterPursuit(priestIn(cast.state), position, position, sunkenTemple)).toEqual({
     x: 0,
     y: 0,
   });
   const hit = tick(cast.state, 1000, position.x, position.y);
-  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 14 });
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 10 });
 
-  const notReady = tick(hit.state, 999, position.x, position.y);
-  expect(priestIn(notReady.state).aimedAttack).toEqual({
-    type: "beam",
-    phase: "cooldown",
-    remainingMs: 1,
-  });
-  const ready = tick(notReady.state, 1, position.x, position.y);
+  const outOfRange = tick(hit.state, 2400, 360, 1000, success);
+  const notReady = tick(outOfRange.state, 599, position.x, position.y, success);
+  expect(priestIn(notReady.state).aimedAttack).toBeUndefined();
+  const ready = tick(notReady.state, 1, position.x, position.y, success);
   expect(priestIn(ready.state).aimedAttack).toMatchObject({ phase: "windup", remainingMs: 1000 });
 });
 
@@ -157,7 +161,7 @@ test.each([
       },
       rng,
     );
-  const cast = tick(state, 0, 360, 860);
+  const cast = tick(state, 100, 360, 860);
   const fired = tick(cast.state, 1000, x, y);
   expect(fired.events).toContainEqual({
     type: "beam-fired",
@@ -204,4 +208,34 @@ test("祭司四區各一隻，入口與四個補生區相隔超過 360 px", () =
   );
   expect(tick.events).toEqual([]);
   expect(tick.state.monsters.filter(({ aimedAttack }) => aimedAttack)).toEqual([]);
+});
+
+test("祭司以前搖結束時的位置判定直射，而非粗步的終點", () => {
+  const { state, priest, position } = priestEncounter();
+  const frame = (x: number) => ({
+    character,
+    positions: { player: { x, y: 900 }, monsters: { [priest.id]: position } },
+    intent: {},
+  });
+  const cast = advanceHunt(state, 100, frame(360), rng);
+  const beforeRelease = advanceHunt(cast.state, 990, frame(360), rng);
+  const end = frame(372);
+  const fired = advanceHunt(
+    beforeRelease.state,
+    20,
+    {
+      ...end,
+      physics: {
+        player: {
+          from: frame(360).positions.player,
+          to: end.positions.player,
+          halfWidth: 13,
+          halfHeight: 13,
+        },
+        monsters: {},
+      },
+    },
+    rng,
+  );
+  expect(fired.events).toContainEqual({ type: "player-hurt", damage: 17 });
 });

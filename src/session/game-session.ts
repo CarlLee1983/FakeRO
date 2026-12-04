@@ -6,16 +6,18 @@ import {
   type EquipmentAction,
   gainHuntReward,
   gainLoot,
+  learnBasicSkill,
   type Stats,
   useRedPotion,
 } from "../domain/character";
 import {
+  capReviveVitals,
   deathExperienceLoss,
   type ExperienceLoss,
   type ReviveVitals,
   reviveAtSavePoint,
 } from "../domain/death";
-import type { GroundDrop, HuntEvent, Rng } from "../domain/hunt";
+import type { GroundDrop, HuntEvent } from "../domain/hunt";
 import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
 import type { EquipmentInstanceId } from "../domain/inventory";
 import { isRareDrop } from "../domain/items";
@@ -31,6 +33,7 @@ import {
   recordPlaytestTownVisit,
   syncPlaytestLevels,
 } from "../domain/playtest";
+import type { Rng } from "../domain/rng";
 import { novice } from "../domain/stats";
 import {
   settleTownTransaction,
@@ -43,6 +46,8 @@ import {
   type PlaytestCheckpoint,
   type PlaytestStorage,
 } from "../storage/playtest-record";
+
+import { systemRng } from "./session-rng";
 
 export type PickupNotice =
   | { readonly type: "rare"; readonly name: string }
@@ -70,6 +75,7 @@ export type SessionCommand =
   | { type: "return-to-town" }
   | { type: "return-to-save-point" }
   | { type: "allocate-stats"; stats: Stats }
+  | { type: "learn-basic-skill"; level: number }
   | { type: "set-equipment"; equipmentId: EquipmentInstanceId; action: EquipmentAction }
   | { type: "hunt-events"; events: readonly HuntEvent[]; remainingSp?: number }
   | { type: "visibility-changed"; hidden: boolean }
@@ -125,7 +131,7 @@ export class GameSession {
 
   constructor(
     private readonly saves?: CharacterSave,
-    private readonly refineRng: Rng = { next: Math.random },
+    readonly rng: Rng = systemRng,
     private readonly playtest?: PlaytestOptions,
   ) {
     const loaded = saves?.load();
@@ -289,8 +295,14 @@ export class GameSession {
 
   private commit(next: SessionSnapshot, forceSave: boolean): void {
     const previous = this.state;
+    const characterChanged = next.character !== previous.character;
+    const { character, reviveVitals } = next;
     this.state = next;
-    if (!next.unsavedPlay && next.character !== previous.character) this.dirty = true;
+    if (next.map === "town" && characterChanged && reviveVitals) {
+      const capped = capReviveVitals(reviveVitals, character);
+      if (capped !== reviveVitals) this.state = { ...next, reviveVitals: capped };
+    }
+    if (!next.unsavedPlay && characterChanged) this.dirty = true;
     if (forceSave) this.flushSave();
     if (this.writing) return;
     this.scheduleSave();
@@ -373,7 +385,7 @@ export class GameSession {
     const previous = this.state;
     const { character, outcome } =
       previous.map === "town" && !previous.loadProblem
-        ? settleTownTransaction(previous.character, transaction, this.refineRng)
+        ? settleTownTransaction(previous.character, transaction, this.rng)
         : { character: previous.character, outcome: { type: "town-unavailable" } as const };
 
     // A storage callback or subscriber can submit the same confirmation synchronously.
@@ -427,6 +439,12 @@ export class GameSession {
         forceSave = character !== this.state.character;
         if (forceSave && this.playtestRecord) {
           this.updatePlaytest(recordPlaytestStatAllocation(this.playtestRecord));
+        }
+        break;
+      case "learn-basic-skill":
+        if (!downed) {
+          character = learnBasicSkill(character, command.level);
+          forceSave = character !== this.state.character;
         }
         break;
       case "set-equipment":

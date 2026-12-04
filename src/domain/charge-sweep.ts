@@ -63,6 +63,22 @@ function axisMotion(from: number, to: number, unclippedDelta: number | undefined
   return { delta: moved, stop: 1 };
 }
 
+function resolveBodyMotion(player: BodyMotion) {
+  const x = axisMotion(player.from.x, player.to.x, player.unclippedDelta?.x);
+  const y = axisMotion(player.from.y, player.to.y, player.unclippedDelta?.y);
+  return {
+    axisStops: [Math.min(x.stop, y.stop), Math.max(x.stop, y.stop)],
+    at: (time: number): Point => ({
+      x: player.from.x + x.delta * Math.min(time, x.stop),
+      y: player.from.y + y.delta * Math.min(time, y.stop),
+    }),
+  };
+}
+
+export function positionAtFraction(motion: BodyMotion, fraction: number): Point {
+  return resolveBodyMotion(motion).at(fraction);
+}
+
 export function sweepCharge(
   from: Point,
   to: Point,
@@ -71,16 +87,11 @@ export function sweepCharge(
   ground: Pick<HuntGround, "obstacles" | "world">,
   interval = { start: 0, end: 1 },
 ): ChargeStep {
-  const x = axisMotion(player.from.x, player.to.x, player.unclippedDelta?.x);
-  const y = axisMotion(player.from.y, player.to.y, player.unclippedDelta?.y);
-  const playerAt = (time: number): Point => ({
-    x: player.from.x + x.delta * Math.min(time, x.stop),
-    y: player.from.y + y.delta * Math.min(time, y.stop),
-  });
+  const motion = resolveBodyMotion(player);
 
   // A blocked axis stops early while the other axis keeps moving. Clip these
   // intervals again to the portion of the physics step when the charge is active.
-  const stops = new Set([Math.min(x.stop, y.stop), Math.max(x.stop, y.stop), interval.end]);
+  const stops = new Set([...motion.axisStops, interval.end]);
   let segmentStart = interval.start;
   let chargeFrom = from;
   for (const segmentEnd of stops) {
@@ -94,7 +105,7 @@ export function sweepCharge(
       chargeFrom,
       chargeTo,
       monster,
-      { ...player, from: playerAt(segmentStart), to: playerAt(segmentEnd) },
+      { ...player, from: motion.at(segmentStart), to: motion.at(segmentEnd) },
       ground,
     );
     if (step.contact) return step;
@@ -104,22 +115,44 @@ export function sweepCharge(
   return { position: to };
 }
 
-function sweepChargeSegment(
+function firstBodyBlocker(
   from: Point,
-  to: Point,
-  monster: BodyExtents,
-  player: BodyMotion,
+  delta: Point,
+  body: BodyExtents,
   { obstacles, world }: Pick<HuntGround, "obstacles" | "world">,
-): ChargeStep {
-  const delta = { x: to.x - from.x, y: to.y - from.y };
-  const { halfWidth, halfHeight } = monster;
+): number {
+  const { halfWidth, halfHeight } = body;
   let blockerTime = Math.min(
     boundaryTime(from.x, delta.x, halfWidth, world.width - halfWidth),
     boundaryTime(from.y, delta.y, halfHeight, world.height - halfHeight),
   );
   for (const obstacle of obstacles) {
-    blockerTime = Math.min(blockerTime, contactTime(from, delta, obstacle, monster));
+    blockerTime = Math.min(blockerTime, contactTime(from, delta, obstacle, body));
   }
+
+  return blockerTime;
+}
+
+export function clipBodyTravel(
+  from: Point,
+  to: Point,
+  body: BodyExtents,
+  ground: Pick<HuntGround, "obstacles" | "world">,
+): Point {
+  const delta = { x: to.x - from.x, y: to.y - from.y };
+  const reach = Math.min(1, firstBodyBlocker(from, delta, body, ground));
+  return { x: from.x + delta.x * reach, y: from.y + delta.y * reach };
+}
+
+function sweepChargeSegment(
+  from: Point,
+  to: Point,
+  monster: BodyExtents,
+  player: BodyMotion,
+  ground: Pick<HuntGround, "obstacles" | "world">,
+): ChargeStep {
+  const delta = { x: to.x - from.x, y: to.y - from.y };
+  const blockerTime = firstBodyBlocker(from, delta, monster, ground);
 
   const playerDelta = { x: player.to.x - player.from.x, y: player.to.y - player.from.y };
   const playerTime = contactTime(

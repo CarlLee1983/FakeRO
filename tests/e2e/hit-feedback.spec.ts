@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import { meadow, type Point } from "../../src/domain/meadow";
+import { sunkenTemple } from "../../src/domain/temple";
 import { hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
@@ -78,7 +79,9 @@ test.describe("桌面打擊回饋", () => {
     expect(contact.timeMs - settled.timeMs).toBeLessThan(127);
     expect(contact.player.animation).toEqual({ key: "attack", frame: 1 });
     expect(actor(contact)?.flashing).toBe(true);
-    expect(numbers(contact)).toEqual([{ target: rat.id, value: 5, appearedAtMs: contact.timeMs }]);
+    expect(numbers(contact)).toEqual([
+      { target: rat.id, value: expect.any(Number), appearedAtMs: contact.timeMs },
+    ]);
 
     const restored = await nextFrameWhile(page, (frame) => actor(frame)?.flashing === true);
     expect(restored.timeMs - contact.timeMs).toBeGreaterThanOrEqual(120);
@@ -90,6 +93,80 @@ test.describe("桌面打擊回饋", () => {
     expect(expired.timeMs - contact.timeMs).toBeGreaterThanOrEqual(900);
     expect(expired.timeMs - contact.timeMs).toBeLessThan(917);
   });
+});
+
+test("固定種子的普攻顯示 Miss、Lucky 與爆擊數字", async ({ page }) => {
+  await pauseHuntClock(page);
+  await routeHitFixture(page);
+  await page.goto("./hit-feedback-fixture.html?e2e&seed=319");
+  await page.clock.runFor(100);
+  await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
+
+  const seen = { miss: false, lucky: false, critical: false };
+  await page.getByRole("button", { name: "連續普攻" }).click();
+  for (let turn = 0; turn < 24; turn += 1) {
+    await page.clock.runFor(250);
+    for (const result of (await readHuntProbe(page)).damageNumbers) {
+      if (result.value === "Miss" && result.target === 0) seen.miss = true;
+      if (result.value === "Lucky" && result.target === "player") seen.lucky = true;
+      if (result.critical && typeof result.value === "number") seen.critical = true;
+    }
+    if (Object.values(seen).every(Boolean)) break;
+  }
+  expect(seen).toEqual({ miss: true, lucky: true, critical: true });
+});
+
+test("同一段 Playwright 時鐘內，AGI 20 的初心者比 AGI 1 多出手一次", async ({ page }) => {
+  await pauseHuntClock(page);
+  await routeHitFixture(page);
+
+  const countAttacks = async (agi: number) => {
+    await page.goto(`./hit-feedback-fixture.html?e2e&agi=${agi}`);
+    await page.clock.runFor(100);
+    await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
+    await page.clock.runFor(34);
+    await page.getByRole("button", { name: "連續普攻" }).click();
+    const first = await nextFrameWhile(page, (frame) => frame.damageNumbers.length === 0);
+    const count = new Set(first.damageNumbers.map(({ appearedAtMs }) => appearedAtMs));
+    await page.clock.runFor(1250);
+    const later = await readHuntProbe(page);
+    for (const { appearedAtMs } of later.damageNumbers) count.add(appearedAtMs);
+    expect(later.timeMs - first.timeMs).toBeGreaterThanOrEqual(1234);
+    expect(later.timeMs - first.timeMs).toBeLessThanOrEqual(1266);
+    return count.size;
+  };
+
+  expect(await countAttacks(1)).toBe(1);
+  expect(await countAttacks(20)).toBe(2);
+});
+
+test("祭司在普攻範圍內被立柱遮擋時不出手，走出遮擋才扣血", async ({ page }) => {
+  await pauseHuntClock(page);
+  await routeHitFixture(page);
+  await page.goto("./hit-feedback-fixture.html?e2e&priest");
+  await page.clock.runFor(100);
+  await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
+  await page.clock.runFor(34);
+  const start = await readHuntProbe(page);
+  const caster = start.monsters[0];
+  if (!caster) throw new Error("缺少固定位置的祭司");
+  expect(caster.kind).toBe("temple-priest");
+  expect(
+    Math.hypot(caster.world.x - start.player.world.x, caster.world.y - start.player.world.y),
+  ).toBeLessThan(320);
+
+  await page.clock.runFor(4100);
+  const blocked = await readHuntProbe(page);
+  expect(blocked.healthRatio).toBe(1);
+  expect(blocked.damageNumbers).toEqual([]);
+  expect(blocked.monsters[0]?.windup).toBeNull();
+  await clickWorldPoint(page, sunkenTemple, blocked.player.world, { x: 640, y: 435 });
+  await page.clock.runFor(700);
+  const exposed = await readHuntProbe(page);
+  expect(exposed.healthRatio).toBeLessThan(1);
+  expect(exposed.damageNumbers).toContainEqual(
+    expect.objectContaining({ target: "player", value: expect.any(Number) }),
+  );
 });
 
 async function routeHitFixture(page: Page) {
@@ -111,9 +188,9 @@ async function routeHitFixture(page: Page) {
           nav { position: absolute; z-index: 1; }
         </style>
         <nav>
-          <button id="basic">普攻</button>
-          <button id="spin">迴旋斬</button>
-          <button id="combo">同時攻擊</button>
+          <button id="basic">普攻</button><button id="hold">連續普攻</button>
+          <button id="sit">坐下</button>
+          <button id="approach-fragile">走近弱草鼠</button>
           <button id="approach">走近草鼠</button>
           <button id="exit">離開獵場</button>
           <button id="start">重新出發</button>
@@ -175,7 +252,7 @@ for (const { name, viewport, hasTouch, renderer } of [
   test.describe(name, () => {
     test.use({ viewport, hasTouch });
 
-    test("迴旋斬逐隻顯示閃白，補生不留舊閃白，並播放三種音效", async ({ page }) => {
+    test("普攻的閃白、音效和傷害數字在命中幀出現，補生清掉舊閃白", async ({ page }) => {
       await pauseHuntClock(page);
       await routeHitFixture(page);
       await observeAudioPlayback(page);
@@ -187,121 +264,68 @@ for (const { name, viewport, hasTouch, renderer } of [
         const button = page.getByRole("button", { name, exact: true });
         return hasTouch ? button.tap() : button.click();
       };
-
       const [sturdy, fragile] = (await readHuntProbe(page)).monsters;
       if (!sturdy || !fragile) throw new Error("找不到兩隻固定位置的草鼠");
       expect(await whitePixels(page, sturdy.canvas)).toBeLessThan(10);
-      const monster = (frame: HuntFrame, id: number) => frame.monsters.find((m) => m.id === id);
-      const flashed = (frame: HuntFrame, id: number) => monster(frame, id)?.flashing ?? false;
 
       await press("普攻");
-      const basic = await nextFrameWhile(page, (frame) => !monster(frame, sturdy.id)?.injured);
+      const basic = await nextFrameWhile(page, (frame) => !frame.monsters[0]?.injured);
+      expect(basic.player.animation).toEqual({ key: "attack", frame: 0 });
       expect(basic.damageNumbers).toHaveLength(0);
       expect(await playedSounds(page)).toEqual([]);
 
-      await page.clock.runFor(34);
-      await press("迴旋斬");
-      const spin = await nextFrameWhile(
-        page,
-        (frame) => monster(frame, fragile.id)?.animation.key !== "death",
-      );
-      expect(spin.damageNumbers).toHaveLength(0);
-      expect(flashed(spin, fragile.id)).toBe(false);
-
-      const first = await nextFrameWhile(page, (frame) => !frame.damageNumbers.length);
-      expect(first.timeMs - basic.timeMs).toBeGreaterThanOrEqual(110);
-      expect(first.timeMs - basic.timeMs).toBeLessThan(127);
-      expect(first.player.animation).toEqual({ key: "attack", frame: 1 });
-      expect(first.damageNumbers).toEqual([
-        { target: sturdy.id, value: 5, appearedAtMs: first.timeMs },
+      const hit = await nextFrameWhile(page, (frame) => !frame.damageNumbers.length);
+      expect(hit.timeMs - basic.timeMs).toBeGreaterThanOrEqual(110);
+      expect(hit.timeMs - basic.timeMs).toBeLessThan(127);
+      expect(hit.player.animation).toEqual({ key: "attack", frame: 1 });
+      expect(hit.damageNumbers).toEqual([
+        { target: sturdy.id, value: 8, appearedAtMs: hit.timeMs },
       ]);
-      expect(flashed(first, sturdy.id)).toBe(true);
-      expect(flashed(first, fragile.id)).toBe(false);
+      expect(hit.monsters[0]?.flashing).toBe(true);
+      expect(hit.monsters[1]?.flashing).toBe(false);
       expect(await whitePixels(page, sturdy.canvas)).toBeGreaterThan(50);
-      expect((await playedSounds(page)).filter((ms) => ms === 240)).toHaveLength(1);
+      expect(await playedSounds(page)).toEqual([240]);
 
-      const combined = await nextFrameWhile(page, (frame) => frame.damageNumbers.length < 3);
-      expect(combined.timeMs - spin.timeMs).toBeGreaterThanOrEqual(110);
-      expect(combined.timeMs - spin.timeMs).toBeLessThan(127);
-      expect(combined.player.animation).toEqual({ key: "attack", frame: 1 });
-      expect(combined.damageNumbers).toEqual([
-        { target: sturdy.id, value: 5, appearedAtMs: first.timeMs },
-        { target: sturdy.id, value: 7, appearedAtMs: combined.timeMs },
-        { target: fragile.id, value: 7, appearedAtMs: combined.timeMs },
-      ]);
-      expect(flashed(combined, sturdy.id)).toBe(true);
-      expect(flashed(combined, fragile.id)).toBe(true);
-      expect(await whitePixels(page, fragile.canvas)).toBeGreaterThan(20);
-      // The deterministic lethal hit leaves one ordinary drop and one card in pickup range.
-      expect(combined.drops).toHaveLength(0);
-      expect((await playedSounds(page)).filter((ms) => ms === 290)).toHaveLength(2);
-
-      const respawned = await nextFrameWhile(
-        page,
-        (frame) => monster(frame, fragile.id)?.animation.key === "death",
-      );
-      expect(respawned.timeMs - combined.timeMs).toBeLessThan(120);
-      expect(flashed(respawned, sturdy.id)).toBe(true);
-      expect(flashed(respawned, fragile.id)).toBe(false);
-      expect(monster(respawned, fragile.id)?.injured).toBe(false);
-      expect(await whitePixels(page, fragile.canvas)).toBeLessThan(10);
-
-      const pastFirstFlash = await nextFrameWhile(
-        page,
-        (frame) => frame.timeMs < first.timeMs + 120,
-      );
-      expect(flashed(pastFirstFlash, sturdy.id)).toBe(true);
-      const restored = await nextFrameWhile(page, (frame) => flashed(frame, sturdy.id));
-      expect(restored.timeMs - combined.timeMs).toBeGreaterThanOrEqual(120);
-      expect(restored.timeMs - combined.timeMs).toBeLessThan(137);
-      expect(await whitePixels(page, sturdy.canvas)).toBeLessThan(10);
+      const restored = await nextFrameWhile(page, (frame) => frame.monsters[0]?.flashing === true);
+      expect(restored.timeMs - hit.timeMs).toBeGreaterThanOrEqual(120);
+      expect(restored.timeMs - hit.timeMs).toBeLessThan(137);
 
       await press("走近草鼠");
       const hurt = await nextFrameWhile(page, (frame) => frame.healthRatio === 1);
       expect(hurt.damageNumbers).toContainEqual({
         target: "player",
-        value: 4,
+        value: 3,
         appearedAtMs: hurt.timeMs,
       });
-      expect(hurt.player.flashing).toBe(false);
-      expect(await playedSounds(page)).toEqual([290, 290, 240, 415]);
+      expect(await playedSounds(page)).toEqual([240, 415]);
+
+      await page.clock.runFor(100);
+      await press("走近弱草鼠");
+      await page.clock.runFor(1250);
+      await press("普攻");
+      const contact = await nextFrameWhile(
+        page,
+        (frame) => !frame.damageNumbers.some(({ target }) => target === fragile.id),
+      );
+      expect(contact.monsters[1]?.flashing).toBe(true);
+      const flashingRat = contact.monsters.find(({ id }) => id === fragile.id);
+      if (!flashingRat) throw new Error("找不到閃白的草鼠");
+      const flashPixels = await whitePixels(page, flashingRat.canvas);
+      expect(flashPixels).toBeGreaterThan(15);
+      expect(await playedSounds(page)).toContain(290);
+
+      const respawned = await nextFrameWhile(page, (frame) => frame.monsters[1]?.injured === true);
+      expect(respawned.timeMs - contact.timeMs).toBeLessThan(120);
+      expect(respawned.monsters[1]?.flashing).toBe(false);
+      const revivedRat = respawned.monsters.find(({ id }) => id === fragile.id);
+      if (!revivedRat) throw new Error("找不到補生的草鼠");
+      expect(await whitePixels(page, revivedRat.canvas)).toBeLessThan(flashPixels);
 
       const expired = await nextFrameWhile(page, (frame) =>
-        frame.damageNumbers.some(({ appearedAtMs }) => appearedAtMs === combined.timeMs),
+        frame.damageNumbers.some(({ appearedAtMs }) => appearedAtMs === contact.timeMs),
       );
-      expect(expired.timeMs - combined.timeMs).toBeGreaterThanOrEqual(900);
-      expect(expired.timeMs - combined.timeMs).toBeLessThan(917);
-    });
-
-    test("同一物理步的普攻與迴旋斬同步顯示在出手第 2 幀", async ({ page }) => {
-      await pauseHuntClock(page);
-      await routeHitFixture(page);
-      await page.goto(`./hit-feedback-fixture.html?e2e${renderer}`);
-      await page.clock.runFor(100);
-      await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
-      await page.clock.runFor(34);
-      const combo = page.getByRole("button", { name: "同時攻擊" });
-      if (hasTouch) await combo.tap();
-      else await combo.click();
-
-      const settled = await nextFrameWhile(
-        page,
-        (frame) => !frame.monsters.some(({ animation }) => animation.key === "death"),
-      );
-      expect(settled.player.animation).toEqual({ key: "attack", frame: 0 });
-      expect(settled.monsters.every(({ injured, flashing }) => injured && !flashing)).toBe(true);
-      expect(settled.damageNumbers).toHaveLength(0);
-
-      const contact = await nextFrameWhile(page, (frame) => !frame.damageNumbers.length);
-      expect(contact.player.animation).toEqual({ key: "attack", frame: 1 });
-      expect(contact.timeMs - settled.timeMs).toBeGreaterThanOrEqual(110);
-      expect(contact.timeMs - settled.timeMs).toBeLessThan(127);
-      expect(contact.damageNumbers).toEqual([
-        { target: 0, value: 5, appearedAtMs: contact.timeMs },
-        { target: 0, value: 7, appearedAtMs: contact.timeMs },
-        { target: 1, value: 7, appearedAtMs: contact.timeMs },
-      ]);
-      expect(contact.monsters.every(({ flashing }) => flashing)).toBe(true);
+      expect(expired.timeMs - contact.timeMs).toBeGreaterThanOrEqual(900);
+      expect(expired.timeMs - contact.timeMs).toBeLessThan(917);
     });
 
     test("重新出發時清除上一趟已顯示及等候中的命中", async ({ page }) => {
@@ -316,24 +340,57 @@ for (const { name, viewport, hasTouch, renderer } of [
         const button = page.getByRole("button", { name, exact: true });
         return hasTouch ? button.tap() : button.click();
       };
-      await press("迴旋斬");
-      const active = await nextFrameWhile(page, (frame) => !frame.damageNumbers.length);
-      expect(active.damageNumbers).toHaveLength(2);
-      expect(active.monsters.every(({ flashing }) => flashing)).toBe(true);
-      await press("普攻");
-      const swinging = await nextFrameWhile(page, ({ player }) => player.animation.frame !== 0);
-      expect(swinging.player.animation).toEqual({ key: "attack", frame: 0 });
-      expect(swinging.damageNumbers).toEqual(active.damageNumbers);
+      async function restart() {
+        await press("離開獵場");
+        await page.clock.runFor(17);
+        expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
+        await press("重新出發");
+        await page.clock.runFor(210);
+        const nextHunt = await readHuntProbe(page);
+        expect(nextHunt.damageNumbers).toHaveLength(0);
+        expect(nextHunt.monsters.every(({ injured, flashing }) => !injured && !flashing)).toBe(
+          true,
+        );
+      }
 
-      await press("離開獵場");
-      await page.clock.runFor(17);
-      expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
-      await press("重新出發");
-      await page.clock.runFor(210);
-      const nextHunt = await readHuntProbe(page);
-      expect(nextHunt.damageNumbers).toHaveLength(0);
-      expect(nextHunt.monsters.every(({ injured, flashing }) => !injured && !flashing)).toBe(true);
-      expect(await playedSounds(page)).toEqual([290, 290]);
+      await press("普攻");
+      const active = await nextFrameWhile(page, (frame) => !frame.damageNumbers.length);
+      expect(active.damageNumbers).toHaveLength(1);
+      expect(active.monsters[0]?.flashing).toBe(true);
+      await restart();
+
+      await press("普攻");
+      const swinging = await nextFrameWhile(
+        page,
+        ({ player }) => player.animation.key !== "attack",
+      );
+      expect(swinging.player.animation).toEqual({ key: "attack", frame: 0 });
+      expect(swinging.damageNumbers).toHaveLength(0);
+      await restart();
+      expect(await playedSounds(page)).toEqual([240]);
     });
   });
 }
+
+test("SP 顯示自然回復，坐下時回復間隔從 8 秒降為 4 秒", async ({ page }) => {
+  test.setTimeout(60_000);
+  await pauseHuntClock(page);
+  await routeHitFixture(page);
+  await page.goto("./hit-feedback-fixture.html?e2e&recovery");
+  await page.clock.runFor(100);
+  await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
+  const sp = async () => (await readHuntProbe(page)).spLabel;
+  expect(await sp()).toBe("SP 1 / 13");
+  await page.clock.runFor(7700);
+  expect(await sp()).toBe("SP 1 / 13");
+  await page.clock.runFor(350);
+  expect(await sp()).toBe("SP 2 / 13");
+
+  await page.getByRole("button", { name: "坐下" }).click();
+  await page.clock.runFor(100);
+  expect((await readHuntProbe(page)).player.animation.key).toBe("sit");
+  await page.clock.runFor(3700);
+  expect(await sp()).toBe("SP 2 / 13");
+  await page.clock.runFor(350);
+  expect(await sp()).toBe("SP 3 / 13");
+});

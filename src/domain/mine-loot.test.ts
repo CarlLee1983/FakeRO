@@ -7,11 +7,10 @@ import { abandonedMine } from "./mine";
 const leveled = gainHuntReward(createCharacter(), {
   baseExperience: 90,
   jobExperience: 0,
-  money: 0,
 });
 const character = withCharacterStats({
   ...leveled,
-  stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  stats: { str: 16, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
 });
 const fallen = { x: 760, y: 830 };
 const worldRng = { next: () => 0.5 };
@@ -25,18 +24,18 @@ function killBeetle(lootRng: LootRng) {
   let result = advanceHunt(createHunt(character, abandonedMine), 0, frame, worldRng, lootRng);
   for (let swing = 1; swing < 7; swing += 1) {
     expect(result.events.some(({ type }) => type === "kill")).toBe(false);
-    result = advanceHunt(result.state, 550, frame, worldRng, lootRng);
+    result = advanceHunt(result.state, 1294, frame, worldRng, lootRng);
   }
   return result;
 }
 
 test.each([
-  { rolls: [0.3999, 0.0799, 0.0199], drops: [ore.id, mineBlade.id, oreBeetleCard.id] },
-  { rolls: [0.3999, 0.08, 0.02], drops: [ore.id] },
-  { rolls: [0.4, 0.0799, 0.02], drops: [mineBlade.id] },
-  { rolls: [0.4, 0.08, 0.0199], drops: [oreBeetleCard.id] },
-  { rolls: [0.4, 0.08, 0.02], drops: [] },
-] as const)("礦甲蟲各自擲骰：礦石 40%、礦刀 8%、甲蟲卡 2%（亂數 $rolls）", ({ rolls, drops }) => {
+  { rolls: [0.6499, 0.0149, 0.0039], drops: [ore.id, mineBlade.id, oreBeetleCard.id] },
+  { rolls: [0.6499, 0.015, 0.004], drops: [ore.id] },
+  { rolls: [0.65, 0.0149, 0.004], drops: [mineBlade.id] },
+  { rolls: [0.65, 0.015, 0.0039], drops: [oreBeetleCard.id] },
+  { rolls: [0.65, 0.015, 0.004], drops: [] },
+] as const)("礦甲蟲各自擲骰：礦石 65%、礦刀 1.5%、甲蟲卡 0.4%（$rolls）", ({ rolls, drops }) => {
   const draws = new Map<string, number>([
     [ore.id, rolls[0]],
     [mineBlade.id, rolls[1]],
@@ -56,7 +55,7 @@ test.each([
   expect(result.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 12, jobExperience: 8, money: 3 },
+      reward: { baseExperience: 12, jobExperience: 8 },
     }),
   );
   expect(result.events.some(({ type }) => type === "pickup")).toBe(false);

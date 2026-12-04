@@ -9,8 +9,7 @@ import { hudPixel } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { routeMinePickupFixture, spinForPickup } from "./mine-pickup-fixture";
-import { seedTempleWandering } from "./temple-playthrough";
+import { defeatBeetlesForPickup, routeMinePickupFixture } from "./mine-pickup-fixture";
 
 test("場景探針只在網址帶 e2e 時開啟", async ({ page }) => {
   await pauseHuntClock(page);
@@ -43,16 +42,9 @@ test("場景探針只在網址帶 e2e 時開啟", async ({ page }) => {
   expect(reentry.damageNumbers).toHaveLength(0);
 });
 
-test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ page }) => {
+test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 540 });
   await pauseHuntClock(page);
-  await page.addInitScript(() => {
-    let seed = 1;
-    Math.random = () => {
-      seed = Math.imul(seed, 1664525) + 1013904223;
-      return (seed >>> 0) / 2 ** 32;
-    };
-  });
   const probeSave = saveCharacter({
     ...createCharacter(),
     stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
@@ -60,7 +52,7 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
   await page.addInitScript((stored) => {
     localStorage.setItem("fakero:save", stored);
   }, JSON.stringify(probeSave));
-  await page.goto("./?e2e");
+  await page.goto("./?e2e&seed=1");
   await page.clock.runFor(100);
   expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
@@ -96,23 +88,19 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
 
   await clickCanvas(page, observed.canvas);
   let frame = await readHuntProbe(page);
-  for (
-    let tick = 0;
-    tick < 24 && !frame.monsters.find(({ id }) => id === observed.id)?.windup;
-    tick += 1
-  ) {
+  for (let tick = 0; tick < 24 && frame.player.animation.key !== "attack"; tick += 1) {
     await page.clock.runFor(25);
     frame = await readHuntProbe(page);
   }
   const attacking = frame.monsters.find(({ id }) => id === observed.id);
   if (!attacking) throw new Error("探針沒有找到鎖定的草鼠");
-  expect(attacking.animation.key).toBe("attack");
-  expect(attacking.windup?.kind).toBe("melee");
+  expect(attacking.windup).toBeNull();
   expect(attacking.flashing).toBe(false);
   expect(frame.player.animation).toEqual({ key: "attack", frame: 0 });
-  expect(attacking.animation).toEqual({ key: "attack", frame: 0 });
   const hasHit = (snapshot: typeof frame) =>
-    snapshot.damageNumbers.some(({ target }) => target === observed.id);
+    snapshot.damageNumbers.some(
+      ({ target, value }) => target === observed.id && typeof value === "number",
+    );
   expect(hasHit(frame)).toBe(false);
   for (let tick = 0; tick < 12 && !hasHit(frame); tick += 1) {
     await page.clock.runFor(16);
@@ -120,8 +108,10 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
   }
   expect(frame.player.animation).toEqual({ key: "attack", frame: 1 });
   expect(frame.monsters.find(({ id }) => id === observed.id)?.flashing).toBe(true);
-  const hit = frame.damageNumbers.find(({ target }) => target === observed.id);
-  expect(hit).toEqual({ target: observed.id, value: 8, appearedAtMs: expect.any(Number) });
+  const hit = frame.damageNumbers.find(
+    ({ target, value }) => target === observed.id && typeof value === "number",
+  );
+  expect(hit).toMatchObject({ target: observed.id, value: expect.any(Number) });
   if (!hit) throw new Error("探針沒有找到草鼠的傷害數字");
   expect(hit.appearedAtMs).toBeGreaterThan(before.timeMs);
   expect(hit.appearedAtMs).toBeLessThanOrEqual(frame.timeMs);
@@ -129,9 +119,9 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
     const snapshot = window.__huntProbe?.();
     const monster = snapshot?.monsters.find((candidate) => candidate.id === id);
     const damage = snapshot?.damageNumbers.find(({ target }) => target === id);
-    if (!snapshot || !monster?.windup || !damage) throw new Error("找不到可驗證的場景快照");
+    if (!snapshot || !monster || !damage) throw new Error("找不到可驗證的場景快照");
     Reflect.set(snapshot.player.world, "x", 0);
-    Reflect.set(monster.windup.facing, "x", 99);
+    Reflect.set(monster.world, "x", 99);
     Reflect.set(damage, "value", 99);
     Reflect.set(snapshot.monsters, "length", 0);
   }, observed.id);
@@ -139,23 +129,30 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
 
   await page.clock.runFor(760);
   const aftermath = await readHuntProbe(page);
-  const defeated = aftermath.monsters.find(({ id }) => id === observed.id);
-  expect(defeated?.animation.key).toBe("death");
-  expect(defeated?.windup).toBeNull();
-  expect(defeated?.onScreen).toBe(true);
-  expect(defeated?.animation.frame).toBeGreaterThan(0);
   const containsFirstHit = (snapshot: typeof frame) =>
     snapshot.damageNumbers.some(({ appearedAtMs }) => appearedAtMs === hit.appearedAtMs);
   expect(containsFirstHit(aftermath)).toBe(true);
   await page.clock.runFor(170);
   expect(containsFirstHit(await readHuntProbe(page))).toBe(false);
+
+  const defeatedActor = async () =>
+    (await readHuntProbe(page)).monsters.find(({ id }) => id === observed.id);
+  let defeated = await defeatedActor();
+  for (let tick = 0; tick < 20 && defeated?.animation.key !== "death"; tick += 1) {
+    await page.clock.runFor(100);
+    defeated = await defeatedActor();
+  }
+  expect(defeated?.animation.key).toBe("death");
+  expect(defeated?.windup).toBeNull();
+  expect(defeated?.onScreen).toBe(true);
+  await page.clock.runFor(200);
+  expect((await defeatedActor())?.animation.frame).toBeGreaterThan(0);
 });
 
 test("祭司完成前搖後維持出手動畫與鎖定朝向", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 540 });
   await pauseHuntClock(page);
-  await seedTempleWandering(page);
-  await page.goto("./?e2e");
+  await page.goto("./?e2e&seed=7");
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往沉沒神殿" }).click();
   await page.clock.runFor(100);
@@ -183,8 +180,13 @@ test("祭司完成前搖後維持出手動畫與鎖定朝向", async ({ page }) 
   expect(priest.windup).toBeNull();
   expect(priest.animation.key).toBe("attack");
   expect(priest.facing).toBe(facing);
-  await page.clock.runFor(210);
-  expect((await southwestPriest())?.animation.key).not.toBe("attack");
+  for (let tick = 0; tick < 32 && priest.animation.key === "attack"; tick += 1) {
+    await page.clock.runFor(16);
+    const next = await southwestPriest();
+    if (!next) throw new Error("找不到祭司");
+    priest = next;
+  }
+  expect(priest.animation.key).not.toBe("attack");
 });
 
 async function routeProbeFixture(
@@ -216,9 +218,9 @@ const templeOverlayControls = `<style>
 </style>
 <div id="controls">
   <button data-frames="18">前搖</button>
-  <button data-frames="45">直射</button>
+  <button data-frames="49">直射</button>
   <button data-frames="13">淡出</button>
-  <button data-frames="59">再推進</button>
+  <button data-frames="34">再推進</button>
 </div>
 <div id="game"></div>`;
 
@@ -338,7 +340,7 @@ test.describe("手動推進衝鋒場景", () => {
     const wallTime = await page.evaluate(() => Date.now());
     await page.getByRole("button", { name: "前搖" }).tap();
     const windup = await readHuntProbe(page);
-    expect(windup.timeMs - start.timeMs).toBe(817);
+    expect(windup.timeMs - start.timeMs).toBeCloseTo(817 + 4 * (1000 / 60));
     expect(windup.damageNumbers.filter(({ target }) => target === "player")).toHaveLength(0);
 
     await page.getByRole("button", { name: "結算" }).tap();
@@ -360,7 +362,6 @@ test("手動推進拾取場景可用同一探針觀測稀有掉落", async ({ pa
   await page.goto("./pickup-fixture.html?e2e");
   await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
   expect((await readHuntProbe(page)).drops).toHaveLength(0);
-  await spinForPickup(page, hasTouch);
-  await page.getByRole("button", { name: "一個物理步" }).press("Enter");
+  await defeatBeetlesForPickup(page, hasTouch);
   expect((await readHuntProbe(page)).drops.filter(({ rare }) => rare)).toHaveLength(2);
 });

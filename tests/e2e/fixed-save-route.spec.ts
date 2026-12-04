@@ -37,7 +37,7 @@ async function openFixedSave(page: Page) {
     { times: 1 },
   );
   await pauseHuntClock(page);
-  await page.goto("./?e2e");
+  await page.goto("./?e2e&seed=7");
   await page.clock.runFor(100);
 }
 
@@ -50,7 +50,7 @@ for (const { name, viewport, mobile } of [
   test.describe(name, () => {
     test.use({ viewport, isMobile: mobile, hasTouch: mobile });
 
-    test("走完三張獵場並保留 +1 插卡礦刀", async ({ page, context }, info) => {
+    test("走完三張獵場並保留 +1 礦刀與插卡皮甲", async ({ page, context }, info) => {
       test.setTimeout(120_000);
       await openFixedSave(page);
       const activate = (target: Locator) => (mobile ? target.tap() : target.click());
@@ -114,12 +114,12 @@ for (const { name, viewport, mobile } of [
       }
 
       await test.step("固定開局存檔", async () => {
-        await expect(town.getByText("Base 等級 5", { exact: true })).toBeVisible();
+        await expect(town.getByText("Base 等級 26", { exact: true })).toBeVisible();
         await expect(town.getByText("Job 等級 4", { exact: true })).toBeVisible();
         for (const name of ["Base 經驗", "Job 經驗"]) {
           await expect(town.getByRole("progressbar", { name })).toHaveAttribute("value", "0");
         }
-        await checkTown(30, 0, 4);
+        await checkTown(80, 0, 4);
         await select("裝備工作桌");
         await checkGear(initialEquipment);
         await checkBackpack({ ore: 0, potions: 4, card: false });
@@ -130,7 +130,7 @@ for (const { name, viewport, mobile } of [
         await select("出發前往風車草原");
         await returnWithMeadowCard(page, context, mobile);
         await home();
-        await checkTown(31, 0, 4);
+        await checkTown(80, 0, 4);
         await select("裝備工作桌");
         await checkGear(initialEquipment);
         await checkBackpack({ ore: 0, potions: 4, card: true });
@@ -141,22 +141,23 @@ for (const { name, viewport, mobile } of [
         await select("出發前往廢棄礦坑");
         await returnWithMineBlade(page, context, mobile);
         await home();
-        await checkTown(34, 1, 4);
+        await checkTown(80, 1, 4);
         await select("裝備工作桌");
         await checkGear([...initialEquipment, "+0 礦刀 #3"]);
         await checkBackpack({ ore: 1, potions: 4, card: true });
         await select("+0 礦刀 #3", equipment);
         await transact("精煉 +0 礦刀 #3", "礦刀 #3 升至 +1。");
-        await transact("插入草鼠卡", "已插入草鼠卡。");
         await transact("穿戴 +1 礦刀 #3", "已穿戴 +1 礦刀 #3");
+        await select("+0 皮甲 #2 穿戴中", equipment);
+        await transact("插入草鼠卡", "已插入草鼠卡。");
         await select("返回風車鎮");
-        await checkTown(29, 0, 4);
+        await checkTown(30, 0, 4);
       });
 
       async function checkFinal(potions: number) {
         await select("裝備工作桌");
         await checkGear(finalEquipment);
-        await select("+1 礦刀 #3 穿戴中", equipment);
+        await select("+0 皮甲 #2 穿戴中", equipment);
         const worn = page.getByRole("region", { name: "目前穿戴", exact: true });
         await expect(value(worn, "洞內卡片")).toHaveText("草鼠卡");
         await checkBackpack({ ore: 3, potions, card: false });
@@ -167,7 +168,7 @@ for (const { name, viewport, mobile } of [
         await select("出發前往沉沒神殿");
         await returnAfterGatekeeper(page, context, mobile);
         await home();
-        const remaining = await checkTown(54, 3, /^[0-3]$/);
+        const remaining = await checkTown(30, 3, /^[0-3]$/);
         await checkFinal(remaining);
         return remaining;
       });
@@ -175,14 +176,14 @@ for (const { name, viewport, mobile } of [
       await test.step("重整後保留完整裝備與背包", async () => {
         await page.reload();
         await page.clock.runFor(100);
-        await checkTown(54, 3, potions);
+        await checkTown(30, 3, potions);
         await checkFinal(potions);
       });
 
       await info.attach("固定存檔路線觀察", {
         contentType: "application/json",
         body: JSON.stringify({
-          money: 54,
+          money: 30,
           ore: 3,
           potionsUsed: 4 - potions,
           potionsRemaining: potions,

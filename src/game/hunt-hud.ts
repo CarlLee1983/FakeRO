@@ -1,6 +1,6 @@
 import type Phaser from "phaser";
 import { type Character, experienceRequired, levelCurves } from "../domain/character";
-import { energyRules, type HuntMonster, type HuntState, spinAttack } from "../domain/hunt";
+import type { HuntMonster, HuntState } from "../domain/hunt";
 import { gatekeeperHallSouthEdge } from "../domain/temple";
 
 const wood = 0x6b4a2b;
@@ -118,7 +118,7 @@ export class HuntHud {
   }
 
   update(
-    { health, potions, potionCooldownMs }: HuntState,
+    { health, potions }: HuntState,
     character: Character,
     touchMode: boolean,
     seated: boolean,
@@ -150,9 +150,7 @@ export class HuntHud {
     drawHudPanel(this.bars, 0, 0, panelWidth, touchMode ? 112 : 142);
     this.potion.setVisible(touchMode);
     if (touchMode) {
-      const cooldown =
-        potionCooldownMs > 0 ? `　${(Math.ceil(potionCooldownMs / 100) / 10).toFixed(1)} 秒` : "";
-      this.potion.setText(`紅藥 ${potions}${cooldown}`);
+      this.potion.setText(`紅藥 ${potions}`);
       drawHudPanel(this.bars, 230, 76, 128, 36);
     }
     if (seated) this.bars.fillStyle(0xd9c595).fillRoundedRect(146, moneyY - 5, 62, 24, 4);
@@ -176,39 +174,27 @@ export class HuntHud {
   }
 }
 
-export class EnergyHud {
+export class SpHud {
   private readonly panel: Phaser.GameObjects.Container;
   private readonly bar: Phaser.GameObjects.Graphics;
-  private readonly energyLabel: Phaser.GameObjects.Text;
-  private readonly cooldownLabel: Phaser.GameObjects.Text;
+  private readonly spLabel: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene) {
     this.bar = scene.add.graphics();
-    this.energyLabel = scene.add.text(14, 7, "", textStyle);
-    this.cooldownLabel = scene.add.text(14, 39, "", { ...textStyle, color: hudSecondaryTextColor });
+    this.spLabel = scene.add.text(14, 7, "", textStyle);
     this.panel = scene.add
-      .container(732, 485, [this.bar, this.energyLabel, this.cooldownLabel])
+      .container(732, 485, [this.bar, this.spLabel])
       .setScrollFactor(0)
       .setDepth(3000);
   }
 
-  update(
-    { energy, spinCooldownMs }: Pick<HuntState, "energy" | "spinCooldownMs">,
-    touchMode: boolean,
-  ): void {
-    this.energyLabel.setText(`能量 ${Math.floor(energy)} / ${energyRules.maximum}`);
-    this.cooldownLabel.setVisible(touchMode);
-    if (touchMode) {
-      const status =
-        spinCooldownMs > 0
-          ? `${(Math.ceil(spinCooldownMs / 100) / 10).toFixed(1)} 秒`
-          : energy >= spinAttack.energyCost
-            ? "就緒"
-            : "能量不足";
-      this.cooldownLabel.setText(`迴旋斬　${status}`);
-    }
+  get label(): string {
+    return this.spLabel.text;
+  }
 
-    const panelHeight = touchMode ? 64 : 43;
+  update(sp: number, maxSp: number, touchMode: boolean): void {
+    this.spLabel.setText(`SP ${sp} / ${maxSp}`);
+    const panelHeight = 43;
     const { displaySize, gameSize } = this.panel.scene.scale;
     // The touch buttons reserve 44 CSS pixels plus the bottom padding.
     const actionClearance = Math.ceil((55 * gameSize.height) / displaySize.height);
@@ -218,8 +204,6 @@ export class EnergyHud {
     this.bar.clear();
     drawHudPanel(this.bar, 0, 0, panelWidth, panelHeight);
     this.bar.fillStyle(track).fillRect(14, 29, barWidth, barHeight);
-    this.bar
-      .fillStyle(0x4f8fd8)
-      .fillRect(14, 29, barWidth * (energy / energyRules.maximum), barHeight);
+    this.bar.fillStyle(0x4f8fd8).fillRect(14, 29, barWidth * (sp / maxSp), barHeight);
   }
 }

@@ -1,20 +1,13 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
-import {
-  grassRatCard,
-  leatherArmor,
-  mineBlade,
-  oreBeetleCard,
-  redPotion,
-} from "../../src/domain/items";
+import { leatherArmor, mineBlade, oreBeetleCard, redPotion } from "../../src/domain/items";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
-import { sunkenTemple } from "../../src/domain/temple";
+import { sunkenTemple, templeGatekeeper } from "../../src/domain/temple";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import {
   lockGatekeeper,
-  seedTempleWandering,
   templeTouchControls,
   walkInsideTempleHall,
   walkTempleFrom,
@@ -22,11 +15,11 @@ import {
 
 const save = {
   schemaVersion: 3,
-  baseLevel: 5,
+  baseLevel: 26,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 10, agi: 1, vit: 14, int: 1, dex: 1, luk: 1 },
+  stats: { str: 30, agi: 5, vit: 13, int: 1, dex: 22, luk: 1 },
   money: 20,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -35,7 +28,7 @@ const save = {
     consumables: { [redPotion.id]: 4 },
     cards: {},
     equipment: [
-      { id: 1, kindId: mineBlade.id, refine: 3, sockets: [grassRatCard.id] },
+      { id: 1, kindId: mineBlade.id, refine: 3, sockets: [null] },
       { id: 2, kindId: leatherArmor.id, refine: 3, sockets: [oreBeetleCard.id] },
     ],
   },
@@ -49,7 +42,7 @@ for (const { name, viewport, isMobile } of [
   { name: "手機橫向", viewport: { width: 844, height: 390 }, isMobile: true },
 ] as const) {
   test.describe(name, () => {
-    test.use({ viewport, isMobile, hasTouch: isMobile });
+    test.use({ viewport, isMobile, hasTouch: isMobile, locale: "zh-TW" });
 
     test("守門者條隨所在位置、血量和十分鐘補生進度更新", async ({ page, context }, testInfo) => {
       // 擊倒首領與確認倒數會推進多段遊戲時鐘。
@@ -58,8 +51,7 @@ for (const { name, viewport, isMobile } of [
       await page.addInitScript((character) => {
         localStorage.setItem("fakero:save", JSON.stringify(character));
       }, save);
-      if (!isMobile) await seedTempleWandering(page);
-      await page.goto("./?e2e");
+      await page.goto("./?e2e&seed=7");
       await page.clock.runFor(500);
       const departure = page.getByRole("button", { name: "出發前往沉沒神殿" });
       if (isMobile) await departure.tap();
@@ -86,7 +78,7 @@ for (const { name, viewport, isMobile } of [
         await walk({ x: 800, y: 340 });
       }
       expect(await barPixel()).toEqual(health);
-      await capture("01-beam");
+      await capture("01-full-health");
       // The live boss rises into the panel here. Read its full interior HP strip,
       // including the bottom row where the sprite can cover the fill.
       const fill = await page.screenshot({
@@ -117,23 +109,38 @@ for (const { name, viewport, isMobile } of [
         await lockGatekeeper(page);
       }
 
-      const spin = touch?.spin ?? (() => page.keyboard.press("F1"));
-      const potion = touch?.potion ?? (() => page.keyboard.press("F2"));
+      if (touch) {
+        for (let attempt = 0; attempt < 14; attempt += 1) {
+          const { player, monsters } = await readHuntProbe(page);
+          const boss = monsters.find(({ kind }) => kind === templeGatekeeper.id);
+          if (!boss) throw new Error("找不到守門者");
+          const dx = boss.world.x - player.world.x;
+          const dy = boss.world.y - player.world.y;
+          if (Math.hypot(dx, dy) < 36) break;
+          const x = dx < -8 ? -1 : dx > 8 ? 1 : 0;
+          const y = dy < -8 ? -1 : dy > 8 ? 1 : 0;
+          await touch.move({ x, y, ms: 100 });
+        }
+      }
+      const potion = touch?.potion ?? (() => page.keyboard.press("F1"));
       const attack = touch?.attack ?? ((ms: number) => page.clock.runFor(ms));
-      await attack(450);
-      await capture("03-sweep");
-      await spin();
-      await attack(100);
+      await attack(1200);
       expect(await barPixel(550)).toEqual(track);
+      await capture("03-injured");
 
-      for (let dose = 0; dose < 4; dose += 1) {
+      let gatekeeperDefeated = false;
+      for (let round = 0; round < 14; round += 1) {
         await attack(2100);
-        if ((await barPixel(404))[0] !== health[0]) break;
-        await potion();
-        await spin();
+        const { healthRatio, monsters } = await readHuntProbe(page);
+        gatekeeperDefeated = monsters.some(
+          ({ kind, animation }) => kind === templeGatekeeper.id && animation.key === "death",
+        );
+        if (gatekeeperDefeated) break;
+        if (healthRatio < 0.75) await potion();
       }
 
-      expect((await barPixel(404))[0], "守門者應已死亡").not.toBe(health[0]);
+      // The last red pixels can end before any fixed interior sample while the boss is alive.
+      expect(gatekeeperDefeated, "守門者應已死亡").toBe(true);
       await capture("04-kill");
       await potion();
       // Wait inside the hall's southern edge, far enough to allow the spawn clearance.

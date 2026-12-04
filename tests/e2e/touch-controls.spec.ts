@@ -1,5 +1,6 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
-import { hudPixel, hudRegion, hudScreenshot } from "./hud-sampler";
+import { hudPixel, hudRegion } from "./hud-sampler";
+import { readHuntProbe } from "./hunt-probe";
 
 const phone = devices["iPhone 13 landscape"];
 test.use({
@@ -15,20 +16,21 @@ async function center(control: Locator) {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
-const energyPixel = (page: Page) => hudPixel(page, 924, 414);
+const spPixel = (page: Page) => hudPixel(page, 924, 414);
 
-test("手機橫向可同時推搖桿移動並施放迴旋斬", async ({ page, context }) => {
-  await page.goto("./");
+test("手機橫向可同時推搖桿移動並普攻", async ({ page, context }) => {
+  await page.goto("./?e2e");
   await page.getByRole("button", { name: "出發前往風車草原" }).tap();
   const entrance = page.getByRole("button", { name: "返回城鎮" });
   await expect(entrance).toBeVisible();
   const stick = page.getByRole("button", { name: "移動搖桿" });
-  const spin = page.getByRole("button", { name: "迴旋斬" });
+  const attack = page.getByRole("button", { name: "普攻" });
   await expect(stick).toBeVisible();
-  await expect(spin).toBeVisible();
+  await expect(attack).toBeVisible();
+  await expect(page.getByRole("button", { name: "迴旋斬" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "普攻" })).toBeVisible();
   await expect(page.getByRole("button", { name: "紅藥" })).toBeVisible();
-  expect(await energyPixel(page)).toEqual([79, 143, 216, 255]);
+  expect(await spPixel(page)).toEqual([79, 143, 216, 255]);
   const stickBox = await stick.boundingBox();
   if (!stickBox) throw new Error("找不到觸控搖桿");
   for (const y of [344, 371]) {
@@ -39,7 +41,7 @@ test("手機橫向可同時推搖桿移動並施放迴旋斬", async ({ page, co
 
   const touch = await context.newCDPSession(page);
   const thumb = { ...(await center(stick)), id: 1 };
-  const action = { ...(await center(spin)), id: 2 };
+  const action = { ...(await center(attack)), id: 2 };
   await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [thumb] });
   await touch.send("Input.dispatchTouchEvent", {
     type: "touchMove",
@@ -50,7 +52,8 @@ test("手機橫向可同時推搖桿移動並施放迴旋斬", async ({ page, co
     touchPoints: [{ ...thumb, x: thumb.x + 36 }, action],
   });
   try {
-    await expect.poll(() => energyPixel(page)).toEqual([201, 180, 138, 255]);
+    await expect.poll(async () => (await readHuntProbe(page)).player.animation.key).toBe("attack");
+    expect(await spPixel(page)).toEqual([79, 143, 216, 255]);
     await expect(entrance).toBeHidden();
   } finally {
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -107,8 +110,6 @@ test("手機直向會提示轉為橫向，轉回橫向後可以出發", async ({
   await expect(page.getByRole("button", { name: "移動搖桿" })).toBeVisible();
 });
 
-const energyBar = (page: Page) => hudScreenshot(page, 746, 414, 194);
-
 async function setDocumentHidden(page: Page, hidden: boolean) {
   // Keep Chromium rendering frames so a stopped clock must come from the game.
   await page.evaluate((value) => {
@@ -117,101 +118,54 @@ async function setDocumentHidden(page: Page, hidden: boolean) {
   }, hidden);
 }
 
-test("選單與背景暫停能量回復和戰鬥輸入，恢復可見後繼續", async ({ page }) => {
-  await page.goto("./");
+test("選單和背景皆暫停獵場，恢復可見後繼續", async ({ page }) => {
+  await page.goto("./?e2e");
   await page.getByRole("button", { name: "出發前往風車草原" }).tap();
-  const entrance = page.getByText("返回城鎮");
-  await expect(entrance).toBeVisible();
-  await page.getByRole("button", { name: "迴旋斬" }).tap();
-  await expect.poll(() => energyPixel(page)).toEqual([201, 180, 138, 255]);
+  await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
   await page.getByRole("button", { name: "暫停", exact: true }).tap();
-  await expect(page.getByRole("dialog", { name: "遊戲暫停" })).toBeVisible();
-  const atMenuOpen = await energyBar(page);
-
-  // Hold movement long enough to walk out of the entrance in an active hunt.
-  await page.keyboard.down("d");
-  try {
-    await page.waitForTimeout(800);
-    expect(await energyBar(page)).toEqual(atMenuOpen);
-    await expect(entrance).toBeVisible();
-  } finally {
-    await page.keyboard.up("d");
-  }
+  const menu = page.getByRole("dialog", { name: "遊戲暫停" });
+  await expect(menu).toBeVisible();
+  const atMenuOpen = (await readHuntProbe(page)).timeMs;
+  await page.waitForTimeout(250);
+  expect((await readHuntProbe(page)).timeMs).toBe(atMenuOpen);
 
   await setDocumentHidden(page, true);
-  await page.getByRole("button", { name: "繼續狩獵" }).tap();
-  await expect(page.getByRole("dialog")).toBeHidden();
-  const inBackground = await energyBar(page);
-  await page.waitForTimeout(800);
-  expect(await energyBar(page)).toEqual(inBackground);
+  await menu.getByRole("button", { name: "繼續狩獵" }).tap();
+  const inBackground = (await readHuntProbe(page)).timeMs;
+  await page.waitForTimeout(250);
+  expect((await readHuntProbe(page)).timeMs).toBe(inBackground);
 
   await setDocumentHidden(page, false);
-  await expect.poll(() => energyBar(page)).not.toEqual(inBackground);
-  await expect(entrance).toBeVisible();
+  await expect.poll(async () => (await readHuntProbe(page)).timeMs).toBeGreaterThan(inBackground);
 });
 
-test("暫停期間按住 Q，恢復時的按鍵重複不會施放迴旋斬", async ({ page }) => {
-  await page.goto("./");
+test("觸控模式的 Q 不觸發攻擊", async ({ page }) => {
+  await page.goto("./?e2e");
   await page.getByRole("button", { name: "出發前往風車草原" }).tap();
-  await expect.poll(() => energyPixel(page)).toEqual([79, 143, 216, 255]);
-  await page.getByRole("button", { name: "暫停", exact: true }).tap();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.down("q");
-  try {
-    await page.getByRole("button", { name: "繼續狩獵" }).tap();
-    await expect(page.getByRole("button", { name: "迴旋斬" })).toBeVisible();
-    await page.keyboard.down("q");
-    await page.waitForTimeout(200);
-    expect(await energyPixel(page)).toEqual([79, 143, 216, 255]);
-  } finally {
-    await page.keyboard.up("q");
-  }
+  await expect(page.getByRole("button", { name: "普攻" })).toBeVisible();
   await page.keyboard.press("q");
-  await expect.poll(() => energyPixel(page)).toEqual([201, 180, 138, 255]);
-  await page.getByRole("button", { name: "返回城鎮" }).tap();
-  await page.getByRole("button", { name: "出發前往風車草原" }).tap();
-  await expect.poll(() => energyPixel(page)).toEqual([79, 143, 216, 255]);
-});
-
-test("暫停期間按下 Q，恢復後同一幀放開也不會施放", async ({ page }) => {
-  await page.goto("./");
-  await page.getByRole("button", { name: "出發前往風車草原" }).tap();
-  await expect.poll(() => energyPixel(page)).toEqual([79, 143, 216, 255]);
-
-  await page.evaluate(() => {
-    // Pause, resume, and release in one browser task before the next game tick.
-    const options = { code: "KeyQ", key: "q", keyCode: 81, bubbles: true };
-    Object.defineProperty(document, "hidden", { configurable: true, value: true });
-    document.dispatchEvent(new Event("visibilitychange"));
-    window.dispatchEvent(new KeyboardEvent("keydown", options));
-    Reflect.deleteProperty(document, "hidden");
-    document.dispatchEvent(new Event("visibilitychange"));
-    window.dispatchEvent(new KeyboardEvent("keyup", options));
-  });
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   );
-  expect(await energyPixel(page)).toEqual([79, 143, 216, 255]);
-  await page.keyboard.press("q");
-  await expect.poll(() => energyPixel(page)).toEqual([201, 180, 138, 255]);
+  const frame = await readHuntProbe(page);
+  expect(frame.player.animation.key).toBe("idle");
+  expect(frame.spLabel).toBe("SP 13 / 13");
 });
 
-test("較矮的手機橫向畫面仍可讀取 Job 條和迴旋斬冷卻", async ({ page }) => {
+test("較矮的手機橫向畫面仍可讀取 Job 條和 SP 條", async ({ page }) => {
   await page.setViewportSize({ width: 568, height: 240 });
   await page.goto("./");
   await page.getByRole("button", { name: "出發前往風車草原" }).tap();
 
   const stick = await page.getByRole("button", { name: "移動搖桿" }).boundingBox();
-  const spin = page.getByRole("button", { name: "迴旋斬" });
-  const action = await spin.boundingBox();
+  const attack = page.getByRole("button", { name: "普攻" });
+  const action = await attack.boundingBox();
   if (!stick || !action) throw new Error("找不到觸控按鈕");
   const job = await hudRegion(page, 20, 367, 194, 8);
   expect(job.y + job.height).toBeLessThanOrEqual(stick.y);
   expect(await hudPixel(page, 26, 371)).toEqual([201, 180, 138, 255]);
 
-  const cooldown = await hudRegion(page, 746, 387, 194, 20);
-  expect(cooldown.y + cooldown.height).toBeLessThanOrEqual(action.y);
-  expect(await hudPixel(page, 924, 381)).toEqual([79, 143, 216, 255]);
-  await spin.tap();
-  await expect.poll(() => hudPixel(page, 924, 381)).toEqual([201, 180, 138, 255]);
+  const sp = await hudRegion(page, 746, 398, 194, 8);
+  expect(sp.y + sp.height).toBeLessThanOrEqual(action.y);
+  expect(await hudPixel(page, 924, 402)).toEqual([79, 143, 216, 255]);
 });

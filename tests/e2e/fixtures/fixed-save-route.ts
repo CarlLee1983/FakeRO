@@ -11,17 +11,20 @@ import {
 import { grassRat } from "../../../src/domain/meadow";
 import { mineBeetle } from "../../../src/domain/mine";
 import type { CharacterSaveV3 } from "../../../src/domain/save-format";
+import { templeGatekeeper } from "../../../src/domain/temple";
 import { GameSession } from "../../../src/session/game-session";
+import { rngForSeed } from "../../../src/session/session-rng";
 import { createCharacterSave } from "../../../src/storage/character-save";
 
 const save = {
   schemaVersion: 3,
-  baseLevel: 5,
+  baseLevel: 26,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 9, agi: 1, vit: 10, int: 1, dex: 1, luk: 1 },
-  money: 30,
+  // Start with unrefined gear and stats appropriate for the temple's Lv. 28 Gatekeeper.
+  stats: { str: 30, agi: 5, vit: 13, int: 1, dex: 22, luk: 1 },
+  money: 80,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
   inventory: {
@@ -38,10 +41,10 @@ const save = {
 const fixedDrops = new Map<string, Set<string>>([
   [grassRat.id, new Set([grassRatCard.id])],
   [mineBeetle.id, new Set([mineBlade.id, ore.id])],
+  [templeGatekeeper.id, new Set([ore.id])],
 ]);
 const loot: LootRng = {
   roll(monster, item) {
-    // Guaranteed drops bypass this roll, including the Gatekeeper's three ore.
     return fixedDrops.get(monster.kind.id)?.delete(item.id) ? 0 : 1;
   },
 };
@@ -50,4 +53,12 @@ const root = document.getElementById("game-shell");
 if (!root) throw new Error("找不到遊戲容器");
 // Only the first navigation uses this bundle. Reload uses the normal game and saved character.
 window.localStorage.setItem("fakero:save", JSON.stringify(save));
-startApp(root, new GameSession(createCharacterSave(() => window.localStorage)), loot);
+const rng = rngForSeed(new URLSearchParams(window.location.search).get("seed"));
+startApp(
+  root,
+  new GameSession(
+    createCharacterSave(() => window.localStorage),
+    rng,
+  ),
+  loot,
+);

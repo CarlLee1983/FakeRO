@@ -1,23 +1,23 @@
 import { expect, type Page, test } from "@playwright/test";
-import { leatherArmor, oreBeetleCard, redPotion, tideBlade } from "../../src/domain/items";
+import { leatherArmor, mineBlade, oreBeetleCard, redPotion } from "../../src/domain/items";
 import type { MonsterDefinition, Point } from "../../src/domain/meadow";
 import { abandonedMine, mineBeetle } from "../../src/domain/mine";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper, templePriest, tideGuard } from "../../src/domain/temple";
 import { huntCameraBorderPx } from "../../src/game/hunt-camera";
-import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint, pointOnCanvas, worldToLogicalCanvas } from "./hunt-canvas";
 import { type Leg, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
-import { seedTempleWandering, templeTouchControls } from "./temple-playthrough";
+import { templeTouchControls } from "./temple-playthrough";
 
 const save = {
   schemaVersion: 3,
-  baseLevel: 5,
+  baseLevel: 15,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 10, agi: 1, vit: 14, int: 1, dex: 1, luk: 1 },
+  stats: { str: 17, agi: 6, vit: 14, int: 1, dex: 10, luk: 1 },
   money: 0,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -26,7 +26,7 @@ const save = {
     consumables: { [redPotion.id]: 10 },
     cards: {},
     equipment: [
-      { id: 1, kindId: tideBlade.id, refine: 3, sockets: [null] },
+      { id: 1, kindId: mineBlade.id, refine: 3, sockets: [null] },
       { id: 2, kindId: leatherArmor.id, refine: 3, sockets: [oreBeetleCard.id] },
     ],
   },
@@ -164,7 +164,7 @@ async function observePoses(
     }
     if (windup && !states.has("windup")) {
       const pattern = kind.attackPattern.type;
-      expect(windup.kind).toBe(pattern);
+      expect([pattern, ...(kind === templeGatekeeper ? ["sweep"] : [])]).toContain(windup.kind);
       expect(monster.facing, "前搖朝向鎖定目標").toBe(facing(windup.facing));
       expect(animation).toEqual({ key: "attack", frame: 0 });
       states.add("windup");
@@ -172,12 +172,14 @@ async function observePoses(
     if (
       sample &&
       !windup &&
-      lastWindup &&
+      (lastWindup || kind === tideGuard) &&
       animation.key === "attack" &&
       animation.frame === 1 &&
       !states.has("attack")
     ) {
-      expect(monster.facing, "出手仍朝向前搖鎖定的方向").toBe(facing(lastWindup.facing));
+      if (lastWindup) {
+        expect(monster.facing, "出手仍朝向前搖鎖定的方向").toBe(facing(lastWindup.facing));
+      }
       if (samplePixels) await expectLiveMonster(page, monster);
       states.add("attack");
     }
@@ -236,11 +238,18 @@ for (const { viewport, mobile } of [
           });
         }
         await pauseHuntClock(page);
-        await seedTempleWandering(page);
-        await page.addInitScript((character) => {
-          window.localStorage.setItem("fakero:save", JSON.stringify(character));
-        }, save);
-        await page.goto("./?e2e");
+        const character =
+          kind === templeGatekeeper
+            ? {
+                ...save,
+                baseLevel: 26,
+                stats: { ...save.stats, str: 30, agi: 5, vit: 13, dex: 22 },
+              }
+            : save;
+        await page.addInitScript((stored) => {
+          window.localStorage.setItem("fakero:save", JSON.stringify(stored));
+        }, character);
+        await page.goto("./?e2e&seed=7");
         await page.clock.runFor(500);
         const depart = page.getByRole("button", { name: `出發前往${ground.name}`, exact: true });
         if (mobile) await depart.tap();
@@ -313,8 +322,8 @@ for (const { viewport, mobile } of [
           if (controls) await controls.move(steer(player.world, hold, speed));
           else await clickWorldPoint(page, ground, player.world, hold);
           await tick(mobile ? 3200 : 1600);
-          const { intervalMs, windupMs } = templePriest.attackPattern;
-          const castWindowMs = intervalMs + windupMs + 1200;
+          const { trigger, windupMs } = templePriest.attackPattern;
+          const castWindowMs = trigger.cooldownMs + windupMs + 1200;
           for (let left = castWindowMs; left > 0 && !states.has("attack"); left -= 32) {
             await tick(32);
           }
@@ -323,11 +332,25 @@ for (const { viewport, mobile } of [
           }
         }
 
+        // Dragging always issues a ground move, even if a beetle overlaps the endpoint.
+        const dragTo = async (player: Snapshot["player"], destination: Point) => {
+          const from = await pointOnCanvas(page, player.canvas);
+          const to = await pointOnCanvas(
+            page,
+            worldToLogicalCanvas(ground.world, player.world, destination),
+          );
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          try {
+            await page.mouse.move(to.x, to.y);
+          } finally {
+            await page.mouse.up();
+          }
+        };
         let sidestepped = false;
         let locked = false;
-        let usedSpin = false;
         let clearedCorpse = false;
-        for (let step = 0; step < 410 && !states.has("fallen"); step += 1) {
+        for (let step = 0; step < 590 && !states.has("fallen"); step += 1) {
           const {
             frame: { player, healthRatio },
             monster,
@@ -347,35 +370,59 @@ for (const { viewport, mobile } of [
             await tick(32);
           } else if (healthRatio < 0.55) {
             if (controls) await controls.potion();
-            else await page.keyboard.press("F2");
+            else await page.keyboard.press("F1");
             await tick(32);
           } else if (
             !sidestepped &&
-            ((kind === tideGuard && monster.windup?.kind === "melee") ||
+            ((kind === tideGuard && monster.animation.key === "attack") ||
               (kind === mineBeetle && monster.windup?.kind === "charge"))
           ) {
             sidestepped = true;
             locked = false;
             if (controls) await controls.move({ x: 1, y: 0, ms: 325 });
-            else
+            else if (monster.windup?.kind === "charge") {
+              const { x, y } = monster.windup.facing;
+              const side = player.world.y + x * 72 < abandonedMine.entrance.y - 20 ? 1 : -1;
+              await dragTo(player, {
+                x: player.world.x - y * 72 * side,
+                y: player.world.y + x * 72 * side,
+              });
+            } else {
               await clickWorldPoint(page, ground, player.world, {
                 x: player.world.x + 72,
                 y: player.world.y,
               });
+            }
             await tick(controls ? 32 : 360);
-          } else if (
-            kind === templeGatekeeper &&
-            states.has("attack") &&
-            !usedSpin &&
-            distance(player.world, monster.world) < 65
-          ) {
-            usedSpin = true;
-            if (controls) await controls.spin();
-            else await page.keyboard.press("F1");
-            await tick(32);
           } else if (!states.has("attack") && monster.injured) {
-            // Give the enemy time to complete its first attack before finishing the kill.
-            if (locked && !controls) {
+            // Keep the beetle chasing in its charge trigger range after the first hit.
+            const separation = distance(player.world, monster.world);
+            if (
+              kind === mineBeetle &&
+              !states.has("windup") &&
+              (locked || separation < 80 || separation > 125)
+            ) {
+              // Stay north of the safe entrance, where the charge cannot start.
+              const { x, y } = monster.world;
+              const destination = [
+                { x: x - 105, y },
+                { x: x + 105, y },
+                { x, y: y - 105 },
+                { x, y: y + 105 },
+              ]
+                .filter(({ y }) => y > 740 && y < abandonedMine.entrance.y - 20)
+                .sort(
+                  (left, right) => distance(player.world, left) - distance(player.world, right),
+                )[0];
+              if (!destination) throw new Error("找不到礦坑入口外的直衝距離");
+              if (controls) {
+                await controls.move(steer(player.world, destination, speed));
+                current = await observe();
+              } else {
+                await dragTo(player, destination);
+                locked = false;
+              }
+            } else if (locked && !controls) {
               await clickWorldPoint(page, ground, player.world, player.world);
               locked = false;
             }
@@ -387,7 +434,7 @@ for (const { viewport, mobile } of [
             await controls.attack(32);
             current = await observe();
           } else {
-            if (!locked) {
+            if (!locked || step % 30 === 0) {
               await clickCanvas(page, monster.canvas);
               locked = true;
             }
@@ -406,7 +453,7 @@ for (const { viewport, mobile } of [
           "idle",
           "idle-pixels",
           "move",
-          "windup",
+          ...(kind === tideGuard ? [] : ["windup"]),
         ]);
       });
     }

@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createCharacter } from "../domain/character";
 import type { GroundDrop, HuntEvent } from "../domain/hunt";
-import { grassRatCard, mineBlade, oldBlade, ore } from "../domain/items";
+import { grassRatCard, mineBlade, oldBlade, ore, tidePriestCard } from "../domain/items";
 import { grassRat, meadow, thornBee } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
 import { saveCharacter } from "../domain/save-format";
@@ -55,7 +55,10 @@ test("城鎮與獵場只計前景未暫停時間，無擊殺也會儲存並接�
   vi.advanceTimersByTime(4000);
   session.dispatch({ type: "visibility-changed", hidden: false });
   vi.advanceTimersByTime(300);
-  session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }] });
+  session.dispatch({
+    type: "hunt-events",
+    events: [{ type: "player-death", attacker: { id: 0, facing: { x: 1, y: 0 } } }],
+  });
   expect(session.getPlaytestExport()?.townVisits).toBe(0);
   session.dispatch({ type: "return-to-save-point" });
   session.dispatch({ type: "return-to-save-point" });
@@ -81,11 +84,11 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
       ...saveCharacter(character),
       baseExperience: 26,
       jobExperience: 19,
-      money: 20,
+      money: 200,
       inventory: {
         ...character.inventory,
         materials: { [ore.id]: 5 },
-        cards: { [grassRatCard.id]: 1 },
+        cards: { [tidePriestCard.id]: 1 },
         equipment: [
           ...character.inventory.equipment,
           { id: 2, kindId: mineBlade.id, refine: 1, sockets: [null] },
@@ -109,7 +112,7 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
       target: 0,
       kind,
       position,
-      reward: { baseExperience, jobExperience, money: 0 },
+      reward: { baseExperience, jobExperience },
       drops: [blade.item, card.item],
     });
 
@@ -120,7 +123,7 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
       type: "insert-card",
       equipmentId: 2,
       socketIndex: 0,
-      cardId: grassRatCard.id,
+      cardId: tidePriestCard.id,
     }),
   ).toEqual({ type: "inserted-card" });
   expect(session.getPlaytestExport()?.firsts.firstCard).toBeNull();
@@ -175,6 +178,7 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
       firsts: {
         firstStatAllocation: null,
         firstBaseLevelUp: 400,
+        firstJob10: null,
         firstSocketedEquipment: 500,
         firstRefine: 200,
         firstCard: 600,
@@ -291,7 +295,7 @@ test.each(["fakero:save", "fakero:playtest"])(
     session.dispatch({ type: "return-to-town" });
     expect(session.getSnapshot().saveFailed).toBe(true);
     const afterFailure = new GameSession(saves, undefined, options);
-    expect(afterFailure.getSnapshot().character.money).toBe(0);
+    expect(afterFailure.getSnapshot().character.baseExperience).toBe(0);
     expect(afterFailure.getPlaytestExport()).toMatchObject({
       playTimeMs: 2000,
       townVisits: 0,
@@ -301,7 +305,7 @@ test.each(["fakero:save", "fakero:playtest"])(
     fail = false;
     session.dispatch({ type: "visibility-changed", hidden: true });
     expect(session.getSnapshot().saveFailed).toBe(false);
-    expect(saves.load()).toMatchObject({ status: "loaded", character: { money: 1 } });
+    expect(saves.load()).toMatchObject({ status: "loaded", character: { baseExperience: 5 } });
     expect(new GameSession(saves, undefined, options).getPlaytestExport()).toMatchObject({
       playTimeMs: 2500,
       townVisits: 1,
@@ -343,14 +347,14 @@ test("試玩紀錄的寫入回呼觸發回城與獎勵時，重開載入最新�
   const session = new GameSession(saves, undefined, { now: Date.now, storage });
 
   vi.advanceTimersByTime(2000);
-  expect(saves.load()).toMatchObject({ status: "loaded", character: { money: 1 } });
+  expect(saves.load()).toMatchObject({ status: "loaded", character: { baseExperience: 5 } });
   expect(
     new GameSession(saves, undefined, { now: Date.now, storage }).getPlaytestExport(),
   ).toMatchObject({ townVisits: 1, kills: { [grassRat.id]: 1 } });
   session.dispatch({ type: "visibility-changed", hidden: true });
 
   const reopened = new GameSession(saves, undefined, { now: Date.now, storage });
-  expect(reopened.getSnapshot().character.money).toBe(1);
+  expect(reopened.getSnapshot().character.baseExperience).toBe(5);
   expect(reopened.getPlaytestExport()).toMatchObject({
     playTimeMs: 2000,
     townVisits: 1,
@@ -601,4 +605,96 @@ test("加點拒絕洗點與超支，重送確認不會扣點或覆寫首達", ()
   const reopened = new GameSession(saves, undefined, playtest);
   expect(reopened.getSnapshot().character.stats).toEqual({ ...initial, str: 3, agi: 2 });
   expect(reopened.getPlaytestExport()?.firsts.firstStatAllocation).toBe(950);
+});
+
+test("第一次升到 Job 10 的時間在後續擊殺與重開後保留", () => {
+  vi.useFakeTimers();
+  const gameStorage = memoryStorage();
+  const saves = createCharacterSave(() => gameStorage);
+  const playtest = { now: Date.now, storage: createPlaytestStorage(() => gameStorage) };
+  const session = new GameSession(saves, undefined, playtest);
+  const kill = (jobExperience: number) =>
+    session.dispatch({
+      type: "hunt-events",
+      events: [
+        {
+          type: "kill",
+          target: 0,
+          kind: grassRat.id,
+          position: { x: 0, y: 0 },
+          reward: { baseExperience: 0, jobExperience },
+          drops: [],
+        },
+      ],
+    });
+
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  vi.advanceTimersByTime(500);
+  kill(120);
+  expect(session.getPlaytestExport()?.firsts.firstJob10).toBeNull();
+  vi.advanceTimersByTime(300);
+  kill(4000);
+  expect(session.getSnapshot().character.jobLevel).toBe(10);
+  expect(session.getPlaytestExport()?.firsts.firstJob10).toBe(800);
+  vi.advanceTimersByTime(400);
+  kill(4000);
+  session.dispatch({ type: "return-to-town" });
+  expect(new GameSession(saves, undefined, playtest).getPlaytestExport()?.firsts.firstJob10).toBe(
+    800,
+  );
+});
+
+test("Job 10 的角色存檔成功後，即使確認失敗且普通模式學了基本技能，重開仍保留首達", () => {
+  vi.useFakeTimers();
+  const original = memoryStorage({
+    "fakero:save": JSON.stringify(saveCharacter({ ...createCharacter(), jobLevel: 9 })),
+  });
+  let playtestWrites = 0;
+  const gameStorage = {
+    ...original,
+    setItem(key: string, value: string) {
+      if (key === "fakero:playtest" && ++playtestWrites === 3) {
+        throw new Error("QuotaExceededError");
+      }
+      original.setItem(key, value);
+    },
+  };
+  const saves = createCharacterSave(() => gameStorage);
+  const options = { now: Date.now, storage: createPlaytestStorage(() => gameStorage) };
+  const session = new GameSession(saves, undefined, options);
+  vi.advanceTimersByTime(2000);
+  expect(session.getSnapshot().saveFailed).toBe(false);
+  expect(session.getPlaytestExport()).toMatchObject({ jobLevel: 9, firsts: { firstJob10: null } });
+
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  vi.advanceTimersByTime(300);
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "kill",
+        target: 0,
+        kind: grassRat.id,
+        position: { x: 0, y: 0 },
+        reward: { baseExperience: 0, jobExperience: 4000 },
+        drops: [],
+      },
+    ],
+  });
+  session.dispatch({ type: "visibility-changed", hidden: true });
+  expect(session.getSnapshot().saveFailed).toBe(true);
+  expect(saves.load()).toMatchObject({ status: "loaded", character: { jobLevel: 10 } });
+  const pendingRecord = original.getItem("fakero:playtest");
+
+  const ordinary = new GameSession(saves);
+  ordinary.dispatch({ type: "learn-basic-skill", level: 1 });
+  expect(saves.load()).toMatchObject({
+    status: "loaded",
+    character: { jobLevel: 10, skills: { basic: 1 } },
+  });
+  expect(playtestWrites).toBe(3);
+  expect(original.getItem("fakero:playtest")).toBe(pendingRecord);
+
+  const reopened = new GameSession(saves, undefined, options);
+  expect(reopened.getPlaytestExport()?.firsts.firstJob10).toBe(2300);
 });

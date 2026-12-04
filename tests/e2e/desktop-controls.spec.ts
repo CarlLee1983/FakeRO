@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
+import { createCharacter } from "../../src/domain/character";
 import { grassRat, meadow } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
+import { saveCharacter } from "../../src/domain/save-format";
 import { huntCameraScroll } from "../../src/game/hunt-camera";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
@@ -16,19 +18,12 @@ import {
 import { readHuntProbe } from "./hunt-probe";
 import { initialMineSave } from "./mine-playthrough";
 
-const fullEnergy = [79, 143, 216, 255];
-const energy = (page: Page) => hudPixel(page, 924, 518);
+const fullSp = [79, 143, 216, 255];
+const sp = (page: Page) => hudPixel(page, 924, 518);
 
 async function enterMeadow(page: Page) {
   await pauseHuntClock(page);
-  await page.addInitScript(() => {
-    let seed = 1;
-    Math.random = () => {
-      seed = Math.imul(seed, 1664525) + 1013904223;
-      return (seed >>> 0) / 2 ** 32;
-    };
-  });
-  await page.goto("./?e2e");
+  await page.goto("./?e2e&seed=1");
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
@@ -52,8 +47,13 @@ test("點立柱後方的地面會自動繞到另一側", async ({ page }) => {
 });
 
 for (const source of ["按鍵", "點格子"] as const) {
-  test(`用${source}觸發 F1 旋風斬和 F2 紅藥`, async ({ page }) => {
+  test(`用${source}觸發 F1 紅藥，F2 留空`, async ({ page }) => {
     test.setTimeout(60_000);
+    const unarmed = createCharacter();
+    const save = saveCharacter({ ...unarmed, equipped: { ...unarmed.equipped, weapon: null } });
+    await page.addInitScript((stored) => {
+      localStorage.setItem("fakero:save", JSON.stringify(stored));
+    }, save);
     await enterMeadow(page);
     const activate = (key: "F1" | "F2") =>
       source === "按鍵"
@@ -61,27 +61,24 @@ for (const source of ["按鍵", "點格子"] as const) {
         : clickCanvas(page, { x: key === "F1" ? 264 : 318, y: 497 });
 
     const fullHealth = (await readHuntProbe(page)).healthRatio;
-    expect(await energy(page)).toEqual(fullEnergy);
-    expect(await hudPixel(page, 297, 516)).toEqual([226, 181, 160, 255]);
-    expect(await hudPixel(page, 351, 516)).toEqual([205, 187, 146, 255]);
-    await activate("F1");
-    await page.clock.runFor(100);
-    expect(await energy(page)).toEqual([201, 180, 138, 255]);
-    expect(await hudPixel(page, 243, 516)).toEqual([140, 111, 75, 255]);
-
-    await activate("F1");
-    await page.clock.runFor(100);
-    expect(await hudPixel(page, 866, 518)).toEqual(fullEnergy);
-    await page.clock.runFor(3100);
-    expect(await hudPixel(page, 243, 516)).toEqual([217, 197, 149, 255]);
-    await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
+    expect(await sp(page)).toEqual(fullSp);
+    expect(await hudPixel(page, 243, 516)).toEqual([226, 181, 160, 255]);
+    expect(await hudPixel(page, 297, 516)).toEqual([205, 187, 146, 255]);
 
     await clickCanvas(page, await moveBesideRat(page));
-    await page.clock.runFor(900);
-    const injured = await readHuntProbe(page);
+    let injured = await readHuntProbe(page);
+    for (let step = 0; step < 120 && injured.healthRatio === fullHealth; step += 1) {
+      await page.clock.runFor(40);
+      injured = await readHuntProbe(page);
+    }
     expect(injured.healthRatio).toBeLessThan(fullHealth);
     expect(injured.player.onScreen).toBe(true);
+    await clickCanvas(page, injured.player.canvas);
     await activate("F2");
+    await page.clock.runFor(50);
+    expect((await readHuntProbe(page)).healthRatio).toBe(injured.healthRatio);
+    expect(await sp(page)).toEqual(fullSp);
+    await activate("F1");
     await page.clock.runFor(50);
     const healed = await readHuntProbe(page);
     expect(healed.healthRatio).toBe(fullHealth);
@@ -104,9 +101,9 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   await expect
     .poll(async () => {
       await page.clock.runFor(50);
-      return energy(page);
+      return sp(page);
     })
-    .toEqual(fullEnergy);
+    .toEqual(fullSp);
   const { player, healthRatio: fullHealth } = await readHuntProbe(page);
   expect(player.onScreen).toBe(true);
   for (const key of ["w", "a", "s", "d"]) {
@@ -117,7 +114,7 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   }
   for (const key of ["q", "e", "x"]) await page.keyboard.press(key);
   await page.clock.runFor(50);
-  expect(await energy(page)).toEqual(fullEnergy);
+  expect(await sp(page)).toEqual(fullSp);
   expect(await hudPixel(page, 155, 510)).not.toEqual([217, 197, 149, 255]);
 
   await moveBesideRat(page);
@@ -135,20 +132,30 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   expect(afterSpace.healthRatio).toBe(fullHealth);
   expect(await hudPixel(page, 26, 457)).toEqual([201, 180, 138, 255]);
 
-  await page.keyboard.press("F1");
-  await page.clock.runFor(35);
+  const target = await nearestMeadowRat(page);
+  await clickCanvas(page, target.rat);
   let counterattack = await readHuntProbe(page);
+  for (
+    let tick = 0;
+    tick < 90 &&
+    !counterattack.monsters.some(({ kind, injured }) => kind === grassRat.id && injured);
+    tick += 1
+  ) {
+    await page.clock.runFor(40);
+    counterattack = await readHuntProbe(page);
+  }
   expect(counterattack.monsters.some(({ kind, injured }) => kind === grassRat.id && injured)).toBe(
     true,
   );
-  // A provoked grass rat may have to walk into melee range before its windup.
-  for (let tick = 0; tick < 30 && counterattack.healthRatio === fullHealth; tick += 1) {
+  await clickCanvas(page, counterattack.player.canvas);
+  // Allow the provoked rat to reach melee range and retry if its first swing misses.
+  for (let tick = 0; tick < 90 && counterattack.healthRatio === fullHealth; tick += 1) {
     await page.clock.runFor(40);
     counterattack = await readHuntProbe(page);
   }
   const injured = counterattack.healthRatio;
   expect(injured).toBeLessThan(fullHealth);
-  const countRegion = await hudRegion(page, 324, 504, 18, 17);
+  const countRegion = await hudRegion(page, 270, 504, 18, 17);
   const potionCount = await page.screenshot({ clip: countRegion, scale: "css" });
   await page.keyboard.press("e");
   await page.clock.runFor(50);
@@ -322,6 +329,12 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
         return result;
       };
     });
+    await page.addInitScript(
+      (save) => {
+        localStorage.setItem("fakero:save", JSON.stringify(save));
+      },
+      saveCharacter({ ...createCharacter(), jobLevel: 4, skills: { basic: 3 } }),
+    );
     await enterMeadow(page);
     const returnButton = page.getByRole("button", { name: "返回城鎮" });
     const stick = page.getByRole("button", { name: "移動搖桿" });
@@ -345,11 +358,11 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
     const stopped = (await readHuntProbe(page)).player.world;
     expect(stopped.x).toBeCloseTo(moving.x, 0);
 
-    // Only F1 switches back to desktop: it casts without renewing the interrupted walk.
+    // F1 switches back to desktop without renewing the interrupted walk.
     await page.keyboard.press("F1");
     await page.clock.runFor(1200);
     await expect(stick).toBeHidden();
-    expect(await energy(page)).toEqual([201, 180, 138, 255]);
+    expect(await sp(page)).toEqual(fullSp);
     expect((await readHuntProbe(page)).player.world).toEqual(stopped);
 
     await page.touchscreen.tap(ground.x, ground.y);
@@ -419,17 +432,5 @@ test("入口安全區下緣的角色仍完整可見，快捷列也能點選", as
 
   await clickCanvas(page, { x: 264, y: 497 });
   await page.clock.runFor(100);
-  expect(await energy(page)).toEqual([201, 180, 138, 255]);
-});
-
-test("快捷列顯示能量不足，且與空格有不同標記", async ({ page }) => {
-  test.setTimeout(60_000);
-  await page.setViewportSize({ width: 960, height: 540 });
-  await enterMeadow(page);
-  for (let cast = 0; cast < 5; cast += 1) {
-    await page.keyboard.press("F1");
-    await page.clock.runFor(3050);
-  }
-  expect(await hudPixel(page, 243, 510)).toEqual([107, 74, 43, 255]);
-  expect(await hudPixel(page, 351, 510)).toEqual([205, 187, 146, 255]);
+  expect(await sp(page)).toEqual(fullSp);
 });

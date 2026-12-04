@@ -8,6 +8,34 @@ async function tabTo(page: Page, target: Locator) {
   await expect(target).toBeFocused();
 }
 
+test("圖鑑顯示七隻怪物的等級、屬性等級、體型與掉落百分比", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "圖鑑", exact: true }).click();
+  const codex = page.getByRole("dialog", { name: "圖鑑" });
+  const index = codex.getByRole("navigation", { name: "怪物清單" });
+  const monsters = [
+    { name: "草鼠", level: 3, element: "無 1 級", size: "小型" },
+    { name: "刺蜂", level: 7, element: "無 1 級", size: "小型" },
+    { name: "礦甲蟲", level: 15, element: "地 2 級", size: "中型" },
+    { name: "穴蝠", level: 12, element: "暗 1 級", size: "小型" },
+    { name: "潮衛", level: 22, element: "水 2 級", size: "中型" },
+    { name: "祭司", level: 24, element: "水 1 級", size: "中型" },
+    { name: "守門者", level: 28, element: "水 3 級", size: "大型" },
+  ];
+  for (const { name, level, element, size } of monsters) {
+    await index.getByRole("button", { name, exact: true }).click();
+    const details = codex.getByRole("region", { name, exact: true });
+    await expect(details).toContainText(`等級 ${level}`);
+    await expect(details).toContainText(`屬性 ${element}`);
+    await expect(details).toContainText(`體型 ${size}`);
+  }
+
+  await index.getByRole("button", { name: "礦甲蟲", exact: true }).click();
+  const beetle = codex.getByRole("region", { name: "礦甲蟲", exact: true });
+  // Mine beetle's drop table lists 6500, 150, and 40 chances per ten thousand.
+  await expect(beetle.getByRole("button")).toHaveText(["礦石 65%", "礦刀 1.5%", "甲蟲卡 0.4%"]);
+});
+
 test("用 Tab 和 Enter 瀏覽圖鑑、雙向反查，再回到城鎮或工作桌", async ({ page }) => {
   await page.goto("./");
   const entry = page.getByRole("button", { name: "圖鑑", exact: true });
@@ -25,13 +53,13 @@ test("用 Tab 和 Enter 瀏覽圖鑑、雙向反查，再回到城鎮或工作�
   await expect(rat).toContainText("建議 Base Lv.1");
   await expect(rat).toContainText("被動");
   await expect(rat).toContainText("近戰");
-  await tabTo(page, rat.getByRole("button", { name: "草鼠卡 2%" }));
+  await tabTo(page, rat.getByRole("button", { name: "草鼠卡 0.13%" }));
   await page.keyboard.press("Enter");
 
   const card = codex.getByRole("region", { name: "草鼠卡", exact: true });
   await expect(card.getByRole("heading", { name: "草鼠卡" })).toBeFocused();
   await expect(card).toContainText("尚未擁有");
-  await tabTo(page, card.getByRole("button", { name: "草鼠 + 風車草原 + 2%" }));
+  await tabTo(page, card.getByRole("button", { name: "草鼠 + 風車草原 + 0.13%" }));
   await page.keyboard.press("Enter");
   await expect(rat.getByRole("heading", { name: "草鼠", exact: true })).toBeFocused();
 
@@ -90,10 +118,10 @@ test.describe("手機橫向", () => {
     const codex = page.getByRole("dialog", { name: "圖鑑" });
     const card = codex.getByRole("region", { name: "草鼠卡", exact: true });
     await expect(card).toContainText("已擁有");
-    await card.getByRole("button", { name: "草鼠 + 風車草原 + 2%" }).tap();
+    await card.getByRole("button", { name: "草鼠 + 風車草原 + 0.13%" }).tap();
     await codex
       .getByRole("region", { name: "草鼠", exact: true })
-      .getByRole("button", { name: "草鼠卡 2%" })
+      .getByRole("button", { name: "草鼠卡 0.13%" })
       .tap();
     await expect(card).toBeVisible();
     await codex.getByRole("button", { name: "關閉圖鑑" }).tap();

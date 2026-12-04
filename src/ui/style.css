@@ -180,6 +180,10 @@ button:focus-visible {
   gap: 0.5rem;
   padding: clamp(0.45rem, 2vw, 1rem);
   pointer-events: none;
+}
+
+.hunt-controls,
+.progress-window {
   --hunt-parchment: 238 223 184;
   --hunt-wood: #6b4a2b;
   --hunt-ink: #4a3020;
@@ -194,7 +198,7 @@ button:focus-visible {
   color: var(--hunt-ink);
 }
 
-.hunt-controls button {
+.hunt-menu-buttons button {
   pointer-events: auto;
   background: rgb(var(--hunt-parchment));
 }
@@ -300,6 +304,7 @@ button:focus-visible {
 }
 
 .hunt-menu-buttons,
+.touch-progress-buttons,
 .touch-actions {
   display: flex;
   gap: 0.5rem;
@@ -382,7 +387,7 @@ button:focus-visible {
 
 .touch-controls {
   position: absolute;
-  inset: auto 0 0;
+  inset: 0;
   display: flex;
   align-items: end;
   justify-content: space-between;
@@ -423,6 +428,27 @@ button:focus-visible {
 
 .touch-actions button {
   padding-inline: 0.6rem;
+}
+
+:where(.touch-actions) button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.touch-progress-buttons {
+  position: absolute;
+  /* Keep the combat HUD below the toggles and above the bottom action row. */
+  inset: auto 0.65rem 40% auto;
+}
+
+.touch-progress-buttons button {
+  padding-inline: 0.6rem;
+}
+
+.touch-progress-buttons button[aria-expanded="true"] {
+  border-color: #d6c395;
+  background: #18271e;
+  color: #f7efda;
 }
 
 .workbench {
@@ -657,7 +683,7 @@ button:focus-visible {
   gap: 0.5rem;
 }
 
-.character-window {
+.progress-window {
   position: absolute;
   inset: 4.5rem 1rem auto auto;
   z-index: 2;
@@ -675,20 +701,20 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.character-window header,
-.character-window footer {
+.progress-window header,
+.progress-window footer {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.character-window header {
+.progress-window header {
   justify-content: space-between;
   padding-block-end: 0.45rem;
   border-block-end: 1px solid #66775c;
 }
 
-.character-window button {
+.progress-window button {
   padding: 0.3rem 0.55rem;
 }
 
@@ -730,7 +756,7 @@ button:focus-visible {
   margin-inline-start: 0.2rem;
 }
 
-.character-window button:disabled {
+.progress-window button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -751,23 +777,181 @@ button:focus-visible {
   column-gap: 0.5rem;
 }
 
-.character-window footer {
+.progress-window footer {
   flex-wrap: wrap;
   padding-block-start: 0.6rem;
   border-block-start: 1px solid #66775c;
 }
 
-.character-window footer div {
+.progress-window footer div {
   display: grid;
   flex: 1;
   min-inline-size: 7rem;
 }
 
-.character-window footer span {
+.progress-window footer span {
   color: #d6c395;
   font-size: 0.75rem;
 }
 
 .stat-changed {
   color: #ffa396;
+}
+
+#skill-window {
+  inline-size: min(20rem, calc(100% - 2rem));
+}
+
+.skill-summary {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.6rem;
+}
+
+.touch-stat-cost-label {
+  display: none;
+}
+
+[data-touch-mode] > .progress-window {
+  inset: 0 auto auto 0;
+  inline-size: 100%;
+  max-block-size: 40%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.2rem 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.15;
+}
+
+[data-touch-mode] > .progress-window header {
+  padding-block-end: 0;
+}
+
+[data-touch-mode] > .progress-window .hunt-menu-buttons {
+  margin-inline-start: auto;
+}
+
+[data-touch-mode] > .progress-window h2 {
+  font-size: 1rem;
+}
+
+[data-touch-mode] > .progress-window button {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding-block: 0;
+}
+
+[data-touch-mode] > #skill-window {
+  inline-size: min(23rem, 100%);
+}
+
+[data-touch-mode] > #character-window[open] {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) 8rem;
+  align-items: center;
+  row-gap: 0.1rem;
+  column-gap: 0.2rem;
+  padding-block: 0.1rem;
+}
+
+[data-touch-mode] > #character-window header,
+[data-touch-mode] .character-derived {
+  grid-column: 1 / -1;
+}
+
+[data-touch-mode] .character-window-columns,
+[data-touch-mode] .character-window-columns > div {
+  display: contents;
+}
+
+[data-touch-mode] .stat-allocation {
+  display: block;
+}
+
+[data-touch-mode] .stat-allocation thead {
+  display: none;
+}
+
+[data-touch-mode] .stat-allocation tbody {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(min-content, 1fr));
+  gap: 0.2rem;
+}
+
+[data-touch-mode] .stat-allocation tr {
+  display: grid;
+  grid-template: "label cost" auto "value value" auto "stepper stepper" auto / 1fr 1fr;
+  justify-items: center;
+  align-items: center;
+}
+
+[data-touch-mode] .stat-allocation :is(th, td) {
+  padding: 0;
+}
+
+[data-touch-mode] .stat-allocation th {
+  grid-area: label;
+}
+
+[data-touch-mode] .stat-allocation td:first-of-type {
+  grid-area: value;
+}
+
+[data-touch-mode] .stat-cost {
+  grid-area: cost;
+  white-space: nowrap;
+  color: #d6c395;
+}
+
+[data-touch-mode] .touch-stat-cost-label {
+  display: inline;
+}
+
+[data-touch-mode] .stat-stepper {
+  grid-area: stepper;
+}
+
+[data-touch-mode] .stat-stepper button {
+  min-block-size: 36px;
+  min-inline-size: 42px;
+}
+
+[data-touch-mode] .stat-stepper button + button {
+  margin-inline-start: 2px;
+}
+
+[data-touch-mode] .character-derived {
+  grid-row: 3;
+  /* FLEE shows both avoidance values in each side of the preview. */
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr);
+  row-gap: 0;
+  padding: 0.1rem 0 0;
+  border: 0;
+  border-block-start: 1px solid #66775c;
+}
+
+[data-touch-mode] .character-derived > div {
+  align-items: center;
+  justify-content: start;
+  gap: 0 0.25rem;
+}
+
+[data-touch-mode] > #character-window footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-row: 2;
+  grid-column: 2;
+  column-gap: 0.15rem;
+  padding: 0;
+  border: 0;
+}
+
+[data-touch-mode] > #character-window footer div {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+[data-touch-mode] > #character-window footer button {
+  min-block-size: 36px;
+  padding-inline: 0.15rem;
 }

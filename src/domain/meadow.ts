@@ -1,7 +1,9 @@
 import type { AttackPattern } from "./attack-pattern";
-import { type HuntGround, standardHuntRules } from "./hunting-ground";
-import { beeStinger, type DropItem, grassRatCard, ratTail, shortBlade } from "./items";
+import type { AttackType } from "./damage";
+import { type HuntGround, type SpawnZone, standardHuntRules } from "./hunting-ground";
+import { beeStinger, grassRatCard, ratTail, shortBlade } from "./items";
 
+import type { DropTable } from "./monster-loot";
 import { flee, hit, type Stats, softDef } from "./stats";
 
 export { beeStinger, ratTail } from "./items";
@@ -14,28 +16,19 @@ export interface Point {
   readonly y: number;
 }
 
-interface DropTable {
-  readonly id: Id<"drop-table">;
-  readonly entries: readonly {
-    readonly item: DropItem;
-    readonly chance: number;
-    readonly quantity?: number;
-  }[];
-}
-
 const ratDrops = {
   id: "grass-rat-drops" as Id<"drop-table">,
   entries: [
-    { item: { category: "material", ...ratTail }, chance: 0.5 },
-    { item: { category: "card", ...grassRatCard }, chance: 0.02 },
+    { item: { category: "material", ...ratTail }, chancePerTenThousand: 6000 },
+    { item: { category: "card", ...grassRatCard }, chancePerTenThousand: 13 },
   ],
 } as const satisfies DropTable;
 
 const beeDrops = {
   id: "thorn-bee-drops" as Id<"drop-table">,
   entries: [
-    { item: { category: "material", ...beeStinger }, chance: 0.4 },
-    { item: { category: "equipment", ...shortBlade }, chance: 0.08 },
+    { item: { category: "material", ...beeStinger }, chancePerTenThousand: 6500 },
+    { item: { category: "equipment", ...shortBlade }, chancePerTenThousand: 200 },
   ],
 } as const satisfies DropTable;
 
@@ -50,6 +43,8 @@ interface MonsterBase {
   readonly hardMdef: number;
   readonly attackDistance: number;
   readonly attackIntervalMs: number;
+  readonly basicAttackType?: AttackType;
+  readonly basicAttackRequiresSight?: true;
   readonly element:
     | "neutral"
     | "water"
@@ -67,7 +62,6 @@ interface MonsterBase {
   readonly reward: {
     readonly baseExperience: number;
     readonly jobExperience: number;
-    readonly money: number;
   };
   readonly drops: DropTable;
   readonly attackPattern: AttackPattern;
@@ -126,12 +120,12 @@ export const grassRat = {
   elementLevel: 1,
   size: "small",
   movementDelayMs: 250,
-  reward: { baseExperience: 5, jobExperience: 5, money: 1 },
+  reward: { baseExperience: 5, jobExperience: 5 },
   drops: ratDrops,
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { stopDistance: 32 },
-  attackPattern: { type: "melee", windupMs: 500, multiplier: 1 },
+  attackPattern: { type: "none" },
 } as const satisfies MonsterDefinition;
 
 export const thornBee = {
@@ -149,11 +143,11 @@ export const thornBee = {
   elementLevel: 1,
   size: "small",
   movementDelayMs: 200,
-  reward: { baseExperience: 8, jobExperience: 8, money: 2 },
+  reward: { baseExperience: 8, jobExperience: 8 },
   drops: beeDrops,
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
-  pursuit: { stopDistance: 64 },
+  pursuit: { stopDistance: 40 },
   attackPattern: {
     type: "dash",
     triggerRange: 72,
@@ -161,12 +155,72 @@ export const thornBee = {
     durationMs: 180,
     speed: 400,
     hitRadius: 28,
-    cooldownMs: 720,
+    trigger: { condition: { type: "chasing" }, chancePerThousand: 50, cooldownMs: 3000 },
     multiplier: 1,
   },
 } as const satisfies MonsterDefinition;
 
 export const eastBeesZoneId = "east-bees" as Id<"spawn-zone">;
+
+export const northwestRats = {
+  id: "northwest-rats" as Id<"spawn-zone">,
+  kind: grassRat,
+  x: 380,
+  y: 170,
+  width: 200,
+  height: 160,
+  count: 2,
+} as const satisfies SpawnZone;
+
+export const northeastRats = {
+  id: "northeast-rats" as Id<"spawn-zone">,
+  kind: grassRat,
+  x: 1230,
+  y: 170,
+  width: 200,
+  height: 160,
+  count: 2,
+} as const satisfies SpawnZone;
+
+export const southwestRats = {
+  id: "southwest-rats" as Id<"spawn-zone">,
+  kind: grassRat,
+  x: 380,
+  y: 830,
+  width: 200,
+  height: 160,
+  count: 2,
+} as const satisfies SpawnZone;
+
+export const southeastRats = {
+  id: "southeast-rats" as Id<"spawn-zone">,
+  kind: grassRat,
+  x: 1000,
+  y: 850,
+  width: 200,
+  height: 160,
+  count: 2,
+} as const satisfies SpawnZone;
+
+export const eastBees = {
+  id: eastBeesZoneId,
+  kind: thornBee,
+  x: 1250,
+  y: 420,
+  width: 200,
+  height: 160,
+  count: 1,
+} as const satisfies SpawnZone;
+
+export const southeastBees = {
+  id: "southeast-bees" as Id<"spawn-zone">,
+  kind: thornBee,
+  x: 1300,
+  y: 920,
+  width: 200,
+  height: 160,
+  count: 1,
+} as const satisfies SpawnZone;
 
 export const meadow = {
   id: "windmill-meadow" as Id<"hunting-ground">,
@@ -181,60 +235,5 @@ export const meadow = {
   ],
   entrance: { x: 80, y: 506, width: 240, height: 188 },
   ...standardHuntRules,
-  spawnZones: [
-    {
-      id: "northwest-rats" as Id<"spawn-zone">,
-      kind: grassRat,
-      x: 380,
-      y: 170,
-      width: 200,
-      height: 160,
-      count: 2,
-    },
-    {
-      id: "northeast-rats" as Id<"spawn-zone">,
-      kind: grassRat,
-      x: 1230,
-      y: 170,
-      width: 200,
-      height: 160,
-      count: 2,
-    },
-    {
-      id: "southwest-rats" as Id<"spawn-zone">,
-      kind: grassRat,
-      x: 380,
-      y: 830,
-      width: 200,
-      height: 160,
-      count: 2,
-    },
-    {
-      id: "southeast-rats" as Id<"spawn-zone">,
-      kind: grassRat,
-      x: 1000,
-      y: 850,
-      width: 200,
-      height: 160,
-      count: 2,
-    },
-    {
-      id: eastBeesZoneId,
-      kind: thornBee,
-      x: 1250,
-      y: 420,
-      width: 200,
-      height: 160,
-      count: 1,
-    },
-    {
-      id: "southeast-bees" as Id<"spawn-zone">,
-      kind: thornBee,
-      x: 1300,
-      y: 920,
-      width: 200,
-      height: 160,
-      count: 1,
-    },
-  ],
+  spawnZones: [northwestRats, northeastRats, southwestRats, southeastRats, eastBees, southeastBees],
 } as const satisfies HuntGround;

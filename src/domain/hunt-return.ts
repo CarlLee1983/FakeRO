@@ -31,7 +31,7 @@ export function advanceMonsterReturn(
     provoked: undefined,
     tracking: undefined,
     wander: undefined,
-    melee: undefined,
+    basicCooldownMs: undefined,
     dash: undefined,
   };
 }

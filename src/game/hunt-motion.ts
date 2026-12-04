@@ -40,7 +40,7 @@ export function huntMonsterVelocity(
   const { attackPattern } = monster.kind;
   const needsRoute =
     monster.returnTarget ||
-    (followsTargetAroundObstacles(attackPattern) &&
+    (followsTargetAroundObstacles(monster.kind) &&
       (attackPattern.type !== "beam" || monster.tracking));
   const waypoint = needsRoute
     ? routeWaypoint(ground.obstacles, center, monster.returnTarget ?? player, halfWidth, halfHeight)

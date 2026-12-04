@@ -21,7 +21,7 @@ function eastBee(hunt: HuntState) {
 test("東側刺蜂衝出追擊範圍的同一幀就取消命中", () => {
   const hunt = createHunt(character, meadow);
   const bee = eastBee(hunt);
-  const player = { x: 1300, y: 34 };
+  const player = { x: 1300, y: 49 };
   const initial = {
     character,
     intent: {},
@@ -33,7 +33,12 @@ test("東側刺蜂衝出追擊範圍的同一幀就取消命中", () => {
       monster.id === bee.id ? { ...monster, provoked: true } : monster,
     ),
   };
-  const windup = advanceHunt(provoked, 0, initial, rng);
+  const windup = advanceHunt(
+    provoked,
+    100,
+    { ...initial, positions: { ...initial.positions, player: { x: 1300, y: 35 } } },
+    { next: () => 0.02 },
+  );
   const dash = advanceHunt(windup.state, 600, initial, rng);
   const beforeCrossing = advanceHunt(
     dash.state,

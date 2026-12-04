@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import {
+  aspd,
+  attackIntervalMs,
   critRate,
   flee,
   hit,
@@ -17,6 +19,15 @@ import {
   statusAtk,
   totalStatPointsSpent,
 } from "./stats";
+
+test("初心者普攻間隔使用未進位的 amotion，增加 AGI 或 DEX 會縮短間隔", () => {
+  expect(aspd(novice, "none", 1, 1)).toBe(150);
+  expect(attackIntervalMs(novice, "none", 1, 1)).toBe(996);
+  expect(attackIntervalMs(novice, "dagger", 1, 1)).toBe(1294);
+  expect(aspd(novice, "dagger", 20, 1)).toBe(140);
+  expect(attackIntervalMs(novice, "dagger", 20, 1)).toBe(1196);
+  expect(attackIntervalMs(novice, "one-hand-sword", 20, 10)).toBe(1274);
+});
 
 // ── 加點成本 ──────────────────────────────────────────────
 
@@ -118,8 +129,8 @@ test("softDef = VIT", () => {
   expect(softDef(30)).toBe(30);
 });
 
-test("critRate: 1 + floor(LUK/3)，LUK=1 → 1%，LUK=30 → 11%", () => {
-  expect(critRate(1)).toBe(1); // 1 + floor(1/3)=0
+test("critRate: 1 + LUK/3，LUK=1 → 1⅓%，LUK=30 → 11%", () => {
+  expect(critRate(1)).toBeCloseTo(4 / 3);
   expect(critRate(3)).toBe(2); // 1 + 1
   expect(critRate(30)).toBe(11); // 1 + 10
   expect(critRate(99)).toBe(34); // 1 + 33

@@ -12,19 +12,19 @@ import {
   type EquipmentDefinition,
   type EquipmentSlot,
   equipmentCatalog,
-  mineBlade,
   oldBlade,
   redPotion,
-  tideBlade,
 } from "./items";
 import type { Id } from "./meadow";
 import {
   aspd,
+  attackIntervalMs,
   critRate,
   flee,
   hit,
   matk,
   maxHp,
+  maxSp,
   novice,
   perfectDodge,
   remainingStatPoints,
@@ -45,13 +45,44 @@ export interface Character {
   readonly jobLevel: number;
   readonly jobExperience: number;
   readonly stats: Stats;
+  readonly skills: Skills;
   readonly maxHealth: number;
+  readonly maxSp: number;
   readonly attack: number;
   readonly defense: number;
   readonly money: number;
   readonly inventory: Inventory;
   readonly equipped: Equipped;
   readonly nextEquipmentId: number;
+}
+
+export interface Skills {
+  readonly basic: number;
+}
+
+export const basicSkill = {
+  id: "basic" as Id<"skill">,
+  maxLevel: 9,
+  sittingLevel: 3,
+} as const;
+
+export function remainingSkillPoints(jobLevel: number, skills: Skills): number {
+  return jobLevel - 1 - skills.basic;
+}
+
+export function learnBasicSkill(character: Character, level: number): Character {
+  if (
+    level !== character.skills.basic + 1 ||
+    level > basicSkill.maxLevel ||
+    remainingSkillPoints(character.jobLevel, character.skills) < 1
+  ) {
+    return character;
+  }
+  return { ...character, skills: { basic: level } };
+}
+
+export function canSit({ skills }: Character): boolean {
+  return skills.basic >= basicSkill.sittingLevel;
 }
 
 /** 新角色所有素質的初始值。 */
@@ -71,22 +102,30 @@ export const levelCurves = {
     maxLevel: 50,
     step: { level: 5, experience: 480, multiplier: 1.15 },
   },
-  job: { id: "job" as Id<"level-curve">, experiencePerLevel: 20, maxLevel: 5 },
+  job: {
+    id: "job" as Id<"level-curve">,
+    experiencePerLevel: 20,
+    maxLevel: 10,
+    step: { level: 4, experience: 90, multiplier: 1.5 },
+  },
 } as const;
 
 /** 由等級與素質計算衍生的基礎值（裝備加成前）。 */
 export function characterStatsAt(baseLevel: number, stats: Stats) {
   return {
     maxHealth: maxHp(novice, baseLevel, stats.vit),
+    maxSp: maxSp(novice, baseLevel, stats.int),
     attack: statusAtk(stats.str, stats.dex, stats.luk),
     defense: softDef(stats.vit),
   };
 }
 
-type CharacterProgress = Omit<Character, "maxHealth" | "attack" | "defense">;
+type CharacterProgress = Omit<Character, "maxHealth" | "maxSp" | "attack" | "defense">;
 
 export function withCharacterStats(character: CharacterProgress): Character {
-  const derived = characterStatsAt(character.baseLevel, character.stats);
+  const bonus = characterCardBonuses(character);
+  const stats = { ...character.stats, vit: effectiveVitality(character, bonus.vit) };
+  const derived = characterStatsAt(character.baseLevel, stats);
   let { attack, defense } = derived;
   for (const id of [character.equipped.weapon, character.equipped.armor]) {
     const item = character.inventory.equipment.find((instance) => instance.id === id);
@@ -97,7 +136,13 @@ export function withCharacterStats(character: CharacterProgress): Character {
       defense += bonus.defense;
     }
   }
-  return { ...character, maxHealth: derived.maxHealth, attack, defense };
+  return {
+    ...character,
+    maxHealth: derived.maxHealth + bonus.maxHealth,
+    maxSp: derived.maxSp,
+    attack,
+    defense,
+  };
 }
 
 /** 確認整份預覽，重驗成本與上限後才更新角色。 */
@@ -115,16 +160,23 @@ export function allocateStats(character: Character, stats: Stats): Character {
   return withCharacterStats({ ...character, stats: { ...stats } });
 }
 
+export function equippedWeapon({ equipped, inventory }: Pick<Character, "equipped" | "inventory">) {
+  const item = inventory.equipment.find(({ id }) => id === equipped.weapon);
+  const kind = equipmentCatalog.find(({ id }) => id === item?.kindId);
+  return item && kind?.slot === "weapon" ? { item, kind } : undefined;
+}
+
+export function characterAttackIntervalMs(character: Character): number {
+  const { agi, dex } = character.stats;
+  return attackIntervalMs(novice, equippedWeapon(character)?.kind.weaponType ?? "none", agi, dex);
+}
+
 /** 角色視窗顯示的衍生值，把裝備加成和素質一併納入。 */
 export function characterCombatStats(character: Character) {
-  const { baseLevel, stats, equipped, inventory, attack, defense } = character;
-  const { agi, dex, int, luk, vit } = stats;
-  const weapon = inventory.equipment.find(({ id }) => id === equipped.weapon)?.kindId;
-  const weaponType = !weapon
-    ? "none"
-    : weapon === mineBlade.id || weapon === tideBlade.id
-      ? "one-hand-sword"
-      : "dagger";
+  const { baseLevel, stats, attack, defense } = character;
+  const { agi, dex, int, luk } = stats;
+  const vit = effectiveVitality(character);
+  const weaponType = equippedWeapon(character)?.kind.weaponType ?? "none";
   return {
     attack,
     matk: matk(int),
@@ -147,8 +199,25 @@ export function equippedCardEffects(
   const item = character.inventory.equipment.find(({ id }) => id === equippedId);
   return (item?.sockets ?? []).flatMap((cardId) => {
     const card = cardCatalog.find(({ id }) => id === cardId);
-    return card ? [card.effect] : [];
+    return card?.slot === slot ? [card.effect] : [];
   });
+}
+
+export function characterCardBonuses(character: Pick<Character, "inventory" | "equipped">) {
+  return equippedCardEffects(character, "armor").reduce(
+    (bonus, effect) =>
+      effect.type === "vitality"
+        ? { vit: bonus.vit + effect.vit, maxHealth: bonus.maxHealth + effect.maxHealth }
+        : bonus,
+    { vit: 0, maxHealth: 0 },
+  );
+}
+
+export function effectiveVitality(
+  character: Pick<Character, "stats" | "inventory" | "equipped">,
+  bonus = characterCardBonuses(character).vit,
+): number {
+  return character.stats.vit + bonus;
 }
 
 export type EquipmentAction = "equip" | "unequip";
@@ -180,6 +249,7 @@ export function createCharacter(): Character {
     jobLevel: 1,
     jobExperience: 0,
     stats: defaultStats,
+    skills: { basic: 0 },
     money: 0,
     inventory: {
       materials: {},
@@ -196,7 +266,7 @@ type LevelCurve = (typeof levelCurves)[keyof typeof levelCurves];
 
 export function experienceRequired(curve: LevelCurve, level: number) {
   if (level >= curve.maxLevel) return 0;
-  if ("step" in curve && level >= curve.step.level) {
+  if (level >= curve.step.level) {
     const { step } = curve;
     return Math.round(step.experience * step.multiplier ** (level - step.level));
   }
@@ -219,7 +289,6 @@ export function gainHuntReward(
   reward: {
     readonly baseExperience: number;
     readonly jobExperience: number;
-    readonly money: number;
   },
 ): Character {
   const base = gainExperience(
@@ -238,7 +307,6 @@ export function gainHuntReward(
     baseExperience: base.experience,
     jobLevel: job.level,
     jobExperience: job.experience,
-    money: Math.min(Number.MAX_SAFE_INTEGER, character.money + reward.money),
   });
 }
 

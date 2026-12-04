@@ -24,46 +24,44 @@ function encounter(ground: HuntGround = abandonedMine) {
       rng,
     );
   }
-  return { initial, bat, step, windup: step(initial, 0).state };
+  return { initial, bat, step };
 }
 
-test("穴蝠咬擊等滿 400 ms，使用結算當幀的距離與礦柱遮擋", () => {
-  const { bat, step, windup } = encounter();
-  expect(windup.monsters[bat.id]?.melee?.phase).toBe("windup");
-  const waiting = step(windup, 399);
-  expect(waiting.events).toEqual([]);
-  expect(step(waiting.state, 1).events).toEqual([{ type: "player-hurt", damage: 8 }]);
-  expect(step(waiting.state, 1, { x: 564, y: 596 }).events).toEqual([]);
-  expect(step(waiting.state, 1, { x: 550, y: 572 }).events).toEqual([]);
+test("穴蝠普攻立即結算，超出射程或有礦柱遮擋時不出手", () => {
+  const { initial, step } = encounter();
+  expect(step(initial, 0).events).toContainEqual({ type: "player-hurt", damage: 7 });
+  expect(step(initial, 0, { x: 564, y: 596 }).events).toEqual([]);
+  expect(step(initial, 0, { x: 550, y: 572 }).events).toEqual([]);
 });
 
-test("角色進入安全區時不受咬擊，留在安全區也不會引發起手", () => {
+test("角色進入安全區時不受咬擊，留在安全區也不會引發普攻", () => {
   // Move the entrance beside the bat so this scenario exercises safety within the leash.
-  const { bat, initial, step, windup } = encounter({
+  const { initial, step } = encounter({
     ...abandonedMine,
     entrance: { x: 546, y: 606, width: 20, height: 30 },
   });
-  expect(windup.monsters[bat.id]?.melee?.phase).toBe("windup");
   const player = { x: 548, y: 612 };
-  expect(step(windup, 400, player).events).toEqual([]);
-  expect(step(initial, 0, player).state.monsters[bat.id]?.melee).toBeUndefined();
+  const first = step(initial, 0);
+  expect(first.events).toContainEqual({ type: "player-hurt", damage: 7 });
+  expect(step(first.state, 1500, player).events).toEqual([]);
+  expect(step(initial, 0, player).events).toEqual([]);
 });
 
 test("越過追擊上限可取消同一幀的咬擊", () => {
-  const { bat, step, windup } = encounter();
-  const pastLeash = step(windup, 400, { x: 415, y: 857 }, { x: 400, y: 835 });
+  const { bat, initial, step } = encounter();
+  const first = step(initial, 0);
+  const pastLeash = step(first.state, 1500, { x: 415, y: 857 }, { x: 400, y: 835 });
   expect(pastLeash.events).toEqual([]);
   expect(pastLeash.state.monsters[bat.id]?.returnTarget).toEqual({ x: 400, y: 350 });
-  expect(pastLeash.state.monsters[bat.id]?.melee).toBeUndefined();
 });
 
-test("穴蝠兩次咬擊起手相隔至少 1500 ms", () => {
-  const { bat, step, windup } = encounter();
-  const settled = step(windup, 450).state;
-  expect(settled.monsters[bat.id]?.melee?.phase).toBe("cooldown");
-  const early = step(settled, 1049).state;
-  expect(early.monsters[bat.id]?.melee?.phase).toBe("cooldown");
-  expect(step(early, 1).state.monsters[bat.id]?.melee?.phase).toBe("windup");
+test("穴蝠兩次咬擊相隔 1500 ms", () => {
+  const { initial, step } = encounter();
+  const first = step(initial, 0);
+  expect(first.events).toContainEqual({ type: "player-hurt", damage: 7 });
+  const early = step(first.state, 1499);
+  expect(early.events).toEqual([]);
+  expect(step(early.state, 1).events).toContainEqual({ type: "player-hurt", damage: 7 });
 });
 
 test("兩側與北端各區配置一隻穴蝠，預覽合併掉落且入口仍可單獵礦甲蟲", () => {
@@ -113,7 +111,7 @@ test("兩側與北端各區配置一隻穴蝠，預覽合併掉落且入口仍�
 });
 
 function huntBat(oreRoll: number, armorRoll: number) {
-  const leveled = gainHuntReward(character, { baseExperience: 90, jobExperience: 0, money: 0 });
+  const leveled = gainHuntReward(character, { baseExperience: 90, jobExperience: 0 });
   const player = withCharacterStats({
     ...leveled,
     stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
@@ -128,10 +126,10 @@ function huntBat(oreRoll: number, armorRoll: number) {
   };
   const roll = (_monster: typeof bat, item: { category: string }) =>
     item.category === "material" ? oreRoll : armorRoll;
-  for (const remaining of [19, 8]) {
+  for (const remaining of [17, 4]) {
     const result = advanceHunt(
       state,
-      550,
+      1294,
       { character: player, positions, intent: { basicAttack: true } },
       rng,
       { roll },
@@ -142,7 +140,7 @@ function huntBat(oreRoll: number, armorRoll: number) {
   }
   const killed = advanceHunt(
     state,
-    550,
+    1294,
     { character: player, positions, intent: { basicAttack: true } },
     rng,
     { roll },
@@ -152,16 +150,16 @@ function huntBat(oreRoll: number, armorRoll: number) {
 }
 
 test.each([
-  { oreRoll: 0.199, armorRoll: 0.099, drops: ["礦石", "皮甲"] },
-  { oreRoll: 0.199, armorRoll: 0.1, drops: ["礦石"] },
-  { oreRoll: 0.2, armorRoll: 0.099, drops: ["皮甲"] },
-  { oreRoll: 0.2, armorRoll: 0.1, drops: [] },
+  { oreRoll: 0.5499, armorRoll: 0.0149, drops: ["礦石", "皮甲"] },
+  { oreRoll: 0.5499, armorRoll: 0.015, drops: ["礦石"] },
+  { oreRoll: 0.55, armorRoll: 0.0149, drops: ["皮甲"] },
+  { oreRoll: 0.55, armorRoll: 0.015, drops: [] },
 ])("舊刀三刀擊殺穴蝠，依各自擲骰掉落 $drops", ({ oreRoll, armorRoll, drops }) => {
   const { killed } = huntBat(oreRoll, armorRoll);
   expect(killed.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 8, jobExperience: 5, money: 2 },
+      reward: { baseExperience: 8, jobExperience: 5 },
     }),
   );
   expect(killed.state.groundDrops.map(({ item }) => item.name)).toEqual(drops);
@@ -169,7 +167,7 @@ test.each([
 });
 
 test("十秒後依序嘗試原出生點、最遠角，貼近整區時延後補生", () => {
-  const { bat, killed, player } = huntBat(0.5, 0.5);
+  const { bat, killed, player } = huntBat(0.9, 0.9);
   const step = (state: HuntState, dt: number, position: Point) =>
     advanceHunt(
       state,

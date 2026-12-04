@@ -16,7 +16,7 @@ export const initialMineSave = {
   jobLevel: 1,
   jobExperience: 0,
   stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
-  money: 25,
+  money: 250,
   equipped: { weapon: 1, armor: null },
   nextEquipmentId: 3,
   inventory: {
@@ -89,6 +89,49 @@ export async function visibleMineBeetles(page: Page) {
   return { ...snapshot, beetles };
 }
 
+type MineFrame = Awaited<ReturnType<typeof visibleMineBeetles>>;
+type MineBeetle = MineFrame["beetles"][number];
+
+async function waitForMineCharge(
+  page: Page,
+  targetId: number,
+  reposition: (from: Point, to: Point) => Promise<void>,
+) {
+  let frame = await visibleMineBeetles(page);
+  for (let step = 0; step < 125; step += 1) {
+    const target = frame.beetles.find(({ id }) => id === targetId);
+    if (!target) throw new Error("失去已激怒的礦甲蟲");
+    if (target.windup?.kind === "charge") return { frame, facing: target.windup.facing };
+
+    // The charge only rolls while this beetle chases within 64–128 px.
+    const gap = distance(frame.player.world, target.world);
+    if (step === 0 || gap < 82 || gap > 118) {
+      const { x, y } = target.world;
+      const destination = [
+        { x: x - 108, y },
+        { x: x + 108, y },
+        { x, y: y - 108 },
+        { x, y: y + 108 },
+      ]
+        .filter(({ y }) => y > 750 && y < abandonedMine.entrance.y - 22)
+        .sort(
+          (left, right) => distance(frame.player.world, left) - distance(frame.player.world, right),
+        )[0];
+      if (!destination) throw new Error("找不到礦坑入口外的直衝距離");
+      await reposition(frame.player.world, destination);
+    }
+    await page.clock.runFor(80);
+    frame = await visibleMineBeetles(page);
+  }
+  throw new Error(`礦甲蟲尚未亮出前搖方向 ${JSON.stringify(frame)}`);
+}
+
+function dodgeDestination(player: Point, facing: Point): Point {
+  const y = player.y + facing.x * 92;
+  const sign = y < abandonedMine.entrance.y - 12 && y > 745 ? 1 : -1;
+  return { x: player.x - facing.y * 92 * sign, y: player.y + facing.x * 92 * sign };
+}
+
 export async function huntMineBeetleWithMouse(page: Page) {
   const advance = (ms: number) => page.clock.runFor(ms);
   const entrance = page.getByRole("button", { name: "返回城鎮" });
@@ -109,34 +152,32 @@ export async function huntMineBeetleWithMouse(page: Page) {
   if (!target) throw new Error("找不到南側礦甲蟲");
   await clickCanvas(page, target.canvas);
 
-  let windup = await visibleMineBeetles(page);
-  let charge = windup.beetles.find(({ windup }) => windup?.kind === "charge");
-  for (let tick = 0; tick < 24 && !charge; tick += 1) {
-    await advance(80);
-    windup = await visibleMineBeetles(page);
-    charge = windup.beetles.find(({ windup }) => windup?.kind === "charge");
+  let provoked = await visibleMineBeetles(page);
+  for (
+    let step = 0;
+    step < 100 && !provoked.beetles.some(({ id, injured }) => id === target.id && injured);
+    step += 1
+  ) {
+    await advance(32);
+    provoked = await visibleMineBeetles(page);
   }
-  if (!charge?.windup) throw new Error("礦甲蟲尚未亮出前搖方向");
+  expect(provoked.beetles.find(({ id }) => id === target.id)?.injured).toBe(true);
 
-  const { x, y } = windup.player.canvas;
-  const facing = charge.windup.facing;
-  await clickCanvas(page, { x: x + facing.y * 92, y: y - facing.x * 92 });
+  const walkTo = (from: Point, to: Point) => clickWorldPoint(page, abandonedMine, from, to);
+  const { frame: windup, facing } = await waitForMineCharge(page, target.id, walkTo);
+  await walkTo(windup.player.world, dodgeDestination(windup.player.world, facing));
   await advance(1250);
   const aftermath = await visibleMineBeetles(page);
   expect(windup.healthRatio, "前搖時仍有生命").toBeGreaterThan(0);
   expect(aftermath.healthRatio, "點地面側移避開直衝").toBe(windup.healthRatio);
-  // Only the beetle that charged toward the entrance has crossed south of its spawn zone.
-  const [charged] = aftermath.beetles.sort((a, b) => b.world.y - a.world.y);
-  if (!charged || charged.windup?.kind === "charge") {
-    throw new Error(`找不到衝鋒後的礦甲蟲 ${JSON.stringify(aftermath)}`);
-  }
+  const charged = aftermath.beetles.find(({ id }) => id === target.id);
+  if (!charged || charged.windup?.kind === "charge") throw new Error("找不到衝鋒後的礦甲蟲");
   await clickCanvas(page, charged.canvas);
 
   // Watch the final hits one frame at a time so the automatic pickup cannot hide the drop.
-  await advance(2300);
   let loot = await readHuntProbe(page);
   let drop = loot.drops.find(({ rare }) => rare);
-  for (let frame = 0; frame < 86 && !drop; frame += 1) {
+  for (let frame = 0; frame < 430 && !drop; frame += 1) {
     await advance(16);
     loot = await readHuntProbe(page);
     drop = loot.drops.find(({ rare }) => rare);
@@ -185,7 +226,45 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
   await move({ x: 0, y: -1, ms: 900 });
   const initialHealthRatio = entry.healthRatio;
 
-  let dodged = false;
+  const steerTo = (from: Point, to: Point) =>
+    move({
+      x: axis(to.x - from.x),
+      y: axis(to.y - from.y),
+      ms: Math.max(
+        33,
+        Math.min(190, (distance(from, to) * 1000) / abandonedMine.playerMovementSpeed),
+      ),
+    });
+
+  let target: MineBeetle | undefined;
+  for (let step = 0; step < 36 && !target; step += 1) {
+    const { player, beetles } = await visibleMineBeetles(page);
+    target = beetles.find(({ injured }) => injured);
+    if (target) break;
+    const nearest = beetles.sort(
+      (a, b) => distance(player.world, a.world) - distance(player.world, b.world),
+    )[0];
+    if (!nearest) throw new Error("找不到南側礦甲蟲");
+    if (distance(player.world, nearest.world) < 43) {
+      await attack();
+      await advance(85);
+    } else {
+      await steerTo(player.world, nearest.world);
+    }
+  }
+  if (!target) throw new Error("普攻未激怒礦甲蟲");
+  const targetId = target.id;
+  const { frame: windup, facing } = await waitForMineCharge(page, targetId, steerTo);
+  const destination = dodgeDestination(windup.player.world, facing);
+  const horizontal = Math.abs(facing.y) >= Math.abs(facing.x);
+  await move({
+    x: horizontal ? axis(destination.x - windup.player.world.x) : 0,
+    y: horizontal ? 0 : axis(destination.y - windup.player.world.y),
+    ms: 390,
+  });
+  await advance(850);
+  expect((await readHuntProbe(page)).healthRatio, "側移避開直衝").toBe(windup.healthRatio);
+
   let approachDistance: number | undefined;
   let lastFrame: Awaited<ReturnType<typeof visibleMineBeetles>> | undefined;
   for (let step = 0; step < 48 && !(await pickup.isVisible()); step += 1) {
@@ -195,29 +274,8 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
     const visible = frame.beetles
       .filter(({ canvas }) => canvas.y > 100)
       .sort((a, b) => distance(player, a.canvas) - distance(player, b.canvas));
-    const target =
-      visible.find(({ windup }) => !dodged && windup?.kind === "charge") ??
-      visible.find(({ injured }) => injured) ??
-      visible[0];
-    if (!target) {
-      await advance(33);
-      continue;
-    }
-    if (!dodged && target.windup?.kind === "charge") {
-      // Step perpendicular to the locked charge line and let the beetle finish its dash.
-      const { x, y } = target.windup.facing;
-      const horizontal = Math.abs(y) >= Math.abs(x);
-      await move({
-        x: horizontal ? (player.x >= target.canvas.x ? 1 : -1) : 0,
-        y: horizontal ? 0 : 1,
-        ms: 380,
-      });
-      await advance(850);
-      expect(frame.healthRatio, "前搖時仍有生命").toBeGreaterThan(0);
-      expect((await readHuntProbe(page)).healthRatio, "側移避開直衝").toBe(frame.healthRatio);
-      dodged = true;
-      continue;
-    }
+    const target = visible.find(({ id }) => id === targetId);
+    if (!target) throw new Error("找不到衝鋒後的礦甲蟲");
     const gap = distance(player, target.canvas);
     if (gap < 44 && visible[0] === target) {
       await attack();
@@ -239,7 +297,7 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
         }
       }
       if (await pickup.isVisible()) break;
-      if (dodged) await advance(540);
+      await advance(540);
     } else {
       await move({
         x: axis(target.canvas.x - player.x),
@@ -248,18 +306,17 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
       });
     }
   }
-  expect(dodged, `礦甲蟲縮殼並亮出方向後才側移 ${JSON.stringify(lastFrame)}`).toBe(true);
   expect(approachDistance, "看見稀有掉落後以原生輸入朝它移動").toBeDefined();
   expect(await pickup.isVisible(), JSON.stringify(lastFrame)).toBe(true);
   await expect(pickup).toHaveText("拾取稀有物品 礦刀");
   const pickedUpAt = await page.evaluate(() => performance.now());
 
-  for (let step = 0; step < 16 && !(await entrance.isVisible()); step += 1) {
-    const { entrance, player } = await readHuntProbe(page);
-    const dx = entrance.x - player.canvas.x;
-    await move({ x: Math.abs(dx) > 60 ? axis(dx) : 0, y: 1, ms: 150 });
+  for (let step = 0; step < 24 && !(await entrance.isVisible()); step += 1) {
+    const { player } = await readHuntProbe(page);
+    await steerTo(player.world, abandonedMine.arrival);
   }
-  await expect(entrance).toBeVisible();
+  const returned = await readHuntProbe(page);
+  await expect(entrance, `角色位置 ${JSON.stringify(returned.player.world)}`).toBeVisible();
   const returnedAt = await page.evaluate(() => performance.now());
   const { healthRatio } = await readHuntProbe(page);
   return {

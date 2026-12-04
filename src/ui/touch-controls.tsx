@@ -1,13 +1,21 @@
+import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import type { TouchAction, TouchControlInput } from "../session/touch-controls";
 
 const actions: { label: string; action: TouchAction }[] = [
   { label: "普攻", action: "basicAttack" },
-  { label: "迴旋斬", action: "spinAttack" },
   { label: "紅藥", action: "potion" },
 ];
 
-export function TouchControls({ input }: { input: TouchControlInput }) {
+export function TouchControls({
+  input,
+  sittingUnlocked,
+  progressButtons,
+}: {
+  input: TouchControlInput;
+  sittingUnlocked: boolean;
+  progressButtons: ComponentChildren;
+}) {
   const stickPointer = useRef<number | null>(null);
   const attackPointers = useRef(new Set<number>());
   const [thumb, setThumb] = useState({ x: 0, y: 0 });
@@ -60,6 +68,7 @@ export function TouchControls({ input }: { input: TouchControlInput }) {
       >
         <span aria-hidden="true" style={{ translate: `${thumb.x * 65}% ${thumb.y * 65}%` }} />
       </button>
+      <div class="touch-progress-buttons">{progressButtons}</div>
       <div class="touch-actions">
         {actions.map(({ label, action }) => (
           <button
@@ -85,7 +94,11 @@ export function TouchControls({ input }: { input: TouchControlInput }) {
             {label}
           </button>
         ))}
-        <button type="button" onClick={() => input.press("toggleSitting")}>
+        <button
+          type="button"
+          disabled={!sittingUnlocked}
+          onClick={() => input.press("toggleSitting")}
+        >
           坐下
         </button>
       </div>

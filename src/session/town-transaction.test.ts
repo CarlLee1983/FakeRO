@@ -11,7 +11,7 @@ const sellOre = { type: "sell-item", itemId: ore.id, quantity: 1 } as const;
 const primaryKey = "fakero:save";
 const backupKey = "fakero:save-backup";
 
-function startShop({ money = 10, oreCount = 1 } = {}) {
+function startShop({ money = 100, oreCount = 1 } = {}) {
   const stored = new Map<string, string>();
   let blockedKey: string | undefined;
   let beforeWrite: (() => void) | undefined;
@@ -53,7 +53,7 @@ test("買紅藥整筆立即存檔，重新開啟有第 4 瓶和扣完的金錢",
   expect(session.confirmTransaction(Symbol(), buy)).toEqual({ type: "bought-red-potion" });
 
   const persisted = reload();
-  expect(persisted.money).toBe(5);
+  expect(persisted.money).toBe(50);
   expect(countPotion(persisted.inventory)).toBe(4);
   expect(session.getSnapshot().character).toEqual(persisted);
 });
@@ -69,7 +69,7 @@ test("重送同一筆賣兩個礦石的確認後，只成交並存檔一次", ()
 
   expect(receipt).toEqual({ type: "sold-material" });
   const persisted = reload();
-  expect(persisted.money).toBe(35);
+  expect(persisted.money).toBe(45);
   expect(persisted.inventory.materials[ore.id]).toBe(2);
   expect(session.getSnapshot().character).toEqual(persisted);
   expect(stored.get(backupKey)).toBe(initialSave);
@@ -92,7 +92,7 @@ test("訂閱通知期間重送 A 或成交 B 後再重送 A，仍取回 A 原收
   expect(session.confirmTransaction(a, buy)).toBe(receiptA);
   expect(stored).toEqual(afterB);
   const persisted = reload();
-  expect(persisted.money).toBe(10);
+  expect(persisted.money).toBe(60);
   expect(countPotion(persisted.inventory)).toBe(4);
   expect(persisted.inventory.materials).toEqual({});
 });
@@ -117,7 +117,7 @@ test.each([false, true])("存檔期間兩筆確認依序成交，寫入暫時失
   expect(countPotion(latest.inventory)).toBe(5);
   if (writesFail) {
     expect(session.getSnapshot().saveFailed).toBe(true);
-    expect(reload().money).toBe(10);
+    expect(reload().money).toBe(100);
     blockWritesTo();
     vi.advanceTimersByTime(2000);
   }
@@ -140,7 +140,7 @@ test.each([backupKey, primaryKey])("買藥後 %s 寫入失敗，重送與重試�
 
   expect(receipt).toEqual({ type: "bought-red-potion" });
   expect(session.getSnapshot().saveFailed).toBe(true);
-  expect(session.getSnapshot().character.money).toBe(5);
+  expect(session.getSnapshot().character.money).toBe(50);
   expect(countPotion(session.getSnapshot().character.inventory)).toBe(4);
   const afterFailure = new Map(stored);
   expect(session.confirmTransaction(id, buy)).toBe(receipt);
@@ -165,7 +165,7 @@ test.each([backupKey, primaryKey])("買藥後 %s 寫入失敗，重送與重試�
   expect(session.getSnapshot().saveFailed).toBe(false);
   const latest = reload();
   expect(latest).toEqual(session.getSnapshot().character);
-  expect(latest.money).toBe(5);
+  expect(latest.money).toBe(50);
   expect(countPotion(latest.inventory)).toBe(4);
   expect(latest.inventory.materials[ore.id]).toBe(2);
   expect(session.confirmTransaction(id, buy)).toBe(receipt);
@@ -197,5 +197,5 @@ test("不成立的確認會保留原收據，之後照最新庫存開新確認�
 
   expect(session.confirmTransaction(id, sellRatTail)).toBe(missing);
   expect(session.confirmTransaction(Symbol(), sellRatTail)).toEqual({ type: "sold-material" });
-  expect(session.getSnapshot().character.money).toBe(11);
+  expect(session.getSnapshot().character.money).toBe(108);
 });

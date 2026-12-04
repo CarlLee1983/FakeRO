@@ -43,9 +43,8 @@ test("出發綁定所選獵場的補生區與入口，草鼠仍在受擊後近�
     rng,
   );
   expect(safe.events).toEqual([]);
-  const warning = advanceHunt(safe.state, 1000, { character, positions, intent: {} }, rng);
-  const hit = advanceHunt(warning.state, 500, { character, positions, intent: {} }, rng);
-  expect(hit.events).toEqual([{ type: "player-hurt", damage: 4 }]);
+  const hit = advanceHunt(safe.state, 1000, { character, positions, intent: {} }, rng);
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 3 });
 });
 
 test("預覽只列補生區配置的怪物，並合併各掉落表的同類同種物品", () => {
@@ -71,9 +70,9 @@ test("預覽只列補生區配置的怪物，並合併各掉落表的同類同�
                   id: "rat-tail" as Id<"card">,
                   name: "同 ID 的卡片",
                 },
-                chance: 0.01,
+                chancePerTenThousand: 100,
               },
-            ],
+            ] as const,
           },
         },
       },
@@ -103,18 +102,18 @@ test("使用短衝的被動怪仍等到受擊後才開始前搖", () => {
     spawnZones: [{ ...meadow.spawnZones[0], kind: sweeper, count: 1 }],
   };
   const hunt = createHunt(character, ground);
-  const rng = { next: () => 0.5 };
+  const rng = { next: () => 0.02 };
   const frame = {
     character,
-    positions: { player: { x: 460, y: 230 }, monsters: { 0: { x: 430, y: 230 } } },
+    positions: { player: { x: 475, y: 230 }, monsters: { 0: { x: 430, y: 230 } } },
     intent: {},
   };
   let next = advanceHunt(hunt, 600, frame, rng);
   expect(next.events).toEqual([]);
   expect(next.state.monsters[0]?.dash).toBeUndefined();
 
-  next = advanceHunt(next.state, 0, { ...frame, intent: { basicAttack: true } }, rng);
+  next = advanceHunt(next.state, 100, { ...frame, intent: { basicAttack: true } }, rng);
   next = advanceHunt(next.state, 600, frame, rng);
-  expect(next.events).toEqual([]);
+  expect(next.events).toEqual([{ type: "player-hurt", damage: 4 }]);
   expect(next.state.monsters[0]?.dash?.phase).toBe("dashing");
 });

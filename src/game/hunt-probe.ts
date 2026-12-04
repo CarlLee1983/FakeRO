@@ -5,7 +5,7 @@ import type { DamageNumber } from "./hit-feedback";
 import type { HuntActor } from "./hunt-actor";
 
 interface Windup {
-  readonly kind: "melee" | "dash" | "charge" | "beam" | "sweep";
+  readonly kind: "dash" | "charge" | "beam" | "sweep";
   readonly facing: Point;
 }
 
@@ -39,6 +39,7 @@ export interface HuntSceneSnapshot {
   readonly obstacles: readonly CanvasRectangle[];
   readonly drops: readonly GroundMarker[];
   readonly healthRatio: number;
+  readonly spLabel: string;
   readonly damageNumbers: readonly DamageNumber[];
 }
 
@@ -57,13 +58,10 @@ export function installHuntProbe(read: ReadHuntProbe): () => void {
   };
 }
 
-export function monsterWindup({ kind, dash, melee, aimedAttack }: HuntMonster): Windup | null {
+export function monsterWindup({ kind, dash, aimedAttack }: HuntMonster): Windup | null {
   const pattern = kind.attackPattern.type;
   if ((pattern === "dash" || pattern === "charge") && dash?.phase === "windup") {
     return { kind: pattern, facing: { ...dash.facing } };
-  }
-  if (pattern === "melee" && melee?.phase === "windup") {
-    return { kind: "melee", facing: { ...melee.facing } };
   }
   if (pattern === "beam" && aimedAttack?.phase === "windup") {
     return { kind: aimedAttack.type, facing: { ...aimedAttack.facing } };

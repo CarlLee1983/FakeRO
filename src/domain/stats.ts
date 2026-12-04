@@ -42,7 +42,7 @@ export interface JobData {
   readonly usableWeapons: readonly string[];
 }
 
-type WeaponType = "none" | "dagger" | "one-hand-sword";
+export type WeaponType = "none" | "dagger" | "one-hand-sword";
 
 /** 初心者職業資料（Pre-renewal RO 預設）。 */
 export const novice: JobData = {
@@ -126,9 +126,9 @@ export function softDef(vit: number): number {
   return vit;
 }
 
-/** 爆擊率（%）= 1 + floor(LUK/3) */
+/** 爆擊率（%）= 1 + LUK/3 */
 export function critRate(luk: number): number {
-  return 1 + Math.floor(luk / 3);
+  return 1 + luk / 3;
 }
 
 /** 完全迴避率（%）= 1 + LUK × 0.1 */
@@ -141,11 +141,24 @@ export function softMdef(int: number, vit: number): number {
   return int + Math.floor(vit / 2);
 }
 
+function attackMotionMs(job: JobData, weapon: WeaponType, agi: number, dex: number): number {
+  const baseMotion = job.attackMotionMs[weapon];
+  return Math.max(100, baseMotion - Math.floor((baseMotion * (4 * agi + dex)) / 1000));
+}
+
 /** Pre-renewal 角色視窗顯示的攻速。 */
 export function aspd(job: JobData, weapon: WeaponType, agi: number, dex: number): number {
-  const baseMotion = job.attackMotionMs[weapon];
-  const motion = Math.max(100, baseMotion - Math.floor((baseMotion * (4 * agi + dex)) / 1000));
-  return Math.floor((2000 - motion) / 10);
+  return Math.floor((2000 - attackMotionMs(job, weapon, agi, dex)) / 10);
+}
+
+/** Pre-renewal adelay = 2 × amotion，保留毫秒精度。 */
+export function attackIntervalMs(
+  job: JobData,
+  weapon: WeaponType,
+  agi: number,
+  dex: number,
+): number {
+  return 2 * attackMotionMs(job, weapon, agi, dex);
 }
 
 // ── HP / SP 上限 ───────────────────────────────────────────

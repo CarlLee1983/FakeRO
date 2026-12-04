@@ -1,19 +1,28 @@
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { allocateStats, type Character, characterCombatStats } from "../domain/character";
+import type { ComponentChildren } from "preact";
+import { useState } from "preact/hooks";
+import {
+  allocateStats,
+  type Character,
+  characterCardBonuses,
+  characterCombatStats,
+} from "../domain/character";
 import { remainingStatPoints, type Stats, statCap, statKeys, statPointCost } from "../domain/stats";
+
+import { ProgressWindow } from "./progress-window";
 
 export const characterWindowId = "character-window";
 
-function combatValues(character: Character) {
+function combatValues(character: Character, touchMode: boolean) {
   const values = characterCombatStats(character);
+  const dodge = values.perfectDodge.toFixed(1);
   return {
     攻擊: String(values.attack),
     MATK: String(values.matk),
     HIT: String(values.hit),
-    FLEE: `${values.flee}（完全迴避 ${values.perfectDodge.toFixed(1)}%）`,
+    FLEE: touchMode ? `${values.flee} + ${dodge}%` : `${values.flee}（完全迴避 ${dodge}%）`,
     DEF: `${values.hardDef} + ${values.softDef}`,
     MDEF: `0 + ${values.softMdef}`,
-    爆擊: `${values.critRate}%`,
+    爆擊: `${Number(values.critRate.toFixed(2))}%`,
     ASPD: String(values.aspd),
   };
 }
@@ -31,47 +40,51 @@ function PreviewValue({ before, after }: { before: string | number; after: strin
 
 export function CharacterWindow({
   character,
+  touchMode,
   onClose,
+  headerActions,
   confirm,
 }: {
   character: Character;
+  touchMode: boolean;
   onClose: () => void;
+  headerActions?: ComponentChildren;
   confirm: (stats: Stats) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<Stats>();
   const preview = draft ? allocateStats(character, draft) : character;
   const remaining = remainingStatPoints(character.baseLevel, character.stats);
   const previewRemaining = remainingStatPoints(character.baseLevel, preview.stats);
-  const originalValues = combatValues(character);
-  const previewValues = combatValues(preview);
-
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.show();
-    return () => element?.close();
-  }, []);
+  const bonuses = characterCardBonuses(character);
+  const originalValues = combatValues(character, touchMode);
+  const previewValues = combatValues(preview, touchMode);
 
   const adjust = (key: keyof Stats, delta: -1 | 1) => {
     setDraft({ ...preview.stats, [key]: preview.stats[key] + delta });
   };
 
   return (
-    <dialog
+    <ProgressWindow
       id={characterWindowId}
-      ref={dialog}
-      class="character-window"
-      aria-labelledby="character-window-title"
+      title="角色素質"
+      label="角色"
+      onClose={onClose}
+      headerActions={
+        <>
+          <span>
+            HP 上限 <PreviewValue before={character.maxHealth} after={preview.maxHealth} />
+          </span>
+          {headerActions}
+        </>
+      }
     >
-      <header>
-        <h2 id="character-window-title">角色素質</h2>
-        <button type="button" aria-label="關閉角色視窗" onClick={onClose}>
-          ×
-        </button>
-      </header>
       <div class="character-window-columns">
         <div>
-          <table class="stat-allocation" aria-label="六維素質">
+          <table
+            class="stat-allocation"
+            role={touchMode ? "table" : undefined}
+            aria-label="六維素質"
+          >
             <thead>
               <tr>
                 <th scope="col">素質</th>
@@ -80,20 +93,27 @@ export function CharacterWindow({
                 <th scope="col" aria-label="調整" />
               </tr>
             </thead>
-            <tbody>
+            {/* Keep the table semantics when the touch layout uses grid. */}
+            <tbody role={touchMode ? "rowgroup" : undefined}>
               {statKeys.map((key) => {
                 const label = key.toUpperCase();
                 const before = character.stats[key];
                 const after = preview.stats[key];
                 const cost = statPointCost(after);
                 return (
-                  <tr key={key}>
-                    <th scope="row">{label}</th>
-                    <td>
-                      <PreviewValue before={before} after={after} /> + 0
+                  <tr key={key} role={touchMode ? "row" : undefined}>
+                    <th scope="row" role={touchMode ? "rowheader" : undefined}>
+                      {label}
+                    </th>
+                    <td role={touchMode ? "cell" : undefined}>
+                      <PreviewValue before={before} after={after} /> +{" "}
+                      {key === "vit" ? bonuses.vit : 0}
                     </td>
-                    <td>{after === statCap ? "—" : cost}</td>
-                    <td class="stat-stepper">
+                    <td class="stat-cost" role={touchMode ? "cell" : undefined}>
+                      <span class="touch-stat-cost-label">需 </span>
+                      {after === statCap ? "—" : cost}
+                    </td>
+                    <td class="stat-stepper" role={touchMode ? "cell" : undefined}>
                       <button
                         type="button"
                         aria-label={`減少預覽 ${label}`}
@@ -147,6 +167,6 @@ export function CharacterWindow({
           確認加點
         </button>
       </footer>
-    </dialog>
+    </ProgressWindow>
   );
 }
