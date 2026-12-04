@@ -56,7 +56,7 @@ test.each([
   expect(result.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 12, jobExperience: 5, money: 3 },
+      reward: { baseExperience: 12, jobExperience: 8, money: 3 },
     }),
   );
   expect(result.events.some(({ type }) => type === "pickup")).toBe(false);

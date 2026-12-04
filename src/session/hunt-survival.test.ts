@@ -42,7 +42,7 @@ test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生�
     map: "town",
     character: {
       baseExperience: 5,
-      jobExperience: 2,
+      jobExperience: 5,
       money: 1,
       inventory: { consumables: { [redPotion.id]: 2 } },
     },

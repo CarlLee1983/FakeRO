@@ -25,7 +25,7 @@ test("礦甲蟲放棄追擊後繞過中央礦柱，回到南側補生區", () =>
   const halfWidth = 11;
   const halfHeight = 9;
 
-  for (let frame = 0; frame < 420; frame += 1) {
+  for (let frame = 0; frame < 600; frame += 1) {
     state = advanceHunt(
       state,
       dt,
@@ -81,11 +81,11 @@ test("穴蝠隔柱察覺，咬擊落空後繼續繞柱直到咬中", () => {
     );
   }
   expect(velocity(bat, { x: 550, y: 330 })).toEqual({ x: 0, y: 0 });
-  expect(velocity(bat, { x: 550, y: 332 })).toEqual({ x: 0, y: 160 });
+  expect(velocity(bat, { x: 550, y: 332 })).toEqual({ x: 0, y: 32_000 / 120 });
   const chasing = velocity(bat, { x: 462, y: 436 });
-  expect(Math.hypot(chasing.x, chasing.y)).toBeCloseTo(160);
+  expect(Math.hypot(chasing.x, chasing.y)).toBeCloseTo(32_000 / 120);
   expect(chasing.x).toBeGreaterThan(0);
-  expect(chasing.y).toBeLessThan(50);
+  expect(chasing.y / Math.hypot(chasing.x, chasing.y)).toBeLessThan(50 / 160);
 
   let center = { x: 523, y: 596 };
   const advance = (elapsed: number) =>

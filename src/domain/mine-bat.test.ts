@@ -161,7 +161,7 @@ test.each([
   expect(killed.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 8, jobExperience: 4, money: 2 },
+      reward: { baseExperience: 8, jobExperience: 5, money: 2 },
     }),
   );
   expect(killed.state.groundDrops.map(({ item }) => item.name)).toEqual(drops);

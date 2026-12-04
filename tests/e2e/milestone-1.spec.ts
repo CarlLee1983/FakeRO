@@ -28,10 +28,7 @@ async function expectLevelTwo(page: Page, ratKills: number) {
   const base = page.getByRole("progressbar", { name: "Base 經驗" });
   const job = page.getByRole("progressbar", { name: "Job 經驗" });
   await expect(base).toHaveAttribute("value", String(ratKills * 5 - 30));
-  await expect(job).toHaveAttribute(
-    "value",
-    String(ratKills * 2 >= 20 ? ratKills * 2 - 20 : ratKills * 2),
-  );
+  await expect(job).toHaveAttribute("value", String((ratKills * 5) % 20));
   await expect(townStat(page, "HP 上限")).toHaveText("60");
   await expect(townStat(page, "素質攻擊")).toHaveText("1");
   await expect(townStat(page, "錢")).toHaveText(String(ratKills));
@@ -47,10 +44,12 @@ async function center(control: Locator) {
 }
 
 async function hasRatReward(page: Page, kills: number, touchMode = false) {
-  // Sample just inside the Job bar's fill for the expected two experience per kill.
-  const x = 20 + (kills - 0.2) * 19.4;
+  // Each rat fills a quarter of the Job bar. Every fourth kill resets the bar at level-up.
+  const quarters = kills % 4;
+  const x = quarters === 0 ? 20 : 20 + (quarters - 0.2) * (19.4 * 2.5);
   const sample = (await hudPixel(page, x, touchMode ? 371 : 493)).join();
-  return { reached: sample === [79, 168, 154, 255].join(), sample };
+  const expected = quarters === 0 ? [201, 180, 138, 255] : [79, 168, 154, 255];
+  return { reached: sample === expected.join(), sample };
 }
 
 async function startFromTown(page: Page, phone: boolean) {

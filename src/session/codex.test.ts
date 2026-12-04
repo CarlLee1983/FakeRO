@@ -122,7 +122,7 @@ test("神殿定義在城鎮圖鑑自動提供潮衛與潮紋刀的雙向來源",
   const { codex } = townDetails(createCharacter());
   expect(codex.monsters.find(({ name }) => name === "潮衛")).toMatchObject({
     id: "tide-guard",
-    temperament: "passive",
+    temperament: "aggressive",
     attackTypes: ["melee"],
     grounds: [{ name: "沉沒神殿", recommendedLevel: 5 }],
     drops: expect.arrayContaining([{ key: "equipment:tide-blade", name: "潮紋刀", chance: 0.05 }]),

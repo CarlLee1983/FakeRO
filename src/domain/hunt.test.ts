@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { createCharacter } from "./character";
+import { createCharacter, gainHuntReward, withCharacterStats } from "./character";
 import { advanceHunt, createHunt, damageFor, monsterPursuit } from "./hunt";
-import { meadow } from "./meadow";
+import { grassRat, meadow } from "./meadow";
 
 const noDrop = { next: () => 0.5 };
 
@@ -95,13 +95,38 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
     target: 0,
     kind: "grass-rat",
     position: { x: 44, y: 0 },
-    reward: { baseExperience: 5, jobExperience: 2, money: 1 },
+    reward: { baseExperience: 5, jobExperience: 5, money: 1 },
     drops: [],
   });
 
   expect(advanceHunt(fourth.state, 550, frame, noDrop).events).toEqual([
     { type: "swing", facing: { x: 1, y: 0 } },
   ]);
+});
+
+test.each([1, 12])("Base %i 擊倒草鼠，獲得相同的 Base／Job 經驗", (baseLevel) => {
+  const character = withCharacterStats({ ...createCharacter(), baseLevel });
+  const hunt = createHunt(character, meadow);
+  const frame = {
+    character,
+    positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 44, y: 0 } } },
+    intent: { basicAttack: true },
+  };
+  const weakened = {
+    ...hunt,
+    monsters: hunt.monsters.map((monster) =>
+      monster.id === 0 ? { ...monster, health: 1 } : monster,
+    ),
+  };
+  const { events } = advanceHunt(weakened, 0, frame, noDrop);
+  const kill = events.find((event) => event.type === "kill");
+  if (!kill) throw new Error("沒有擊殺獎勵");
+  expect(kill.reward).toEqual(grassRat.reward);
+  expect(gainHuntReward(character, kill.reward)).toMatchObject({
+    baseLevel,
+    baseExperience: 5,
+    jobExperience: 5,
+  });
 });
 
 test("傷害先取攻擊倍率的整數，再扣防禦，最低 1", () => {
@@ -126,7 +151,7 @@ test("八隻草鼠分布在四個補生區，激怒後不論距離都追擊，�
     y: 0,
   });
   expect(monsterPursuit(angry, { x: 1000, y: 600 }, { x: 360, y: 600 }, meadow)).toEqual({
-    x: -135,
+    x: -128,
     y: 0,
   });
 });

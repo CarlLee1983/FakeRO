@@ -29,8 +29,12 @@ export interface HuntGround {
   readonly respawn: { readonly delayMs: number; readonly clearance: number };
 }
 
+export function movementSpeed(msPerCell: number): number {
+  return (32 * 1000) / msPerCell;
+}
+
 export const standardHuntRules = {
-  playerMovementSpeed: 220,
+  playerMovementSpeed: movementSpeed(150),
   pickupRadius: 64,
   pursuitLeashDistance: 480,
   respawn: { delayMs: 10_000, clearance: 200 },

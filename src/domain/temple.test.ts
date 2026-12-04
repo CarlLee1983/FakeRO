@@ -55,7 +55,7 @@ test("沉沒神殿從南側入口入場，三群潮衛沿中央走道分布", ()
   ).toHaveLength(6);
 });
 
-test("潮衛受擊後以 100 px/s 追擊，在 40 px 內停步並以前搖 600 ms 的近戰反擊", () => {
+test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並以前搖 600 ms 的近戰攻擊", () => {
   const initial = createHunt(beginner, sunkenTemple);
   const guard = firstTideGuard(initial);
   const position = guard.spawnPosition;
@@ -69,16 +69,10 @@ test("潮衛受擊後以 100 px/s 追擊，在 40 px 內停步並以前搖 600 m
   });
 
   const close = frame(40);
-  const idle = advanceHunt(initial, 0, close, rng);
-  const idleGuard = firstTideGuard(idle.state);
-  expect(idleGuard.wander?.phase).toBe("pause");
-  expect(idleGuard.melee).toBeUndefined();
-  expect(idle.events).toEqual([]);
-
-  const reach = frame(48, { basicAttack: true });
-  const provoked = advanceHunt(idle.state, 0, reach, rng);
-  const pursuingGuard = firstTideGuard(provoked.state);
-  expect(provoked.events).toContainEqual({ type: "hit", target: guard.id, damage: 1 });
+  const reach = frame(48);
+  const pursuing = advanceHunt(initial, 0, reach, rng);
+  const pursuingGuard = firstTideGuard(pursuing.state);
+  expect(pursuing.events).toEqual([]);
   expect(pursuingGuard.melee).toBeUndefined();
   expect(monsterPursuit(pursuingGuard, position, reach.positions.player, sunkenTemple)).toEqual({
     x: 100,
@@ -90,7 +84,7 @@ test("潮衛受擊後以 100 px/s 追擊，在 40 px 內停步並以前搖 600 m
     y: 0,
   });
 
-  const windup = advanceHunt(provoked.state, 0, close, rng);
+  const windup = advanceHunt(pursuing.state, 0, close, rng);
   const stopped = firstTideGuard(windup.state);
   expect(stopped.melee).toMatchObject({ phase: "windup", remainingMs: 600 });
   expect(monsterPursuit(stopped, position, reach.positions.player, sunkenTemple)).toEqual({
@@ -115,7 +109,7 @@ test.each([
   { armor: 0.12, blade: 0.0499, drops: ["tide-blade"] },
   { armor: 0.12, blade: 0.05, drops: [] },
 ])(
-  "潮衛獎勵 18／6 經驗和 4 金，皮甲與潮紋刀各自擲骰（$armor／$blade）",
+  "潮衛獎勵 18／12 經驗和 4 金，皮甲與潮紋刀各自擲骰（$armor／$blade）",
   ({ armor, blade, drops }) => {
     const initial = createHunt(beginner, sunkenTemple);
     const guard = initial.monsters.find(({ kind }) => kind.id === tideGuard.id);
@@ -141,7 +135,7 @@ test.each([
     expect(result.events).toContainEqual(
       expect.objectContaining({
         type: "kill",
-        reward: { baseExperience: 18, jobExperience: 6, money: 4 },
+        reward: { baseExperience: 18, jobExperience: 12, money: 4 },
       }),
     );
     expect(result.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);

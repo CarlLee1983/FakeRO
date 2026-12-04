@@ -76,8 +76,8 @@ test("keeps the last kill and Job cap when normalizing a delayed export with no 
         baseLevel: 5,
         jobLevel: 5,
         firsts: { ...playtest().firsts, firstBaseLevelUp: 1_800_094 },
-        kills: { [templeGatekeeper.id]: 7 },
-        groundPlayTimeMs: { [sunkenTemple.id]: 7 },
+        kills: { [templeGatekeeper.id]: 4 },
+        groundPlayTimeMs: { [sunkenTemple.id]: 4 },
       }),
       observedStopMs: 1_800_000,
       observedJobCapMs: 1_800_100,
@@ -164,7 +164,7 @@ test("keeps time on a ground with no kills and refines on return after a guarant
   expect(result.firsts.firstBaseLevelUp).toMatchObject({ reachedRate: 1, p50: 700 });
   expect(result.firsts.firstRefine).toMatchObject({ reachedRate: 1, p50: 700 });
   expect(result.firsts.firstCard.reachedRate).toBeLessThan(0.5);
-  expect(result.endJobLevel.counts).toEqual({ 2: 10 });
+  expect(result.endJobLevel.counts).toEqual({ 3: 10 });
 });
 
 test("reports a rare first both among all runs and among runs that reached it", () => {
@@ -211,7 +211,7 @@ test("uses sub-millisecond intervals and reports the simulated Job cap without i
   expect(result.firsts.firstBaseLevelUp.p50).toBe(0.125);
   expect(result.jobCap).toMatchObject({
     reachedRate: 1,
-    p50: 0.875,
+    p50: 0.5,
     observed: { status: "unavailable" },
   });
   expect(result.endJobLevel.counts).toEqual({ 5: 2 });
@@ -333,10 +333,10 @@ test("accepts the observed Job 5 cap while testing a proposed Job 6 cap", () => 
         playtest: playtest({
           playTimeMs: 1000,
           jobLevel: 5,
-          kills: { [templeGatekeeper.id]: 8 },
+          kills: { [templeGatekeeper.id]: 5 },
           groundPlayTimeMs: { [sunkenTemple.id]: 1000 },
         }),
-        observedJobCapMs: 875,
+        observedJobCapMs: 800,
         durationMs: 1000,
         runs: 2,
       },
@@ -345,7 +345,7 @@ test("accepts the observed Job 5 cap while testing a proposed Job 6 cap", () => 
     expect(result.jobCap).toMatchObject({
       reachedRate: 0,
       p50: null,
-      observed: { status: "ranked", value: 875, percentile: 0 },
+      observed: { status: "ranked", value: 800, percentile: 0 },
     });
   } finally {
     Object.defineProperty(levelCurves.job, "maxLevel", { value: originalCap });

@@ -77,7 +77,7 @@ test("狩獵進度從首次變動起等兩秒，合併期間的擊殺", () => {
     baseLevel: 1,
     baseExperience: 10,
     jobLevel: 1,
-    jobExperience: 4,
+    jobExperience: 10,
     money: 2,
     inventory: startingInventory,
     ...startingReferences,
@@ -121,7 +121,7 @@ test.each(["return-to-town", "death", "hidden"] as const)(
     expect(reloaded.map).toBe("town");
     expect(reloaded.character).toMatchObject({
       baseExperience: 10,
-      jobExperience: 4,
+      jobExperience: 10,
       money: 2,
       inventory: {
         consumables: { [redPotion.id]: reason === "death" ? 2 : 3 },
@@ -298,7 +298,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   expect(session.getSnapshot().character).toMatchObject({
     money: 11,
     baseExperience: 24,
-    jobExperience: 7,
+    jobExperience: 12,
     nextEquipmentId: 4,
     inventory: { equipment },
   });

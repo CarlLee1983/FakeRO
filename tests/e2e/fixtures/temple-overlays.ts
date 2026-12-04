@@ -14,7 +14,7 @@ const ground = {
   arrival: acrossHud ? { x: 750, y: 25 } : { x: 875, y: 210 },
   // Keep the caster in place so the same floor pixels can be read in every phase.
   spawnZones: [
-    { ...hall, kind: { ...templeGatekeeper, pursuit: { ...templeGatekeeper.pursuit, speed: 0 } } },
+    { ...hall, kind: { ...templeGatekeeper, movementDelayMs: Number.POSITIVE_INFINITY } },
   ],
 };
 

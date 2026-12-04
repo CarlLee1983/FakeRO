@@ -66,10 +66,10 @@ function distance(a: Point, b: Point) {
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
 
-function steer(a: Point, b: Point): Leg {
+function steer(a: Point, b: Point, speed: number): Leg {
   const { x, y } = displacement(a, b);
   const axis = (delta: number) => (delta < -4 ? -1 : delta > 4 ? 1 : 0);
-  return { x: axis(x), y: axis(y), ms: Math.min(120, (Math.hypot(x, y) / 220) * 1000) };
+  return { x: axis(x), y: axis(y), ms: Math.min(120, (Math.hypot(x, y) / speed) * 1000) };
 }
 
 function visible({ onScreen, canvas }: Monster) {
@@ -195,6 +195,7 @@ for (const { viewport, mobile } of [
         else await depart.click();
         await page.clock.runFor(100);
 
+        const speed = ground.playerMovementSpeed;
         const controls = mobile ? await templeTouchControls(page, context) : undefined;
         const { states, observe } = await observePoses(page, kind, home);
         let current = await observe();
@@ -209,12 +210,15 @@ for (const { viewport, mobile } of [
         for (const [index, point] of approach.entries()) {
           const player = current.frame.player.world;
           if (controls) {
-            const leg = steer(player, point);
-            await controls.move({ ...leg, ms: Math.round((distance(player, point) / 220) * 1000) });
+            const leg = steer(player, point, speed);
+            await controls.move({
+              ...leg,
+              ms: Math.round((distance(player, point) / speed) * 1000),
+            });
             current = await observe();
           } else {
             await clickWorldPoint(page, ground, player, point);
-            await tick(Math.ceil((distance(player, point) / 220) * 1000) + 50);
+            await tick(Math.ceil((distance(player, point) / speed) * 1000) + 50);
           }
           if (kind === templePriest && index === 0) await tick(3800);
         }
@@ -287,7 +291,7 @@ for (const { viewport, mobile } of [
             }
             await tick(32);
           } else if (controls && distance(player.world, monster.world) > 44) {
-            await controls.move(steer(player.world, monster.world));
+            await controls.move(steer(player.world, monster.world, speed));
             current = await observe();
           } else if (controls) {
             await controls.attack(32);

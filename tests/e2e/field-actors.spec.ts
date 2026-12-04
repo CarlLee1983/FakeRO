@@ -180,11 +180,24 @@ for (const { name, viewport, hasTouch } of [
           } else {
             await clickCanvas(page, breathing.canvas);
           }
-        } else {
-          expect(visibleMonster).toMatchObject({
-            facing: approach.facing,
-            animation: { key: "move" },
-          });
+        } else if (monster.id === thornBee.id) {
+          expect(visibleMonster.windup).toBeNull();
+          if (withStick) {
+            await withStick(async (steer) => {
+              for (let step = 0; step < 28; step += 1) {
+                const frame = await readHuntProbe(page);
+                const bee = sameMonster(frame);
+                const dx = bee.world.x - frame.player.world.x;
+                const dy = bee.world.y - frame.player.world.y;
+                if (Math.hypot(dx, dy) <= 42) return;
+                await steer({ x: direction(dx), y: direction(dy), ms: 65 });
+              }
+              throw new Error("無法走到刺蜂的普攻範圍");
+            });
+            await page.getByRole("button", { name: "普攻", exact: true }).tap();
+          } else {
+            await clickCanvas(page, visibleMonster.canvas);
+          }
         }
         let current = visibleMonster;
         for (let tick = 0; tick < 75 && !current.windup; tick += 1) {
@@ -196,9 +209,30 @@ for (const { name, viewport, hasTouch } of [
           windup: { kind: approach?.pattern ?? "charge" },
         });
 
-        if (approach) expect(current.facing).toBe(approach.facing);
+        if (monster.id === caveBat.id) expect(current.facing).toBe("south");
         const facing = current.facing;
         const windup = await readHuntProbe(page);
+        if (monster.id === thornBee.id && current.windup?.kind === "dash") {
+          const { x, y } = current.windup.facing;
+          const from = windup.player.world;
+          const dx = from.x - current.world.x;
+          const dy = from.y - current.world.y;
+          const retreat = Math.max(0, 64 - Math.hypot(dx, dy));
+          if (withStick) {
+            await withStick((steer) =>
+              steer({
+                x: direction(x * 10),
+                y: direction(y * 10),
+                ms: Math.round((retreat / ground.playerMovementSpeed) * 1000),
+              }),
+            );
+          } else {
+            await clickWorldPoint(page, ground, from, {
+              x: from.x + x * retreat,
+              y: from.y + y * retreat,
+            });
+          }
+        }
         if (!approach) {
           const dx = windup.player.world.x - current.world.x;
           const dy = windup.player.world.y - current.world.y;

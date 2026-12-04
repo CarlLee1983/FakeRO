@@ -68,7 +68,7 @@ test("礦甲蟲只在激怒後追近，128 px 內鎖定方向，側移後仍朝�
   if (!beetle) throw new Error("沒有入口礦甲蟲");
   expect(
     monsterPursuit({ ...beetle, dash: undefined }, start, { x: 889, y: 830 }, abandonedMine),
-  ).toEqual({ x: 120, y: 0 });
+  ).toEqual({ x: 80, y: 0 });
 
   const windingUp = step(provoked.state, 799, side);
   expect(windingUp.state.monsters[0]?.dash).toMatchObject({
@@ -212,7 +212,7 @@ test("越過追擊上限的衝鋒接觸不造成傷害，返回補生區後回�
   expect(crossing.state.health).toBe(50);
   if (!retreating) throw new Error("礦甲蟲未返回補生區");
   expect(monsterPursuit(retreating, { x: 1316, y: 850 }, player, abandonedMine)).toEqual({
-    x: -120,
+    x: -80,
     y: 0,
   });
   const returned = step(crossing.state, 16, {

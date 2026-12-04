@@ -27,7 +27,13 @@ test("東側刺蜂衝出追擊範圍的同一幀就取消命中", () => {
     intent: {},
     positions: { player, monsters: { [bee.id]: { x: 1300, y: 25 + (400 * frameMs * 10) / 1000 } } },
   };
-  const windup = advanceHunt(hunt, 0, initial, rng);
+  const provoked = {
+    ...hunt,
+    monsters: hunt.monsters.map((monster) =>
+      monster.id === bee.id ? { ...monster, provoked: true } : monster,
+    ),
+  };
+  const windup = advanceHunt(provoked, 0, initial, rng);
   const dash = advanceHunt(windup.state, 600, initial, rng);
   const beforeCrossing = advanceHunt(
     dash.state,
@@ -38,7 +44,10 @@ test("東側刺蜂衝出追擊範圍的同一幀就取消命中", () => {
 
   // Arcade has stepped 400 px/s north, but POST_UPDATE has yet to move the sprite.
   const sprite = spriteAt({ x: 1300, y: 25 }, { x: 1300, y: 25 - (400 * frameMs) / 1000 });
-  const playerSprite = spriteAt({ x: player.x - (220 * frameMs) / 1000, y: player.y }, player);
+  const playerSprite = spriteAt(
+    { x: player.x - (meadow.playerMovementSpeed * frameMs) / 1000, y: player.y },
+    player,
+  );
   const positions = huntPositions(playerSprite, new Map([[bee.id, sprite]]));
   const crossed = advanceHunt(
     beforeCrossing.state,
@@ -57,6 +66,12 @@ test("東側刺蜂衝出追擊範圍的同一幀就取消命中", () => {
 test("東側刺蜂放棄追擊後逐幀繞過牆，回到補生區", () => {
   let hunt = createHunt(character, meadow);
   const bee = eastBee(hunt);
+  hunt = {
+    ...hunt,
+    monsters: hunt.monsters.map((monster) =>
+      monster.id === bee.id ? { ...monster, provoked: true } : monster,
+    ),
+  };
   let center = { x: 1320, y: 976 };
   let lastCenter = center;
   let abandoned = false;

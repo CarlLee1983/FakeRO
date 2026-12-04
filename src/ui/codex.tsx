@@ -52,7 +52,7 @@ function MonsterDetails({ monster, select }: { monster: Monster; select: (entry:
         ))}
       </ul>
       <p>
-        {monster.temperament === "passive" ? "被動" : "主動"} ·{" "}
+        {{ passive: "被動", aggressive: "主動", boss: "首領" }[monster.temperament]} ·{" "}
         {monster.attackTypes.map((type) => attackNames[type]).join("／")}
       </p>
       <h3>掉落物</h3>

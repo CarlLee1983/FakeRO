@@ -76,7 +76,7 @@ export function advanceDash(
       if (step?.contact === "player" && !isInside(step.playerAtContact, state.ground.entrance)) {
         const hit = hurtPlayer(health, character, {
           type: damageTypeForAttack(rules.type),
-          damage: damageFor(monster.kind.attack, rules.multiplier, character.defense),
+          damage: damageFor(monster.kind.attackRange.max, rules.multiplier, character.defense),
         });
         health = hit.health;
         events.push(...hit.events);
@@ -103,7 +103,7 @@ export function advanceDash(
     const distance = Math.hypot(x, y);
     if (dash?.phase === "dashing") {
       if (rules.type === "dash" && !atEntrance && distance <= rules.hitRadius) {
-        const damage = damageFor(monster.kind.attack, rules.multiplier, character.defense);
+        const damage = damageFor(monster.kind.attackRange.max, rules.multiplier, character.defense);
         const hit = hurtPlayer(health, character, {
           type: damageTypeForAttack(rules.type),
           damage,
