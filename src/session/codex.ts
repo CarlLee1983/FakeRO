@@ -35,6 +35,10 @@ interface DropSource {
 interface CodexMonster {
   readonly id: Id<"monster">;
   readonly name: string;
+  readonly level: MonsterDefinition["level"];
+  readonly element: MonsterDefinition["element"];
+  readonly elementLevel: MonsterDefinition["elementLevel"];
+  readonly size: MonsterDefinition["size"];
   readonly temperament: MonsterDefinition["temperament"];
   readonly attackTypes: readonly AttackType[];
   readonly grounds: Pick<HuntGround, "id" | "name" | "recommendedLevel">[];
@@ -46,12 +50,19 @@ function describeMonstersAndDrops() {
   const sources = new Map<CodexItemKey, DropSource[]>();
 
   for (const ground of huntingGrounds) {
-    for (const { id, name, temperament, attackPattern, drops } of huntGroundMonsters(ground)) {
+    for (const definition of huntGroundMonsters(ground)) {
+      const { id, name } = definition;
       let monster = monsters.get(id);
       if (!monster) {
+        const { level, element, elementLevel, size, temperament, attackPattern, drops } =
+          definition;
         monster = {
           id,
           name,
+          level,
+          element,
+          elementLevel,
+          size,
           temperament,
           attackTypes: attackTypesFor(attackPattern),
           grounds: [],
