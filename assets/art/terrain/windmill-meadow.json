@@ -28,20 +28,85 @@
       "sheet": "windmill-meadow-decoration-clump.png",
       "width": 28,
       "height": 22
+    },
+    "road-sign": {
+      "sheet": "windmill-meadow-decoration-road-sign.png",
+      "width": 30,
+      "height": 26
+    },
+    "road-stake": {
+      "sheet": "windmill-meadow-decoration-road-stake.png",
+      "width": 14,
+      "height": 18
+    },
+    "windmill": {
+      "sheet": "windmill-meadow-decoration-windmill.png",
+      "width": 124,
+      "height": 142
+    },
+    "border-tuft": {
+      "sheet": "windmill-meadow-decoration-border-tuft.png",
+      "width": 88,
+      "height": 48
     }
   },
   "groundOverlays": {
-    "meadow-patch": {
-      "sheet": "windmill-meadow-overlay-patch.png",
-      "width": 80,
-      "height": 56
+    "road": {
+      "sheet": "windmill-meadow-overlay-road.png",
+      "width": 1655,
+      "height": 936
+    },
+    "entrance": {
+      "sheet": "windmill-meadow-overlay-entrance.png",
+      "width": 240,
+      "height": 188
+    },
+    "grass-dark": {
+      "sheet": "windmill-meadow-overlay-grass-dark.png",
+      "width": 254,
+      "height": 144
+    },
+    "grass-light": {
+      "sheet": "windmill-meadow-overlay-grass-light.png",
+      "width": 238,
+      "height": 116
+    },
+    "dirt-verge": {
+      "sheet": "windmill-meadow-overlay-dirt-verge.png",
+      "width": 92,
+      "height": 42
     }
   },
   "borderStrips": {
-    "meadow-woods": {
-      "sheet": "windmill-meadow-border-north.png",
-      "width": 320,
-      "height": 96
+    "north-woods": {
+      "sheet": "windmill-meadow-border-north-woods.png",
+      "width": 1920,
+      "height": 160
+    },
+    "east-woods": {
+      "sheet": "windmill-meadow-border-east-woods.png",
+      "width": 160,
+      "height": 1200
+    },
+    "west-upper-woods": {
+      "sheet": "windmill-meadow-border-west-upper-woods.png",
+      "width": 160,
+      "height": 522
+    },
+    "west-lower-woods": {
+      "sheet": "windmill-meadow-border-west-lower-woods.png",
+      "width": 160,
+      "height": 522
+    },
+    "west-verge": {
+      "sheet": "windmill-meadow-border-west-verge.png",
+      "width": 160,
+      "height": 156
+    },
+    "south-creek": {
+      "sheet": "windmill-meadow-border-south-creek.png",
+      "width": 1920,
+      "height": 160
     }
   }
 }

@@ -88,12 +88,14 @@ for (const ground of huntingGrounds) {
       return data.subarray(start, start + info.channels).toString("hex");
     };
 
-    // Sample below the meadow entrance to clear the grass clump at (280, 570).
-    const floorOffsetY = ground.id === meadow.id ? 32 : -32;
-    const sampleWorld = {
-      x: Math.min(ground.world.width - 64, Math.max(64, player.world.x + 32)),
-      y: Math.min(ground.world.height - 64, Math.max(64, player.world.y + floorOffsetY)),
-    };
+    // In the meadow, use the exposed grass southwest of the fork.
+    const sampleWorld =
+      ground.id === meadow.id
+        ? { x: 368, y: 744 }
+        : {
+            x: Math.min(ground.world.width - 64, Math.max(64, player.world.x + 32)),
+            y: Math.min(ground.world.height - 64, Math.max(64, player.world.y - 32)),
+          };
     const { scrollX, scrollY } = huntCameraScroll(ground.world, player.world);
     const sampleX = Math.round(sampleWorld.x - scrollX);
     const sampleY = Math.round(sampleWorld.y - scrollY);
@@ -125,7 +127,8 @@ for (const ground of huntingGrounds) {
 }
 
 for (const { ground, at, color, edge } of [
-  { ground: meadow, at: { x: 64, y: 270 }, color: "5a7348", edge: { x: 13, y: 600 } },
+  // The lane continues through the western forest gap into the camera border.
+  { ground: meadow, at: { x: 64, y: 270 }, color: "cdac8c", edge: { x: 13, y: 600 } },
   { ground: abandonedMine, at: { x: 580, y: 460 }, color: "6b5544", edge: { x: 900, y: 1187 } },
   { ground: sunkenTemple, at: { x: 580, y: 460 }, color: "3d5c56", edge: { x: 900, y: 1187 } },
 ]) {

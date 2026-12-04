@@ -1,7 +1,22 @@
 import { meadow } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
 import { sunkenTemple } from "../domain/temple";
-import type { HuntSceneryData } from "./scenery-layout";
+import type { DecorationSpec, FlatScenerySpec, HuntSceneryData } from "./scenery-layout";
+
+function meadowPlacements(
+  texture: string,
+  width: number,
+  height: number,
+  positions: readonly (readonly [number, number])[],
+): FlatScenerySpec[] {
+  return positions.map(([x, y]) => ({
+    materialKey: `${meadow.id}/${texture}`,
+    x,
+    y,
+    width,
+    height,
+  }));
+}
 
 const meadowScenery: HuntSceneryData = {
   obstacleMaterials: {
@@ -10,34 +25,118 @@ const meadowScenery: HuntSceneryData = {
     "108x96": `${meadow.id}/prop-108x96`,
   },
   groundOverlays: [
+    // The forest leaves a gateway on the west. Keep its grass under the road.
+    ...meadowPlacements("border-west-verge", 160, 156, [[-160, 522]]),
+    ...meadowPlacements("overlay-grass-dark", 254, 144, [
+      [32, 161],
+      [360, 215],
+      [920, 76],
+      [1340, 470],
+      [1030, 562],
+      [327, 914],
+      [1160, 1060],
+      [66, 1001],
+    ]),
+    ...meadowPlacements("overlay-grass-light", 238, 116, [
+      [25, 350],
+      [619, 224],
+      [856, 396],
+      [1340, 73],
+      [356, 471],
+      [1106, 594],
+      [1255, 679],
+      [42, 886],
+      [532, 1070],
+    ]),
+    ...meadowPlacements("overlay-dirt-verge", 92, 42, [
+      [343, 546],
+      [422, 668],
+      [514, 419],
+      [642, 388],
+      [812, 298],
+      [931, 382],
+      [1082, 242],
+      [1201, 227],
+      [1280, 144],
+      [472, 753],
+      [617, 866],
+      [1405, 974],
+      [804, 825],
+      [949, 934],
+      [1078, 874],
+      [1191, 1012],
+    ]),
+    ...meadowPlacements("overlay-road", 1655, 936, [[-168, 138]]),
     {
-      materialKey: `${meadow.id}/overlay-meadow-patch`,
-      x: 120,
-      y: 520,
-      width: 80,
-      height: 56,
+      materialKey: `${meadow.id}/overlay-entrance`,
+      ...meadow.entrance,
     },
   ],
   borderStrips: [
-    {
-      materialKey: `${meadow.id}/border-meadow-woods`,
-      x: 0,
-      y: 0,
-      width: 320,
-      height: 96,
-    },
+    ...meadowPlacements("border-north-woods", 1920, 160, [[-160, -160]]),
+    ...meadowPlacements("border-east-woods", 160, 1200, [[1600, 0]]),
+    ...meadowPlacements("border-west-upper-woods", 160, 522, [[-160, 0]]),
+    ...meadowPlacements("border-west-lower-woods", 160, 522, [[-160, 678]]),
+    ...meadowPlacements("border-south-creek", 1920, 160, [[-160, 1200]]),
   ],
   decorations: [
-    {
-      materialKey: `${meadow.id}/decoration-meadow-clump`,
-      x: 280,
-      y: 570,
-      width: 28,
-      height: 22,
-      layer: "flat",
-    },
+    // Low, flat verge tufts interrupt the border seam without putting trunks on walkable land.
+    ...meadowPlacements("decoration-border-tuft", 88, 48, [
+      [101, -23],
+      [281, -14],
+      [447, -20],
+      [685, -24],
+      [990, -18],
+      [1102, -26],
+      [1434, -21],
+      [-55, 84],
+      [-37, 211],
+      [-49, 361],
+      [-49, 497],
+      [-43, 660],
+      [-36, 813],
+      [-51, 1010],
+      [1545, 74],
+      [1554, 210],
+      [1545, 418],
+      [1549, 522],
+      [1558, 718],
+      [1551, 901],
+      [1539, 1087],
+      [43, 1179],
+      [219, 1178],
+      [478, 1180],
+      [696, 1173],
+      [986, 1178],
+      [1164, 1180],
+      [1401, 1177],
+    ]).map((spec) => ({ ...spec, layer: "flat" as const })),
+    ...meadowPlacements("decoration-windmill", 124, 142, [[846, -154]]).map(upright),
+    ...meadowPlacements("decoration-road-sign", 30, 26, [[276, 523]]).map(upright),
+    ...meadowPlacements("decoration-road-stake", 14, 18, [
+      [19, 544],
+      [352, 643],
+      [444, 565],
+      [531, 479],
+      [663, 401],
+      [849, 285],
+      [1035, 346],
+      [1192, 155],
+      [1397, 202],
+      [486, 698],
+      [578, 771],
+      [743, 904],
+      [965, 864],
+      [1122, 990],
+      [1310, 971],
+      [1430, 1059],
+    ]).map(upright),
   ],
 };
+
+function upright(spec: FlatScenerySpec): DecorationSpec {
+  return { ...spec, layer: "upright" };
+}
 
 const mineScenery: HuntSceneryData = {
   obstacleMaterials: {
