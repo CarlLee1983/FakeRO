@@ -154,15 +154,12 @@ test("被激怒的怪物放棄追擊時，角色繼續鎖定並往牠返程的�
   ).toEqual({ x: 945, y: 250 });
 });
 
-test("用旋風斬或紅藥時保留鎖定", () => {
+test("用紅藥時保留鎖定", () => {
   const positions = { player: { x: 200, y: 600 }, monsters: { 0: { x: 300, y: 600 } } };
   const wounded = { ...createHunt(character, meadow), health: 25 };
   const locked = step(wounded, { lockTarget: 0 }, positions).state;
-  const spin = step(locked, { spinAttack: true }, positions);
-  const potion = step(spin.state, { potion: true }, positions);
+  const potion = step(locked, { potion: true }, positions);
 
-  expect(spin.events).toContainEqual({ type: "spin", radius: 80 });
-  expect(spin.state.lockTarget).toBe(0);
   expect(potion.events).toContainEqual({ type: "potion-used" });
   expect(potion.state.lockTarget).toBe(0);
 });

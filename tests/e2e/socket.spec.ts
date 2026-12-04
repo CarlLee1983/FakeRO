@@ -1,6 +1,7 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import {
   grassRatCard,
+  leatherArmor,
   mineBlade,
   oldBlade,
   oreBeetleCard,
@@ -21,7 +22,7 @@ const socketSave = {
   inventory: {
     materials: {},
     consumables: { [redPotion.id]: 3 },
-    cards: { [grassRatCard.id]: 1 },
+    cards: { [tidePriestCard.id]: 1 },
     equipment: [
       { id: 1, kindId: oldBlade.id, refine: 0, sockets: [] },
       { id: 2, kindId: mineBlade.id, refine: 0, sockets: [null] },
@@ -45,8 +46,8 @@ test("鍵盤可取消或免費插入指定同款礦刀，重開仍保留裝備�
   const equipment = page.getByRole("region", { name: "裝備清單" });
   const worn = equipment.getByRole("button", { name: /礦刀 #2/ });
   const spare = equipment.getByRole("button", { name: /礦刀 #3/ });
-  const insert = page.getByRole("button", { name: "插入草鼠卡", exact: true });
-  const dialog = page.getByRole("dialog", { name: "插入草鼠卡" });
+  const insert = page.getByRole("button", { name: "插入潮祭卡", exact: true });
+  const dialog = page.getByRole("dialog", { name: "插入潮祭卡" });
   await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeVisible();
 
   await page.keyboard.press("Tab");
@@ -57,7 +58,7 @@ test("鍵盤可取消或免費插入指定同款礦刀，重開仍保留裝備�
   await insert.focus();
   await page.keyboard.press("Enter");
   await expect(dialog).toContainText("+0 礦刀 #3");
-  await expect(dialog).toContainText("草鼠卡");
+  await expect(dialog).toContainText("潮祭卡");
   await expect(dialog).toContainText("免費");
   await expect(dialog.getByRole("button", { name: "取消", exact: true })).toBeFocused();
 
@@ -69,7 +70,7 @@ test("鍵盤可取消或免費插入指定同款礦刀，重開仍保留裝備�
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  await expect(dialog).toContainText("已插入草鼠卡");
+  await expect(dialog).toContainText("已插入潮祭卡");
   await expect(dialog.getByRole("button", { name: "完成", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(insert).toBeFocused();
@@ -81,9 +82,9 @@ test("鍵盤可取消或免費插入指定同款礦刀，重開仍保留裝備�
   await spare.click();
   await expect(worn).toContainText("穿戴中");
   await expect(page.getByRole("region", { name: "目前穿戴" })).toContainText("空洞");
-  await expect(page.getByRole("region", { name: "換穿後" })).toContainText("草鼠卡");
+  await expect(page.getByRole("region", { name: "換穿後" })).toContainText("潮祭卡");
   await expect(insert).toHaveAccessibleDescription(
-    "這個洞已有草鼠卡。拔卡需 10 金，或改插另一件有空洞的武器。",
+    "這個洞已有潮祭卡。拔卡需 10 金，或改插另一件有空洞的武器。",
   );
   await page.getByRole("button", { name: "背包", exact: true }).click();
   await expect(page.getByRole("region", { name: "未插卡片" })).toContainText("無");
@@ -121,8 +122,8 @@ test("兩把武器各自顯示所插卡片效果，插卡確認與圖鑑也顯�
   await page.getByRole("button", { name: /潮紋刀 #3/ }).click();
   await page.getByRole("button", { name: "插入潮祭卡" }).click();
   const dialog = page.getByRole("dialog", { name: "插入潮祭卡" });
-  const effect = "迴旋半徑 +20 px";
-  const scenario = "範圍：怪物聚在身邊時，迴旋斬多打到外圈";
+  const effect = "對火屬性怪物的傷害 +20%";
+  const scenario = "攻擊火屬性怪物時";
   await expect(dialog).toContainText("+0 潮紋刀 #3 · 第 1 洞");
   await expect(dialog).toContainText("費用 免費");
   await expect(dialog.getByText(effect, { exact: true })).toBeVisible();
@@ -132,8 +133,8 @@ test("兩把武器各自顯示所插卡片效果，插卡確認與圖鑑也顯�
 
   const current = page.getByRole("region", { name: "目前穿戴" });
   const candidate = page.getByRole("region", { name: "換穿後" });
-  await expect(current.getByText("每次擊殺回復 2 能量，上限 30", { exact: true })).toBeVisible();
-  await expect(current.getByText("續航：連續擊殺時補迴旋斬的能量", { exact: true })).toBeVisible();
+  await expect(current.getByText("VIT +1、HP 上限 +100", { exact: true })).toBeVisible();
+  await expect(current.getByText("提高生存能力", { exact: true })).toBeVisible();
   await expect(candidate.getByText(effect, { exact: true })).toBeVisible();
   await expect(candidate.getByText(scenario, { exact: true })).toBeVisible();
 
@@ -153,8 +154,8 @@ test.describe("手機橫向", () => {
     await workbench.tap();
     const equipment = page.getByRole("region", { name: "裝備清單" });
     const worn = equipment.getByRole("button", { name: /礦刀 #2/ });
-    const insert = page.getByRole("button", { name: "插入草鼠卡", exact: true });
-    const dialog = page.getByRole("dialog", { name: "插入草鼠卡" });
+    const insert = page.getByRole("button", { name: "插入潮祭卡", exact: true });
+    const dialog = page.getByRole("dialog", { name: "插入潮祭卡" });
     const current = page.getByRole("region", { name: "目前穿戴" });
 
     await insert.tap();
@@ -165,17 +166,48 @@ test.describe("手機橫向", () => {
 
     await insert.tap();
     await dialog.getByRole("button", { name: "確認", exact: true }).tap();
-    await expect(dialog).toContainText("已插入草鼠卡");
+    await expect(dialog).toContainText("已插入潮祭卡");
     await dialog.getByRole("button", { name: "完成", exact: true }).tap();
     await expect(insert).toBeFocused();
-    await expect(current).toContainText("每次擊殺回復 2 能量");
+    await expect(current).toContainText("對火屬性怪物的傷害 +20%");
 
     await page.reload();
     await workbench.tap();
     await expect(worn).toHaveAttribute("aria-pressed", "true");
     await expect(worn).toContainText("穿戴中");
-    await expect(current).toContainText("草鼠卡");
+    await expect(current).toContainText("潮祭卡");
     await equipment.getByRole("button", { name: /礦刀 #3/ }).tap();
     await expect(page.getByRole("region", { name: "換穿後" })).toContainText("空洞");
   });
+});
+
+test("穿戴中的皮甲插入草鼠卡後，角色視窗顯示 VIT 與 HP 上限加成", async ({ page }) => {
+  await openSocketSave(page, {
+    ...socketSave,
+    inventory: {
+      ...socketSave.inventory,
+      cards: { [grassRatCard.id]: 1 },
+      equipment: [
+        ...socketSave.inventory.equipment.slice(0, 2),
+        { id: 3, kindId: leatherArmor.id, refine: 0, sockets: [null] },
+      ],
+    },
+    equipped: { weapon: 2, armor: 3 },
+  });
+  const character = page.getByRole("dialog", { name: "角色素質" });
+  await page.keyboard.press("Alt+a");
+  await expect(character.getByRole("row", { name: /^VIT/ })).toContainText("1 + 0");
+  await expect(character.getByText("HP 上限 50", { exact: true })).toBeVisible();
+  await character.getByRole("button", { name: "關閉角色視窗" }).click();
+
+  await page.getByRole("button", { name: "裝備工作桌" }).click();
+  await page.getByRole("button", { name: /皮甲 #3/ }).click();
+  await page.getByRole("button", { name: "插入草鼠卡" }).click();
+  const dialog = page.getByRole("dialog", { name: "插入草鼠卡" });
+  await dialog.getByRole("button", { name: "確認", exact: true }).click();
+  await dialog.getByRole("button", { name: "完成", exact: true }).click();
+
+  await page.keyboard.press("Alt+a");
+  await expect(character.getByRole("row", { name: /^VIT/ })).toContainText("1 + 1");
+  await expect(character.getByText("HP 上限 151", { exact: true })).toBeVisible();
 });

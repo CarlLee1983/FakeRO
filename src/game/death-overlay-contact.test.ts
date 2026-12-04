@@ -27,7 +27,22 @@ test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵�
     intent: {},
   };
   const initial = { ...createHunt(character, ground), health: 10 };
-  const provoked = advanceHunt(initial, 0, { ...frame, intent: { spinAttack: true } }, rng).state;
+  const provoked = {
+    ...initial,
+    monsters: initial.monsters.map((monster) =>
+      monster.id < 2
+        ? {
+            ...monster,
+            provoked: true,
+            dash: {
+              phase: "windup" as const,
+              remainingMs: 800,
+              facing: { x: monster.id === 0 ? 1 : -1, y: 0 },
+            },
+          }
+        : monster,
+    ),
+  };
   const withBatAt = (y: number): HuntFrame => ({
     ...frame,
     positions: { player, monsters: { ...frame.positions.monsters, 2: { x: 850, y } } },

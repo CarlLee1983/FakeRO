@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { grassRatCard, mineBlade, redPotion } from "../../src/domain/items";
+import { mineBlade, redPotion, tidePriestCard } from "../../src/domain/items";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
 
 const save = {
@@ -15,7 +15,7 @@ const save = {
     consumables: { [redPotion.id]: 3 },
     cards: {},
     equipment: [
-      { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] },
+      { id: 2, kindId: mineBlade.id, refine: 2, sockets: [tidePriestCard.id] },
       { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] },
     ],
   },
@@ -49,7 +49,7 @@ async function openWorkbench(page: Page, { money = 25, fail = false } = {}) {
 
 async function confirmUnsocket(page: Page) {
   await page.getByRole("button", { name: "拔卡", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "拔出草鼠卡" });
+  const dialog = page.getByRole("dialog", { name: "拔出潮祭卡" });
   await dialog.getByRole("button", { name: "確認", exact: true }).click();
   return dialog;
 }
@@ -57,7 +57,7 @@ async function confirmUnsocket(page: Page) {
 test("鍵盤可先看費用與對象再取消，拔回後完成可轉插到另一把礦刀", async ({ page }) => {
   await openWorkbench(page);
   const unsocket = page.getByRole("button", { name: "拔卡", exact: true });
-  const dialog = page.getByRole("dialog", { name: "拔出草鼠卡" });
+  const dialog = page.getByRole("dialog", { name: "拔出潮祭卡" });
   const worn = page.getByRole("region", { name: "目前穿戴" });
 
   await unsocket.focus();
@@ -68,12 +68,12 @@ test("鍵盤可先看費用與對象再取消，拔回後完成可轉插到另�
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(unsocket).toBeFocused();
-  await expect(worn).toContainText("每次擊殺回復 2 能量");
+  await expect(worn).toContainText("對火屬性怪物的傷害 +20%");
 
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  await expect(dialog.getByRole("status")).toHaveText("已拔回草鼠卡，花費 10 金。");
+  await expect(dialog.getByRole("status")).toHaveText("已拔回潮祭卡，花費 10 金。");
   await expect(dialog.getByRole("button", { name: "完成", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(unsocket).toBeFocused();
@@ -82,14 +82,14 @@ test("鍵盤可先看費用與對象再取消，拔回後完成可轉插到另�
   await expect(worn).toContainText("空洞");
 
   await page.getByRole("button", { name: /礦刀 #3/ }).click();
-  const insert = page.getByRole("button", { name: "插入草鼠卡", exact: true });
+  const insert = page.getByRole("button", { name: "插入潮祭卡", exact: true });
   await insert.click();
-  const insertion = page.getByRole("dialog", { name: "插入草鼠卡" });
+  const insertion = page.getByRole("dialog", { name: "插入潮祭卡" });
   await insertion.getByRole("button", { name: "確認", exact: true }).click();
-  await expect(insertion.getByRole("status")).toHaveText("已插入草鼠卡。");
+  await expect(insertion.getByRole("status")).toHaveText("已插入潮祭卡。");
   await insertion.getByRole("button", { name: "完成", exact: true }).click();
   await expect(worn).toContainText("空洞");
-  await expect(page.getByRole("region", { name: "換穿後" })).toContainText("草鼠卡");
+  await expect(page.getByRole("region", { name: "換穿後" })).toContainText("潮祭卡");
 });
 
 test("費用不足時保留穿戴卡與金額", async ({ page }) => {
@@ -97,7 +97,7 @@ test("費用不足時保留穿戴卡與金額", async ({ page }) => {
   const dialog = await confirmUnsocket(page);
   await expect(dialog.getByRole("status")).toHaveText("還差 1 金。");
   await dialog.getByRole("button", { name: "完成", exact: true }).click();
-  await expect(page.getByRole("region", { name: "目前穿戴" })).toContainText("草鼠卡");
+  await expect(page.getByRole("region", { name: "目前穿戴" })).toContainText("潮祭卡");
   await page.getByRole("button", { name: "商店", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "商店" }).getByText("9", { exact: true }),
@@ -107,12 +107,12 @@ test("費用不足時保留穿戴卡與金額", async ({ page }) => {
 test("拔卡寫入失敗時顯示結算與警告，重試前重開會載入上次存檔", async ({ page }) => {
   await openWorkbench(page, { fail: true });
   const dialog = await confirmUnsocket(page);
-  await expect(dialog.getByRole("status")).toHaveText("已拔回草鼠卡，花費 10 金。");
+  await expect(dialog.getByRole("status")).toHaveText("已拔回潮祭卡，花費 10 金。");
   await expect(dialog.getByRole("alert")).toHaveText(saveWarning);
   await dialog.getByRole("button", { name: "完成", exact: true }).click();
   await page.getByRole("button", { name: "背包", exact: true }).click();
   const cards = page.getByRole("region", { name: "未插卡片" });
-  await expect(cards).toContainText("草鼠卡");
+  await expect(cards).toContainText("潮祭卡");
   await expect(cards.getByRole("definition")).toHaveText("1");
   await page.getByRole("button", { name: "商店", exact: true }).click();
   const shop = page.getByRole("region", { name: "商店" });
@@ -121,7 +121,7 @@ test("拔卡寫入失敗時顯示結算與警告，重試前重開會載入上�
   // Leave the fault enabled through the outgoing page's visibility and pagehide flushes.
   await page.reload();
   await page.getByRole("button", { name: "裝備工作桌" }).click();
-  await expect(page.getByRole("region", { name: "目前穿戴" })).toContainText("草鼠卡");
+  await expect(page.getByRole("region", { name: "目前穿戴" })).toContainText("潮祭卡");
   await page.getByRole("button", { name: "背包", exact: true }).click();
   await expect(cards).toHaveText("未插卡片無");
   await page.getByRole("button", { name: "商店", exact: true }).click();
@@ -129,9 +129,9 @@ test("拔卡寫入失敗時顯示結算與警告，重試前重開會載入上�
 });
 
 test("拔卡寫入失敗後仍可買藥，自動重試成功再重開會載入兩筆結果", async ({ page }) => {
-  await openWorkbench(page, { fail: true });
+  await openWorkbench(page, { fail: true, money: 70 });
   const removal = await confirmUnsocket(page);
-  await expect(removal.getByRole("status")).toHaveText("已拔回草鼠卡，花費 10 金。");
+  await expect(removal.getByRole("status")).toHaveText("已拔回潮祭卡，花費 10 金。");
   await expect(removal.getByRole("alert")).toHaveText(saveWarning);
   await removal.getByRole("button", { name: "完成", exact: true }).click();
 
@@ -139,7 +139,7 @@ test("拔卡寫入失敗後仍可買藥，自動重試成功再重開會載入�
   await page.getByRole("button", { name: "買紅藥", exact: true }).click();
   const purchase = page.getByRole("dialog", { name: "買紅藥" });
   await purchase.getByRole("button", { name: "確認", exact: true }).click();
-  await expect(purchase.getByRole("status")).toHaveText("已買入 1 瓶紅藥，花費 5 金。");
+  await expect(purchase.getByRole("status")).toHaveText("已買入 1 瓶紅藥，花費 50 金。");
   await expect(purchase.getByRole("alert")).toHaveText(saveWarning);
 
   await page.evaluate(() => sessionStorage.setItem("allow-save", "true"));
@@ -150,7 +150,7 @@ test("拔卡寫入失敗後仍可買藥，自動重試成功再重開會載入�
   await expect(page.getByRole("region", { name: "目前穿戴" })).toContainText("空洞");
   await page.getByRole("button", { name: "背包", exact: true }).click();
   const cards = page.getByRole("region", { name: "未插卡片" });
-  await expect(cards).toContainText("草鼠卡");
+  await expect(cards).toContainText("潮祭卡");
   await expect(cards.getByRole("definition")).toHaveText("1");
   await page.getByRole("button", { name: "商店", exact: true }).click();
   const shop = page.getByRole("region", { name: "商店" });

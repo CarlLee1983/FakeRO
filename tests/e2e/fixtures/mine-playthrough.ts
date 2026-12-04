@@ -22,7 +22,7 @@ function oneEntranceBeetle(): LootRng {
           return roll;
         }
       }
-      // Only the chosen beetle drops; a spin that fells a second beetle must not add loot.
+      // Only the chosen beetle drops from this fixture.
       return 1;
     },
   };

@@ -1,4 +1,4 @@
-import { type AimedAttackType, type BeamRules, damageTypeForAttack } from "./attack-pattern";
+import type { AimedAttackType, BeamRules } from "./attack-pattern";
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
 import { crossesInterior, firstInteriorFraction, isInside, type Rectangle } from "./hunting-ground";
@@ -115,7 +115,7 @@ export function advanceAimedAttack(
       }
       if (!atEntrance && hits) {
         const hit = hurtPlayer(health, character, {
-          type: damageTypeForAttack(sweep ? "sweep" : "beam"),
+          monsterSize: monster.kind.size,
           damage: damageFor(
             monster.kind.attackRange.max,
             (sweep ?? rules).multiplier,

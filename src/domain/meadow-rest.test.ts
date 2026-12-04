@@ -16,8 +16,6 @@ function step(state: HuntState, dtMs = 0, frame = quiet) {
 }
 
 test("站著每 6 秒、坐下每 3 秒回復生命，能補多次且不超過上限", () => {
-  // maxHealth=50; recovery per tick = max(1, 50*0.02) = max(1,1) = 1
-  // Start health=45: standing 1 tick → 46; seated 2 ticks → 47; 9000ms seated → 50
   const wounded = { ...createHunt(character, meadow), health: 45 };
   const standing = step(wounded, 5999);
   expect(standing.state.health).toBe(45);
@@ -42,16 +40,19 @@ test("基本技能未滿 3 級時，坐下意圖不改變站姿", () => {
 });
 
 test.each([
-  { maxHealth: 108, health: 98, recovered: 100.16 },
-  { maxHealth: 30, health: 27, recovered: 28 },
-])("自然回復是生命上限 $maxHealth 的 2%，至少 1 點", ({ maxHealth, health, recovered }) => {
-  const frame = { ...quiet, character: { ...character, maxHealth } };
+  { maxHealth: 415, health: 398, recovered: 403 },
+  { maxHealth: 30, health: 27, recovered: 30 },
+])("自然回復依 VIT 與生命上限 $maxHealth 計算", ({ maxHealth, health, recovered }) => {
+  const frame = {
+    ...quiet,
+    character: { ...character, maxHealth, stats: { ...character.stats, vit: 19 } },
+  };
   expect(step({ ...createHunt(frame.character, meadow), health }, 6000, frame).state.health).toBe(
     recovered,
   );
 });
 
-test.each([{ movement: { x: 1, y: 0 } }, { basicAttack: true }, { spinAttack: true }])(
+test.each([{ movement: { x: 1, y: 0 } }, { basicAttack: true }])(
   "坐下時的意圖 %j 會起身，並留到下一幀才移動或攻擊",
   (intent) => {
     const seated = step(createHunt(character, meadow), 0, toggle).state;
@@ -64,7 +65,6 @@ test.each([{ movement: { x: 1, y: 0 } }, { basicAttack: true }, { spinAttack: tr
     if ("movement" in intent) expect(next.movement).toEqual(intent.movement);
     if ("basicAttack" in intent)
       expect(next.events).toContainEqual({ type: "swing", facing: { x: 1, y: 0 } });
-    if ("spinAttack" in intent) expect(next.events).toEqual([{ type: "spin", radius: 80 }]);
   },
 );
 
@@ -135,4 +135,25 @@ test("同一幀喝紅藥補滿又受傷時，站立回復重新計時", () => {
   const beforeTick = step(result.state, 5999);
   expect(beforeTick.state.health).toBe(47);
   expect(step(beforeTick.state, 1).state.health).toBe(48);
+});
+
+test("SP 站立每 8 秒回復，坐下每 4 秒回復，普攻不補 SP", () => {
+  const depleted = createHunt(character, meadow, { health: 50, sp: 1 });
+  const attacked = step(depleted, 0, {
+    ...quiet,
+    positions: { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } },
+    intent: { basicAttack: true },
+  });
+  expect(attacked.events).toContainEqual(expect.objectContaining({ type: "hit" }));
+  expect(attacked.state.sp).toBe(1);
+
+  const standing = step(depleted, 7999).state;
+  expect(standing.sp).toBe(1);
+  expect(step(standing, 1).state.sp).toBe(2);
+
+  const seated = step(depleted, 0, toggle).state;
+  const beforeTick = step(seated, 3999).state;
+  expect(beforeTick.sp).toBe(1);
+  expect(step(beforeTick, 1).state.sp).toBe(2);
+  expect(step(seated, 120_000).state.sp).toBe(13);
 });

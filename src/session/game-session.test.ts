@@ -31,6 +31,7 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
       skills: { basic: 0 },
       stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
       maxHealth: 50,
+      maxSp: 13,
       attack: 18,
       defense: 1,
       money: 0,

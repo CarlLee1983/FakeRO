@@ -1,4 +1,3 @@
-import { damageTypeForAttack } from "./attack-pattern";
 import { monsterBasicAttacker, playerBasicDefender, rollBasicAttack } from "./basic-combat";
 import { hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
@@ -63,7 +62,7 @@ export function advanceMelee(
         );
         if ("damage" in outcome) {
           const hit = hurtPlayer(health, character, {
-            type: damageTypeForAttack(rules.type),
+            monsterSize: monster.kind.size,
             damage: outcome.damage,
           });
           health = hit.health;

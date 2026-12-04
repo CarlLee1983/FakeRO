@@ -117,20 +117,17 @@ for (const { name, viewport, isMobile } of [
         await lockGatekeeper(page);
       }
 
-      const spin = touch?.spin ?? (() => page.keyboard.press("F1"));
-      const potion = touch?.potion ?? (() => page.keyboard.press("F2"));
+      const potion = touch?.potion ?? (() => page.keyboard.press("F1"));
       const attack = touch?.attack ?? ((ms: number) => page.clock.runFor(ms));
       await attack(450);
       await capture("03-sweep");
-      await spin();
-      await attack(100);
+      await attack(900);
       expect(await barPixel(550)).toEqual(track);
 
       for (let dose = 0; dose < 4; dose += 1) {
         await attack(2100);
         if ((await barPixel(404))[0] !== health[0]) break;
         await potion();
-        await spin();
       }
 
       expect((await barPixel(404))[0], "守門者應已死亡").not.toBe(health[0]);

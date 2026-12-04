@@ -23,6 +23,7 @@ import {
   hit,
   matk,
   maxHp,
+  maxSp,
   novice,
   perfectDodge,
   remainingStatPoints,
@@ -45,6 +46,7 @@ export interface Character {
   readonly stats: Stats;
   readonly skills: Skills;
   readonly maxHealth: number;
+  readonly maxSp: number;
   readonly attack: number;
   readonly defense: number;
   readonly money: number;
@@ -107,15 +109,18 @@ export const levelCurves = {
 export function characterStatsAt(baseLevel: number, stats: Stats) {
   return {
     maxHealth: maxHp(novice, baseLevel, stats.vit),
+    maxSp: maxSp(novice, baseLevel, stats.int),
     attack: statusAtk(stats.str, stats.dex, stats.luk),
     defense: softDef(stats.vit),
   };
 }
 
-type CharacterProgress = Omit<Character, "maxHealth" | "attack" | "defense">;
+type CharacterProgress = Omit<Character, "maxHealth" | "maxSp" | "attack" | "defense">;
 
 export function withCharacterStats(character: CharacterProgress): Character {
-  const derived = characterStatsAt(character.baseLevel, character.stats);
+  const bonus = characterCardBonuses(character);
+  const stats = { ...character.stats, vit: character.stats.vit + bonus.vit };
+  const derived = characterStatsAt(character.baseLevel, stats);
   let { attack, defense } = derived;
   for (const id of [character.equipped.weapon, character.equipped.armor]) {
     const item = character.inventory.equipment.find((instance) => instance.id === id);
@@ -126,7 +131,13 @@ export function withCharacterStats(character: CharacterProgress): Character {
       defense += bonus.defense;
     }
   }
-  return { ...character, maxHealth: derived.maxHealth, attack, defense };
+  return {
+    ...character,
+    maxHealth: derived.maxHealth + bonus.maxHealth,
+    maxSp: derived.maxSp,
+    attack,
+    defense,
+  };
 }
 
 /** 確認整份預覽，重驗成本與上限後才更新角色。 */
@@ -153,7 +164,8 @@ export function equippedWeapon({ equipped, inventory }: Pick<Character, "equippe
 /** 角色視窗顯示的衍生值，把裝備加成和素質一併納入。 */
 export function characterCombatStats(character: Character) {
   const { baseLevel, stats, attack, defense } = character;
-  const { agi, dex, int, luk, vit } = stats;
+  const { agi, dex, int, luk } = stats;
+  const vit = stats.vit + characterCardBonuses(character).vit;
   const weaponType = equippedWeapon(character)?.kind.weaponType ?? "none";
   return {
     attack,
@@ -177,8 +189,18 @@ export function equippedCardEffects(
   const item = character.inventory.equipment.find(({ id }) => id === equippedId);
   return (item?.sockets ?? []).flatMap((cardId) => {
     const card = cardCatalog.find(({ id }) => id === cardId);
-    return card ? [card.effect] : [];
+    return card?.slot === slot ? [card.effect] : [];
   });
+}
+
+export function characterCardBonuses(character: Pick<Character, "inventory" | "equipped">) {
+  return equippedCardEffects(character, "armor").reduce(
+    (bonus, effect) =>
+      effect.type === "vitality"
+        ? { vit: bonus.vit + effect.vit, maxHealth: bonus.maxHealth + effect.maxHealth }
+        : bonus,
+    { vit: 0, maxHealth: 0 },
+  );
 }
 
 export type EquipmentAction = "equip" | "unequip";

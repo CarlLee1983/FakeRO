@@ -1,5 +1,5 @@
 import { devices, expect, type Page, test } from "@playwright/test";
-import { grassRatCard, mineBlade, oldBlade, ore, redPotion } from "../../src/domain/items";
+import { mineBlade, oldBlade, ore, redPotion, tidePriestCard } from "../../src/domain/items";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
 
 const twoBladesSave = {
@@ -13,10 +13,10 @@ const twoBladesSave = {
   inventory: {
     materials: { [ore.id]: 2 },
     consumables: { [redPotion.id]: 4 },
-    cards: { [grassRatCard.id]: 2 },
+    cards: { [tidePriestCard.id]: 2 },
     equipment: [
       { id: 1, kindId: oldBlade.id, refine: 0, sockets: [] },
-      { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] },
+      { id: 2, kindId: mineBlade.id, refine: 2, sockets: [tidePriestCard.id] },
       { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] },
     ],
   },
@@ -128,7 +128,7 @@ test.describe("手機橫向", () => {
     await expect(worn).not.toContainText("穿戴中");
     await worn.tap();
     await expect(current).toContainText("未穿戴");
-    await expect(after).toContainText("草鼠卡");
+    await expect(after).toContainText("潮祭卡");
     await expect(page.getByText("1 → 11", { exact: true })).toBeVisible();
   });
 });
@@ -152,11 +152,11 @@ test("鍵盤比較同款礦刀、取消或確認換裝，重整保留實例", as
   const current = page.getByRole("region", { name: "目前穿戴" });
   const after = page.getByRole("region", { name: "換穿後" });
   await expect(current).toContainText("+2 礦刀 #2");
-  await expect(current).toContainText("草鼠卡");
-  await expect(current).toContainText("每次擊殺回復 2 能量");
+  await expect(current).toContainText("潮祭卡");
+  await expect(current).toContainText("對火屬性怪物的傷害 +20%");
   await expect(after).toContainText("+0 礦刀 #3");
   await expect(after).toContainText("空洞");
-  await expect(after).not.toContainText("草鼠卡");
+  await expect(after).not.toContainText("潮祭卡");
   await expect(page.getByText("11 → 9", { exact: true })).toBeVisible();
   await expect(page.getByText("1 → 1", { exact: true })).toBeVisible();
   await expect(worn).toContainText("穿戴中");
@@ -189,5 +189,5 @@ test("鍵盤比較同款礦刀、取消或確認換裝，重整保留實例", as
   await expect(spare).toContainText("穿戴中");
   await worn.click();
   await expect(page.getByText("9 → 11", { exact: true })).toBeVisible();
-  await expect(after).toContainText("草鼠卡");
+  await expect(after).toContainText("潮祭卡");
 });

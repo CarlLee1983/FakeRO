@@ -1,12 +1,9 @@
 import type Phaser from "phaser";
-import { type HuntState, spinAttack } from "../domain/hunt";
+import type { HuntState } from "../domain/hunt";
 import type { Point } from "../domain/meadow";
 import { drawHudPanel, hudSecondaryTextColor, hudTextColor } from "./hunt-hud";
 
-const slots = [
-  { label: "迴旋斬", action: "spinAttack", unavailable: "缺能量" },
-  { label: "紅藥", action: "potion", unavailable: "無紅藥" },
-] as const;
+const slots = [{ label: "紅藥", action: "potion", unavailable: "無紅藥" }] as const;
 
 type HotbarAction = (typeof slots)[number]["action"];
 
@@ -21,7 +18,7 @@ const padding = 6;
 const barWidth = (slotSize + gap) * slotCount - gap;
 const bottomMargin = 18;
 const textStyle = { color: hudTextColor, fontFamily: "system-ui", fontSize: "12px" };
-// A light outline keeps the active slot text legible over the cooldown mask.
+// A light outline keeps the active slot text legible on the slot.
 const actionTextStyle = { ...textStyle, stroke: "#fff6dc", strokeThickness: 2 };
 const wood = 0x6b4a2b;
 const emptyFill = 0xcdbb92;
@@ -110,33 +107,16 @@ export class HuntHotbar {
     return hotbarAction(Math.floor(localX / pitch));
   }
 
-  update({ energy, spinCooldownMs, potions }: HuntState): void {
+  update({ potions }: HuntState): void {
     const graphics = this.graphics;
     graphics.clear();
     drawHudPanel(graphics, -padding, -padding, barWidth + padding * 2, slotSize + padding * 2);
-    const actions = {
-      spinAttack: {
-        available: energy >= spinAttack.energyCost,
-        color: 0xd9c595,
-        remaining: spinCooldownMs / spinAttack.cooldownMs,
-      },
-      potion: {
-        available: potions > 0,
-        color: 0xe2b5a0,
-        remaining: 0,
-      },
-    };
     for (let index = 0; index < slotCount; index += 1) {
       const x = index * (slotSize + gap);
       const slot = slots[index];
-      const state = slot ? actions[slot.action] : undefined;
-      const color = state?.available ? state.color : emptyFill;
-      const unavailable = state !== undefined && !state.available && state.remaining === 0;
+      const color = slot && potions > 0 ? 0xe2b5a0 : emptyFill;
+      const unavailable = slot && potions === 0;
       graphics.fillStyle(color).fillRoundedRect(x, 0, slotSize, slotSize, 4);
-      if (state && state.remaining > 0) {
-        const height = Math.ceil(slotSize * state.remaining);
-        graphics.fillStyle(wood, 0.7).fillRect(x + 2, slotSize - height, slotSize - 4, height);
-      }
       if (unavailable) graphics.fillStyle(wood).fillRoundedRect(x + 3, 34, slotSize - 6, 14, 2);
       if (slot) {
         const label = unavailable ? `${slot.label}\n${slot.unavailable}` : slot.label;

@@ -1,7 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { routeMinePickupFixture, spinForPickup, whileMovingEast } from "./mine-pickup-fixture";
+import {
+  defeatBeetlesForPickup,
+  routeMinePickupFixture,
+  whileMovingEast,
+} from "./mine-pickup-fixture";
 
 test.beforeEach(async ({ page }) => {
   await routeMinePickupFixture(page);
@@ -15,8 +19,7 @@ for (const full of [false, true]) {
       await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
       const step = page.getByRole("button", { name: "一個物理步" });
       const notices = page.locator(".hunt-pickup");
-      await spinForPickup(page, hasTouch);
-      await step.press("Enter");
+      await defeatBeetlesForPickup(page, hasTouch);
       expect((await readHuntProbe(page)).drops.some(({ rare }) => rare)).toBe(true);
       await expect(notices).toBeEmpty();
 
@@ -58,8 +61,7 @@ test("先拾取甲蟲卡再遇到裝備上限，提示各自到期且回城清�
     await page.clock.runFor(500);
     await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
     const step = page.getByRole("button", { name: "一個物理步" });
-    await spinForPickup(page, hasTouch);
-    await step.press("Enter");
+    await defeatBeetlesForPickup(page, hasTouch);
     await expect(notices).toBeEmpty();
 
     await whileMovingEast(context, page, hasTouch, async () => {

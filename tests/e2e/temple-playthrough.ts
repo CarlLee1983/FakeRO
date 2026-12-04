@@ -38,7 +38,6 @@ export async function templeTouchControls(page: Page, context: BrowserContext) {
   return {
     move: (leg: Parameters<Move>[0]) => hold(thumb, () => steer(leg)),
     attack: (ms: number) => hold(sword, () => advance(ms)),
-    spin: () => button("迴旋斬").tap(),
     potion: () => button("紅藥").tap(),
   };
 }
@@ -100,7 +99,7 @@ function direction(delta: number): -1 | 0 | 1 {
 }
 
 async function huntTempleWithTouch(page: Page, controls: TouchControls, info: TestInfo) {
-  const { move, attack, spin, potion } = controls;
+  const { move, attack, potion } = controls;
   const advance = (ms: number) => page.clock.runFor(ms);
   const home = page.getByRole("button", { name: "返回城鎮", exact: true });
   const pickup = (item: string) =>
@@ -161,7 +160,6 @@ async function huntTempleWithTouch(page: Page, controls: TouchControls, info: Te
 
   const blade = pickup("潮紋刀");
   for (let round = 0; round < 6 && !(await blade.isVisible()); round += 1) {
-    await spin();
     await attack(1550);
     if (await blade.isVisible()) break;
     await potion();
@@ -250,10 +248,9 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
 
   const blade = pickup("潮紋刀");
   for (let round = 0; round < 6 && !(await blade.isVisible()); round += 1) {
-    await page.keyboard.press("F1");
     await advance(1550);
     if (await blade.isVisible()) break;
-    await page.keyboard.press("F2");
+    await page.keyboard.press("F1");
     await advance(450);
   }
   await expect(blade).toBeVisible({ timeout: 1500 });

@@ -168,7 +168,7 @@ async function defeatGatekeeper(page: Page, controls?: TouchControls) {
     // Heal once the character has lost enough health for most of the potion to count.
     if (healthRatio > 0 && healthRatio < 0.78) {
       if (controls) await controls.potion();
-      else await page.keyboard.press("F2");
+      else await page.keyboard.press("F1");
       await advance(40);
     }
 
@@ -179,10 +179,8 @@ async function defeatGatekeeper(page: Page, controls?: TouchControls) {
     ) {
       await controls.move(stepToward(player.world, gatekeeper.world));
     } else if (controls) {
-      await controls.spin();
       await controls.attack(950);
     } else {
-      await page.keyboard.press("F1");
       await advance(950);
     }
   }

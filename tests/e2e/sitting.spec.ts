@@ -10,7 +10,7 @@ import { readHuntProbe } from "./hunt-probe";
 // This point is filled at 47/50 HP and empty at 46/50 HP.
 const recoveryPixel = (page: Page, touchMode = false) => hudPixel(page, 200, touchMode ? 317 : 421);
 const healthFill = [216, 87, 74, 255];
-const emptyBar = [201, 180, 138, 255];
+const _emptyBar = [201, 180, 138, 255];
 const seatedBadge = [217, 197, 149, 255];
 const sittingBadgePixel = (page: Page, touchMode = false) =>
   hudPixel(page, 155, touchMode ? 384 : 510);
@@ -57,22 +57,20 @@ async function approachRat(move: Move) {
   await move({ x: 0, y: 1, ms: 280 });
 }
 
-async function takeOneHit(page: Page, attack: () => Promise<void>) {
-  await attack();
-  await page.clock.runFor(625);
-  expect(await recoveryPixel(page, true)).toEqual(emptyBar);
-
-  // Finish the rat while its next attack is on cooldown, then sit safely.
-  await attack();
-  await page.clock.runFor(50);
-  expect(await hudPixel(page, 32, 344)).toEqual([224, 160, 48, 255]);
-  expect(await recoveryPixel(page, true)).toEqual(emptyBar);
+async function waitForInjury(page: Page) {
+  for (let step = 0; step < 25; step += 1) {
+    await page.clock.runFor(100);
+    if ((await readHuntProbe(page)).healthRatio < 1) return;
+  }
+  throw new Error("草鼠沒有命中角色");
 }
 
 async function recoverAndStand(page: Page, toggleSit: () => Promise<void>, touchMode = false) {
   // A sitting recovery tick takes three seconds.
+  const wounded = (await readHuntProbe(page)).healthRatio;
+  expect(wounded).toBeLessThan(1);
   await page.clock.runFor(3100);
-  expect(await recoveryPixel(page, touchMode)).toEqual(healthFill);
+  expect((await readHuntProbe(page)).healthRatio).toBeGreaterThan(wounded);
   expect(await sittingBadgePixel(page, touchMode)).toEqual(seatedBadge);
   expect((await readHuntProbe(page)).player.animation).toEqual({ key: "sit", frame: 0 });
 
@@ -168,9 +166,15 @@ test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ 
   }, JSON.stringify(save));
   await enterMeadow(page, (button) => button.click());
   await clickCanvas(page, await moveBesideRat(page));
-  await page.clock.runFor(900);
-  expect(await hudPixel(page, 32, 457)).toEqual([224, 160, 48, 255]);
-  expect(await recoveryPixel(page)).toEqual(emptyBar);
+  await waitForInjury(page);
+  for (let step = 0; step < 20; step += 1) {
+    if ((await readHuntProbe(page)).monsters.some(({ animation }) => animation.key === "death"))
+      break;
+    await page.clock.runFor(100);
+  }
+  expect(
+    (await readHuntProbe(page)).monsters.some(({ animation }) => animation.key === "death"),
+  ).toBe(true);
 
   await page.keyboard.press("Insert");
   await recoverAndStand(page, () => page.keyboard.press("Insert"));
@@ -188,8 +192,7 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
   await enterMeadow(page, (button) => button.click());
   const fullHealth = (await readHuntProbe(page)).healthRatio;
   await clickCanvas(page, await moveBesideRat(page));
-  await page.clock.runFor(800);
-  expect(await recoveryPixel(page)).toEqual(emptyBar);
+  await waitForInjury(page);
 
   // Walk below the central obstacle and beyond the southwest rats' leash.
   let { player } = await readHuntProbe(page);
@@ -319,25 +322,21 @@ test.describe("手機橫向", () => {
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
 
-    await takeOneHit(page, () => attack.tap());
+    for (let attackCount = 0; attackCount < 8; attackCount += 1) {
+      if ((await readHuntProbe(page)).monsters.some(({ animation }) => animation.key === "death"))
+        break;
+      await attack.tap();
+      await page.clock.runFor(720);
+    }
+    const wounded = await readHuntProbe(page);
+    expect(wounded.monsters.some(({ animation }) => animation.key === "death")).toBe(true);
+    expect(wounded.healthRatio).toBeLessThan(1);
 
     const actionButtons = page.locator(".touch-actions").getByRole("button");
-    await expect(actionButtons.nth(3)).toHaveAccessibleName("坐下");
+    await expect(actionButtons.nth(2)).toHaveAccessibleName("坐下");
     const sit = page.getByRole("button", { name: "坐下" });
-    const { timeMs: beforeSit } = await readHuntProbe(page);
     await sit.tap();
-    // The prior attack is 50 ms old. Advance into its 110 ms contact.
-    await page.clock.runFor(80);
-    const contact = await readHuntProbe(page);
-    expect(contact.player.animation).toEqual({ key: "attack", frame: 1 });
-    const hit = contact.damageNumbers.find(
-      ({ target, appearedAtMs }) => typeof target === "number" && appearedAtMs > beforeSit,
-    );
-    expect(hit).toBeDefined();
-    expect(contact.monsters.find(({ id }) => id === hit?.target)?.flashing).toBe(true);
-    expect(await sittingBadgePixel(page, true)).not.toEqual(seatedBadge);
-
-    await page.clock.runFor(180);
+    await page.clock.runFor(240);
     expect((await readHuntProbe(page)).player.animation).toEqual({ key: "sit", frame: 0 });
     expect(await sittingBadgePixel(page, true)).toEqual(seatedBadge);
     await recoverAndStand(page, () => sit.tap(), true);

@@ -1,9 +1,8 @@
 import { followsTargetAroundObstacles } from "./attack-pattern";
 import { monsterBasicDefender, playerBasicAttacker, rollBasicAttack } from "./basic-combat";
 import { type AimedAttack, advanceAimedAttack } from "./beam";
-import { type Character, canSit, equippedCardEffects, gainLoot, useRedPotion } from "./character";
+import { type Character, canSit, gainLoot, useRedPotion } from "./character";
 import type { BodyExtents, BodyMotion } from "./charge-sweep";
-import { damageFor } from "./damage";
 import { advanceDash, type Dash } from "./dash";
 import type { ReviveVitals } from "./death";
 import { advanceMonsterReturn } from "./hunt-return";
@@ -13,6 +12,7 @@ import type { DropItem } from "./items";
 import type { Id, MonsterDefinition, Point } from "./meadow";
 import { advanceMelee, type Melee } from "./melee";
 import { rollMonsterLoot } from "./monster-loot";
+import { recoverVitals } from "./natural-recovery";
 import { advancePotion } from "./potion";
 import type { Rng } from "./rng";
 import { advanceWander, canEngage, canWander, type Wander, wanderVelocity } from "./wander";
@@ -26,21 +26,6 @@ export const basicAttack = {
   cooldownMs: 550,
 } as const;
 
-export const spinAttack = {
-  id: "spin-attack" as Id<"skill">,
-  radius: 80,
-  energyCost: 8,
-  cooldownMs: 3000,
-  multiplierByJobLevel: [1.4, 1.7, 1.7, 2.0, 2.0],
-} as const;
-
-export const energyRules = {
-  id: "energy" as Id<"resource">,
-  maximum: 30,
-  recoveryPerSecond: 1,
-} as const;
-
-const healthRecovery = { standingMs: 6000, sittingMs: 3000, fraction: 0.02 };
 const noMovement: Point = { x: 0, y: 0 };
 
 export interface LootRng {
@@ -80,8 +65,8 @@ export interface HuntState {
   readonly potionIntervalRemainingMs: number;
   readonly lastMovement: Point;
   readonly basicCooldownMs: number;
-  readonly spinCooldownMs: number;
-  readonly energy: number;
+  readonly sp: number;
+  readonly spRecoveryMs: number;
   readonly monsters: readonly HuntMonster[];
   readonly groundDrops: readonly GroundDrop[];
   readonly blockedPickups: ReadonlySet<GroundDrop>;
@@ -108,7 +93,6 @@ export interface HuntFrame {
     readonly lockTarget?: number;
     readonly cancelMouseCommand?: boolean;
     readonly basicAttack?: boolean;
-    readonly spinAttack?: boolean;
     readonly potion?: boolean;
     readonly toggleSitting?: boolean;
   };
@@ -134,7 +118,6 @@ export type HuntEvent =
   | { readonly type: "player-death" }
   | { readonly type: "potion-used" }
   | { readonly type: "swing"; readonly facing: Point }
-  | { readonly type: "spin"; readonly radius: number }
   | {
       readonly type: "hit";
       readonly target: number;
@@ -151,7 +134,7 @@ export type HuntEvent =
     };
 
 export function createHunt(
-  character: Pick<Character, "maxHealth" | "inventory">,
+  character: Pick<Character, "maxHealth" | "maxSp" | "inventory">,
   ground: HuntGround,
   reviveVitals?: ReviveVitals | null,
 ): HuntState {
@@ -181,8 +164,8 @@ export function createHunt(
     potionIntervalRemainingMs: 0,
     lastMovement: { x: 1, y: 0 },
     basicCooldownMs: 0,
-    spinCooldownMs: 0,
-    energy: reviveVitals?.sp ?? energyRules.maximum,
+    sp: Math.min(character.maxSp, reviveVitals?.sp ?? character.maxSp),
+    spRecoveryMs: 0,
     monsters,
     groundDrops: [],
     blockedPickups: new Set(),
@@ -342,7 +325,6 @@ export function advanceHunt(
     moveTo !== undefined ||
     lockTarget !== undefined ||
     frame.intent.basicAttack ||
-    frame.intent.spinAttack ||
     frame.intent.potion;
   const sitting =
     !wantsAction &&
@@ -394,27 +376,23 @@ export function advanceHunt(
     advanceRespawn(monster, dtMs, frame.positions.player, previous.ground, events),
   );
   const nextSitting = sitting && aimed.state.health === attacks.state.health;
-  const { maxHealth } = frame.character;
-  const intervalMs = previous.sitting ? healthRecovery.sittingMs : healthRecovery.standingMs;
-  const elapsedMs =
-    potion.state.health < maxHealth && wandering.health > 0 ? previous.healthRecoveryMs + dtMs : 0;
-  const ticks = Math.floor(elapsedMs / intervalMs);
-  const recoveryPerTick = Math.max(1, maxHealth * healthRecovery.fraction);
-  const health = Math.min(
-    maxHealth,
-    Math.round((wandering.health + ticks * recoveryPerTick) * 100) / 100,
+  const vitals = recoverVitals(
+    previous,
+    wandering,
+    potion.state.health,
+    frame.character,
+    dtMs,
+    nextSitting,
   );
-  const healthRecoveryMs =
-    nextSitting === previous.sitting && health < maxHealth ? elapsedMs % intervalMs : 0;
   return {
     state: {
       ...wandering,
       monsters,
-      health,
+      ...vitals,
       sitting: nextSitting,
-      healthRecoveryMs,
       lockTarget: livingLock,
-      moveTo: health > 0 ? pendingDestination(nextMoveTo, frame.positions.player) : undefined,
+      moveTo:
+        vitals.health > 0 ? pendingDestination(nextMoveTo, frame.positions.player) : undefined,
     },
     events,
     movement,
@@ -434,11 +412,6 @@ function advancePlayerAttacks(
   const lastMovement =
     movement && (movement.x !== 0 || movement.y !== 0) ? movement : previous.lastMovement;
   const basicCooldownMs = Math.max(0, previous.basicCooldownMs - dtMs);
-  const spinCooldownMs = Math.max(0, previous.spinCooldownMs - dtMs);
-  const energy = Math.min(
-    energyRules.maximum,
-    previous.energy + (dtMs / 1000) * energyRules.recoveryPerSecond,
-  );
   const events: HuntEvent[] = [];
   const groundDrops: GroundDrop[] = [];
   const blockedPickups = new Set<GroundDrop>();
@@ -471,12 +444,9 @@ function advancePlayerAttacks(
     ...previous,
     lastMovement,
     basicCooldownMs,
-    spinCooldownMs,
-    energy,
     groundDrops,
     blockedPickups,
   };
-  let kills = 0;
 
   function hit(
     monster: HuntMonster,
@@ -487,7 +457,6 @@ function advancePlayerAttacks(
     const health = Math.max(0, monster.health - damage);
     events.push({ type: "hit", target: monster.id, damage, ...(critical && { critical }) });
     if (health === 0) {
-      kills += 1;
       const drops = rollMonsterLoot(monster.kind, (item) => lootRng.roll(monster, item));
       for (const item of drops) {
         groundDrops.push({ item, position });
@@ -538,37 +507,6 @@ function advancePlayerAttacks(
         );
       }
     }
-  }
-
-  if (intent.spinAttack && spinCooldownMs === 0 && energy >= spinAttack.energyCost) {
-    const radius = equippedCardEffects(character, "weapon").reduce<number>(
-      (total, effect) => total + (effect.type === "spin-radius" ? effect.amount : 0),
-      spinAttack.radius,
-    );
-    events.push({ type: "spin", radius });
-    state = {
-      ...state,
-      spinCooldownMs: spinAttack.cooldownMs,
-      energy: energy - spinAttack.energyCost,
-    };
-    const jobMultipliers = spinAttack.multiplierByJobLevel;
-    const multiplier = jobMultipliers[character.jobLevel - 1] ?? jobMultipliers[0];
-    state.monsters = state.monsters.map((monster) => {
-      const position = positions.monsters[monster.id];
-      return monster.health > 0 &&
-        position &&
-        distanceSquared(position, positions.player) <= radius ** 2
-        ? hit(monster, position, damageFor(character.attack, multiplier, monster.kind.hardDef))
-        : monster;
-    });
-  }
-
-  if (kills > 0) {
-    const recoveryPerKill = equippedCardEffects(character, "weapon").reduce(
-      (total, effect) => total + (effect.type === "kill-energy" ? effect.amount : 0),
-      0,
-    );
-    state.energy = Math.min(energyRules.maximum, state.energy + kills * recoveryPerKill);
   }
 
   return { state, events };

@@ -325,7 +325,6 @@ for (const { viewport, mobile } of [
 
         let sidestepped = false;
         let locked = false;
-        let usedSpin = false;
         let clearedCorpse = false;
         for (let step = 0; step < 410 && !states.has("fallen"); step += 1) {
           const {
@@ -347,7 +346,7 @@ for (const { viewport, mobile } of [
             await tick(32);
           } else if (healthRatio < 0.55) {
             if (controls) await controls.potion();
-            else await page.keyboard.press("F2");
+            else await page.keyboard.press("F1");
             await tick(32);
           } else if (
             !sidestepped &&
@@ -363,16 +362,6 @@ for (const { viewport, mobile } of [
                 y: player.world.y,
               });
             await tick(controls ? 32 : 360);
-          } else if (
-            kind === templeGatekeeper &&
-            states.has("attack") &&
-            !usedSpin &&
-            distance(player.world, monster.world) < 65
-          ) {
-            usedSpin = true;
-            if (controls) await controls.spin();
-            else await page.keyboard.press("F1");
-            await tick(32);
           } else if (!states.has("attack") && monster.injured) {
             // Give the enemy time to complete its first attack before finishing the kill.
             if (locked && !controls) {

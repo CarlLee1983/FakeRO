@@ -85,7 +85,7 @@ for (const { name, viewport, mobile } of [
       await activate(button("查來源 潮祭卡", loose));
       const cardEntry = codex.getByRole("region", { name: "潮祭卡", exact: true });
       await expect(cardEntry).toContainText("已擁有");
-      await activate(button("祭司 + 沉沒神殿 + 3%", cardEntry));
+      await activate(button("祭司 + 沉沒神殿 + 0.5%", cardEntry));
       const priest = codex.getByRole("region", { name: "祭司", exact: true });
       await expect(priest.getByText("沉沒神殿 · 建議 Base Lv.5", { exact: true })).toBeVisible();
       await expect(priest.getByText("主動 · 非近戰", { exact: true })).toBeVisible();
@@ -137,12 +137,10 @@ for (const { name, viewport, mobile } of [
       }
       await checkGear(current, "+3 礦刀 #2", "+41", "+3", "草鼠卡");
       await checkGear(candidate, "+0 潮紋刀 #4", "+55", "+0", "潮祭卡");
-      await expect(value(current, "效果")).toContainText("每次擊殺回復 2 能量，上限 30");
-      await expect(value(current, "效果")).toContainText("續航：連續擊殺時補迴旋斬的能量");
-      await expect(value(candidate, "效果")).toContainText("迴旋半徑 +20 px");
-      await expect(value(candidate, "效果")).toContainText(
-        "範圍：怪物聚在身邊時，迴旋斬多打到外圈",
-      );
+      await expect(value(current, "效果")).toContainText("VIT +1、HP 上限 +100");
+      await expect(value(current, "效果")).toContainText("提高生存能力");
+      await expect(value(candidate, "效果")).toContainText("對火屬性怪物的傷害 +20%");
+      await expect(value(candidate, "效果")).toContainText("攻擊火屬性怪物時");
       const comparison = page.getByRole("region", { name: "武器比較" });
       const left = await current.boundingBox();
       const right = await candidate.boundingBox();

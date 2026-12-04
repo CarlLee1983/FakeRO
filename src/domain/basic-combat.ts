@@ -1,4 +1,9 @@
-import { type Character, characterCombatStats, equippedWeapon } from "./character";
+import {
+  type Character,
+  characterCombatStats,
+  equippedCardEffects,
+  equippedWeapon,
+} from "./character";
 import type { WeaponElement } from "./items";
 import { type MonsterDefinition, monsterCombatStats } from "./meadow";
 import type { Rng } from "./rng";
@@ -21,6 +26,7 @@ type BasicAttacker = Attack &
         readonly statusAttack: number;
         readonly weaponType: WeaponType;
         readonly element: WeaponElement;
+        readonly fireDamageBonus?: number;
       }
     | { readonly actor: "monster" }
   );
@@ -64,6 +70,10 @@ export function playerBasicAttacker(character: Character): BasicAttacker {
     statusAttack: statusAtk(str, dex, luk) + (weapon?.item.refine ?? 0),
     weaponType: weapon?.kind.weaponType ?? "none",
     element: weapon?.kind.element ?? "neutral",
+    fireDamageBonus: equippedCardEffects(character, "weapon").reduce(
+      (total, effect) => total + (effect.type === "fire-damage" ? effect.percent : 0),
+      0,
+    ),
   };
 }
 
@@ -167,6 +177,11 @@ export function rollBasicAttack(
     attacker.actor === "player" && defender.actor === "monster"
       ? elementPercent(attacker.element, defender.element, defender.elementLevel)
       : 100;
-  const damage = element === 0 ? 0 : Math.max(1, Math.floor((defended * element) / 100));
+  const bonus =
+    attacker.actor === "player" && defender.actor === "monster" && defender.element === "fire"
+      ? (attacker.fireDamageBonus ?? 0)
+      : 0;
+  const damage =
+    element === 0 ? 0 : Math.max(1, Math.floor((defended * element * (100 + bonus)) / 10_000));
   return { type: critical ? "critical" : "hit", damage };
 }

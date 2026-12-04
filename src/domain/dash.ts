@@ -1,4 +1,3 @@
-import { damageTypeForAttack } from "./attack-pattern";
 import { sweepCharge } from "./charge-sweep";
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntMonster, HuntState } from "./hunt";
@@ -75,7 +74,7 @@ export function advanceDash(
 
       if (step?.contact === "player" && !isInside(step.playerAtContact, state.ground.entrance)) {
         const hit = hurtPlayer(health, character, {
-          type: damageTypeForAttack(rules.type),
+          monsterSize: monster.kind.size,
           damage: damageFor(monster.kind.attackRange.max, rules.multiplier, character.defense),
         });
         health = hit.health;
@@ -105,7 +104,7 @@ export function advanceDash(
       if (rules.type === "dash" && !atEntrance && distance <= rules.hitRadius) {
         const damage = damageFor(monster.kind.attackRange.max, rules.multiplier, character.defense);
         const hit = hurtPlayer(health, character, {
-          type: damageTypeForAttack(rules.type),
+          monsterSize: monster.kind.size,
           damage,
         });
         health = hit.health;

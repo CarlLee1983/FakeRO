@@ -32,18 +32,22 @@ const character = withCharacterStats({
   equipped: { weapon: 2, armor: null },
   nextEquipmentId: equipmentIdsExhausted ? Number.MAX_SAFE_INTEGER : 3,
 });
-const session = new GameSession({
-  load: () => ({ status: "loaded", character }),
-  write: () => true,
-});
+const session = new GameSession(
+  {
+    load: () => ({ status: "loaded", character }),
+    write: () => true,
+  },
+  { next: () => 0 },
+);
 const arrival = { x: 800, y: 850 };
 const ground = {
   ...abandonedMine,
   arrival,
+  pickupRadius: 42,
   entrance: { x: 770, y: 820, width: 90, height: 60 },
   spawnZones: [
-    { id: "pickup-card" as Id<"spawn-zone">, x: 862, y: 875 },
-    { id: "pickup-blade" as Id<"spawn-zone">, x: 870, y: 850 },
+    { id: "pickup-card" as Id<"spawn-zone">, x: 842, y: 863 },
+    { id: "pickup-blade" as Id<"spawn-zone">, x: 848, y: 850 },
   ].map(({ id, x, y }) => ({
     id,
     x: x - 10,
@@ -51,7 +55,7 @@ const ground = {
     width: 40,
     height: 30,
     count: 1,
-    kind: { ...mineBeetle, wander: { ...mineBeetle.wander, speed: 0 } },
+    kind: { ...mineBeetle, health: 1, wander: { ...mineBeetle.wander, speed: 0 } },
   })),
 };
 const loot: LootRng = {
@@ -101,6 +105,9 @@ render(
           frame(17);
           document.querySelector("#step")?.addEventListener("click", () => frame(17));
           document.querySelector("#double-step")?.addEventListener("click", () => frame(34));
+          document.querySelector("#ready-attack")?.addEventListener("click", () => {
+            for (let step = 0; step < 38; step += 1) frame(17);
+          });
           reportAssets({ type: "ready" });
           game.canvas.dataset.ready = "true";
         });

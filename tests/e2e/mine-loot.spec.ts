@@ -6,11 +6,8 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-import { mineBlade, ore } from "../../src/domain/items";
-import { abandonedMine } from "../../src/domain/mine";
-import { clickCanvas } from "./hunt-canvas";
+import { mineBlade, ore, tidePriestCard } from "../../src/domain/items";
 import { stickMove, stickRadius } from "./hunt-clock";
-import { readHuntProbe } from "./hunt-probe";
 import {
   huntMineBeetle,
   huntMineBeetleWithMouse,
@@ -18,7 +15,6 @@ import {
   keyActivate,
   type MineControls,
   openMineFixture,
-  visibleMineBeetles,
 } from "./mine-playthrough";
 
 test.use({ screenshot: "only-on-failure" });
@@ -61,7 +57,7 @@ async function playMineRoute(
     const cards = page.getByRole("region", { name: "未插卡片" });
     if (count === 0) await expect(cards.getByText("無", { exact: true })).toBeVisible();
     else {
-      await expect(cards.getByText("草鼠卡", { exact: true })).toBeVisible();
+      await expect(cards.getByText("潮祭卡", { exact: true })).toBeVisible();
       await expect(cards.getByRole("definition")).toHaveText("1");
     }
     await activate(bagButton);
@@ -103,17 +99,23 @@ async function playMineRoute(
   }
 
   async function insertCard(refinement: 1 | 2) {
-    await activate(button("插入草鼠卡"));
-    const dialog = page.getByRole("dialog", { name: "插入草鼠卡" });
+    await activate(button("插入潮祭卡"));
+    const dialog = page.getByRole("dialog", { name: "插入潮祭卡" });
     await expect(dialog).toContainText(`+${refinement} 礦刀 #3 · 第 1 洞`);
     await expect(dialog).toContainText("費用 免費");
     await activate(dialog.getByRole("button", { name: "確認", exact: true }));
-    await expect(dialog.getByRole("status")).toHaveText("已插入草鼠卡。");
+    await expect(dialog.getByRole("status")).toHaveText("已插入潮祭卡。");
     await activate(dialog.getByRole("button", { name: "完成", exact: true }));
     await checkLooseCards(0);
   }
 
-  await openMineFixture(page, { refineRolls: mobile ? [0.1, 0.9, 0.1] : [0.1, 0.1] });
+  await openMineFixture(page, {
+    refineRolls: mobile ? [0.1, 0.9, 0.1] : [0.1, 0.1],
+    save: {
+      ...initialMineSave,
+      inventory: { ...initialMineSave.inventory, cards: { [tidePriestCard.id]: 1 } },
+    },
+  });
   await expect(stats.getByText("Base 等級 3")).toBeVisible();
   await expect(stats.getByText("Job 等級 1")).toBeVisible();
   await expect(stats.getByRole("progressbar", { name: "Base 經驗" })).toHaveAttribute("value", "0");
@@ -208,7 +210,7 @@ async function playMineRoute(
     await selectAfterBalance(200, 4);
     await refine(1, "未升階，維持 +1");
     await selectAfterBalance(100, 2);
-    await checkBlade(next, "+1 礦刀 #3", "+9", "草鼠卡");
+    await checkBlade(next, "+1 礦刀 #3", "+9", "潮祭卡");
   }
 
   const finalMoney = mobile ? 0 : 100;
@@ -219,7 +221,7 @@ async function playMineRoute(
 
   await checkSideBySide();
   await expect(current.getByText("+0 舊刀 #1", { exact: true })).toBeVisible();
-  await checkBlade(next, "+2 礦刀 #3", "+10", "草鼠卡");
+  await checkBlade(next, "+2 礦刀 #3", "+10", "潮祭卡");
   const equip = button("穿戴 +2 礦刀 #3");
   await activate(equip);
   const equipDialog = page.getByRole("dialog", { name: "穿戴 +2 礦刀 #3" });
@@ -233,10 +235,10 @@ async function playMineRoute(
     await expect(acquired).toHaveText("+2 礦刀 #3 穿戴中");
     await activate(spare);
     await checkSideBySide();
-    await checkBlade(current, "+2 礦刀 #3", "+10", "草鼠卡");
+    await checkBlade(current, "+2 礦刀 #3", "+10", "潮祭卡");
     const effect = value(current, "效果");
-    await expect(effect.getByText("每次擊殺回復 2 能量，上限 30", { exact: true })).toBeVisible();
-    await expect(effect.getByText("續航：連續擊殺時補迴旋斬的能量", { exact: true })).toBeVisible();
+    await expect(effect.getByText("對火屬性怪物的傷害 +20%", { exact: true })).toBeVisible();
+    await expect(effect.getByText("攻擊火屬性怪物時", { exact: true })).toBeVisible();
     await checkBlade(next, "+0 礦刀 #2", "+8", "空洞");
     await expect(value(next, "效果")).toHaveText("無");
     const details = page.getByRole("region", { name: "+0 礦刀 #2", exact: true });
@@ -304,110 +306,6 @@ async function mineTouchControls(page: Page, context: BrowserContext): Promise<M
     attack: () => attack.tap(),
   };
 }
-
-test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得礦刀", async ({
-  page,
-  context,
-  hasTouch,
-}) => {
-  await openMineFixture(page, {
-    save: {
-      ...initialMineSave,
-      baseLevel: 15,
-      jobLevel: 5,
-      // str=17 gives statusAtk=18; mineBlade(+3)=11; total=29; spin(×2.0)-def(4)=54 ≥ beetle HP 52.
-      stats: { str: 17, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
-      equipped: { weapon: 2, armor: null },
-      inventory: {
-        ...initialMineSave.inventory,
-        equipment: initialMineSave.inventory.equipment.map((item) =>
-          item.id === 2 ? { ...item, refine: 3 } : item,
-        ),
-      },
-    },
-  });
-  const activate = (button: Locator) => (hasTouch ? button.tap() : button.click());
-  await activate(page.getByRole("button", { name: "出發前往廢棄礦坑" }));
-  await page.clock.runFor(100);
-  const touch = hasTouch ? await mineTouchControls(page, context) : undefined;
-  const speed = abandonedMine.playerMovementSpeed;
-
-  async function moveBy(dx: number, dy: number) {
-    if (touch) {
-      // Use the nearest of the eight joystick directions. Read the actual position after each move.
-      const largest = Math.max(Math.abs(dx), Math.abs(dy));
-      const axis = (delta: number) => (Math.abs(delta) < largest / 2 ? 0 : delta < 0 ? -1 : 1);
-      const x = axis(dx);
-      const y = axis(dy);
-      const distance = Math.abs(dx * x + dy * y) / Math.hypot(x, y);
-      await touch.move({ x, y, ms: Math.max(17, Math.round((distance / speed) * 1000)) });
-    } else {
-      const { player } = await readHuntProbe(page);
-      await clickCanvas(page, { x: player.canvas.x + dx, y: player.canvas.y + dy });
-      await page.clock.runFor((Math.hypot(dx, dy) / speed) * 1000 + 80);
-    }
-  }
-
-  let positioned = false;
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const {
-      player: { canvas: player },
-      beetles,
-    } = await visibleMineBeetles(page);
-    const [nearest] = beetles
-      .map(({ canvas }) => ({ dx: canvas.x - player.x, dy: canvas.y - player.y }))
-      .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
-    if (!nearest) throw new Error("找不到礦甲蟲");
-    const { dx, dy } = nearest;
-    const distance = Math.hypot(dx, dy);
-    if (distance >= 70 && distance <= 76) {
-      positioned = true;
-      break;
-    }
-    const step = (distance - 73) / distance;
-    await moveBy(dx * step, dy * step);
-  }
-  expect(positioned, "角色停在 64 px 外、80 px 技能半徑內").toBe(true);
-  if (hasTouch) await page.getByRole("button", { name: "迴旋斬", exact: true }).tap();
-  else await page.keyboard.press("F1");
-  await page.clock.runFor(450);
-
-  const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀" });
-  const { player, drops } = await readHuntProbe(page);
-  const drop = drops.find(({ rare }) => rare);
-  if (!drop) throw new Error("站定後應仍看到角色與尚未拾取的礦刀");
-  const dx = drop.x - player.canvas.x;
-  const dy = drop.y - player.canvas.y;
-  const gap = Math.hypot(dx, dy);
-  expect(gap).toBeGreaterThan(64);
-  expect(gap).toBeLessThanOrEqual(80);
-  await expect(pickup).toBeHidden();
-  const inward = 30 / gap;
-  await moveBy(dx * inward, dy * inward);
-  await page.clock.runFor(100);
-  await expect(pickup).toHaveText("拾取稀有物品 礦刀");
-  const pickedUp = await readHuntProbe(page);
-  expect(pickedUp.drops.some(({ rare }) => rare)).toBe(false);
-  const { x: pickedX, y: pickedY } = pickedUp.player.world;
-  expect(
-    Math.hypot(dx - (pickedX - player.world.x), dy - (pickedY - player.world.y)),
-  ).toBeLessThanOrEqual(64);
-
-  const returnButton = page.getByRole("button", { name: "返回城鎮" });
-  // Aim just inside the near edge so the desktop shortcut bar cannot intercept the click.
-  const returnPoint = { x: abandonedMine.arrival.x, y: abandonedMine.entrance.y + 24 };
-  for (let attempt = 0; attempt < 4 && !(await returnButton.isVisible()); attempt += 1) {
-    const {
-      player: { world },
-    } = await readHuntProbe(page);
-    await moveBy(returnPoint.x - world.x, returnPoint.y - world.y);
-  }
-  await expect(returnButton).toBeVisible();
-  await activate(returnButton);
-  await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
-  await activate(page.getByRole("button", { name: "裝備工作桌" }));
-  await expect(page.getByRole("button", { name: "+0 礦刀 #3", exact: true })).toBeVisible();
-});
 
 test.describe("手機橫向", () => {
   const { viewport, isMobile, hasTouch, deviceScaleFactor } = devices["iPhone 13 landscape"];

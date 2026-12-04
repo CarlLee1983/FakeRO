@@ -7,6 +7,7 @@ import {
   consumableCatalog,
   type EquipmentSlot,
   equipmentCatalog,
+  grassRatCard,
   materialCatalog,
 } from "../domain/items";
 import {
@@ -64,6 +65,8 @@ function hasValidSavedEquipment({ inventory, equipped, nextEquipmentId }: Charac
       item.sockets.some(
         (cardId) =>
           cardId !== null &&
+          // v3 曾允許草鼠卡插武器。保留舊卡以便取出，效果仍依目前部位。
+          !(kind.slot === "weapon" && cardId === grassRatCard.id) &&
           !cardFitsEquipment(
             cardCatalog.find(({ id }) => id === cardId),
             kind,

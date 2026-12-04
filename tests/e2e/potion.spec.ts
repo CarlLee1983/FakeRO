@@ -49,18 +49,18 @@ test("紅藥在 100 ms 內不重複使用，時間一到可再次補血", async 
   expect(injured.healthRatio).toBeGreaterThan(0);
   expect(injured.healthRatio).toBeLessThanOrEqual(0.65);
 
-  await page.keyboard.press("F2");
+  await page.keyboard.press("F1");
   await page.clock.runFor(32);
   const first = await readHuntProbe(page);
   expect(first.healthRatio).toBeGreaterThan(injured.healthRatio);
   expect(first.healthRatio).toBeLessThan(1);
 
-  await page.keyboard.press("F2");
+  await page.keyboard.press("F1");
   await page.clock.runFor(32);
   expect((await readHuntProbe(page)).healthRatio).toBe(first.healthRatio);
 
   await page.clock.runFor(64);
-  await page.keyboard.press("F2");
+  await page.keyboard.press("F1");
   await page.clock.runFor(32);
   expect((await readHuntProbe(page)).healthRatio).toBeGreaterThan(first.healthRatio);
 });

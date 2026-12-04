@@ -280,14 +280,14 @@ function insertCard(
   }
 
   return {
-    character: {
+    character: withCharacterStats({
       ...character,
       inventory: {
         ...inventory,
         cards,
         equipment: replaceSocket(inventory, item, socketIndex, cardId),
       },
-    },
+    }),
     outcome: { type: "inserted-card" },
   };
 }
@@ -324,7 +324,7 @@ function unsocketCard(
     return { character, outcome: { type: "card-capacity" } };
   }
   return {
-    character: {
+    character: withCharacterStats({
       ...character,
       money: character.money - unsocketCardFee,
       inventory: {
@@ -332,7 +332,7 @@ function unsocketCard(
         cards,
         equipment: replaceSocket(inventory, item, socketIndex, null),
       },
-    },
+    }),
     outcome: { type: "unsocketed-card" },
   };
 }

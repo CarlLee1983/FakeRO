@@ -1,5 +1,10 @@
 import { useState } from "preact/hooks";
-import { allocateStats, type Character, characterCombatStats } from "../domain/character";
+import {
+  allocateStats,
+  type Character,
+  characterCardBonuses,
+  characterCombatStats,
+} from "../domain/character";
 import { remainingStatPoints, type Stats, statCap, statKeys, statPointCost } from "../domain/stats";
 
 import { ProgressWindow } from "./progress-window";
@@ -44,6 +49,7 @@ export function CharacterWindow({
   const preview = draft ? allocateStats(character, draft) : character;
   const remaining = remainingStatPoints(character.baseLevel, character.stats);
   const previewRemaining = remainingStatPoints(character.baseLevel, preview.stats);
+  const bonuses = characterCardBonuses(character);
   const originalValues = combatValues(character);
   const previewValues = combatValues(preview);
 
@@ -74,7 +80,8 @@ export function CharacterWindow({
                   <tr key={key}>
                     <th scope="row">{label}</th>
                     <td>
-                      <PreviewValue before={before} after={after} /> + 0
+                      <PreviewValue before={before} after={after} /> +{" "}
+                      {key === "vit" ? bonuses.vit : 0}
                     </td>
                     <td>{after === statCap ? "—" : cost}</td>
                     <td class="stat-stepper">
@@ -114,6 +121,9 @@ export function CharacterWindow({
       </div>
       <footer>
         <div aria-live="polite">
+          <span>
+            HP 上限 <PreviewValue before={character.maxHealth} after={preview.maxHealth} />
+          </span>
           <strong>剩餘素質點 {remaining}</strong>
           {preview !== character && <span>預覽花費 {remaining - previewRemaining} 點</span>}
         </div>
