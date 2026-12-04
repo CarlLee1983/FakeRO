@@ -657,7 +657,7 @@ button:focus-visible {
   gap: 0.5rem;
 }
 
-.character-window {
+.progress-window {
   position: absolute;
   inset: 4.5rem 1rem auto auto;
   z-index: 2;
@@ -675,20 +675,20 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.character-window header,
-.character-window footer {
+.progress-window header,
+.progress-window footer {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.character-window header {
+.progress-window header {
   justify-content: space-between;
   padding-block-end: 0.45rem;
   border-block-end: 1px solid #66775c;
 }
 
-.character-window button {
+.progress-window button {
   padding: 0.3rem 0.55rem;
 }
 
@@ -730,7 +730,7 @@ button:focus-visible {
   margin-inline-start: 0.2rem;
 }
 
-.character-window button:disabled {
+.progress-window button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -751,23 +751,38 @@ button:focus-visible {
   column-gap: 0.5rem;
 }
 
-.character-window footer {
+.progress-window footer {
   flex-wrap: wrap;
   padding-block-start: 0.6rem;
   border-block-start: 1px solid #66775c;
 }
 
-.character-window footer div {
+.progress-window footer div {
   display: grid;
   flex: 1;
   min-inline-size: 7rem;
 }
 
-.character-window footer span {
+.progress-window footer span {
   color: #d6c395;
   font-size: 0.75rem;
 }
 
 .stat-changed {
   color: #ffa396;
+}
+
+#skill-window {
+  inline-size: min(20rem, calc(100% - 2rem));
+}
+
+.skill-summary {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.6rem;
+}
+
+.touch-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

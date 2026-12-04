@@ -82,7 +82,7 @@ test("礦甲蟲只在激怒後追近，128 px 內鎖定方向，側移後仍朝�
 });
 
 function chargeFixture(obstacles: readonly Rectangle[] = abandonedMine.obstacles) {
-  const character = createCharacter();
+  const character = { ...createCharacter(), jobLevel: 4, skills: { basic: 3 } };
   const rng = { next: () => 0.5 };
   const start = { x: 760, y: 830 };
   const facingPlayer = { x: 800, y: 830 };

@@ -52,7 +52,7 @@ type LevelDistribution = Quantiles & {
   readonly observed: Observation;
 };
 
-type SimulatedFirst = Exclude<keyof PlaytestExport["firsts"], "firstStatAllocation">;
+type SimulatedFirst = Exclude<keyof PlaytestExport["firsts"], "firstStatAllocation" | "firstJob10">;
 
 interface GrowthResult {
   readonly runs: number;

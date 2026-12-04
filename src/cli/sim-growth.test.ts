@@ -67,13 +67,13 @@ test("ranks a manually observed Job cap and validates the supplied time", () => 
   const directory = mkdtempSync(join(tmpdir(), "fakero-growth-"));
   try {
     const path = join(directory, "playtest.json");
-    const record = createPlaytestRecord({ baseLevel: 5, jobLevel: 5 });
+    const record = createPlaytestRecord({ baseLevel: 5, jobLevel: 10 });
     writeFileSync(
       path,
       JSON.stringify({
         ...record,
         playTimeMs: 1_800_000,
-        kills: { ...record.kills, [templeGatekeeper.id]: 8 },
+        kills: { ...record.kills, [templeGatekeeper.id]: 76 },
         groundPlayTimeMs: { ...record.groundPlayTimeMs, [sunkenTemple.id]: 1_800_000 },
       }),
     );

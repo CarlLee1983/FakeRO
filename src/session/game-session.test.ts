@@ -28,6 +28,7 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
       baseExperience: 0,
       jobLevel: 1,
       jobExperience: 0,
+      skills: { basic: 0 },
       stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
       maxHealth: 50,
       attack: 18,
@@ -104,7 +105,7 @@ test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留�
   });
 });
 
-test("Base 50 和 Job 5 達到 MAX 後擊殺不增加金錢，經驗保持為零", () => {
+test("Base 50 和 Job 10 達到 MAX 後擊殺不增加金錢，經驗保持為零", () => {
   const session = new GameSession();
   session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
@@ -138,7 +139,7 @@ test("Base 50 和 Job 5 達到 MAX 後擊殺不增加金錢，經驗保持為零
   expect(character).toMatchObject({
     baseLevel: 50,
     baseExperience: 0,
-    jobLevel: 5,
+    jobLevel: 10,
     jobExperience: 0,
     maxHealth: 545,
     attack: 18,

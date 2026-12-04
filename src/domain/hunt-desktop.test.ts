@@ -10,7 +10,7 @@ import {
 } from "./hunt";
 import { meadow } from "./meadow";
 
-const character = createCharacter();
+const character = { ...createCharacter(), jobLevel: 4, skills: { basic: 3 } };
 const quietPositions = { player: { x: 200, y: 600 }, monsters: {} };
 const noDrop = { next: () => 0.5 };
 

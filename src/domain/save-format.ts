@@ -28,7 +28,7 @@ export interface CharacterSaveV2
   readonly schemaVersion: 2;
 }
 
-/** v3 存檔：在 v2 基礎上新增六維素質；剩餘素質點讀檔時由等級與已花點數推導。 */
+/** v3 存檔保存基礎素質與技能等級，剩餘點數由等級及已花點數推導。 */
 export interface CharacterSaveV3
   extends Pick<
     Character,
@@ -43,15 +43,17 @@ export interface CharacterSaveV3
     | "nextEquipmentId"
   > {
   readonly schemaVersion: typeof saveVersion;
+  readonly skills?: Character["skills"];
 }
 
-export function saveCharacter(character: Character): CharacterSaveV3 {
+export function saveCharacter(character: Character) {
   const {
     baseLevel,
     baseExperience,
     jobLevel,
     jobExperience,
     stats,
+    skills,
     money,
     inventory,
     equipped,
@@ -64,16 +66,17 @@ export function saveCharacter(character: Character): CharacterSaveV3 {
     jobLevel,
     jobExperience,
     stats,
+    skills,
     money,
     inventory,
     equipped,
     nextEquipmentId,
-  };
+  } satisfies CharacterSaveV3;
 }
 
 export function restoreCharacter(save: CharacterSaveV3): Character {
-  const { schemaVersion: _, ...progress } = save;
-  return withCharacterStats(progress);
+  const { schemaVersion: _, skills = { basic: 0 }, ...progress } = save;
+  return withCharacterStats({ ...progress, skills });
 }
 
 export function hasValidSavedExperience(save: CharacterSaveV3): boolean {

@@ -175,6 +175,7 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
       firsts: {
         firstStatAllocation: null,
         firstBaseLevelUp: 400,
+        firstJob10: null,
         firstSocketedEquipment: 500,
         firstRefine: 200,
         firstCard: 600,
@@ -601,4 +602,41 @@ test("加點拒絕洗點與超支，重送確認不會扣點或覆寫首達", ()
   const reopened = new GameSession(saves, undefined, playtest);
   expect(reopened.getSnapshot().character.stats).toEqual({ ...initial, str: 3, agi: 2 });
   expect(reopened.getPlaytestExport()?.firsts.firstStatAllocation).toBe(950);
+});
+
+test("第一次升到 Job 10 的時間在後續擊殺與重開後保留", () => {
+  vi.useFakeTimers();
+  const gameStorage = memoryStorage();
+  const saves = createCharacterSave(() => gameStorage);
+  const playtest = { now: Date.now, storage: createPlaytestStorage(() => gameStorage) };
+  const session = new GameSession(saves, undefined, playtest);
+  const kill = (jobExperience: number) =>
+    session.dispatch({
+      type: "hunt-events",
+      events: [
+        {
+          type: "kill",
+          target: 0,
+          kind: grassRat.id,
+          position: { x: 0, y: 0 },
+          reward: { baseExperience: 0, jobExperience },
+          drops: [],
+        },
+      ],
+    });
+
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  vi.advanceTimersByTime(500);
+  kill(120);
+  expect(session.getPlaytestExport()?.firsts.firstJob10).toBeNull();
+  vi.advanceTimersByTime(300);
+  kill(4000);
+  expect(session.getSnapshot().character.jobLevel).toBe(10);
+  expect(session.getPlaytestExport()?.firsts.firstJob10).toBe(800);
+  vi.advanceTimersByTime(400);
+  kill(4000);
+  session.dispatch({ type: "return-to-town" });
+  expect(new GameSession(saves, undefined, playtest).getPlaytestExport()?.firsts.firstJob10).toBe(
+    800,
+  );
 });

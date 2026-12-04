@@ -1,7 +1,7 @@
 import { followsTargetAroundObstacles } from "./attack-pattern";
 import { monsterBasicDefender, playerBasicAttacker, rollBasicAttack } from "./basic-combat";
 import { type AimedAttack, advanceAimedAttack } from "./beam";
-import { type Character, equippedCardEffects, gainLoot, useRedPotion } from "./character";
+import { type Character, canSit, equippedCardEffects, gainLoot, useRedPotion } from "./character";
 import type { BodyExtents, BodyMotion } from "./charge-sweep";
 import { damageFor } from "./damage";
 import { advanceDash, type Dash } from "./dash";
@@ -345,7 +345,9 @@ export function advanceHunt(
     frame.intent.spinAttack ||
     frame.intent.potion;
   const sitting =
-    !wantsAction && (frame.intent.toggleSitting ? !previous.sitting : previous.sitting);
+    !wantsAction &&
+    canSit(frame.character) &&
+    (frame.intent.toggleSitting ? !previous.sitting : previous.sitting);
   // Direct movement and attacks wait a frame after standing. Mouse commands persist in state.
   const movement = previous.sitting || sitting ? noMovement : requestedMovement;
   const attackFrame = previous.sitting || sitting ? { ...frame, intent: {} } : frame;
