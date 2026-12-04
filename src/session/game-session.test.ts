@@ -102,7 +102,7 @@ test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留�
   });
 });
 
-test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () => {
+test("Base 50 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () => {
   const session = new GameSession();
   session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
@@ -114,7 +114,7 @@ test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () 
         target: 0,
         kind: grassRat.id,
         position: { x: 0, y: 0 },
-        reward: { baseExperience: 4000, jobExperience: 4000, money: 1 },
+        reward: { baseExperience: 2_000_000, jobExperience: 4000, money: 1 },
       },
     ],
   });
@@ -134,11 +134,11 @@ test("Base 15 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () 
 
   const character = session.getSnapshot().character;
   expect(character).toMatchObject({
-    baseLevel: 15,
+    baseLevel: 50,
     baseExperience: 0,
     jobLevel: 5,
     jobExperience: 0,
-    maxHealth: 191,
+    maxHealth: 545,
     attack: 5,
     money: 2,
   });
