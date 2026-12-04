@@ -69,8 +69,7 @@ for (const { name, viewport, mobile } of [
       async function checkRewards() {
         const money = Number(await value(town, "錢").textContent());
         // The priest and boss pay 29. A tide guard pulled into the fight pays another 4.
-        expect(money).toBeGreaterThanOrEqual(49);
-        expect((money - 49) % 4).toBe(0);
+        expect(money).toBe(20);
         await expect(value(town, "礦石")).toHaveText("3");
         await expect(value(town, "紅藥")).toHaveText(/^[0-4]$/);
         return { money, potions: Number(await value(town, "紅藥").textContent()) };

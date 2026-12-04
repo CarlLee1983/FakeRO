@@ -2,6 +2,7 @@ import { createCharacter, gainHuntReward, gainLoot, levelCurves } from "./charac
 import type { Rng } from "./hunt";
 import { huntGroundMonsters } from "./hunting-ground";
 import { huntingGrounds } from "./hunting-grounds";
+import { materialCatalog, ore } from "./items";
 import type { MonsterDefinition } from "./meadow";
 import { rollMonsterLoot } from "./monster-loot";
 import {
@@ -237,6 +238,19 @@ function trial(
     if (!town || !startingWeapon || visit === 0 || firsts.firstRefine !== null) return;
     const returnMs = (visit - 1) * town.periodMs + town.huntPerPeriodMs;
     if (snapInteger(returnMs / durationMs) > 1) return;
+    if (!character.inventory.materials[ore.id]) return;
+    // Sell the hunt proceeds while keeping one ore for the first refinement.
+    for (const material of materialCatalog) {
+      const held = character.inventory.materials[material.id] ?? 0;
+      const quantity = held - (material.id === ore.id ? 1 : 0);
+      if (quantity > 0) {
+        character = settleTownTransaction(
+          character,
+          { type: "sell-item", itemId: material.id, quantity },
+          rng,
+        ).character;
+      }
+    }
     const { character: refined, outcome } = settleTownTransaction(
       character,
       { type: "refine", equipmentId: startingWeapon.id, from: startingWeapon.refine },

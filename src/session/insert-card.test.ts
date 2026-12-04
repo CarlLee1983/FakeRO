@@ -158,8 +158,9 @@ test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v
     attackTypes: ["non-melee"],
     grounds: [{ name: "沉沒神殿", recommendedLevel: 5 }],
     drops: [
-      { key: "consumable:red-potion", name: "紅藥", chance: 0.2 },
-      { key: "card:tide-priest-card", name: "潮祭卡", chance: 0.03 },
+      { key: "material:priest-vestment", name: "祭袍碎片", chance: 0.6 },
+      { key: "consumable:red-potion", name: "紅藥", chance: 0.15 },
+      { key: "card:tide-priest-card", name: "潮祭卡", chance: 0.005 },
     ],
   });
   session.dispatch({ type: "depart", groundId: sunkenTemple.id });
@@ -175,7 +176,10 @@ test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v
   };
   const rng = { next: () => 0.5 };
   const lootRng = {
-    roll: (_: unknown, item: DropItem) => (item.category === "card" ? 0.02999 : 0.19999),
+    roll: (_: unknown, item: DropItem) => {
+      if (item.category === "card") return 0.0049;
+      return item.category === "consumable" ? 0.1499 : 0.6;
+    },
   };
   let result = advanceHunt(initial, 0, frame, rng, lootRng);
   for (let swing = 1; swing < 4; swing += 1) {
@@ -184,7 +188,7 @@ test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v
   expect(result.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 16, jobExperience: 11, money: 4 },
+      reward: { baseExperience: 16, jobExperience: 11 },
     }),
   );
   expect(result.state.groundDrops.map(({ item }) => item.id)).toEqual([

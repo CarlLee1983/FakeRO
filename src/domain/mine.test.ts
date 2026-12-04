@@ -251,7 +251,6 @@ test("str=8 Lv.3 穿舊刀普攻七刀才擊倒滿血礦甲蟲", () => {
   const leveled = gainHuntReward(createCharacter(), {
     baseExperience: 90,
     jobExperience: 0,
-    money: 0,
   });
   const character = withCharacterStats({
     ...leveled,

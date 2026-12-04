@@ -113,7 +113,7 @@ test("兩側與北端各區配置一隻穴蝠，預覽合併掉落且入口仍�
 });
 
 function huntBat(oreRoll: number, armorRoll: number) {
-  const leveled = gainHuntReward(character, { baseExperience: 90, jobExperience: 0, money: 0 });
+  const leveled = gainHuntReward(character, { baseExperience: 90, jobExperience: 0 });
   const player = withCharacterStats({
     ...leveled,
     stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
@@ -152,16 +152,16 @@ function huntBat(oreRoll: number, armorRoll: number) {
 }
 
 test.each([
-  { oreRoll: 0.199, armorRoll: 0.099, drops: ["礦石", "皮甲"] },
-  { oreRoll: 0.199, armorRoll: 0.1, drops: ["礦石"] },
-  { oreRoll: 0.2, armorRoll: 0.099, drops: ["皮甲"] },
-  { oreRoll: 0.2, armorRoll: 0.1, drops: [] },
+  { oreRoll: 0.5499, armorRoll: 0.0149, drops: ["礦石", "皮甲"] },
+  { oreRoll: 0.5499, armorRoll: 0.015, drops: ["礦石"] },
+  { oreRoll: 0.55, armorRoll: 0.0149, drops: ["皮甲"] },
+  { oreRoll: 0.55, armorRoll: 0.015, drops: [] },
 ])("舊刀三刀擊殺穴蝠，依各自擲骰掉落 $drops", ({ oreRoll, armorRoll, drops }) => {
   const { killed } = huntBat(oreRoll, armorRoll);
   expect(killed.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 8, jobExperience: 5, money: 2 },
+      reward: { baseExperience: 8, jobExperience: 5 },
     }),
   );
   expect(killed.state.groundDrops.map(({ item }) => item.name)).toEqual(drops);
@@ -169,7 +169,7 @@ test.each([
 });
 
 test("十秒後依序嘗試原出生點、最遠角，貼近整區時延後補生", () => {
-  const { bat, killed, player } = huntBat(0.5, 0.5);
+  const { bat, killed, player } = huntBat(0.9, 0.9);
   const step = (state: HuntState, dt: number, position: Point) =>
     advanceHunt(
       state,

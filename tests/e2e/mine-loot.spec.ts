@@ -96,7 +96,7 @@ async function playMineRoute(
     await activate(button(title));
     const dialog = page.getByRole("dialog", { name: title });
     await expect(dialog).toContainText(from === 0 ? "+0 → +1，成功率 100%" : "+1 → +2，成功率 80%");
-    await expect(dialog).toContainText(from === 0 ? "花 1 礦石、5 金" : "花 2 礦石、10 金");
+    await expect(dialog).toContainText(from === 0 ? "花 1 礦石、50 金" : "花 2 礦石、100 金");
     await activate(dialog.getByRole("button", { name: "確認", exact: true }));
     await expect(dialog.getByRole("status")).toHaveText(`礦刀 #3 ${result}。`);
     await activate(dialog.getByRole("button", { name: "完成", exact: true }));
@@ -118,7 +118,7 @@ async function playMineRoute(
   await expect(stats.getByText("Job 等級 1")).toBeVisible();
   await expect(stats.getByRole("progressbar", { name: "Base 經驗" })).toHaveAttribute("value", "0");
   await expect(stats.getByRole("progressbar", { name: "Job 經驗" })).toHaveAttribute("value", "0");
-  await checkBalances(25, 4);
+  await checkBalances(250, 4);
   await activate(workbench);
   await expect(oldBlade).toBeVisible();
   await expect(acquired).toHaveCount(0);
@@ -162,7 +162,7 @@ async function playMineRoute(
     const saved = await page.evaluate(() => localStorage.getItem("fakero:save"));
     expect(JSON.parse(saved ?? "null")).toMatchObject({
       schemaVersion: 3,
-      money: 28,
+      money: 250,
       baseExperience: 12,
       jobExperience: 8,
       inventory: {
@@ -175,7 +175,7 @@ async function playMineRoute(
     });
   }
 
-  await checkBalances(28, 5);
+  await checkBalances(250, 5);
   await expect(stats.getByRole("progressbar", { name: "Base 經驗" })).toHaveAttribute(
     "value",
     "12",
@@ -201,17 +201,17 @@ async function playMineRoute(
   }
 
   await refine(0, "升至 +1");
-  await selectAfterBalance(23, 4);
+  await selectAfterBalance(200, 4);
   await checkBlade(next, "+1 礦刀 #3", "+9", "空洞");
   if (mobile) {
     await insertCard(1);
-    await selectAfterBalance(23, 4);
+    await selectAfterBalance(200, 4);
     await refine(1, "未升階，維持 +1");
-    await selectAfterBalance(13, 2);
+    await selectAfterBalance(100, 2);
     await checkBlade(next, "+1 礦刀 #3", "+9", "草鼠卡");
   }
 
-  const finalMoney = mobile ? 3 : 13;
+  const finalMoney = mobile ? 0 : 100;
   const finalOre = mobile ? 0 : 2;
   await refine(1, "升至 +2");
   await selectAfterBalance(finalMoney, finalOre);

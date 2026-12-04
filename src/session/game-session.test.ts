@@ -74,7 +74,7 @@ test("狩獵六隻草鼠後升到 Base 2 並保留進度回城", () => {
     maxHealth: 60,
     attack: 5,
     defense: 1,
-    money: 6,
+    money: 0,
   });
 });
 
@@ -90,7 +90,7 @@ test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留�
         target: 0,
         kind: grassRat.id,
         position: { x: 0, y: 0 },
-        reward: { baseExperience: 95, jobExperience: 64, money: 1 },
+        reward: { baseExperience: 95, jobExperience: 64 },
       },
     ],
   });
@@ -105,7 +105,7 @@ test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留�
   });
 });
 
-test("Base 50 和 Job 10 達到 MAX 後仍會結算錢，經驗保持為零", () => {
+test("Base 50 和 Job 10 達到 MAX 後擊殺不增加金錢，經驗保持為零", () => {
   const session = new GameSession();
   session.dispatch({ type: "depart", groundId: meadow.id });
   session.dispatch({
@@ -117,7 +117,7 @@ test("Base 50 和 Job 10 達到 MAX 後仍會結算錢，經驗保持為零", ()
         target: 0,
         kind: grassRat.id,
         position: { x: 0, y: 0 },
-        reward: { baseExperience: 2_000_000, jobExperience: 4000, money: 1 },
+        reward: { baseExperience: 2_000_000, jobExperience: 4000 },
       },
     ],
   });
@@ -143,7 +143,7 @@ test("Base 50 和 Job 10 達到 MAX 後仍會結算錢，經驗保持為零", ()
     jobExperience: 0,
     maxHealth: 545,
     attack: 5,
-    money: 2,
+    money: 0,
   });
   expect(townDetails(character).base.required).toBe(0);
   expect(townDetails(character).job.required).toBe(0);

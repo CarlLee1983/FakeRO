@@ -12,6 +12,7 @@ import {
   cardCatalog,
   cardFitsEquipment,
   equipmentCatalog,
+  type MaterialDefinition,
   materialCatalog,
   ore,
   redPotion,
@@ -35,9 +36,9 @@ function refinementStage<To extends UpgradeLevel>(to: To, terms: RefinementTerms
 }
 
 const refinementSteps = Object.values({
-  1: refinementStage(1, { ores: 1, money: 5, chance: 1 }),
-  2: refinementStage(2, { ores: 2, money: 10, chance: 0.8 }),
-  3: refinementStage(3, { ores: 3, money: 15, chance: 0.6 }),
+  1: refinementStage(1, { ores: 1, money: 50, chance: 1 }),
+  2: refinementStage(2, { ores: 2, money: 100, chance: 0.8 }),
+  3: refinementStage(3, { ores: 3, money: 150, chance: 0.6 }),
 } satisfies { [To in UpgradeLevel]: ReturnType<typeof refinementStage<To>> });
 
 const nextRefinement = {
@@ -117,6 +118,10 @@ export function shopTotal(unitPrice: number, quantity: number): bigint {
   return BigInt(unitPrice) * BigInt(quantity);
 }
 
+export function materialBuybackPrice(material: MaterialDefinition): number {
+  return material.purchasePrice / 2;
+}
+
 function redPotionSpace(potions: number): number {
   return Number.MAX_SAFE_INTEGER - potions;
 }
@@ -182,9 +187,10 @@ export function settleTownTransaction(
       const { quantity } = transaction;
       const held = inventory.materials[material.id] ?? 0;
       const balance = BigInt(character.money);
-      const money = balance + shopTotal(material.salePrice, quantity);
+      const price = materialBuybackPrice(material);
+      const money = balance + shopTotal(price, quantity);
       if (money > maxShopMoney) {
-        const walletCapacity = Number((maxShopMoney - balance) / BigInt(material.salePrice));
+        const walletCapacity = Number((maxShopMoney - balance) / BigInt(price));
         const maximum = Math.min(held, walletCapacity);
         return { character, outcome: { type: "money-capacity", maximum } };
       }

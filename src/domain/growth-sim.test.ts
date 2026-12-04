@@ -149,7 +149,7 @@ test("waits in town and keeps the kill interval when the horizon is shorter than
   });
 });
 
-test("keeps time on a ground with no kills and refines on return after a guaranteed drop", () => {
+test("keeps time on a ground with no kills and refines when the haul covers the ore and fee", () => {
   const result = simulateGrowth(
     {
       playtest: playtest({
@@ -168,23 +168,26 @@ test("keeps time on a ground with no kills and refines on return after a guarant
     42,
   );
   // The first return at 200ms has no ore. The gatekeeper falls at 700ms after
-  // the first 300ms in town. Its ore makes the second return eligible.
+  // the first 300ms in town. One seeded run drops enough sale value and ore.
   expect(result.firsts.firstBaseLevelUp).toMatchObject({ reachedRate: 1, p50: 700 });
-  expect(result.firsts.firstRefine).toMatchObject({ reachedRate: 1, p50: 700 });
+  expect(result.firsts.firstRefine).toMatchObject({
+    reachedRate: 0.1,
+    p50: null,
+    reachedQuantiles: { p50: 700 },
+  });
   expect(result.firsts.firstCard.reachedRate).toBeLessThan(0.5);
   expect(result.endJobLevel.counts).toEqual({ 3: 10 });
 });
 
-test("reports a rare first both among all runs and among runs that reached it", () => {
+test("reports a repeatable seeded rare drop among all runs and among runs that reached it", () => {
   const record = playtest();
-  const result = simulateGrowth(
-    {
-      playtest: { ...record, firsts: { ...record.firsts, firstCard: 600 } },
-      durationMs: 600,
-      runs: 20,
-    },
-    42,
-  );
+  const parameters = {
+    playtest: { ...record, firsts: { ...record.firsts, firstCard: 600 } },
+    durationMs: 600,
+    runs: 20,
+  };
+  const result = simulateGrowth(parameters, 1);
+  expect(simulateGrowth(parameters, 1).firsts.firstCard).toEqual(result.firsts.firstCard);
   expect(result.firsts.firstCard).toEqual({
     reachedRate: 0.05,
     p10: null,

@@ -26,7 +26,7 @@ test("修改工作桌的精煉報價不會改變實際所需的金錢", () => {
     const changed = Reflect.set(quote, "money", 0);
     expect(
       session.confirmTransaction(Symbol(), { type: "refine", equipmentId: 1, from: 0 }),
-    ).toEqual({ type: "insufficient-money", missing: 5 });
+    ).toEqual({ type: "insufficient-money", missing: 50 });
     expect(changed).toBe(false);
     expect(session.getSnapshot().character).toBe(previous);
   } finally {
@@ -43,7 +43,7 @@ test("精煉未升階也立即存檔，另一筆升階後重送仍回傳原結�
   saves.write(
     withCharacterStats({
       ...fresh,
-      money: 25,
+      money: 250,
       equipped: { weapon: 2, armor: null },
       nextEquipmentId: 3,
       inventory: {
@@ -70,7 +70,7 @@ test("精煉未升階也立即存檔，另一筆升階後重送仍回傳原結�
 
   expect(first).toEqual({ type: "refine-no-upgrade", refine: 1 });
   const afterFirst = new GameSession(saves).getSnapshot().character;
-  expect(afterFirst.money).toBe(15);
+  expect(afterFirst.money).toBe(150);
   expect(afterFirst.inventory.materials).toEqual({ [ore.id]: 2 });
   expect(afterFirst.inventory.equipment[1]).toEqual({
     id: 2,
@@ -85,7 +85,7 @@ test("精煉未升階也立即存檔，另一筆升階後重送仍回傳原結�
 
   expect(session.confirmTransaction(Symbol(), transaction)).toEqual({ type: "refined", refine: 2 });
   const afterSecond = new GameSession(saves).getSnapshot().character;
-  expect(afterSecond.money).toBe(5);
+  expect(afterSecond.money).toBe(50);
   expect(afterSecond.inventory.materials).toEqual({});
   expect(afterSecond.inventory.equipment[1]).toEqual({
     id: 2,

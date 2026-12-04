@@ -7,7 +7,6 @@ import { abandonedMine } from "./mine";
 const leveled = gainHuntReward(createCharacter(), {
   baseExperience: 90,
   jobExperience: 0,
-  money: 0,
 });
 const character = withCharacterStats({
   ...leveled,
@@ -31,12 +30,12 @@ function killBeetle(lootRng: LootRng) {
 }
 
 test.each([
-  { rolls: [0.3999, 0.0799, 0.0199], drops: [ore.id, mineBlade.id, oreBeetleCard.id] },
-  { rolls: [0.3999, 0.08, 0.02], drops: [ore.id] },
-  { rolls: [0.4, 0.0799, 0.02], drops: [mineBlade.id] },
-  { rolls: [0.4, 0.08, 0.0199], drops: [oreBeetleCard.id] },
-  { rolls: [0.4, 0.08, 0.02], drops: [] },
-] as const)("礦甲蟲各自擲骰：礦石 40%、礦刀 8%、甲蟲卡 2%（亂數 $rolls）", ({ rolls, drops }) => {
+  { rolls: [0.6499, 0.0149, 0.0039], drops: [ore.id, mineBlade.id, oreBeetleCard.id] },
+  { rolls: [0.6499, 0.015, 0.004], drops: [ore.id] },
+  { rolls: [0.65, 0.0149, 0.004], drops: [mineBlade.id] },
+  { rolls: [0.65, 0.015, 0.0039], drops: [oreBeetleCard.id] },
+  { rolls: [0.65, 0.015, 0.004], drops: [] },
+] as const)("礦甲蟲各自擲骰：礦石 65%、礦刀 1.5%、甲蟲卡 0.4%（$rolls）", ({ rolls, drops }) => {
   const draws = new Map<string, number>([
     [ore.id, rolls[0]],
     [mineBlade.id, rolls[1]],
@@ -56,7 +55,7 @@ test.each([
   expect(result.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 12, jobExperience: 8, money: 3 },
+      reward: { baseExperience: 12, jobExperience: 8 },
     }),
   );
   expect(result.events.some(({ type }) => type === "pickup")).toBe(false);

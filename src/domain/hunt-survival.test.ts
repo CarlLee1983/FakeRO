@@ -58,24 +58,24 @@ test("草鼠每隔 1500ms 出手，致死後只發出一次死亡事件", () => 
   expect(advanceHunt(fatal.state, 1500, close, noDrop).events).toEqual([]);
 });
 
-test("紅藥回復 40 生命，冷卻四秒，滿血時不消耗", () => {
+test("紅藥回復 40 生命，兩次使用間隔 100 ms，滿血時不消耗", () => {
   // maxHealth=50; healing=40; health: 5 → min(50,45)=45; health: 45 → min(50,85)=50
   const frame = { ...encounter(600), intent: { potion: true } };
   const initial = createHunt(frame.character, meadow);
   const full = advanceHunt(initial, 0, frame, noDrop);
   expect(full.state.potions).toBe(3);
-  expect(full.state.potionCooldownMs).toBe(0);
+  expect(full.state.potionIntervalRemainingMs).toBe(0);
   expect(full.events).toEqual([]);
 
   const first = advanceHunt({ ...full.state, health: 5 }, 0, frame, noDrop);
-  expect(first.state).toMatchObject({ health: 45, potions: 2, potionCooldownMs: 4000 });
+  expect(first.state).toMatchObject({ health: 45, potions: 2, potionIntervalRemainingMs: 100 });
   expect(first.events).toEqual([{ type: "potion-used" }]);
 
-  const cooling = advanceHunt(first.state, 3999, frame, noDrop);
-  expect(cooling.state).toMatchObject({ health: 45, potions: 2, potionCooldownMs: 1 });
+  const cooling = advanceHunt(first.state, 99, frame, noDrop);
+  expect(cooling.state).toMatchObject({ health: 45, potions: 2, potionIntervalRemainingMs: 1 });
   expect(cooling.events).toEqual([]);
 
   const second = advanceHunt(cooling.state, 1, frame, noDrop);
-  expect(second.state).toMatchObject({ health: 50, potions: 1, potionCooldownMs: 4000 });
+  expect(second.state).toMatchObject({ health: 50, potions: 1, potionIntervalRemainingMs: 100 });
   expect(second.events).toEqual([{ type: "potion-used" }]);
 });
