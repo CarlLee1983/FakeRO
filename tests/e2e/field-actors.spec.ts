@@ -273,10 +273,15 @@ for (const { name, viewport, hasTouch } of [
           if (withStick) {
             await withStick((steer) => steer({ x: direction(dx), y: direction(dy), ms: 330 }));
           } else {
+            // Meet the charge with the side of the player's collision box so
+            // the player and the damage number leave more of the attack cel visible.
             const from = windup.player.world;
+            const x = dx / distance;
+            const y = dy / distance;
+            const sidestep = 20;
             await clickWorldPoint(page, ground, from, {
-              x: from.x + (dx / distance) * 74,
-              y: from.y + (dy / distance) * 74,
+              x: from.x + x * 74 + y * sidestep,
+              y: from.y + y * 74 - x * sidestep,
             });
           }
         }
