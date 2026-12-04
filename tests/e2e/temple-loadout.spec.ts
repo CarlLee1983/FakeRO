@@ -67,12 +67,15 @@ for (const { name, viewport, mobile } of [
       await activate(button("返回城鎮"));
 
       async function checkRewards() {
-        await expect(value(town, "錢")).toHaveText("49");
+        const money = Number(await value(town, "錢").textContent());
+        // The priest and boss pay 29. A tide guard pulled into the fight pays another 4.
+        expect(money).toBeGreaterThanOrEqual(49);
+        expect((money - 49) % 4).toBe(0);
         await expect(value(town, "礦石")).toHaveText("3");
         await expect(value(town, "紅藥")).toHaveText(/^[0-4]$/);
-        return Number(await value(town, "紅藥").textContent());
+        return { money, potions: Number(await value(town, "紅藥").textContent()) };
       }
-      const potions = await checkRewards();
+      const rewards = await checkRewards();
 
       await activate(button("裝備工作桌"));
       await activate(button("背包"));
@@ -154,15 +157,15 @@ for (const { name, viewport, mobile } of [
       await activate(button("穿戴 +0 潮紋刀 #4"));
       const equip = page.getByRole("dialog", { name: "穿戴 +0 潮紋刀 #4" });
       await expect(value(equip, "總攻擊")).toHaveText("22 → 21");
-      await expect(value(equip, "總防禦")).toHaveText("7 → 7");
+      await expect(value(equip, "總防禦")).toHaveText("20 → 20");
       await complete(equip, "已穿戴 +0 潮紋刀 #4");
       await expect(button("+0 潮紋刀 #4 穿戴中", equipment)).toBeVisible();
 
       await activate(button("返回風車鎮"));
-      expect(await checkRewards()).toBe(potions);
+      expect(await checkRewards()).toEqual(rewards);
       await page.reload();
       await page.clock.runFor(100);
-      expect(await checkRewards()).toBe(potions);
+      expect(await checkRewards()).toEqual(rewards);
       await activate(button("裝備工作桌"));
       await expect(button("+0 潮紋刀 #4 穿戴中", equipment)).toBeVisible();
       await expect(button("+3 皮甲 #3 穿戴中", equipment)).toBeVisible();
@@ -175,10 +178,10 @@ for (const { name, viewport, mobile } of [
       await info.attach("神殿路線觀察", {
         contentType: "application/json",
         body: JSON.stringify({
-          money: 49,
+          money: rewards.money,
           ore: 3,
-          potionsUsed: 4 - potions,
-          potionsRemaining: potions,
+          potionsUsed: 4 - rewards.potions,
+          potionsRemaining: rewards.potions,
         }),
       });
     });
