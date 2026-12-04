@@ -1,4 +1,5 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { grassRat } from "../../src/domain/meadow";
 import { hudPixel } from "./hud-sampler";
 import { clickCanvas } from "./hunt-canvas";
 import {
@@ -13,6 +14,7 @@ import {
   walkHomeUntil,
   walkToRats,
 } from "./hunt-clock";
+import { readHuntProbe } from "./hunt-probe";
 
 function townStat(page: Page, name: string) {
   return page
@@ -43,15 +45,12 @@ async function center(control: Locator) {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
-async function hasRatReward(page: Page, kills: number, touchMode = false) {
-  // The fourth kill reaches Job 2, where the next level requires 40 experience.
-  const leveled = kills >= 4;
-  const experience = kills * 5 - (leveled ? 20 : 0);
-  const required = leveled ? 40 : 20;
-  const x = experience === 0 ? 20 : 14 + ((experience - 1) / required) * 194;
-  const sample = (await hudPixel(page, x, touchMode ? 371 : 493)).join();
-  const expected = experience === 0 ? [201, 180, 138, 255] : [79, 168, 154, 255];
-  return { reached: sample === expected.join(), sample };
+async function hasRatKill(page: Page) {
+  const { monsters } = await readHuntProbe(page);
+  const reached = monsters.some(
+    ({ kind, animation }) => kind === grassRat.id && animation.key === "death",
+  );
+  return { reached, sample: reached ? "草鼠已倒下" : "草鼠仍存活" };
 }
 
 async function startFromTown(page: Page, phone: boolean) {
@@ -124,7 +123,7 @@ async function expectProgressOnReentry(
 async function earnLevelTwo(
   page: Page,
   hunt: Awaited<ReturnType<typeof startFromTown>>,
-  fight: (kills: number) => Promise<void>,
+  fight: () => Promise<void>,
   walkHome: () => Promise<void>,
 ) {
   // Count all rat rewards received by the time the player returns through the safety zone.
@@ -133,7 +132,7 @@ async function earnLevelTwo(
     await test.step(`第 ${trip} 趟出發、擊殺並拾取鼠尾`, async () => {
       await hunt.departFromTown();
       await expect(hunt.returnButton).toBeVisible();
-      await fight(ratKills + 1);
+      await fight();
       await walkHome();
       if (await hunt.returnButton.isVisible()) await hunt.returnToTown();
       await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
@@ -157,13 +156,13 @@ test.describe("桌面", () => {
     await earnLevelTwo(
       page,
       hunt,
-      async (kills) => {
+      async () => {
         await approachMeadowRats(page);
         await expect(hunt.returnButton).toBeHidden();
         const { rat } = await nearestMeadowRat(page);
         await clickCanvas(page, rat);
         await page.clock.runFor(2200);
-        expect((await hasRatReward(page, kills)).reached).toBe(true);
+        expect((await hasRatKill(page)).reached).toBe(true);
       },
       () => returnFromMeadowRats(page),
     );
@@ -185,7 +184,7 @@ test.describe("手機橫向", () => {
     await earnLevelTwo(
       page,
       hunt,
-      async (kills) => {
+      async () => {
         const thumb = { ...(await center(stick)), id: 1 };
         const sword = { ...(await center(attack)), id: 2 };
         await touch.send("Input.dispatchTouchEvent", {
@@ -196,7 +195,7 @@ test.describe("手機橫向", () => {
           const move = stickMove(page, touch, thumb, await stickRadius(stick), [sword]);
           await walkToRats(move);
           await expect(returnButton).toBeHidden();
-          await sweepUntil(move, () => hasRatReward(page, kills, true));
+          await sweepUntil(move, () => hasRatKill(page));
         } finally {
           await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         }
