@@ -62,7 +62,11 @@ test("身體草鼠卡立即增加 VIT、軟 DEF 與 HP 上限，卸下後還原"
 test("甲蟲卡減少中型怪的傷害 15% 並保留最低 1 點", () => {
   const armored = equipWithCard(leatherArmor, oreBeetleCard);
   const damage = (size: "small" | "medium" | "large", damage: number) =>
-    hurtPlayer(100, armored, { monsterSize: size, damage }).health;
+    hurtPlayer(100, armored, {
+      monsterSize: size,
+      damage,
+      attacker: { id: 0, facing: { x: 1, y: 0 } },
+    }).health;
   expect(damage("medium", 20)).toBe(83);
   expect(damage("small", 20)).toBe(80);
   expect(damage("large", 20)).toBe(80);
@@ -89,10 +93,10 @@ test("已穿戴甲蟲卡會降低中型怪物的實際普攻傷害", () => {
       { next: () => 0.5 },
     ).events;
   };
-  expect(hit(armored)).toContainEqual({ type: "player-hurt", damage: 9 });
+  expect(hit(armored)).toContainEqual({ type: "player-hurt", damage: 10 });
   expect(hit(equipWithCard(leatherArmor, oreBeetleCard))).toContainEqual({
     type: "player-hurt",
-    damage: 7,
+    damage: 8,
   });
 });
 

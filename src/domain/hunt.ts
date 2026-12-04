@@ -92,7 +92,7 @@ export interface HuntFrame {
   /** Ground markers already presented when advancing several physics steps per render. */
   readonly pickupCandidates?: ReadonlySet<GroundDrop>;
   /** Collision-resolved player movement and body shapes for this physics step. */
-  readonly chargeGeometry?: {
+  readonly physics?: {
     readonly player: BodyMotion;
     readonly monsters: Readonly<Partial<Record<number, BodyExtents>>>;
   };
@@ -124,7 +124,10 @@ export type HuntEvent =
       readonly end: Point;
       readonly width: number;
     }
-  | { readonly type: "player-death" }
+  | {
+      readonly type: "player-death";
+      readonly attacker: { readonly id: number; readonly facing: Point };
+    }
   | { readonly type: "potion-used" }
   | { readonly type: "swing"; readonly facing: Point }
   | { readonly type: "monster-swing"; readonly target: number; readonly facing: Point }

@@ -113,7 +113,7 @@ test.each(["return-to-town", "death", "hidden"] as const)(
       session.dispatch({
         type: "hunt-events",
         events: [
-          { type: "player-death" },
+          { type: "player-death", attacker: { id: 0, facing: { x: 1, y: 0 } } },
           { type: "potion-used" },
           {
             type: "pickup",
@@ -366,27 +366,18 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   expect(session.getSnapshot().character.inventory.cards).toEqual({ [grassRatCard.id]: 3 });
 
   // Take another grass rat out with a basic attack and leave its drops on the ground.
-  const firstHit = advance(
+  const unpicked = advance(
     session,
     createHunt(session.getSnapshot().character, meadow),
     1260,
     475,
     true,
   );
-  const unpicked = advanceHunt(
-    firstHit,
-    firstHit.basicCooldownMs,
-    {
-      character: session.getSnapshot().character,
-      positions: { player: { x: 1260, y: 475 }, monsters: { 0: ratPosition } },
-      intent: { basicAttack: true },
-    },
-    random,
-    loot,
-  );
-  session.dispatch({ type: "hunt-events", events: unpicked.events });
-  expect(unpicked.state.groundDrops).toHaveLength(2);
-  session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }] });
+  expect(unpicked.groundDrops).toHaveLength(2);
+  session.dispatch({
+    type: "hunt-events",
+    events: [{ type: "player-death", attacker: { id: 0, facing: { x: 1, y: 0 } } }],
+  });
   expect(session.getSnapshot()).toMatchObject({ map: meadow.id, pickupNotices: [] });
 
   const reloaded = new GameSession(saves);
@@ -691,7 +682,10 @@ test("v3 主檔可直接載入，保留穿戴、堆疊與個別裝備", () => {
 
   session.dispatch({ type: "depart", groundId: meadow.id });
   killRat(session);
-  session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }] });
+  session.dispatch({
+    type: "hunt-events",
+    events: [{ type: "player-death", attacker: { id: 0, facing: { x: 1, y: 0 } } }],
+  });
   expect(new GameSession(saves).getSnapshot().character).toEqual(session.getSnapshot().character);
   expect(JSON.parse(storage.getItem(primary) ?? "null")).not.toHaveProperty("attack");
 });

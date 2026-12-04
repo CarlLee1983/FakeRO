@@ -63,6 +63,22 @@ function axisMotion(from: number, to: number, unclippedDelta: number | undefined
   return { delta: moved, stop: 1 };
 }
 
+function resolveBodyMotion(player: BodyMotion) {
+  const x = axisMotion(player.from.x, player.to.x, player.unclippedDelta?.x);
+  const y = axisMotion(player.from.y, player.to.y, player.unclippedDelta?.y);
+  return {
+    axisStops: [Math.min(x.stop, y.stop), Math.max(x.stop, y.stop)],
+    at: (time: number): Point => ({
+      x: player.from.x + x.delta * Math.min(time, x.stop),
+      y: player.from.y + y.delta * Math.min(time, y.stop),
+    }),
+  };
+}
+
+export function positionAtFraction(motion: BodyMotion, fraction: number): Point {
+  return resolveBodyMotion(motion).at(fraction);
+}
+
 export function sweepCharge(
   from: Point,
   to: Point,
@@ -71,16 +87,11 @@ export function sweepCharge(
   ground: Pick<HuntGround, "obstacles" | "world">,
   interval = { start: 0, end: 1 },
 ): ChargeStep {
-  const x = axisMotion(player.from.x, player.to.x, player.unclippedDelta?.x);
-  const y = axisMotion(player.from.y, player.to.y, player.unclippedDelta?.y);
-  const playerAt = (time: number): Point => ({
-    x: player.from.x + x.delta * Math.min(time, x.stop),
-    y: player.from.y + y.delta * Math.min(time, y.stop),
-  });
+  const motion = resolveBodyMotion(player);
 
   // A blocked axis stops early while the other axis keeps moving. Clip these
   // intervals again to the portion of the physics step when the charge is active.
-  const stops = new Set([Math.min(x.stop, y.stop), Math.max(x.stop, y.stop), interval.end]);
+  const stops = new Set([...motion.axisStops, interval.end]);
   let segmentStart = interval.start;
   let chargeFrom = from;
   for (const segmentEnd of stops) {
@@ -94,7 +105,7 @@ export function sweepCharge(
       chargeFrom,
       chargeTo,
       monster,
-      { ...player, from: playerAt(segmentStart), to: playerAt(segmentEnd) },
+      { ...player, from: motion.at(segmentStart), to: motion.at(segmentEnd) },
       ground,
     );
     if (step.contact) return step;

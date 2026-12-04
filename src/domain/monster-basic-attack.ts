@@ -70,6 +70,7 @@ export function advanceMonsterBasicAttacks(
     if ("damage" in outcome) {
       const hit = hurtPlayer(health, character, {
         monsterSize: monster.kind.size,
+        attacker: { id: monster.id, facing: facing },
         damage: outcome.damage,
       });
       health = hit.health;

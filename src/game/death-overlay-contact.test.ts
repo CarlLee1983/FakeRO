@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 import { createCharacter } from "../domain/character";
 import { advanceHunt, createHunt, type HuntFrame } from "../domain/hunt";
 import { abandonedMine, caveBat } from "../domain/mine";
-import { lethalAttackSource } from "./death-overlay-contact";
 
 test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵場收招", () => {
   const character = createCharacter();
@@ -20,7 +19,7 @@ test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵�
   const frame: HuntFrame = {
     character,
     positions: { player, monsters: { 0: { x: 800, y: 830 }, 1: { x: 891, y: 830 } } },
-    chargeGeometry: {
+    physics: {
       player: { from: player, to: player, halfWidth: 13, halfHeight: 13 },
       monsters: { 0: beetleBody, 1: beetleBody },
     },
@@ -35,7 +34,11 @@ test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵�
       return {
         ...monster,
         provoked: true,
-        dash: { phase: "dashing" as const, facing: { x, y: 0 }, remainingMs: 400 },
+        dash: {
+          phase: monster.id === 0 ? ("dashing" as const) : ("windup" as const),
+          facing: { x, y: 0 },
+          remainingMs: monster.id === 0 ? 400 : 1,
+        },
       };
     }),
   };
@@ -47,10 +50,12 @@ test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵�
 
   expect(terminal.monsterMoves.get(0)).toEqual({ x: 804, y: 830 });
   expect(terminal.monsterMoves.get(1)).toEqual({ x: 874, y: 830 });
-  expect(terminal.events).toEqual([{ type: "player-hurt", damage: 12 }, { type: "player-death" }]);
+  expect(terminal.events).toEqual([
+    { type: "player-hurt", damage: 12 },
+    { type: "player-death", attacker: { id: 1, facing: { x: -1, y: 0 } } },
+  ]);
   const released = charging.monsters.filter(
     ({ id, dash }) => dash && !terminal.state.monsters[id]?.dash,
   );
   expect(released.map(({ id }) => id)).toEqual([0, 1]);
-  expect(lethalAttackSource(released)?.id).toBe(1);
 });

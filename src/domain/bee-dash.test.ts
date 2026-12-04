@@ -50,44 +50,31 @@ test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短�
 });
 
 test.each([
-  // thornBee.attackRange.max=8, character.defense=1 → damage=7; maxHealth=50 → 50-7=43
-  { player: { x: 1368, y: 400 }, health: 43, damage: [{ type: "player-hurt", damage: 7 }] },
-  { player: { x: 1350, y: 430 }, health: 50, damage: [] },
-])("刺蜂只在短衝結束時判定命中（角色位於 $player）", ({ player, health, damage }) => {
+  { release: { x: 1368, y: 400 }, afterward: { x: 1350, y: 430 }, health: 43 },
+  { release: { x: 1350, y: 430 }, afterward: { x: 1368, y: 400 }, health: 50 },
+])("刺蜂短衝以前搖結束時的位置 $release 判定一次", ({ release, afterward, health }) => {
   const initial = createHunt(character, meadow);
   const bee = initial.monsters.find(({ kind }) => kind.id === thornBee.id);
-  if (!bee) {
-    throw new Error("風車草原缺少刺蜂");
-  }
-  const encounter = {
+  if (!bee) throw new Error("風車草原缺少刺蜂");
+  const frame = (player: Point, beeX = 1300) => ({
     character,
-    positions: { player: { x: 1368, y: 400 }, monsters: { [bee.id]: { x: 1300, y: 400 } } },
+    positions: { player, monsters: { [bee.id]: { x: beeX, y: 400 } } },
     intent: {},
-  };
+  });
   const warning = advanceHunt(
     initial,
     100,
-    {
-      ...encounter,
-      positions: { ...encounter.positions, player: { x: 1343, y: 400 } },
-      intent: { basicAttack: true },
-    },
+    { ...frame({ x: 1343, y: 400 }), intent: { basicAttack: true } },
     { next: () => 0.02 },
   );
-  const dash = advanceHunt(warning.state, 600, encounter, rng);
-  const beforeImpact = advanceHunt(dash.state, 179, encounter, rng);
-  expect(beforeImpact.events).toEqual([]);
-
-  const end = {
-    ...encounter,
-    positions: { player, monsters: { [bee.id]: { x: 1372, y: 400 } } },
-  };
-  const impact = advanceHunt(beforeImpact.state, 1, end, rng);
-  expect(impact.state.health).toBe(health);
-  expect(impact.events).toEqual(damage);
-  const after = advanceHunt(impact.state, 16, end, rng);
-  expect(after.events.map(({ type }) => type)).toEqual(["monster-swing", "player-hurt"]);
-  expect(after.state.health).toBe(health - 6);
+  const before = advanceHunt(warning.state, 599, frame(release), rng);
+  expect(before.events).toEqual([]);
+  const dash = advanceHunt(before.state, 1, frame(release), rng);
+  expect(dash.state.health).toBe(health);
+  expect(dash.events).toEqual(health === 43 ? [{ type: "player-hurt", damage: 7 }] : []);
+  const end = advanceHunt(dash.state, 180, frame(afterward, 1372), rng);
+  expect(end.events).toEqual([]);
+  expect(end.state.health).toBe(health);
 });
 
 test.each([

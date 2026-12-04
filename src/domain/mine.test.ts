@@ -108,7 +108,7 @@ function chargeFixture(obstacles: readonly Rectangle[] = abandonedMine.obstacles
         character,
         positions,
         intent,
-        chargeGeometry: {
+        physics: {
           player: { from: playerStart, to: positions.player, halfWidth: 13, halfHeight: 13 },
           monsters: { 0: { halfWidth: 11, halfHeight: 9 } },
         },
@@ -129,7 +129,7 @@ function chargeFixture(obstacles: readonly Rectangle[] = abandonedMine.obstacles
     { roll: { next: () => 0.02 } },
   );
   const charging = step(provoked.state, 800, {
-    player: facingPlayer,
+    player: { x: 801, y: 859 },
     monsters: { 0: start },
   });
   return { start, provoked, charging, step };
@@ -142,18 +142,22 @@ test.each([
   "衝鋒先碰 $contact 時在接觸點收招，且不會在重疊時重複傷害",
   ({ contact, stop, health }) => {
     const obstacles = contact === "blocker" ? [{ x: 820, y: 800, width: 20, height: 40 }] : [];
-    const { start, charging, step } = chargeFixture(obstacles);
+    const { start, provoked, step } = chargeFixture(obstacles);
     const player = { x: 860, y: 830 };
-    const settle = step(charging.state, 250, { player, monsters: { 0: start } });
-    expect(settle.monsterMoves.get(0)).toEqual(stop);
-    expect(settle.state.health).toBe(health);
-    expect(settle.events).toEqual(
+    const release = step(provoked.state, 800, { player, monsters: { 0: start } });
+    expect(release.state.health).toBe(health);
+    expect(release.events).toEqual(
       contact === "player" ? [{ type: "player-hurt", damage: 12 }] : [],
     );
+
+    const settle = step(release.state, 250, { player, monsters: { 0: start } });
+    expect(settle.monsterMoves.get(0)).toEqual(stop);
+    expect(settle.state.health).toBe(health);
+    expect(settle.events).toEqual([]);
     const lingering = step(settle.state, 1199, { player, monsters: { 0: stop } });
     if (contact === "player") {
       expect(lingering.events.map(({ type }) => type)).toEqual(["monster-swing", "player-hurt"]);
-      expect(lingering.state.health).toBe(health - 10);
+      expect(lingering.state.health).toBe(health - 11);
     } else {
       expect(lingering.events).toEqual([]);
     }
@@ -164,8 +168,10 @@ test.each([
 test.each([920, 921])(
   "最後一個粗步在 160 px 截止，只接受截止點 x=920 內的接觸 x=%i",
   (contactX) => {
-    const { start, charging, step } = chargeFixture();
+    const { start, provoked, step } = chargeFixture();
     const player = { x: contactX + 24, y: 830 };
+    const charging = step(provoked.state, 800, { player, monsters: { 0: start } });
+    expect(charging.state.health).toBe(contactX === 920 ? 38 : 50);
     const first = step(charging.state, 125, { player, monsters: { 0: start } });
     expect(first.monsterMoves.get(0)).toEqual({ x: 810, y: 830 });
     const second = step(first.state, 900, { player, monsters: { 0: { x: 810, y: 830 } } });
@@ -177,42 +183,49 @@ test.each([920, 921])(
 
 test.each([
   { fromY: 849, toY: 857, stopX: 763.2, health: 50 },
-  { fromY: 857, toY: 849, stopX: 760.8, health: 38 },
-])("前搖在步中結束時，只用起步後的角色路徑（$fromY 到 $toY）", ({ fromY, toY, stopX, health }) => {
-  const { start, provoked, step } = chargeFixture();
-  const nearWindupEnd = step(provoked.state, 792, {
-    player: { x: 770, y: fromY },
-    monsters: { 0: start },
-  });
-  const result = step(
-    nearWindupEnd.state,
-    16,
-    { player: { x: 770, y: toY }, monsters: { 0: start } },
-    { playerStart: { x: 770, y: fromY } },
-  );
-  expect(result.monsterMoves.get(0)?.x).toBeCloseTo(stopX);
-  expect(result.state.health).toBe(health);
-});
+  { fromY: 857, toY: 849, stopX: 760.8, health: 50 },
+  { fromY: 847, toY: 855, stopX: 760, health: 38 },
+])(
+  "前搖在步中結束時，以該時點的位置判定並繼續掃掠角色移動（$fromY 到 $toY）",
+  ({ fromY, toY, stopX, health }) => {
+    const { start, provoked, step } = chargeFixture();
+    const nearWindupEnd = step(provoked.state, 792, {
+      player: { x: 770, y: fromY },
+      monsters: { 0: start },
+    });
+    const result = step(
+      nearWindupEnd.state,
+      16,
+      { player: { x: 770, y: toY }, monsters: { 0: start } },
+      { playerStart: { x: 770, y: fromY } },
+    );
+    expect(result.monsterMoves.get(0)?.x).toBeCloseTo(stopX);
+    expect(result.state.health).toBe(health);
+  },
+);
 
 test.each([
-  { fromY: 854, toY: 850, health: 50 },
-  { fromY: 856, toY: 840, health: 38 },
-])("最後一步只用衝鋒尚在移動的前 5 ms（$fromY 到 $toY）", ({ fromY, toY, health }) => {
-  const { start, charging, step } = chargeFixture();
-  const first = step(charging.state, 395, {
-    player: { x: 943, y: fromY },
-    monsters: { 0: start },
-  });
-  expect(first.monsterMoves.get(0)).toEqual({ x: 918, y: 830 });
-  const last = step(
-    first.state,
-    20,
-    { player: { x: 943, y: toY }, monsters: { 0: { x: 918, y: 830 } } },
-    { playerStart: { x: 943, y: fromY } },
-  );
-  expect(last.monsterMoves.get(0)).toEqual({ x: 920, y: 830 });
-  expect(last.state.health).toBe(health);
-});
+  { fromY: 854, toY: 850, stopX: 920 },
+  { fromY: 856, toY: 836, stopX: 919.6 },
+])(
+  "最後一步只掃掠仍在移動的前 5 ms（$fromY 到 $toY），後續接觸不造成傷害",
+  ({ fromY, toY, stopX }) => {
+    const { start, charging, step } = chargeFixture();
+    const first = step(charging.state, 395, {
+      player: { x: 940, y: fromY },
+      monsters: { 0: start },
+    });
+    expect(first.monsterMoves.get(0)).toEqual({ x: 918, y: 830 });
+    const last = step(
+      first.state,
+      20,
+      { player: { x: 940, y: toY }, monsters: { 0: { x: 918, y: 830 } } },
+      { playerStart: { x: 940, y: fromY } },
+    );
+    expect(last.monsterMoves.get(0)?.x).toBeCloseTo(stopX);
+    expect(last.state.health).toBe(50);
+  },
+);
 
 test("越過追擊上限的衝鋒接觸不造成傷害，返回補生區後回到被動", () => {
   const { charging, step } = chargeFixture();
@@ -242,17 +255,17 @@ test("越過追擊上限的衝鋒接觸不造成傷害，返回補生區後回�
 });
 
 test("入口保護可擋下已起手的衝鋒，礦坑內也可坐下回血", () => {
-  const { start, charging, step } = chargeFixture();
+  const { start, provoked, step } = chargeFixture();
   const player = { x: 800, y: 1020 };
   const safe = step(
-    charging.state,
-    250,
+    provoked.state,
+    800,
     { player, monsters: { 0: { x: 760, y: 1020 } } },
     { intent: { toggleSitting: true } },
   );
   expect(safe.events).toEqual([]);
   expect(safe.state.sitting).toBe(true);
-  const injured = step(charging.state, 250, { player: { x: 860, y: 830 }, monsters: { 0: start } });
+  const injured = step(provoked.state, 800, { player: { x: 860, y: 830 }, monsters: { 0: start } });
   const seated = step(
     injured.state,
     0,

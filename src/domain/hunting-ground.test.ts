@@ -114,6 +114,6 @@ test("使用短衝的被動怪仍等到受擊後才開始前搖", () => {
 
   next = advanceHunt(next.state, 100, { ...frame, intent: { basicAttack: true } }, rng);
   next = advanceHunt(next.state, 600, frame, rng);
-  expect(next.events).toEqual([]);
+  expect(next.events).toEqual([{ type: "player-hurt", damage: 4 }]);
   expect(next.state.monsters[0]?.dash?.phase).toBe("dashing");
 });

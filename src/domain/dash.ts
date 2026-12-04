@@ -1,4 +1,4 @@
-import { sweepCharge } from "./charge-sweep";
+import { positionAtFraction, sweepCharge } from "./charge-sweep";
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntMonster, HuntState } from "./hunt";
 import { advanceMonsterReturn } from "./hunt-return";
@@ -20,12 +20,10 @@ function chargeDuration({ durationMs, maxDistance, speed }: ChargeRules): number
 export function advanceDash(
   state: HuntState,
   dtMs: number,
-  { character, positions, chargeGeometry }: HuntFrame,
+  { character, positions, physics }: HuntFrame,
 ): { state: HuntState; events: readonly HuntEvent[]; monsterMoves: ReadonlyMap<number, Point> } {
   const events: HuntEvent[] = [];
   const monsterMoves = new Map<number, Point>();
-  const player = positions.player;
-  const atEntrance = isInside(player, state.ground.entrance);
   let health = state.health;
   const monsters = state.monsters.map((monster): HuntMonster => {
     const rules = monster.kind.attackPattern;
@@ -46,6 +44,53 @@ export function advanceDash(
     if (!dash) return monster;
     const remainingMs = dash.remainingMs - dtMs;
 
+    const body = physics?.monsters[monster.id];
+    if (dash.phase === "windup" && remainingMs <= 0) {
+      const player =
+        physics && dtMs > 0
+          ? positionAtFraction(physics.player, dash.remainingMs / dtMs)
+          : positions.player;
+      const distance =
+        rules.type === "charge"
+          ? Math.min(rules.maxDistance, (rules.speed * rules.durationMs) / 1000)
+          : (rules.speed * rules.durationMs) / 1000;
+      const end = {
+        x: position.x + dash.facing.x * distance,
+        y: position.y + dash.facing.y * distance,
+      };
+      let hits = false;
+      if (!isInside(player, state.ground.entrance)) {
+        if (rules.type === "dash") {
+          hits = Math.hypot(player.x - end.x, player.y - end.y) <= rules.hitRadius;
+        } else if (body && physics) {
+          const reach = sweepCharge(
+            position,
+            end,
+            body,
+            {
+              halfWidth: physics.player.halfWidth,
+              halfHeight: physics.player.halfHeight,
+              from: player,
+              to: player,
+            },
+            state.ground,
+          );
+          hits =
+            reach.contact === "player" &&
+            !advanceMonsterReturn(monster, reach.position, state.ground).returnTarget;
+        }
+      }
+      if (hits) {
+        const hit = hurtPlayer(health, character, {
+          monsterSize: monster.kind.size,
+          attacker: { id: monster.id, facing: dash.facing },
+          damage: damageFor(monster.kind.attackRange.max, rules.multiplier, character.defense),
+        });
+        health = hit.health;
+        events.push(...hit.events);
+      }
+    }
+
     if (
       rules.type === "charge" &&
       (dash.phase === "dashing" || (dash.phase === "windup" && remainingMs <= 0))
@@ -59,10 +104,9 @@ export function advanceDash(
         x: position.x + dash.facing.x * distance,
         y: position.y + dash.facing.y * distance,
       };
-      const body = chargeGeometry?.monsters[monster.id];
       const step =
-        distance > 0 && body && chargeGeometry
-          ? sweepCharge(position, to, body, chargeGeometry.player, state.ground, {
+        distance > 0 && body && physics
+          ? sweepCharge(position, to, body, physics.player, state.ground, {
               start: startMs / dtMs,
               end: (startMs + elapsed) / dtMs,
             })
@@ -73,14 +117,6 @@ export function advanceDash(
       const afterLeash = advanceMonsterReturn(monster, stop, state.ground);
       if (afterLeash.returnTarget) return afterLeash;
 
-      if (step?.contact === "player" && !isInside(step.playerAtContact, state.ground.entrance)) {
-        const hit = hurtPlayer(health, character, {
-          monsterSize: monster.kind.size,
-          damage: damageFor(monster.kind.attackRange.max, rules.multiplier, character.defense),
-        });
-        health = hit.health;
-        events.push(...hit.events);
-      }
       return {
         ...monster,
         dash:
@@ -97,15 +133,6 @@ export function advanceDash(
         ...monster,
         dash: { phase: "dashing" as const, remainingMs: rules.durationMs, facing: dash.facing },
       };
-    }
-    const distance = Math.hypot(player.x - position.x, player.y - position.y);
-    if (rules.type === "dash" && !atEntrance && distance <= rules.hitRadius) {
-      const hit = hurtPlayer(health, character, {
-        monsterSize: monster.kind.size,
-        damage: damageFor(monster.kind.attackRange.max, rules.multiplier, character.defense),
-      });
-      health = hit.health;
-      events.push(...hit.events);
     }
     return { ...monster, dash: undefined };
   });

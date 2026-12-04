@@ -81,7 +81,11 @@ test.each(["換穿", "插拔卡"])(
       type: "inserted-card",
     });
     session.dispatch({ type: "depart", groundId: meadow.id });
-    session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }], remainingSp: 0 });
+    session.dispatch({
+      type: "hunt-events",
+      events: [{ type: "player-death", attacker: { id: 0, facing: { x: 1, y: 0 } } }],
+      remainingSp: 0,
+    });
     session.dispatch({ type: "return-to-save-point" });
 
     expect(session.getSnapshot()).toMatchObject({

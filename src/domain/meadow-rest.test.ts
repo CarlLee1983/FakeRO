@@ -103,7 +103,7 @@ test("坐下受傷會起身，致死時即使坐滿 3 秒也不回血", () => {
 
   const fatal = step({ ...seated, health: 3 }, 3000, encounter);
   expect(fatal.state).toMatchObject({ health: 0, sitting: false });
-  expect(fatal.events).toContainEqual({ type: "player-death" });
+  expect(fatal.events.map(({ type }) => type)).toContain("player-death");
   expect(step(fatal.state, 60_000).state.health).toBe(0);
 });
 

@@ -209,3 +209,33 @@ test("祭司四區各一隻，入口與四個補生區相隔超過 360 px", () =
   expect(tick.events).toEqual([]);
   expect(tick.state.monsters.filter(({ aimedAttack }) => aimedAttack)).toEqual([]);
 });
+
+test("祭司以前搖結束時的位置判定直射，而非粗步的終點", () => {
+  const { state, priest, position } = priestEncounter();
+  const frame = (x: number) => ({
+    character,
+    positions: { player: { x, y: 900 }, monsters: { [priest.id]: position } },
+    intent: {},
+  });
+  const cast = advanceHunt(state, 100, frame(360), rng);
+  const beforeRelease = advanceHunt(cast.state, 990, frame(360), rng);
+  const end = frame(372);
+  const fired = advanceHunt(
+    beforeRelease.state,
+    20,
+    {
+      ...end,
+      physics: {
+        player: {
+          from: frame(360).positions.player,
+          to: end.positions.player,
+          halfWidth: 13,
+          halfHeight: 13,
+        },
+        monsters: {},
+      },
+    },
+    rng,
+  );
+  expect(fired.events).toContainEqual({ type: "player-hurt", damage: 17 });
+});

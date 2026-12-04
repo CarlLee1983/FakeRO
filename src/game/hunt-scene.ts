@@ -6,7 +6,6 @@ import {
   createHunt,
   type GroundDrop,
   type HuntEvent,
-  type HuntMonster,
   type HuntPositions,
   type HuntState,
   type LootRng,
@@ -21,7 +20,6 @@ import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession } from "../session/game-session";
 import type { TouchAction } from "../session/touch-controls";
 import { huntAppearances } from "./appearances";
-import { lethalAttackSource } from "./death-overlay-contact";
 import { type DeathHitFeedback, HitFeedback } from "./hit-feedback";
 import { type ActorCel, attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
 import { huntCameraBounds, huntCameraScroll } from "./hunt-camera";
@@ -326,7 +324,7 @@ export class HuntScene extends Phaser.Scene {
         character: this.session.getSnapshot().character,
         positions,
         pickupCandidates: this.pickupCandidates,
-        chargeGeometry: {
+        physics: {
           player: {
             from: {
               x: prev.x + halfWidth,
@@ -375,20 +373,9 @@ export class HuntScene extends Phaser.Scene {
           dtSeconds,
         );
     this.player.setVelocity(velocity.x, velocity.y);
-    let lethalBasicAttacker: HuntActor | undefined;
-    for (const [index, event] of result.events.entries()) {
+    for (const event of result.events) {
       this.showHuntEvent(event, positions);
-      if (event.type === "monster-swing" && result.events[index + 2]?.type === "player-death") {
-        const actor = this.monsterActors.get(event.target);
-        const position = positions.monsters[event.target];
-        if (actor && position) {
-          actor.syncAnchor(position);
-          actor.update(this.presentationTimeMs);
-          lethalBasicAttacker = actor;
-        }
-      }
     }
-    const contacts: HuntMonster[] | undefined = hunt.health <= 0 ? [] : undefined;
     for (const [index, monster] of hunt.monsters.entries()) {
       const body = this.monsterBodies.get(monster.id);
       if (body?.active && !result.monsterMoves.has(monster.id)) {
@@ -406,25 +393,22 @@ export class HuntScene extends Phaser.Scene {
         (monsterWindup(before) || before.dash?.phase === "dashing") &&
         monster.dash?.phase !== "dashing"
       ) {
-        // A dash or charge may settle only after traveling, or on the first step of a charge.
-        if (monster.returnTarget) {
-          actor?.cancelWindup();
-        } else if (actor) {
-          actor.release(this.presentationTimeMs);
-          if (contacts) {
-            actor.syncAnchor(body.body.center);
-            actor.update(this.presentationTimeMs);
-            contacts.push(before);
-          }
-        }
+        if (monster.returnTarget) actor?.cancelWindup();
+        else actor?.release(this.presentationTimeMs);
       }
     }
-    if (contacts) {
-      // The hunt will stop before its next render. Carry the lethal contact into the overlay.
+    if (hunt.health <= 0) {
+      // The hunt stops before the next render, so resolve the attacker's contact cel now.
+      const death = result.events.find((event) => event.type === "player-death");
+      const attacker = death && this.monsterActors.get(death.attacker.id);
+      const body = death && this.monsterBodies.get(death.attacker.id);
+      if (death && attacker && body) {
+        attacker.release(this.presentationTimeMs, death.attacker.facing);
+        attacker.syncAnchor(body.body.center);
+        attacker.update(this.presentationTimeMs);
+      }
       const { scrollX, scrollY } = this.cameras.main;
       const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
-      const source = lethalAttackSource(contacts);
-      const attacker = lethalBasicAttacker ?? (source && this.monsterActors.get(source.id));
       this.showHeroDeath?.(
         this.playerActor.deathPresentation(toCanvas(player)),
         this.hitFeedback.captureDeath(this.presentationTimeMs, toCanvas),

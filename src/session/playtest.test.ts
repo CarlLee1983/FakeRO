@@ -55,7 +55,10 @@ test("城鎮與獵場只計前景未暫停時間，無擊殺也會儲存並接�
   vi.advanceTimersByTime(4000);
   session.dispatch({ type: "visibility-changed", hidden: false });
   vi.advanceTimersByTime(300);
-  session.dispatch({ type: "hunt-events", events: [{ type: "player-death" }] });
+  session.dispatch({
+    type: "hunt-events",
+    events: [{ type: "player-death", attacker: { id: 0, facing: { x: 1, y: 0 } } }],
+  });
   expect(session.getPlaytestExport()?.townVisits).toBe(0);
   session.dispatch({ type: "return-to-save-point" });
   session.dispatch({ type: "return-to-save-point" });

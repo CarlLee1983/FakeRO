@@ -40,7 +40,7 @@ test("草鼠每隔 1500ms 出手，致死後只發出一次死亡事件", () => 
   expect(fatal.state.health).toBe(0);
   expect(fatal.events.slice(-2)).toEqual([
     { type: "player-hurt", damage: 3 },
-    { type: "player-death" },
+    { type: "player-death", attacker: { id: 0, facing: { x: -32, y: 0 } } },
   ]);
   expect(advanceHunt(fatal.state, 1500, close, noDrop).events).toEqual([]);
 });

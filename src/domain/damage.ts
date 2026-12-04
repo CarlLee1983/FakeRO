@@ -13,6 +13,7 @@ export type AttackType = "melee" | "non-melee";
 interface IncomingHit {
   readonly monsterSize: MonsterDefinition["size"];
   readonly damage: number;
+  readonly attacker: Extract<HuntEvent, { type: "player-death" }>["attacker"];
 }
 
 export function hurtPlayer(
@@ -35,6 +36,6 @@ export function hurtPlayer(
       : Math.max(minimumDamage, Math.floor((hit.damage * multiplier) / 100));
   const health = Math.max(0, previousHealth - damage);
   const events: HuntEvent[] = [{ type: "player-hurt", damage }];
-  if (health === 0) events.push({ type: "player-death" });
+  if (health === 0) events.push({ type: "player-death", attacker: hit.attacker });
   return { health, events };
 }

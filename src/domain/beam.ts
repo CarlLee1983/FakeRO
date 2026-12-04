@@ -1,4 +1,5 @@
 import type { AimedAttackType, BeamRules } from "./attack-pattern";
+import { positionAtFraction } from "./charge-sweep";
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
 import { crossesInterior, firstInteriorFraction, isInside, type Rectangle } from "./hunting-ground";
@@ -60,13 +61,11 @@ function sweepHits(
 export function advanceAimedAttack(
   state: HuntState,
   dtMs: number,
-  { character, positions }: HuntFrame,
+  { character, positions, physics }: HuntFrame,
 ): { state: HuntState; events: readonly HuntEvent[] } {
   const events: HuntEvent[] = [];
   let health = state.health;
-  const player = positions.player;
   const { entrance, obstacles } = state.ground;
-  const atEntrance = isInside(player, entrance);
   const monsters = state.monsters.map((monster) => {
     const rules = monster.kind.attackPattern;
     const position = positions.monsters[monster.id];
@@ -78,6 +77,10 @@ export function advanceAimedAttack(
     const remainingMs = attack.remainingMs - dtMs;
     if (remainingMs > 0) return { ...monster, aimedAttack: { ...attack, remainingMs } };
 
+    const player =
+      physics && dtMs > 0
+        ? positionAtFraction(physics.player, attack.remainingMs / dtMs)
+        : positions.player;
     const sweep = attack.type === "sweep" ? rules.sweep : undefined;
     let hits: boolean;
     if (sweep) {
@@ -90,9 +93,10 @@ export function advanceAimedAttack(
         beamHits(position, facing, reach, rules.width, player) &&
         hasSight(position, player, obstacles);
     }
-    if (!atEntrance && hits) {
+    if (!isInside(player, entrance) && hits) {
       const hit = hurtPlayer(health, character, {
         monsterSize: monster.kind.size,
+        attacker: { id: monster.id, facing: attack.facing },
         damage: damageFor(
           monster.kind.attackRange.max,
           (sweep ?? rules).multiplier,

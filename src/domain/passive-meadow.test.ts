@@ -246,13 +246,14 @@ test("刺蜂維持被動直到受傷，激怒時追擊才會使用短衝", () =>
   });
   const dashing = advanceHunt(warning.state, 600, frame, noDrop);
   expect(dashing.state.monsters[bee.id]?.dash?.phase).toBe("dashing");
+  expect(dashing.events).toContainEqual({ type: "player-hurt", damage: 7 });
   const strike = advanceHunt(
     dashing.state,
     180,
     frameOf(player, { [bee.id]: { x: 1372, y: 500 } }),
     noDrop,
   );
-  expect(strike.events).toContainEqual({ type: "player-hurt", damage: 7 });
+  expect(strike.events).toEqual([]);
 });
 
 test("資料表：草鼠 8、刺蜂 2，補生 10 秒，補生區散布全圖且不含入口安全區", () => {

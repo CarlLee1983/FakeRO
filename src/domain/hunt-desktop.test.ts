@@ -105,7 +105,7 @@ test.each([{}, { moveTo: { x: 450, y: 400 } }])("角色死亡時清除狩獵移�
   const provoked = step(wounded, { lockTarget: 0 }, { ...positions, player: { x: 355, y: 400 } });
   const fatal = step(provoked.state, intent, positions);
 
-  expect(fatal.events).toContainEqual({ type: "player-death" });
+  expect(fatal.events.map(({ type }) => type)).toContain("player-death");
   expect(fatal.state.health).toBe(0);
   expect(fatal.state.lockTarget).toBeUndefined();
   expect(fatal.state.moveTo).toBeUndefined();
