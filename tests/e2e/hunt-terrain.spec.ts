@@ -160,8 +160,10 @@ test("角色走到岩丘北側時部分被遮住，走到南側時在岩丘前�
 
   const move = async (to: Point) => {
     const { player } = await readHuntProbe(page);
+    const distance = Math.hypot(to.x - player.world.x, to.y - player.world.y);
+    const travelMs = Math.ceil((distance * 1000) / meadow.playerMovementSpeed);
     await clickWorldPoint(page, meadow, player.world, to);
-    await page.clock.runFor(2000);
+    await page.clock.runFor(travelMs + 50);
     const { player: arrived } = await readHuntProbe(page);
     expect(Math.hypot(arrived.world.x - to.x, arrived.world.y - to.y)).toBeLessThan(2);
   };
