@@ -266,11 +266,18 @@ for (const { name, viewport, hasTouch } of [
       if (!defeated) throw new Error("找不到倒地草鼠");
       expect(defeated.animation).toEqual({ key: "death", frame: 0 });
       const cels = [await actorPixels(page, defeated.canvas)];
+      let corpse = defeated;
       for (let index = 1; index < 3; index += 1) {
-        await page.clock.runFor(140);
-        const corpse = ratIn(await readHuntProbe(page));
-        expect(corpse?.animation).toEqual({ key: "death", frame: index });
-        expect(corpse?.world).toEqual(defeated.world);
+        // The clock may stop between renders. Sample every 16 ms so each cel is observed.
+        for (let tick = 0; tick < 20 && corpse.animation.frame < index; tick += 1) {
+          await page.clock.runFor(16);
+          const next = ratIn(await readHuntProbe(page));
+          if (!next) throw new Error("找不到倒地草鼠");
+          expect(next.animation.key).toBe("death");
+          corpse = next;
+        }
+        expect(corpse.animation).toEqual({ key: "death", frame: index });
+        expect(corpse.world).toEqual(defeated.world);
         cels.push(await actorPixels(page, defeated.canvas));
       }
       expect(new Set(cels.map((cel) => cel.toString("base64"))).size).toBe(3);
