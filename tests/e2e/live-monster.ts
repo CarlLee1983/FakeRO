@@ -29,7 +29,12 @@ async function atlasCel(monster: Monster) {
   return { name, rgba, w, h, pivot: cel.pivot };
 }
 
-export async function expectLiveMonster(page: Page, monster: Monster, screenshot?: Buffer) {
+export async function expectLiveMonster(
+  page: Page,
+  monster: Monster,
+  screenshot?: Buffer,
+  minMatch = 0.4,
+) {
   expect(monster.onScreen).toBe(true);
   expect(monster.flashing, "閃白時無法比對怪物原色").toBe(false);
   expect(["north", "south", "east", "west"]).toContain(monster.facing);
@@ -96,5 +101,5 @@ export async function expectLiveMonster(page: Page, monster: Monster, screenshot
   expect(
     best,
     `${monster.kind} #${monster.id} ${monster.facing} ${name} 目標色塊符合比例`,
-  ).toBeGreaterThan(0.4);
+  ).toBeGreaterThan(minMatch);
 }

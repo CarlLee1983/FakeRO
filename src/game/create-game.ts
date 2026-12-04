@@ -13,6 +13,7 @@ import {
   drawHeroDeath,
   type HeroDeath,
 } from "./hunt-actor";
+import { huntViewport } from "./hunt-camera";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
 import { AssetLoadingScene } from "./load-assets";
 import { assetTimeoutMs } from "./runtime-assets";
@@ -29,8 +30,7 @@ export function createGame(
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
-    width: 960,
-    height: 540,
+    ...huntViewport,
     pixelArt: true,
     backgroundColor: "#18251e",
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },

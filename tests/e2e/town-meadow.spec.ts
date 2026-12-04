@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { clickCanvas } from "./hunt-canvas";
+import { meadow } from "../../src/domain/meadow";
+import { clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
+import { readHuntProbe } from "./hunt-probe";
 
 test("新角色出發後可在風車草原走動，並從入口回城", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await pauseHuntClock(page);
-  await page.goto("./");
+  await page.goto("./?e2e");
   await page.clock.runFor(100);
 
   await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
@@ -24,11 +26,13 @@ test("新角色出發後可在風車草原走動，並從入口回城", async ({
 
   const returnButton = page.getByRole("button", { name: "返回城鎮" });
   await expect(returnButton).toBeVisible();
-  await clickCanvas(page, { x: 420, y: 270 });
+  let { player } = await readHuntProbe(page);
+  await clickWorldPoint(page, meadow, player.world, { x: 420, y: 750 });
   await page.clock.runFor(1100);
   await expect(returnButton).toBeHidden();
 
-  await clickCanvas(page, { x: 200, y: 270 });
+  ({ player } = await readHuntProbe(page));
+  await clickWorldPoint(page, meadow, player.world, meadow.arrival);
   await page.clock.runFor(1100);
   await expect(returnButton).toBeVisible();
   await returnButton.click();

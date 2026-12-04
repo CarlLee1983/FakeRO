@@ -3,9 +3,9 @@ import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { grassRatCard, mineBlade, oldBlade, ore, redPotion } from "../../src/domain/items";
 import type { Point } from "../../src/domain/meadow";
-import { mineBeetle } from "../../src/domain/mine";
+import { abandonedMine, mineBeetle } from "../../src/domain/mine";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
-import { clickCanvas } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Move, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
@@ -96,6 +96,12 @@ export async function huntMineBeetleWithMouse(page: Page) {
   const startedAt = await page.evaluate(() => performance.now());
   await advance(100);
   await expect(entrance).toBeVisible();
+  const entry = await readHuntProbe(page);
+  await clickWorldPoint(page, abandonedMine, entry.player.world, {
+    x: entry.player.world.x,
+    y: 920,
+  });
+  await advance(900);
   const initial = await visibleMineBeetles(page);
   const [target] = initial.beetles.sort(
     (a, b) => distance(initial.player.canvas, a.canvas) - distance(initial.player.canvas, b.canvas),
@@ -175,7 +181,9 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
   const startedAt = await page.evaluate(() => performance.now());
   await advance(100);
   await expect(entrance).toBeVisible();
-  const initialHealthRatio = (await readHuntProbe(page)).healthRatio;
+  const entry = await readHuntProbe(page);
+  await move({ x: 0, y: -1, ms: 900 });
+  const initialHealthRatio = entry.healthRatio;
 
   let dodged = false;
   let approachDistance: number | undefined;

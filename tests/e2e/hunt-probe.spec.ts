@@ -81,7 +81,7 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
   const before = await readHuntProbe(page);
   expect(before.player.world.x).toBeCloseTo(415, 0);
   expect(before.player.world.y).toBeCloseTo(750, 0);
-  expect(before.player.canvas.x).toBeCloseTo(415, 0);
+  expect(before.player.canvas.x).toBeCloseTo(480, 0);
   expect(before.player.canvas.y).toBeCloseTo(270, 0);
   const distance = ({ canvas }: (typeof before.monsters)[number]) =>
     Math.hypot(canvas.x - before.player.canvas.x, canvas.y - before.player.canvas.y);
@@ -234,8 +234,7 @@ for (const { name, viewport, hasTouch } of [
       await page.goto("./hunt-probe-fixture.html");
       await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
 
-      // With fixed positions in the fixture, the caster is at (355, 210)
-      // and aims right. All samples are beyond the caster and away from the player.
+      // Samples are hunt-canvas logical pixels (camera scroll is already baked into rendering).
       const pixel = async (x: number, y: number) =>
         page.screenshot({
           scale: "css",

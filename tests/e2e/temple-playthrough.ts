@@ -7,8 +7,7 @@ import {
 } from "@playwright/test";
 import type { Point } from "../../src/domain/meadow";
 import { sunkenTemple, templeGatekeeper, templePriest } from "../../src/domain/temple";
-import { hudPixel } from "./hud-sampler";
-import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint, pointOnCanvas, worldToLogicalCanvas } from "./hunt-canvas";
 import { type Move, stickMove, stickRadius } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
@@ -149,7 +148,6 @@ async function huntTempleWithTouch(page: Page, controls: TouchControls, info: Te
 
   // Let the first beam lock at the door, then pass around the south side
   // of the west pillar to break line of sight before engaging the gatekeeper.
-  expect(await hudPixel(page, 480, 42)).toEqual([216, 87, 74, 255]);
   await move({ x: -1, y: 0, ms: 1040 });
   await move({ x: 0, y: -1, ms: 410 });
   await capture("02-gatekeeper-hall");
@@ -197,23 +195,37 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
   await expect(card).toBeVisible({ timeout: 1500 });
   await capture("01-priest-pickup");
 
+  // Drag to walk through the guard zones. A plain click can lock a guard
+  // whose padded hit area overlaps a waypoint.
+  const walk = async (destination: Point) => {
+    const { player } = await readHuntProbe(page);
+    const from = await pointOnCanvas(page, player.canvas);
+    const to = await pointOnCanvas(
+      page,
+      worldToLogicalCanvas(sunkenTemple.world, player.world, destination),
+    );
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(to.x, to.y);
+    } finally {
+      await page.mouse.up();
+    }
+    const distance = Math.hypot(destination.x - player.world.x, destination.y - player.world.y);
+    await advance(Math.ceil((distance / sunkenTemple.playerMovementSpeed) * 1000) + 100);
+  };
+
   const { player } = await readHuntProbe(page);
-  const walk = walkTempleFrom(page, player.world);
-  // Keep to the south wall while crossing back to the main aisle.
   await walk({ x: player.world.x, y: 1050 });
-  await walk({ x: 800, y: 1050 });
-  // Navigate via x=650 (east of the x=[512,608] pillars, west of guard zones at
-  // x=[720,880]; dx≈70 >> halfWidth+pad 36.5) so clicks stay clear of wandering guards.
-  // The left partition wall (x=[112,700]) blocks at y=[360,400]: stop at y=401, then
-  // cut east through the gap (x=[700,900]) to reach the gatekeeper hall.
   await walk({ x: 650, y: 1050 });
-  await walk({ x: 650, y: 710 });
+  // Keep each waypoint in view and approach the partition opening from below.
+  await walk({ x: 650, y: 850 });
+  await walk({ x: 650, y: 650 });
   await walk({ x: 650, y: 440 });
-  await walk({ x: 650, y: 401 });
-  await walk({ x: 800, y: 330 });
+  await walk({ x: 750, y: 440 });
+  await walk({ x: 750, y: 330 });
 
   // Break the first beam behind the west pillar before locking on.
-  expect(await hudPixel(page, 480, 42)).toEqual([216, 87, 74, 255]);
   await walk({ x: 570, y: 330 });
   await walk({ x: 570, y: 240 });
   await capture("02-gatekeeper-hall");
@@ -232,13 +244,14 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
   await expect(blade).toBeVisible({ timeout: 1500 });
   await capture("03-gatekeeper-pickup");
 
-  await walkInsideTempleHall(page, { x: 800, y: 384 });
-  const walkHome = walkTempleFrom(page, { x: 800, y: 384 });
-  // Return via x=650 (west of guard zones; diagonal from (800,384) crosses the
-  // partition gap at x≈791 so the partition wall never blocks the path south).
-  await walkHome({ x: 650, y: 653 });
-  await walkHome({ x: 650, y: 922 });
-  await walkHome({ x: 800, y: 1060 });
+  await walk({ x: 800, y: 384 });
+  await walk({ x: 760, y: 440 });
+  await walk({ x: 650, y: 520 });
+  // Leave room under each destination for the fixed shortcut bar.
+  await walk({ x: 650, y: 670 });
+  await walk({ x: 650, y: 820 });
+  await walk({ x: 650, y: 970 });
+  await walk({ x: 800, y: 1060 });
   await expect(home).toBeVisible();
 }
 

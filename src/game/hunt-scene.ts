@@ -25,6 +25,7 @@ import { huntAppearances } from "./appearances";
 import { lethalAttackSource } from "./death-overlay-contact";
 import { type DeathHitFeedback, HitFeedback } from "./hit-feedback";
 import { type ActorCel, attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
+import { huntCameraBounds, huntCameraScroll } from "./hunt-camera";
 import { HuntHotbar, hotbarAction } from "./hunt-hotbar";
 import { EnergyHud, GatekeeperHud, HuntHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPlayerVelocity, huntPositions } from "./hunt-motion";
@@ -107,7 +108,13 @@ export class HuntScene extends Phaser.Scene {
   create(ground: HuntGround): void {
     const { world, arrival } = ground;
     this.physics.world.setBounds(0, 0, world.width, world.height);
-    this.cameras.main.setBounds(0, 0, world.width, world.height);
+    const cameraBounds = huntCameraBounds(world);
+    this.cameras.main.setBounds(
+      cameraBounds.x,
+      cameraBounds.y,
+      cameraBounds.width,
+      cameraBounds.height,
+    );
     drawHuntTerrain(this, ground);
 
     this.player = this.physics.add
@@ -184,8 +191,9 @@ export class HuntScene extends Phaser.Scene {
     this.energyHud = new EnergyHud(this);
     this.hotbar = new HuntHotbar(this);
     this.updateHud(this.hunt);
-    this.cameras.main.startFollow(this.player);
     this.setAtEntrance(isInside(arrival, ground.entrance));
+    const { scrollX, scrollY } = huntCameraScroll(world, arrival);
+    this.cameras.main.setScroll(scrollX, scrollY);
   }
 
   installProbe(): (() => void) | undefined {
@@ -435,6 +443,9 @@ export class HuntScene extends Phaser.Scene {
     if (!hunt || hunt.health <= 0) {
       return;
     }
+
+    const { scrollX, scrollY } = huntCameraScroll(hunt.ground.world, this.player);
+    this.cameras.main.setScroll(scrollX, scrollY);
 
     // A render can fall between Arcade's fixed steps. Only a step can measure a stop.
     const stepped = this.physics.world.stepsLastFrame > 0;

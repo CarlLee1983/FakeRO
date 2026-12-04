@@ -5,7 +5,7 @@ import { abandonedMine } from "../../src/domain/mine";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import type { HuntSceneSnapshot } from "../../src/game/hunt-probe";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
-import { pauseHuntClock } from "./hunt-clock";
+import { pauseHuntClock, returnFromMeadowRats } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
 const save = {
@@ -95,16 +95,7 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
   await expect(meadow.getByText("鼠尾、草鼠卡、蜂針、短刀")).toBeVisible();
   await huntBee();
   await test.step("回城後到礦坑，讓入口外的兩隻礦甲蟲擊倒角色", async () => {
-    const { player } = await readHuntProbe(page);
-    // Head west past the drop location, then go around the southwest corner of the pillar.
-    await clickCanvas(page, { x: 90, y: player.canvas.y });
-    await page.clock.runFor(2300);
-    const midBank = await readHuntProbe(page);
-    await clickCanvas(page, { x: 150, y: midBank.player.canvas.y - 55 });
-    await page.clock.runFor(2100);
-    const { entrance } = await readHuntProbe(page);
-    await clickCanvas(page, { x: 270, y: entrance.y });
-    await page.clock.runFor(1400);
+    await returnFromMeadowRats(page);
     await page.getByRole("button", { name: "返回城鎮" }).click();
     await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
     await page.clock.runFor(100);

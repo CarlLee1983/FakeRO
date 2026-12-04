@@ -16,7 +16,7 @@ async function captureMonster(page: Page, info: TestInfo, kind: string) {
       monster.onScreen &&
       monster.canvas.x > 80 &&
       monster.canvas.x < 880 &&
-      monster.canvas.y > 115 &&
+      monster.canvas.y > 95 &&
       monster.canvas.y < 430,
   );
   if (!subject) {
@@ -50,6 +50,18 @@ for (const { name, viewport, hasTouch } of [
         const match = new URL(response.url()).pathname.match(/\/art\/atlases\/([^/]+\.png)$/);
         if (match?.[1] && response.ok()) loadedAtlases.add(match[1]);
       });
+      if (hasTouch) {
+        await page.addInitScript(() => {
+          const query = window.matchMedia.bind(window);
+          window.matchMedia = (media) => {
+            const result = query(media);
+            if (media === "(pointer: coarse)") {
+              Object.defineProperty(result, "matches", { value: true });
+            }
+            return result;
+          };
+        });
+      }
       await pauseHuntClock(page);
       await seedTempleWandering(page);
       await page.goto("./?e2e");
@@ -62,28 +74,26 @@ for (const { name, viewport, hasTouch } of [
       expect([...loadedAtlases]).toEqual(
         expect.arrayContaining(templeMonsters.map(({ id }) => `${id}.png`)),
       );
-      await captureMonster(page, info, tideGuard.id);
       if (hasTouch) {
         const touch = await templeTouchControls(page, context);
+        await touch.move({ x: 0, y: -1, ms: 1100 });
+        await captureMonster(page, info, tideGuard.id);
         await touch.move({ x: -1, y: 0, ms: 2000 });
         await captureMonster(page, info, templePriest.id);
-        await touch.move({ x: 1, y: 0, ms: 2000 });
-        await touch.move({ x: 0, y: -1, ms: 3760 });
       } else {
         const walk = walkTempleFrom(page);
-        await walk({ x: 365, y: 1080 });
+        await walk({ x: 800, y: 940 });
+        await captureMonster(page, info, tideGuard.id);
+        await walk({ x: 365, y: 880 });
         await captureMonster(page, info, templePriest.id);
         await walk({ x: 800, y: 1080 });
-        // Navigate via x=650 (east of the x=[512,608] pillars, west of guard zones
-        // at x=[720,880]; dx≈70 >> halfWidth+pad 36.5) so clicks never land on a guard.
-        // The left partition wall (x=[112,700]) blocks at y=[360,400]: stop just south
-        // at y=401, then cut east through the gap (x=[700,900]) to reach the hall.
-        await walk({ x: 650, y: 1080 });
-        await walk({ x: 650, y: 710 });
-        await walk({ x: 650, y: 440 });
-        await walk({ x: 650, y: 401 });
-        await walk({ x: 800, y: 270 });
       }
+      const walkToGatekeeper = walkTempleFrom(page, (await readHuntProbe(page)).player.world);
+      await walkToGatekeeper({ x: 650, y: 1080 });
+      await walkToGatekeeper({ x: 650, y: 710 });
+      await walkToGatekeeper({ x: 650, y: 440 });
+      await walkToGatekeeper({ x: 650, y: 401 });
+      await walkToGatekeeper({ x: 800, y: 270 });
       await captureMonster(page, info, templeGatekeeper.id);
     });
   });
