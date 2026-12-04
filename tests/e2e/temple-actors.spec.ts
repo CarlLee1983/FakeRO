@@ -1,10 +1,12 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { createCharacter, withCharacterStats } from "../../src/domain/character";
+import { saveCharacter } from "../../src/domain/save-format";
 import { templeGatekeeper, templePriest, tideGuard } from "../../src/domain/temple";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
 import { expectMonsterPoses } from "./monster-poses";
-import { seedTempleWandering, templeTouchControls, walkTempleFrom } from "./temple-playthrough";
+import { templeTouchControls, walkTempleFrom } from "./temple-playthrough";
 
 const templeMonsters = [tideGuard, templePriest, templeGatekeeper];
 
@@ -33,7 +35,7 @@ for (const { name, viewport, hasTouch } of [
   { name: "橫向觸控", viewport: { width: 844, height: 390 }, hasTouch: true },
 ]) {
   test.describe(name, () => {
-    test.use({ viewport, hasTouch, isMobile: hasTouch });
+    test.use({ viewport, hasTouch, isMobile: hasTouch, locale: "zh-TW" });
 
     for (const monster of templeMonsters) {
       test(`${monster.name}在四向移動並呈現待機、移動、出手與死亡姿勢`, async ({ page }) => {
@@ -63,8 +65,19 @@ for (const { name, viewport, hasTouch } of [
         });
       }
       await pauseHuntClock(page);
-      await seedTempleWandering(page);
-      await page.goto("./?e2e");
+      const novice = createCharacter();
+      const save = saveCharacter(
+        withCharacterStats({
+          ...novice,
+          baseLevel: 25,
+          stats: { ...novice.stats, vit: 26 },
+        }),
+      );
+      await page.addInitScript(
+        (stored) => localStorage.setItem("fakero:save", stored),
+        JSON.stringify(save),
+      );
+      await page.goto("./?e2e&seed=7");
       await page.clock.runFor(500);
       const depart = page.getByRole("button", { name: "出發前往沉沒神殿" });
       if (hasTouch) await depart.tap();
@@ -76,7 +89,7 @@ for (const { name, viewport, hasTouch } of [
       );
       if (hasTouch) {
         const touch = await templeTouchControls(page, context);
-        // Stop near the desktop waypoint, before the guards cover the sprite with melee windups.
+        // Stop near the desktop waypoint, before the guards close in.
         await touch.move({ x: 0, y: -1, ms: 680 });
         await captureMonster(page, info, tideGuard.id);
         await touch.move({ x: -1, y: 0, ms: 2000 });
