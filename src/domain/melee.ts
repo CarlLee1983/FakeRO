@@ -1,8 +1,10 @@
 import { damageTypeForAttack } from "./attack-pattern";
-import { damageFor, hurtPlayer } from "./damage";
+import { monsterBasicAttacker, playerBasicDefender, rollBasicAttack } from "./basic-combat";
+import { hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
 import { crossesInterior, isInside } from "./hunting-ground";
 import type { Point } from "./meadow";
+import type { Rng } from "./rng";
 import { canEngage } from "./wander";
 
 export type Melee =
@@ -13,11 +15,23 @@ export function advanceMelee(
   state: HuntState,
   dtMs: number,
   { character, positions }: HuntFrame,
+  rng: Rng,
 ): { state: HuntState; events: readonly HuntEvent[] } {
   const events: HuntEvent[] = [];
   let health = state.health;
   const player = positions.player;
   const atEntrance = isInside(player, state.ground.entrance);
+  const attackers = atEntrance
+    ? 0
+    : state.monsters.filter((monster) => {
+        const position = positions.monsters[monster.id];
+        if (!position || monster.health <= 0 || monster.returnTarget) return false;
+        const distance = Math.hypot(player.x - position.x, player.y - position.y);
+        return (
+          canEngage(monster, distance, state.ground, player) &&
+          ("stopDistance" in monster.kind.pursuit || distance <= monster.kind.attackDistance)
+        );
+      }).length;
   const monsters = state.monsters.map((monster) => {
     const rules = monster.kind.attackPattern;
     const position = positions.monsters[monster.id];
@@ -42,13 +56,21 @@ export function advanceMelee(
         (!rules.requiresSight ||
           !state.ground.obstacles.some((obstacle) => crossesInterior(position, player, obstacle)))
       ) {
-        const damage = damageFor(monster.kind.attackRange.max, rules.multiplier, character.defense);
-        const hit = hurtPlayer(health, character, {
-          type: damageTypeForAttack(rules.type),
-          damage,
-        });
-        health = hit.health;
-        events.push(...hit.events);
+        const outcome = rollBasicAttack(
+          monsterBasicAttacker(monster.kind),
+          playerBasicDefender(character, attackers),
+          rng,
+        );
+        if ("damage" in outcome) {
+          const hit = hurtPlayer(health, character, {
+            type: damageTypeForAttack(rules.type),
+            damage: outcome.damage,
+          });
+          health = hit.health;
+          events.push(...hit.events);
+        } else {
+          events.push({ type: outcome.type, target: "player" });
+        }
       }
       return {
         ...monster,

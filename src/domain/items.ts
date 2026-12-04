@@ -1,4 +1,5 @@
 import type { Id } from "./meadow";
+import type { WeaponType } from "./stats";
 
 export type EquipmentSlot = "weapon" | "armor";
 
@@ -8,14 +9,26 @@ export interface MaterialDefinition {
   readonly salePrice: number;
 }
 
-export interface EquipmentDefinition {
+export type WeaponElement = "neutral" | "water";
+
+interface EquipmentBase {
   readonly id: Id<"equipment">;
   readonly name: string;
-  readonly slot: EquipmentSlot;
   readonly attack: number;
   readonly defense: number;
   readonly socketCount: number;
 }
+
+export type EquipmentDefinition = EquipmentBase &
+  (
+    | {
+        readonly slot: "weapon";
+        readonly weaponType: Exclude<WeaponType, "none">;
+        readonly weaponLevel: 1 | 2 | 3 | 4;
+        readonly element: WeaponElement;
+      }
+    | { readonly slot: "armor" }
+  );
 
 export interface CardDefinition {
   readonly id: Id<"card">;
@@ -76,7 +89,10 @@ export const oldBlade = {
   id: "old-blade" as Id<"equipment">,
   name: "舊刀",
   slot: "weapon",
-  attack: 4,
+  attack: 17,
+  weaponType: "dagger",
+  weaponLevel: 1,
+  element: "neutral",
   defense: 0,
   socketCount: 0,
 } as const satisfies EquipmentDefinition;
@@ -85,7 +101,10 @@ export const shortBlade = {
   id: "short-blade" as Id<"equipment">,
   name: "短刀",
   slot: "weapon",
-  attack: 6,
+  attack: 23,
+  weaponType: "dagger",
+  weaponLevel: 1,
+  element: "neutral",
   defense: 0,
   socketCount: 0,
 } as const satisfies EquipmentDefinition;
@@ -94,7 +113,10 @@ export const mineBlade = {
   id: "mine-blade" as Id<"equipment">,
   name: "礦刀",
   slot: "weapon",
-  attack: 8,
+  attack: 38,
+  weaponType: "one-hand-sword",
+  weaponLevel: 2,
+  element: "neutral",
   defense: 0,
   socketCount: 1,
 } as const satisfies EquipmentDefinition;
@@ -104,7 +126,7 @@ export const leatherArmor = {
   name: "皮甲",
   slot: "armor",
   attack: 0,
-  defense: 3,
+  defense: 5,
   socketCount: 1,
 } as const satisfies EquipmentDefinition;
 
@@ -112,7 +134,10 @@ export const tideBlade = {
   id: "tide-blade" as Id<"equipment">,
   name: "潮紋刀",
   slot: "weapon",
-  attack: 10,
+  attack: 55,
+  weaponType: "one-hand-sword",
+  weaponLevel: 3,
+  element: "water",
   defense: 0,
   socketCount: 1,
 } as const satisfies EquipmentDefinition;

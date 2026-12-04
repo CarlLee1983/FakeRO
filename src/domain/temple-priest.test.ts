@@ -128,7 +128,7 @@ test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 2000
     y: 0,
   });
   const hit = tick(cast.state, 1000, position.x, position.y);
-  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 14 });
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 12 });
 
   const notReady = tick(hit.state, 999, position.x, position.y);
   expect(priestIn(notReady.state).aimedAttack).toEqual({

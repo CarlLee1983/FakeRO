@@ -30,7 +30,7 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
       jobExperience: 0,
       stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
       maxHealth: 50,
-      attack: 5,
+      attack: 18,
       defense: 1,
       money: 0,
       inventory: {
@@ -71,7 +71,7 @@ test("狩獵六隻草鼠後升到 Base 2 並保留進度回城", () => {
     jobLevel: 2,
     jobExperience: 10,
     maxHealth: 60,
-    attack: 5,
+    attack: 18,
     defense: 1,
     money: 6,
   });
@@ -100,7 +100,7 @@ test("Base 和 Job 按當前等級計算門檻，單次獎勵可連升並保留�
     jobLevel: 3,
     jobExperience: 4,
     maxHealth: 70,
-    attack: 5,
+    attack: 18,
   });
 });
 
@@ -141,7 +141,7 @@ test("Base 50 和 Job 5 達到 MAX 後仍會結算錢，經驗保持為零", () 
     jobLevel: 5,
     jobExperience: 0,
     maxHealth: 545,
-    attack: 5,
+    attack: 18,
     money: 2,
   });
   expect(townDetails(character).base.required).toBe(0);

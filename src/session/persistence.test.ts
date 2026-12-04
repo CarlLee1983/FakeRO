@@ -359,7 +359,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
     map: "town",
     character: {
       money: 13,
-      attack: 11,
+      attack: 41,
       equipped: { weapon: 2, armor: null },
       nextEquipmentId: 5,
       inventory: {
@@ -462,7 +462,7 @@ test.each([...invalidSaves, ["主存檔遺失", null] as const])(
       jobLevel: 2,
       jobExperience: 4,
       maxHealth: 60,
-      attack: 5,
+      attack: 18,
       defense: 1,
       money: 9,
       inventory: savedProgress.inventory,
@@ -626,7 +626,7 @@ test("v3 主檔可直接載入，保留穿戴、堆疊與個別裝備", () => {
   const saves = createCharacterSave(() => storage);
   const session = new GameSession(saves);
 
-  // attack = statusAtk(1,1,1)+mineBlade(8+2)=11; defense = softDef(1)+leatherArmor(3+1)=5
+  // attack = statusAtk(1,1,1)+mineBlade(38+2)=41; defense = softDef(1)+leatherArmor(5+1)=7
   // maxHealth = floor((40+10*2)*1.01) = floor(60.6) = 60
   expect(session.getSnapshot().loadProblem).toBeNull();
   expect(session.getSnapshot().character).toMatchObject({
@@ -635,8 +635,8 @@ test("v3 主檔可直接載入，保留穿戴、堆疊與個別裝備", () => {
     jobLevel: 2,
     jobExperience: 4,
     money: 9,
-    attack: 11,
-    defense: 5,
+    attack: 41,
+    defense: 7,
     maxHealth: 60,
     equipped: { weapon: 2, armor: 4 },
     inventory: {
@@ -817,11 +817,11 @@ test("以實例換裝後立即存檔，保留同款裝備各自的精煉與卡�
   session.dispatch({ type: "set-equipment", equipmentId: 2, action: "unequip" });
   session.dispatch({ type: "set-equipment", equipmentId: 99, action: "equip" });
 
-  // weapon=3 (mineBlade refine:0, attack=8), armor=4 (leatherArmor refine:0, defense=3)
-  // attack = statusAtk(1,1,1) + mineBlade(8+0) = 9; defense = softDef(1) + leatherArmor(3+0) = 4
+  // weapon=3 (mineBlade refine:0, attack=38), armor=4 (leatherArmor refine:0, defense=5)
+  // attack = statusAtk(1,1,1) + mineBlade(38+0) = 39; defense = softDef(1) + leatherArmor(5+0) = 6
   expect(session.getSnapshot().character).toMatchObject({
-    attack: 9,
-    defense: 4,
+    attack: 39,
+    defense: 6,
     equipped: { weapon: 3, armor: 4 },
     inventory: { equipment },
   });
@@ -833,7 +833,7 @@ test("以實例換裝後立即存檔，保留同款裝備各自的精煉與卡�
 });
 
 test("v3 存檔可載入已穿戴的潮紋刀，精煉後保留原編號與洞", () => {
-  // tideBlade: attack=10; statusAtk(1,1,1)=1; total attack=11; +1 after refine=12
+  // tideBlade: attack=55; statusAtk(1,1,1)=1; total attack=56; +1 after refine=57
   const blade = { id: 2, kindId: "tide-blade", refine: 0, sockets: [null] };
   const storage = memoryStorage({
     [primary]: JSON.stringify({
@@ -858,7 +858,7 @@ test("v3 存檔可載入已穿戴的潮紋刀，精煉後保留原編號與洞",
 
   expect(session.getSnapshot()).toMatchObject({
     loadProblem: null,
-    character: { attack: 11, equipped: { weapon: 2 } },
+    character: { attack: 56, equipped: { weapon: 2 } },
   });
   expect(session.confirmTransaction(Symbol(), { type: "refine", equipmentId: 2, from: 0 })).toEqual(
     { type: "refined", refine: 1 },
@@ -867,7 +867,7 @@ test("v3 存檔可載入已穿戴的潮紋刀，精煉後保留原編號與洞",
     loadProblem: null,
     saveFailed: false,
     character: {
-      attack: 12,
+      attack: 57,
       money: 0,
       equipped: { weapon: 2, armor: null },
       inventory: {

@@ -15,7 +15,7 @@ import {
   type ReviveVitals,
   reviveAtSavePoint,
 } from "../domain/death";
-import type { GroundDrop, HuntEvent, Rng } from "../domain/hunt";
+import type { GroundDrop, HuntEvent } from "../domain/hunt";
 import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
 import type { EquipmentInstanceId } from "../domain/inventory";
 import { isRareDrop } from "../domain/items";
@@ -31,6 +31,7 @@ import {
   recordPlaytestTownVisit,
   syncPlaytestLevels,
 } from "../domain/playtest";
+import { type Rng, systemRng } from "../domain/rng";
 import { novice } from "../domain/stats";
 import {
   settleTownTransaction,
@@ -125,7 +126,7 @@ export class GameSession {
 
   constructor(
     private readonly saves?: CharacterSave,
-    private readonly refineRng: Rng = { next: Math.random },
+    readonly rng: Rng = systemRng,
     private readonly playtest?: PlaytestOptions,
   ) {
     const loaded = saves?.load();
@@ -373,7 +374,7 @@ export class GameSession {
     const previous = this.state;
     const { character, outcome } =
       previous.map === "town" && !previous.loadProblem
-        ? settleTownTransaction(previous.character, transaction, this.refineRng)
+        ? settleTownTransaction(previous.character, transaction, this.rng)
         : { character: previous.character, outcome: { type: "town-unavailable" } as const };
 
     // A storage callback or subscriber can submit the same confirmation synchronously.

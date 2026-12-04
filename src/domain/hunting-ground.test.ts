@@ -45,7 +45,7 @@ test("出發綁定所選獵場的補生區與入口，草鼠仍在受擊後近�
   expect(safe.events).toEqual([]);
   const warning = advanceHunt(safe.state, 1000, { character, positions, intent: {} }, rng);
   const hit = advanceHunt(warning.state, 500, { character, positions, intent: {} }, rng);
-  expect(hit.events).toEqual([{ type: "player-hurt", damage: 4 }]);
+  expect(hit.events).toEqual([{ type: "player-hurt", damage: 3 }]);
 });
 
 test("預覽只列補生區配置的怪物，並合併各掉落表的同類同種物品", () => {

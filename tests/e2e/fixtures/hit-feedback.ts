@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import type { HuntGround } from "../../../src/domain/hunting-ground";
 import { grassRat, type Id, meadow } from "../../../src/domain/meadow";
+import { rngForSeed } from "../../../src/domain/rng";
 import { HuntScene } from "../../../src/game/hunt-scene";
 import { AssetLoadingScene } from "../../../src/game/load-assets";
 import { TouchInput } from "../../../src/game/touch-input";
@@ -9,38 +10,66 @@ import { GameSession } from "../../../src/session/game-session";
 const host = document.querySelector<HTMLElement>("#game");
 if (!host) throw new Error("找不到遊戲容器");
 
+const params = new URLSearchParams(location.search);
+const seededCombat = params.has("seed");
 const ground: HuntGround = {
   ...meadow,
   arrival: { x: 415, y: 750 },
   respawn: { delayMs: 10_000, clearance: 12 },
-  spawnZones: [
-    // Keep this rat in basic attack range and outside its melee range so the
-    // windup overlay does not color the silhouette pixels being sampled.
-    { id: "sturdy-rat", x: 461, health: 70, respawnDelayMs: 10_000 },
-    { id: "fragile-rat", x: 359, health: 7, respawnDelayMs: 205 },
-  ].map(({ id, x, health, respawnDelayMs }) => ({
-    id: id as Id<"spawn-zone">,
-    x: x - 10,
-    y: 740,
-    width: 40,
-    height: 30,
-    count: 1,
-    respawnDelayMs,
-    kind: {
-      ...grassRat,
-      health,
-      wander: { ...grassRat.wander, speed: 0 },
-      movementDelayMs: Number.POSITIVE_INFINITY,
-    },
-  })),
+  spawnZones: seededCombat
+    ? [
+        {
+          id: "steady-attacker" as Id<"spawn-zone">,
+          x: 438,
+          y: 740,
+          width: 40,
+          height: 30,
+          count: 1,
+          kind: {
+            ...grassRat,
+            health: 100,
+            temperament: "aggressive",
+            pursuit: { noticeRadius: 100, stopDistance: 40 },
+            stats: { ...grassRat.stats, agi: 25 },
+            wander: undefined,
+          },
+        },
+      ]
+    : [
+        // Keep this rat in basic attack range and outside its melee range so the
+        // windup overlay does not color the silhouette pixels being sampled.
+        { id: "sturdy-rat", x: 461, health: 70, respawnDelayMs: 10_000 },
+        { id: "fragile-rat", x: 359, health: 7, respawnDelayMs: 205 },
+      ].map(({ id, x, health, respawnDelayMs }) => ({
+        id: id as Id<"spawn-zone">,
+        x: x - 10,
+        y: 740,
+        width: 40,
+        height: 30,
+        count: 1,
+        respawnDelayMs,
+        kind: {
+          ...grassRat,
+          health,
+          wander: { ...grassRat.wander, speed: 0 },
+          movementDelayMs: Number.POSITIVE_INFINITY,
+        },
+      })),
 };
 
-const session = new GameSession();
+const session = new GameSession(
+  undefined,
+  seededCombat ? rngForSeed(params.get("seed")) : { next: () => 0.5 },
+);
+if (seededCombat) {
+  const { stats } = session.getSnapshot().character;
+  session.dispatch({ type: "allocate-stats", stats: { ...stats, luk: 20 } });
+}
 const touch = new TouchInput();
 const scene = new HuntScene(session, () => {}, touch, { roll: () => 0 });
 const removeProbe = scene.installProbe();
 const game = new Phaser.Game({
-  type: new URLSearchParams(location.search).has("canvas") ? Phaser.CANVAS : Phaser.AUTO,
+  type: params.has("canvas") ? Phaser.CANVAS : Phaser.AUTO,
   parent: host,
   width: 960,
   height: 540,

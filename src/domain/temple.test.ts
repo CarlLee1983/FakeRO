@@ -94,7 +94,7 @@ test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並以前搖 600 ms �
   const beforeHit = advanceHunt(windup.state, 599, close, rng);
   expect(beforeHit.events).toEqual([]);
   const hit = advanceHunt(beforeHit.state, 1, close, rng);
-  expect(hit.events).toEqual([{ type: "player-hurt", damage: 15 }]);
+  expect(hit.events).toEqual([{ type: "player-hurt", damage: 13 }]);
 
   const beforeReady = advanceHunt(hit.state, 899, close, rng);
   expect(firstTideGuard(beforeReady.state).melee?.phase).toBe("cooldown");
@@ -166,10 +166,17 @@ test("相同時間與招式清完三群潮衛後，草鼠卡多回 12 能量且�
       ),
     },
   };
-  const initial = { ...createHunt(uncarded, sunkenTemple), energy: 27 };
+  const hunt = createHunt(uncarded, sunkenTemple);
+  const initial = {
+    ...hunt,
+    energy: 27,
+    monsters: hunt.monsters.map((monster) =>
+      monster.kind.id === tideGuard.id ? { ...monster, health: 185 } : monster,
+    ),
+  };
 
   function defeatThreeGroups(character: Character): number {
-    let state = initial;
+    let state: HuntState = initial;
     let groupIndex = 0;
     for (const zone of initial.ground.spawnZones.filter(({ kind }) => kind.id === tideGuard.id)) {
       const group = initial.monsters.filter(({ spawnZoneId }) => spawnZoneId === zone.id);

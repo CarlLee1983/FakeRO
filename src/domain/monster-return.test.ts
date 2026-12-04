@@ -4,7 +4,7 @@ import { advanceHunt, createHunt, type HuntState, monsterPursuit } from "./hunt"
 import { meadow, type Point } from "./meadow";
 import { confineWanderingMonster } from "./wander";
 
-const character = { ...createCharacter(), attack: 4 };
+const character = createCharacter();
 const noDrop = { next: () => 0.5 };
 
 function step(
@@ -14,12 +14,13 @@ function step(
   player: Point,
   dtMs = 0,
   basicAttack = false,
+  rng = noDrop,
 ) {
   return advanceHunt(
     state,
     dtMs,
     { character, positions: { player, monsters: { [id]: monster } }, intent: { basicAttack } },
-    noDrop,
+    rng,
   );
 }
 
@@ -36,7 +37,7 @@ test("受傷草鼠超過自己的補生區中心 480 px 就停止攻擊，走回
   const rat = abandoned.state.monsters[0];
   if (!rat) throw new Error("缺少草鼠");
   expect(abandoned.events).toEqual([]);
-  expect(rat.health).toBe(12);
+  expect(rat.health).toBe(8);
   expect(rat.melee).toBeUndefined();
   expect(monsterPursuit(rat, outside, { x: 200, y: 600 }, meadow)).toEqual({ x: -128, y: 0 });
   expect(confineWanderingMonster(rat, outside, meadow)).toEqual(outside);
@@ -48,13 +49,13 @@ test("受傷草鼠超過自己的補生區中心 480 px 就停止攻擊，走回
   const home = { x: 580, y: 250 };
   const nearby = { x: 610, y: 250 };
   const arrived = step(nearingHome.state, 0, home, nearby, 500);
-  expect(arrived.state.monsters[0]?.health).toBe(12);
+  expect(arrived.state.monsters[0]?.health).toBe(8);
   expect(step(arrived.state, 0, home, nearby, 500).events).toEqual([]);
 
-  const hit = step(arrived.state, 0, home, nearby, 550, true);
+  const hit = step(arrived.state, 0, home, nearby, 550, true, { next: () => 0.25 });
   expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 4 });
   expect(step(hit.state, 0, home, nearby, 500).events).toEqual([
-    { type: "player-hurt", damage: 4 },
+    { type: "player-hurt", damage: 3 },
   ]);
 });
 

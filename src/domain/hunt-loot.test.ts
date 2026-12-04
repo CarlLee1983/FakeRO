@@ -15,9 +15,7 @@ function killRat(state: HuntState, target: number, rng: LootRng) {
     positions: { player, monsters: { [target]: fallen } },
     intent: { basicAttack: true },
   };
-  let current = advanceHunt(state, 550, frame, noDrop, rng);
-  current = advanceHunt(current.state, 550, frame, noDrop, rng);
-  current = advanceHunt(current.state, 550, frame, noDrop, rng);
+  const current = advanceHunt(state, 550, frame, noDrop, rng);
   return advanceHunt(current.state, 550, frame, noDrop, rng);
 }
 

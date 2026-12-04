@@ -15,7 +15,7 @@ function encounter(playerX: number) {
 
 test.each([
   // grassRat.attack=5, character.defense=1 → damage=4; maxHealth=50 → 50-4=46
-  { destination: 360, expectedHealth: 46, expectedEvents: [{ type: "player-hurt", damage: 4 }] },
+  { destination: 360, expectedHealth: 47, expectedEvents: [{ type: "player-hurt", damage: 3 }] },
   { destination: 359.99, expectedHealth: 50, expectedEvents: [] },
 ])(
   "草鼠在前搖結束時重新檢查距離（角色 x=$destination）",
@@ -48,13 +48,13 @@ test("草鼠每隔 1500ms 出手，致死後只發出一次死亡事件", () => 
     noDrop,
   );
   const first = advanceHunt(warning.state, 500, close, noDrop);
-  expect(first.state.health).toBe(1);
+  expect(first.state.health).toBe(2);
   const nextWarning = advanceHunt(first.state, 1000, close, noDrop);
   const beforeStrike = advanceHunt(nextWarning.state, 499, close, noDrop);
   expect(beforeStrike.events).toEqual([]);
   const fatal = advanceHunt(beforeStrike.state, 1, close, noDrop);
   expect(fatal.state.health).toBe(0);
-  expect(fatal.events).toEqual([{ type: "player-hurt", damage: 4 }, { type: "player-death" }]);
+  expect(fatal.events).toEqual([{ type: "player-hurt", damage: 3 }, { type: "player-death" }]);
   expect(advanceHunt(fatal.state, 1500, close, noDrop).events).toEqual([]);
 });
 

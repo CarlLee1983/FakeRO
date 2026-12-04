@@ -78,7 +78,9 @@ test.describe("桌面打擊回饋", () => {
     expect(contact.timeMs - settled.timeMs).toBeLessThan(127);
     expect(contact.player.animation).toEqual({ key: "attack", frame: 1 });
     expect(actor(contact)?.flashing).toBe(true);
-    expect(numbers(contact)).toEqual([{ target: rat.id, value: 5, appearedAtMs: contact.timeMs }]);
+    expect(numbers(contact)).toEqual([
+      { target: rat.id, value: expect.any(Number), appearedAtMs: contact.timeMs },
+    ]);
 
     const restored = await nextFrameWhile(page, (frame) => actor(frame)?.flashing === true);
     expect(restored.timeMs - contact.timeMs).toBeGreaterThanOrEqual(120);
@@ -90,6 +92,27 @@ test.describe("桌面打擊回饋", () => {
     expect(expired.timeMs - contact.timeMs).toBeGreaterThanOrEqual(900);
     expect(expired.timeMs - contact.timeMs).toBeLessThan(917);
   });
+});
+
+test("固定種子的普攻顯示 Miss、Lucky 與爆擊數字", async ({ page }) => {
+  await pauseHuntClock(page);
+  await routeHitFixture(page);
+  await page.goto("./hit-feedback-fixture.html?e2e&seed=172");
+  await page.clock.runFor(100);
+  await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
+
+  const seen = { miss: false, lucky: false, critical: false };
+  for (let turn = 0; turn < 10; turn += 1) {
+    await page.getByRole("button", { name: "普攻", exact: true }).click();
+    await page.clock.runFor(600);
+    for (const result of (await readHuntProbe(page)).damageNumbers) {
+      if (result.value === "Miss" && result.target === 0) seen.miss = true;
+      if (result.value === "Lucky" && result.target === "player") seen.lucky = true;
+      if (result.critical && typeof result.value === "number") seen.critical = true;
+    }
+    if (Object.values(seen).every(Boolean)) break;
+  }
+  expect(seen).toEqual({ miss: true, lucky: true, critical: true });
 });
 
 async function routeHitFixture(page: Page) {
@@ -213,7 +236,7 @@ for (const { name, viewport, hasTouch, renderer } of [
       expect(first.timeMs - basic.timeMs).toBeLessThan(127);
       expect(first.player.animation).toEqual({ key: "attack", frame: 1 });
       expect(first.damageNumbers).toEqual([
-        { target: sturdy.id, value: 5, appearedAtMs: first.timeMs },
+        { target: sturdy.id, value: 8, appearedAtMs: first.timeMs },
       ]);
       expect(flashed(first, sturdy.id)).toBe(true);
       expect(flashed(first, fragile.id)).toBe(false);
@@ -225,9 +248,9 @@ for (const { name, viewport, hasTouch, renderer } of [
       expect(combined.timeMs - spin.timeMs).toBeLessThan(127);
       expect(combined.player.animation).toEqual({ key: "attack", frame: 1 });
       expect(combined.damageNumbers).toEqual([
-        { target: sturdy.id, value: 5, appearedAtMs: first.timeMs },
-        { target: sturdy.id, value: 7, appearedAtMs: combined.timeMs },
-        { target: fragile.id, value: 7, appearedAtMs: combined.timeMs },
+        { target: sturdy.id, value: 8, appearedAtMs: first.timeMs },
+        { target: sturdy.id, value: 25, appearedAtMs: combined.timeMs },
+        { target: fragile.id, value: 25, appearedAtMs: combined.timeMs },
       ]);
       expect(flashed(combined, sturdy.id)).toBe(true);
       expect(flashed(combined, fragile.id)).toBe(true);
@@ -260,7 +283,7 @@ for (const { name, viewport, hasTouch, renderer } of [
       const hurt = await nextFrameWhile(page, (frame) => frame.healthRatio === 1);
       expect(hurt.damageNumbers).toContainEqual({
         target: "player",
-        value: 4,
+        value: 3,
         appearedAtMs: hurt.timeMs,
       });
       expect(hurt.player.flashing).toBe(false);
@@ -297,9 +320,9 @@ for (const { name, viewport, hasTouch, renderer } of [
       expect(contact.timeMs - settled.timeMs).toBeGreaterThanOrEqual(110);
       expect(contact.timeMs - settled.timeMs).toBeLessThan(127);
       expect(contact.damageNumbers).toEqual([
-        { target: 0, value: 5, appearedAtMs: contact.timeMs },
-        { target: 0, value: 7, appearedAtMs: contact.timeMs },
-        { target: 1, value: 7, appearedAtMs: contact.timeMs },
+        { target: 0, value: 8, appearedAtMs: contact.timeMs },
+        { target: 0, value: 25, appearedAtMs: contact.timeMs },
+        { target: 1, value: 25, appearedAtMs: contact.timeMs },
       ]);
       expect(contact.monsters.every(({ flashing }) => flashing)).toBe(true);
     });

@@ -23,9 +23,9 @@ test("桌機預覽與取消加點，確認才扣點並留下首次加點紀錄",
   await plus.click();
   await expect(panel.getByText("剩餘素質點 48")).toBeVisible();
   await expect(panel.getByText("1 → 2", { exact: true })).toBeVisible();
-  await expect(panel.getByText("5 → 6", { exact: true })).toBeVisible();
+  await expect(panel.getByText("18 → 19", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "取消預覽" }).click();
-  await expect(panel.getByText("5 → 6", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("18 → 19", { exact: true })).toHaveCount(0);
   await expect(confirm).toBeDisabled();
   await page.keyboard.press("Alt+KeyA");
   await expect(panel).toBeHidden();

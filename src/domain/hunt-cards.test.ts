@@ -15,7 +15,7 @@ import { meadow, thornBee } from "./meadow";
 import { abandonedMine } from "./mine";
 import { sunkenTemple, tideGuard } from "./temple";
 
-const rng = { next: () => 0.999 };
+const rng = { next: () => 0.5 };
 const closeToRat = { player: { x: 368, y: 400 }, monsters: { 0: { x: 400, y: 400 } } };
 
 test("草鼠卡只在穿戴的武器擊殺時回復 2 能量，29 點仍最多回到 30", () => {
@@ -108,7 +108,8 @@ test("穿戴潮祭卡的迴旋斬命中 90 px 的潮衛，110 px 仍在範圍外
   expect(cast(changeEquipment(cardBlade, 1, "equip"))).toEqual([{ type: "spin", radius: 80 }]);
   expect(cast(cardBlade)).toEqual([
     { type: "spin", radius: 100 },
-    { type: "hit", target: near.id, damage: 11 },
+    { type: "hit", target: near.id, damage: 74 },
+    expect.objectContaining({ type: "kill", target: near.id }),
   ]);
 });
 
@@ -129,7 +130,7 @@ function armoredCharacter(refine: RefineLevel, inserted: boolean) {
   );
 }
 
-test("礦甲蟲命中 7 點近戰傷害時，穿戴甲蟲卡結算為 5 點", () => {
+test("礦甲蟲命中 6 點近戰傷害時，穿戴甲蟲卡結算為 4 點", () => {
   const charge = (character: ReturnType<typeof createCharacter>) => {
     const frame = {
       character,
@@ -151,11 +152,11 @@ test("礦甲蟲命中 7 點近戰傷害時，穿戴甲蟲卡結算為 5 點", ()
 
   expect(charge(armoredCharacter(1, false)).events).toContainEqual({
     type: "player-hurt",
-    damage: 8,
+    damage: 6,
   });
   expect(charge(armoredCharacter(1, true)).events).toContainEqual({
     type: "player-hurt",
-    damage: 6,
+    damage: 4,
   });
 });
 
@@ -204,7 +205,7 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
   );
   expect(advanceHunt(ratWindup.state, 500, ratAttack, rng).events).toContainEqual({
     type: "player-hurt",
-    damage: 3,
+    damage: 4,
   });
 
   const bees = createHunt(character, meadow);
@@ -220,6 +221,6 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
   const beeDashes = advanceHunt(beeWindup.state, 600, beeAttack, rng);
   expect(advanceHunt(beeDashes.state, 180, beeAttack, rng).events).toContainEqual({
     type: "player-hurt",
-    damage: 3,
+    damage: 1,
   });
 });

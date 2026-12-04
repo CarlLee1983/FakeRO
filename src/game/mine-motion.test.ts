@@ -107,7 +107,7 @@ test("穴蝠隔柱察覺，咬擊落空後繼續繞柱直到咬中", () => {
     expect(center.x - halfWidth >= 536 || center.y - halfHeight >= 586).toBe(true);
     state = advance(dt);
   }
-  expect(state.health).toBe(42);
+  expect(state.health).toBe(43);
 });
 
 test.each([
@@ -141,5 +141,5 @@ test.each([
     );
     center = { x: center.x + (x * dt) / 1000, y: center.y + (y * dt) / 1000 };
   }
-  expect(state.health).toBe(42);
+  expect(state.health).toBe(43);
 });

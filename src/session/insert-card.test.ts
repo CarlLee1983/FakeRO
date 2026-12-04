@@ -123,7 +123,7 @@ test("為已穿戴的礦刀插卡後，下一次狩獵立即生效且存檔移�
         positions: { player: { x: 368, y: 400 }, monsters: { 0: { x: 400, y: 400 } } },
         intent: { basicAttack: true },
       },
-      { next: () => 0.999 },
+      { next: () => 0.5 },
     );
   }
   const before = attackWithWornBlade();
@@ -173,14 +173,17 @@ test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v
     positions: { player: { x, y: y + 40 }, monsters: { [priest.id]: priest.spawnPosition } },
     intent: { basicAttack: true },
   };
-  const rng = { next: () => 0.5 };
+  const rng = { next: () => 0.25 };
   const lootRng = {
     roll: (_: unknown, item: DropItem) => (item.category === "card" ? 0.02999 : 0.19999),
   };
-  let result = advanceHunt(initial, 0, frame, rng, lootRng);
-  for (let swing = 1; swing < 4; swing += 1) {
-    result = advanceHunt(result.state, 550, frame, rng, lootRng);
-  }
+  const weakened = {
+    ...initial,
+    monsters: initial.monsters.map((monster) =>
+      monster.id === priest.id ? { ...monster, health: 1 } : monster,
+    ),
+  };
+  const result = advanceHunt(weakened, 0, frame, rng, lootRng);
   expect(result.events).toContainEqual(
     expect.objectContaining({
       type: "kill",

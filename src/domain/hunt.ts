@@ -1,4 +1,5 @@
 import { followsTargetAroundObstacles } from "./attack-pattern";
+import { monsterBasicDefender, playerBasicAttacker, rollBasicAttack } from "./basic-combat";
 import { type AimedAttack, advanceAimedAttack } from "./beam";
 import { type Character, equippedCardEffects, gainLoot, useRedPotion } from "./character";
 import type { BodyExtents, BodyMotion } from "./charge-sweep";
@@ -13,14 +14,15 @@ import type { Id, MonsterDefinition, Point } from "./meadow";
 import { advanceMelee, type Melee } from "./melee";
 import { rollMonsterLoot } from "./monster-loot";
 import { advancePotion } from "./potion";
+import type { Rng } from "./rng";
 import { advanceWander, canEngage, canWander, type Wander, wanderVelocity } from "./wander";
 
 export { damageFor } from "./damage";
+export type { Rng } from "./rng";
 
 export const basicAttack = {
   id: "basic-attack" as Id<"skill">,
   range: 48,
-  multiplier: 1,
   cooldownMs: 550,
 } as const;
 
@@ -40,10 +42,6 @@ export const energyRules = {
 
 const healthRecovery = { standingMs: 6000, sittingMs: 3000, fraction: 0.02 };
 const noMovement: Point = { x: 0, y: 0 };
-
-export interface Rng {
-  next(): number;
-}
 
 export interface LootRng {
   roll(monster: HuntMonster, item: DropItem): number;
@@ -125,6 +123,8 @@ export type HuntEvent =
       readonly reason: "equipment-id-exhausted" | "stack-full";
     }
   | { readonly type: "player-hurt"; readonly damage: number }
+  | { readonly type: "miss"; readonly target: number | "player" }
+  | { readonly type: "lucky"; readonly target: "player" }
   | {
       readonly type: "beam-fired";
       readonly origin: Point;
@@ -135,7 +135,12 @@ export type HuntEvent =
   | { readonly type: "potion-used" }
   | { readonly type: "swing"; readonly facing: Point }
   | { readonly type: "spin"; readonly radius: number }
-  | { readonly type: "hit"; readonly target: number; readonly damage: number }
+  | {
+      readonly type: "hit";
+      readonly target: number;
+      readonly damage: number;
+      readonly critical?: true;
+    }
   | {
       readonly type: "kill";
       readonly target: number;
@@ -361,10 +366,11 @@ export function advanceHunt(
     potion.events.length
       ? { ...attackFrame, character: useRedPotion(frame.character) }
       : attackFrame,
+    rng,
     lootRng,
     previous.sitting || sitting ? undefined : nextLockTarget,
   );
-  const melee = advanceMelee(attacks.state, dtMs, frame);
+  const melee = advanceMelee(attacks.state, dtMs, frame, rng);
   const dash = advanceDash(melee.state, dtMs, frame);
   const aimed = advanceAimedAttack(dash.state, dtMs, frame);
   const wandering = advanceWander(aimed.state, dtMs, frame, rng);
@@ -418,6 +424,7 @@ function advancePlayerAttacks(
   previous: HuntState,
   dtMs: number,
   { character, positions, intent, pickupCandidates }: HuntFrame,
+  rng: Rng,
   lootRng: LootRng,
   lockTarget: number | undefined,
 ): { state: HuntState; events: readonly HuntEvent[] } {
@@ -469,10 +476,14 @@ function advancePlayerAttacks(
   };
   let kills = 0;
 
-  function hit(monster: HuntMonster, position: Point, multiplier: number): HuntMonster {
-    const damage = damageFor(character.attack, multiplier, monster.kind.hardDef);
+  function hit(
+    monster: HuntMonster,
+    position: Point,
+    damage: number,
+    critical?: true,
+  ): HuntMonster {
     const health = Math.max(0, monster.health - damage);
-    events.push({ type: "hit", target: monster.id, damage });
+    events.push({ type: "hit", target: monster.id, damage, ...(critical && { critical }) });
     if (health === 0) {
       kills += 1;
       const drops = rollMonsterLoot(monster.kind, (item) => lootRng.roll(monster, item));
@@ -506,10 +517,24 @@ function advancePlayerAttacks(
     events.push({ type: "swing", facing });
     state = { ...state, basicCooldownMs: basicAttack.cooldownMs };
     if (target) {
-      const damaged = hit(target.monster, target.position, basicAttack.multiplier);
-      state.monsters = state.monsters.map((monster) =>
-        monster.id === damaged.id ? damaged : monster,
+      const outcome = rollBasicAttack(
+        playerBasicAttacker(character),
+        monsterBasicDefender(target.monster.kind),
+        rng,
       );
+      if (outcome.type === "miss") {
+        events.push({ type: "miss", target: target.monster.id });
+      } else if ("damage" in outcome) {
+        const damaged = hit(
+          target.monster,
+          target.position,
+          outcome.damage,
+          outcome.type === "critical" ? true : undefined,
+        );
+        state.monsters = state.monsters.map((monster) =>
+          monster.id === damaged.id ? damaged : monster,
+        );
+      }
     }
   }
 
@@ -531,7 +556,7 @@ function advancePlayerAttacks(
       return monster.health > 0 &&
         position &&
         distanceSquared(position, positions.player) <= radius ** 2
-        ? hit(monster, position, multiplier)
+        ? hit(monster, position, damageFor(character.attack, multiplier, monster.kind.hardDef))
         : monster;
     });
   }

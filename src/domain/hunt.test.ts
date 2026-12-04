@@ -18,8 +18,8 @@ test("普攻可命中剛好 48px 的草鼠", () => {
     noDrop,
   );
 
-  expect(result.events).toContainEqual({ type: "hit", target: 0, damage: 5 });
-  expect(result.state.monsters[0]?.health).toBe(11);
+  expect(result.events).toContainEqual({ type: "hit", target: 0, damage: 8 });
+  expect(result.state.monsters[0]?.health).toBe(8);
 });
 
 test("超出 48px 時沿最後的移動方向揮砍", () => {
@@ -64,7 +64,7 @@ test("普攻自動轉向最近的活怪", () => {
 
   expect(result.events).toEqual([
     { type: "swing", facing: { x: 0, y: 20 } },
-    { type: "hit", target: 1, damage: 5 },
+    { type: "hit", target: 1, damage: 8 },
   ]);
 });
 
@@ -75,7 +75,7 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
     positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 44, y: 0 } } },
     intent: { basicAttack: true },
   };
-  // damage=5 per hit; grassRat health=16 → 4 hits to kill (5+5+5+1=16)
+  // Each deterministic roll deals 8 damage, so the second hit kills the rat.
   const initial = createHunt(character, meadow);
   const first = advanceHunt(initial, 0, frame, noDrop);
   const beforeReady = advanceHunt(first.state, 549, frame, noDrop);
@@ -83,14 +83,9 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
   expect(beforeReady.events).toEqual([]);
 
   const second = advanceHunt(beforeReady.state, 1, frame, noDrop);
-  expect(second.events).toContainEqual({ type: "hit", target: 0, damage: 5 });
-  expect(second.state.monsters[0]?.health).toBe(6);
-
-  const third = advanceHunt(second.state, 550, frame, noDrop);
-  expect(third.state.monsters[0]?.health).toBe(1);
-
-  const fourth = advanceHunt(third.state, 550, frame, noDrop);
-  expect(fourth.events).toContainEqual({
+  expect(second.events).toContainEqual({ type: "hit", target: 0, damage: 8 });
+  expect(second.state.monsters[0]?.health).toBe(0);
+  expect(second.events).toContainEqual({
     type: "kill",
     target: 0,
     kind: "grass-rat",
@@ -99,7 +94,7 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
     drops: [],
   });
 
-  expect(advanceHunt(fourth.state, 550, frame, noDrop).events).toEqual([
+  expect(advanceHunt(second.state, 550, frame, noDrop).events).toEqual([
     { type: "swing", facing: { x: 1, y: 0 } },
   ]);
 });
@@ -154,4 +149,22 @@ test("八隻草鼠分布在四個補生區，激怒後不論距離都追擊，�
     x: -128,
     y: 0,
   });
+});
+
+test("普攻 Miss 不扣草鼠血量，也不會激怒牠", () => {
+  const character = createCharacter();
+  const { events, state } = advanceHunt(
+    createHunt(character, meadow),
+    0,
+    {
+      character,
+      positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 48, y: 0 } } },
+      intent: { basicAttack: true },
+    },
+    { next: () => 0.99 },
+  );
+
+  expect(events).toContainEqual({ type: "miss", target: 0 });
+  expect(state.monsters[0]).toMatchObject({ health: grassRat.health });
+  expect(state.monsters[0]?.provoked).toBeUndefined();
 });
