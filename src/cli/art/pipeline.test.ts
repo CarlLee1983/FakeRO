@@ -361,6 +361,90 @@ test("builds scenery overlays, border strips, decorations, and tall props", asyn
   expect(run("check").status).toBe(0);
 });
 
+test("rebuilds an unoutlined ground overlay with extended colors without recoloring legacy overlays", async () => {
+  await mkdir(join(assets, "terrain"));
+  await writeFile(
+    join(assets, "terrain/meadow.json"),
+    JSON.stringify({
+      tiles: ["meadow.png"],
+      groundOverlays: {
+        legacy: { sheet: "patch.png", width: 16, height: 16 },
+        painted: {
+          sheet: "patch.png",
+          width: 16,
+          height: 16,
+          outline: false,
+          useGroundColors: true,
+        },
+      },
+    }),
+  );
+  await sharp({ create: { width: 32, height: 32, channels: 3, background: "#B1AA7D" } })
+    .png()
+    .toFile(join(assets, "raw/meadow.png"));
+  const patch = Buffer.alloc(14 * 14 * 4);
+  for (let y = 0; y < 14; y++) {
+    for (let x = 0; x < 14; x++) {
+      if (((x - 6.5) / 7) ** 2 + ((y - 6.5) / 4.5) ** 2 < 1) {
+        patch.set([125, 143, 97, 255], (y * 14 + x) * 4);
+      }
+    }
+  }
+  await sharp(patch, { raw: { width: 14, height: 14, channels: 4 } })
+    .png()
+    .toFile(join(assets, "raw/patch.png"));
+  await build();
+
+  const painted = join(assets, "terrain/meadow/overlay-painted.png");
+  const legacy = join(assets, "terrain/meadow/overlay-legacy.png");
+  const first = await readFile(painted);
+  const pixels = async (path: string) => sharp(path).raw().toBuffer({ resolveWithObject: true });
+  const modern = await pixels(painted);
+  const original = await pixels(legacy);
+  expect(modern.info).toMatchObject({ width: 16, height: 16, channels: 4 });
+  const center = (8 * 16 + 8) * 4;
+  expect([...modern.data.subarray(center, center + 4)]).toEqual([125, 143, 97, 255]);
+  expect([...original.data.subarray(center, center + 4)]).toEqual([114, 128, 91, 255]);
+  const ink = Buffer.from([34, 11, 32, 255]);
+  const outlineOffset = original.data.indexOf(ink);
+  expect(outlineOffset).toBeGreaterThanOrEqual(0);
+  expect(modern.data.includes(ink)).toBe(false);
+  expect(modern.data[outlineOffset + 3]).toBe(0);
+  expect(run("check").status).toBe(0);
+
+  await build();
+  expect((await readFile(painted)).equals(first)).toBe(true);
+
+  await cp(painted, legacy);
+  const invalid = run("check");
+  expect(invalid.status).toBe(1);
+  expect(invalid.stderr).toContain("overlay-legacy.png: color outside the frozen palette");
+});
+
+test("rejects a rectangular ground overlay even with transparent padding", async () => {
+  await mkdir(join(assets, "terrain"));
+  await writeFile(
+    join(assets, "terrain/meadow.json"),
+    JSON.stringify({
+      tiles: ["meadow.png"],
+      groundOverlays: { rectangle: { sheet: "patch.png", width: 16, height: 16, outline: false } },
+    }),
+  );
+  for (const name of ["meadow.png", "patch.png"]) {
+    await sharp({ create: { width: 32, height: 32, channels: 4, background: "#B1AA7D" } })
+      .png()
+      .toFile(join(assets, "raw", name));
+  }
+  const result = run("build");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("ground overlay must have irregular transparent edges");
+  const checked = run("check");
+  expect(checked.status).toBe(1);
+  expect(checked.stderr).toContain(
+    "overlay-rectangle.png: ground overlay must have irregular transparent edges",
+  );
+});
+
 test("builds 32px floor variants and a separate prop at its requested dimensions", async () => {
   await mkdir(join(assets, "terrain"));
   await writeFile(

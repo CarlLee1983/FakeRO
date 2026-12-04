@@ -1,5 +1,6 @@
+import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import { huntingGrounds } from "../../src/domain/hunting-grounds";
 import { meadow, type Point } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
@@ -79,6 +80,97 @@ for (const ground of huntingGrounds) {
     const frame = await readCanvasFrame(page);
     const screenshot = await page.locator("canvas").screenshot({ scale: "css" });
     await test.info().attach(ground.id, { body: screenshot, contentType: "image/png" });
+    const visible = obstacles.find(
+      ({ x, y, w, h }) => x - w / 2 < 920 && x + w / 2 > 40 && y - h / 2 < 430 && y + h / 2 > 55,
+    );
+    if (!visible) throw new Error("入口視野沒有可抽查的障礙物");
+    const bottom = visible.y + visible.h / 2;
+
+    const { scrollX, scrollY } = huntCameraScroll(ground.world, player.world);
+    if (ground.id === meadow.id) {
+      const terrain = "../../assets/art/terrain/windmill-meadow/";
+      const entrance = sharp(
+        fileURLToPath(new URL(`${terrain}overlay-entrance.png`, import.meta.url)),
+      );
+      const mound = sharp(fileURLToPath(new URL(`${terrain}prop-448x280.png`, import.meta.url)));
+      const readOpaqueRegion = async (
+        image: Sharp,
+        region: { left: number; top: number; width: number; height: number },
+      ) => {
+        const pixels = await image.clone().extract(region).ensureAlpha().raw().toBuffer();
+        for (let alpha = 3; alpha < pixels.length; alpha += 4) {
+          if (pixels[alpha] !== 255) throw new Error("Expected an opaque meadow source region");
+        }
+        return image.clone().extract(region).removeAlpha().raw().toBuffer();
+      };
+      const readFrameRegion = (
+        png: Buffer,
+        left: number,
+        top: number,
+        width: number,
+        height: number,
+      ) => sharp(png).extract({ left, top, width, height }).removeAlpha().raw().toBuffer();
+
+      // The painted entrance covers both formerly tiled squares southwest of the fork.
+      const floor = { x: 368, y: 744 };
+      const entranceOrigin = { x: -1, y: 231 };
+      const expectedFloor = await readOpaqueRegion(entrance, {
+        left: floor.x - entranceOrigin.x,
+        top: floor.y - entranceOrigin.y,
+        width: 64,
+        height: 32,
+      });
+      expect(
+        (await readFrameRegion(frame, floor.x - scrollX, floor.y - scrollY, 64, 32)).equals(
+          expectedFloor,
+        ),
+        "painted entrance floor",
+      ).toBe(true);
+
+      // The mound has transparent padding along most of its bottom row. Pan far
+      // enough to see the opaque foot on its right side.
+      await clickWorldPoint(page, ground, player.world, { x: 530, y: 770 });
+      await page.clock.runFor(2000);
+      const { player: moved } = await readHuntProbe(page);
+      const footLeft = 362;
+      const width = 7;
+      const foot = {
+        x: visible.x - visible.w / 2 + scrollX + footLeft,
+        y: bottom + scrollY,
+      };
+      const boundary = worldToLogicalCanvas(ground.world, moved.world, foot);
+      const boundaryFrame = await readCanvasFrame(page);
+      const { height } = await mound.metadata();
+      const expectedMound = await readOpaqueRegion(mound, {
+        left: footLeft,
+        top: height - 1,
+        width,
+        height: 1,
+      });
+      const expectedGround = await readOpaqueRegion(entrance, {
+        left: foot.x - entranceOrigin.x,
+        top: foot.y - entranceOrigin.y,
+        width,
+        height: 1,
+      });
+      expect(expectedMound.equals(expectedGround)).toBe(false);
+      const boundaryX = Math.round(boundary.x);
+      const boundaryY = Math.round(boundary.y);
+      expect(
+        (await readFrameRegion(boundaryFrame, boundaryX, boundaryY - 1, width, 1)).equals(
+          expectedMound,
+        ),
+        "last mound row inside the collision boundary",
+      ).toBe(true);
+      expect(
+        (await readFrameRegion(boundaryFrame, boundaryX, boundaryY, width, 1)).equals(
+          expectedGround,
+        ),
+        "entrance floor immediately outside the collision boundary",
+      ).toBe(true);
+      return;
+    }
+
     const { data, info } = await sharp(frame)
       .removeAlpha()
       .raw()
@@ -88,17 +180,12 @@ for (const ground of huntingGrounds) {
       return data.subarray(start, start + info.channels).toString("hex");
     };
 
-    // In the meadow, use the exposed grass southwest of the fork.
-    const sampleWorld =
-      ground.id === meadow.id
-        ? { x: 368, y: 744 }
-        : {
-            x: Math.min(ground.world.width - 64, Math.max(64, player.world.x + 32)),
-            y: Math.min(ground.world.height - 64, Math.max(64, player.world.y - 32)),
-          };
-    const { scrollX, scrollY } = huntCameraScroll(ground.world, player.world);
-    const sampleX = Math.round(sampleWorld.x - scrollX);
-    const sampleY = Math.round(sampleWorld.y - scrollY);
+    const sampleX = Math.round(
+      Math.min(ground.world.width - 64, Math.max(64, player.world.x + 32)) - scrollX,
+    );
+    const sampleY = Math.round(
+      Math.min(ground.world.height - 64, Math.max(64, player.world.y - 32)) - scrollY,
+    );
     // Two adjacent 32 px squares in clear floor beside the entrance.
     const colors = new Set<string>();
     let repeatedPixels = 0;
@@ -114,13 +201,7 @@ for (const ground of huntingGrounds) {
     expect(repeatedPixels).toBe(32 * 32);
     expect(colors.size).toBeGreaterThan(1);
 
-    const visible = obstacles.find(
-      ({ x, y, w, h }) => x - w / 2 < 920 && x + w / 2 > 40 && y - h / 2 < 430 && y + h / 2 > 55,
-    );
-    if (!visible) throw new Error("入口視野沒有可抽查的障礙物");
-    // The meadow obstacle's center is behind the SP panel in the touch layout.
     const x = visible.x - visible.w / 4;
-    const bottom = visible.y + visible.h / 2;
     expect(colors.has(pixel(x, bottom - 1))).toBe(false);
     expect(colors.has(pixel(x, bottom))).toBe(true);
   });

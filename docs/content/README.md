@@ -35,7 +35,7 @@
 - 物品：外形一句、主色（同樣從 48 色盤挑 2–3 色，寫 hex）。
 - 〈怪物與物品的美術風格與規格〉定案後再補欄位。
 
-48 色盤＝現行 `assets/art/palette.json` 的 32 色，加 [#183](https://github.com/CarlLee1983/FakeRO/issues/183) 決議的 16 個冷色（[ADR 0011](../adr/0011-shared-48-color-palette.md)）。新增的 16 色：
+ADR 0011 的 48 色提案由 `assets/art/palette.json` 的前 32 色，加上 [#183](https://github.com/CarlLee1983/FakeRO/issues/183) 決議的 16 個冷色組成。#215 先新增暖地表色，冷色遷移與暖色整合仍待實作。提案的 16 個冷色如下（[ADR 0011](../adr/0011-shared-48-color-palette.md)）。
 
 - 藍：`#1B2A4A` `#2E4E7A` `#4F86B0` `#9CCBE0`
 - 青：`#183C3A` `#2F6B5E` `#5FA58C` `#A8DCC0`

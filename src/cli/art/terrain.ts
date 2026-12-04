@@ -37,11 +37,17 @@ const propSchema = cutoutSchema.extend({
   footHeight: positiveInt.min(3),
 });
 
+const groundOverlaySchema = cutoutSchema.extend({
+  // Painted ground can feather into adjacent tiles without an inked silhouette.
+  outline: z.boolean().default(true),
+  useGroundColors: z.boolean().default(false),
+});
+
 const terrainSchema = z.object({
   tiles: z.array(sheetName).min(1),
   props: z.record(assetId, propSchema).default({}),
   decorations: z.record(assetId, cutoutSchema).default({}),
-  groundOverlays: z.record(assetId, cutoutSchema).default({}),
+  groundOverlays: z.record(assetId, groundOverlaySchema).default({}),
   borderStrips: z.record(assetId, cutoutSchema).default({}),
 });
 
@@ -75,12 +81,16 @@ function checkTransparentCutout(image: Image, label: string, irregularEdges: boo
   }
   if (!irregularEdges) return;
   const bounds = unionBounds([image], label);
-  if (
-    bounds.left === 0 &&
-    bounds.top === 0 &&
-    bounds.width === image.width &&
-    bounds.height === image.height
-  ) {
+  const right = bounds.left + bounds.width - 1;
+  const bottom = bounds.top + bounds.height - 1;
+  const visible = (x: number, y: number) => image.data[(y * image.width + x) * 4 + 3] !== 0;
+  const horizontal = [bounds.top, bottom].every((y) =>
+    Array.from({ length: bounds.width }, (_, i) => bounds.left + i).every((x) => visible(x, y)),
+  );
+  const vertical = [bounds.left, right].every((x) =>
+    Array.from({ length: bounds.height }, (_, i) => bounds.top + i).every((y) => visible(x, y)),
+  );
+  if (horizontal && vertical) {
     throw new Error(`${label}: ground overlay must have irregular transparent edges`);
   }
 }
@@ -109,6 +119,7 @@ async function buildCutout(
   palette: RGB[],
   outputPath: string,
   placement: "fill" | "fit-bottom" = "fill",
+  withOutline = true,
 ) {
   const input = join(root, "raw", sheet);
   const source = await readImage(input);
@@ -131,31 +142,45 @@ async function buildCutout(
     blit(scaled, cutout, Math.floor((innerWidth - scaled.width) / 2), innerHeight - scaled.height);
   }
   quantize(cutout, palette);
-  await writeFile(outputPath, await png(outline(cutout)));
+  const padded = withOutline ? outline(cutout) : canvas(width, height);
+  if (!withOutline) blit(cutout, padded, 1, 1);
+  await writeFile(outputPath, await png(padded));
 }
 
 async function processCutoutKind(
   root: string,
-  entries: Record<string, z.infer<typeof cutoutSchema>>,
+  entries: Record<
+    string,
+    z.infer<typeof cutoutSchema> & { outline?: boolean; useGroundColors?: boolean }
+  >,
   prefix: "decoration" | "overlay" | "border",
   output: string,
   palette: RGB[],
   mode: "build" | "check",
-  options: { irregularEdges?: boolean; opaque?: boolean; placement?: "fill" | "fit-bottom" } = {},
+  options: {
+    irregularEdges?: boolean;
+    opaque?: boolean;
+    placement?: "fill" | "fit-bottom";
+    groundPalette?: RGB[];
+  } = {},
 ) {
-  for (const [entryId, { sheet, width, height }] of Object.entries(entries)) {
+  for (const [
+    entryId,
+    { sheet, width, height, outline: withOutline, useGroundColors },
+  ] of Object.entries(entries)) {
     const path = join(output, `${prefix}-${entryId}.png`);
+    const colors = useGroundColors ? (options.groundPalette ?? palette) : palette;
     if (mode === "build") {
-      await buildCutout(root, sheet, width, height, palette, path, options.placement);
+      await buildCutout(root, sheet, width, height, colors, path, options.placement, withOutline);
     }
     const image = await readImage(path);
     if (image.width !== width || image.height !== height) {
       throw new Error(`${path}: expected ${width}×${height} ${prefix}`);
     }
     if (options.opaque) {
-      checkPixels(image, palette, path, true);
+      checkPixels(image, colors, path, true);
     } else {
-      checkPixels(image, palette, path);
+      checkPixels(image, colors, path);
       checkTransparentCutout(image, path, options.irregularEdges ?? false);
     }
     unionBounds([image], path);
@@ -166,7 +191,7 @@ export async function processTerrain(
   root: string,
   id: string,
   manifest: string,
-  palette: RGB[],
+  { base: palette, ground: groundPalette }: { base: RGB[]; ground: RGB[] },
   mode: "build" | "check",
 ) {
   const terrain = terrainSchema.parse(JSON.parse(await readFile(manifest, "utf8")));
@@ -221,6 +246,7 @@ export async function processTerrain(
   });
   await processCutoutKind(root, terrain.groundOverlays, "overlay", output, palette, mode, {
     irregularEdges: true,
+    groundPalette,
     placement: "fit-bottom",
   });
   await processCutoutKind(root, terrain.borderStrips, "border", output, palette, mode, {

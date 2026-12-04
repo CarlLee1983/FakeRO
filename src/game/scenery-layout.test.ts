@@ -100,16 +100,16 @@ test("入口小路連通西側缺口，在中央岩丘前分岔通往東北與�
   expect(alpha(offsetAt(792, 600))).toBe(0);
 });
 
-test("入口鋪面貼合安全區，路牌落在入口鋪面上", () => {
+test("入口至岩丘的地表覆蓋安全區與雙岔路，路牌留在入口", async () => {
   const fragments = buildScenery(meadow, meadowData);
   expect(fragments).toEqual(
     expect.arrayContaining([
       {
         materialKey: "windmill-meadow/overlay-entrance",
-        x: 80,
-        y: 506,
-        width: 240,
-        height: 188,
+        x: -1,
+        y: 231,
+        width: 1120,
+        height: 720,
         layer: "flat",
         sortY: Number.NEGATIVE_INFINITY,
       },
@@ -124,6 +124,30 @@ test("入口鋪面貼合安全區，路牌落在入口鋪面上", () => {
       },
     ]),
   );
+  const image = await readImage(
+    fileURLToPath(
+      new URL("../../assets/art/terrain/windmill-meadow/overlay-entrance.png", import.meta.url),
+    ),
+  );
+  expect(image).toMatchObject({ width: 1120, height: 720 });
+  const outlined = image.data.some(
+    (red, offset, rgba) =>
+      offset % 4 === 0 &&
+      red === 0x22 &&
+      rgba[offset + 1] === 0x0b &&
+      rgba[offset + 2] === 0x20 &&
+      rgba[offset + 3] === 0xff,
+  );
+  expect(outlined).toBe(false);
+  for (const [x, y] of [
+    [200, 600],
+    [480, 600],
+    [720, 360],
+    [680, 840],
+  ] as const) {
+    const offset = ((y - 231) * image.width + x + 1) * 4;
+    expect(image.data[offset + 3], `地表在 (${x}, ${y}) 未覆蓋`).toBe(255);
+  }
 });
 
 function overlaps(a: Rectangle, b: Rectangle) {
@@ -200,6 +224,30 @@ test("障礙物片段的排序基準 y 等於碰撞矩形下緣", () => {
       expect.objectContaining({ materialKey: "windmill-meadow/prop-112x88", x: 1248, sortY: 874 }),
     ]),
   );
+});
+
+test("中央岩丘的近路岩壁與南側岩腳貼近既有碰撞邊界", async () => {
+  const { width, height } = meadow.obstacles[0];
+  const art = await readImage(
+    fileURLToPath(
+      new URL("../../assets/art/terrain/windmill-meadow/prop-448x280.png", import.meta.url),
+    ),
+  );
+  expect(art.width).toBe(width);
+  const opaque = (x: number, y: number) => art.data[(y * art.width + x) * 4 + 3] === 255;
+  const footTop = art.height - height;
+  // The branches run west and south of the hill. Check short slices facing those routes
+  // so several deep recesses cannot suggest another route across the blocked area.
+  for (const y of [footTop + 108, footTop + 152, footTop + 195]) {
+    expect(Array.from({ length: 32 }, (_, x) => x).some((x) => opaque(x, y))).toBe(true);
+  }
+  for (const x of [56, 176, 280, 392]) {
+    expect(Array.from({ length: 16 }, (_, i) => art.height - 1 - i).some((y) => opaque(x, y))).toBe(
+      true,
+    );
+  }
+  // Keep the exposed rear shoulder organic and prevent the previous full rectangular slab.
+  expect(opaque(4, footTop + 4)).toBe(false);
 });
 
 test("平面裝飾物排在最前且 sortY 為 -Infinity", () => {
