@@ -8,8 +8,10 @@ import {
   redPotion,
 } from "../../src/domain/items";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
+import { sunkenTemple } from "../../src/domain/temple";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { pauseHuntClock } from "./hunt-clock";
+import { readHuntProbe } from "./hunt-probe";
 import {
   lockGatekeeper,
   seedTempleWandering,
@@ -135,8 +137,16 @@ for (const { name, viewport, isMobile } of [
       await capture("04-kill");
       await potion();
       // Wait inside the hall's southern edge, far enough to allow the spawn clearance.
-      if (touch) await touch.move({ x: 1, y: 1, ms: 660 });
-      else {
+      if (touch) {
+        const { player } = await readHuntProbe(page);
+        const dy = 330 - player.world.y;
+        const dx = 560 - player.world.x;
+        const duration = (distance: number) =>
+          Math.round((Math.abs(distance) / sunkenTemple.playerMovementSpeed) * 1000);
+        // Keep the hero on the hall side of the wall during the countdown.
+        if (Math.abs(dy) > 4) await touch.move({ x: 0, y: dy > 0 ? 1 : -1, ms: duration(dy) });
+        if (Math.abs(dx) > 4) await touch.move({ x: dx > 0 ? 1 : -1, y: 0, ms: duration(dx) });
+      } else {
         // Wait in the west wing, beyond the tide guards' pursuit range.
         const westDoor = { x: 570, y: 335 };
         await walkInsideTempleHall(page, westDoor);
