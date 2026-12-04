@@ -184,7 +184,7 @@ test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v
   expect(result.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 16, jobExperience: 7, money: 4 },
+      reward: { baseExperience: 16, jobExperience: 11, money: 4 },
     }),
   );
   expect(result.state.groundDrops.map(({ item }) => item.id)).toEqual([

@@ -243,10 +243,11 @@ for (const { name, viewport, hasTouch } of [
       expect(windup.player.animation).toEqual({ key: "attack", frame: 0 });
       expect(ratIn(windup)?.windup?.kind).toBe("melee");
       expect(ratIn(windup)?.animation).toEqual({ key: "attack", frame: 0 });
-      await page.clock.runFor(105);
+      // Sample inside the contact cel, allowing one more fixed physics tick for touch input.
+      await page.clock.runFor(125);
       expect((await readHuntProbe(page)).player.animation).toEqual({ key: "attack", frame: 1 });
 
-      await page.clock.runFor(400);
+      await page.clock.runFor(380);
       const contact = await readHuntProbe(page);
       expect(ratIn(contact)?.animation).toEqual({ key: "attack", frame: 1 });
       expect(ratIn(contact)?.windup).toBeNull();

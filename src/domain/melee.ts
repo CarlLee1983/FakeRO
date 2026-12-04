@@ -30,7 +30,7 @@ export function advanceMelee(
 
     const facing = { x: player.x - position.x, y: player.y - position.y };
     const distance = Math.hypot(facing.x, facing.y);
-    const inRange = !atEntrance && distance <= rules.range;
+    const inRange = !atEntrance && distance <= monster.kind.attackDistance;
     const melee = monster.melee;
     const remainingMs = (melee?.remainingMs ?? 0) - dtMs;
     if (melee && remainingMs > 0) {
@@ -42,7 +42,7 @@ export function advanceMelee(
         (!rules.requiresSight ||
           !state.ground.obstacles.some((obstacle) => crossesInterior(position, player, obstacle)))
       ) {
-        const damage = damageFor(monster.kind.attack, rules.multiplier, character.defense);
+        const damage = damageFor(monster.kind.attackRange.max, rules.multiplier, character.defense);
         const hit = hurtPlayer(health, character, {
           type: damageTypeForAttack(rules.type),
           damage,
@@ -54,7 +54,7 @@ export function advanceMelee(
         ...monster,
         melee: {
           phase: "cooldown" as const,
-          remainingMs: Math.max(0, rules.intervalMs - rules.windupMs + remainingMs),
+          remainingMs: Math.max(0, monster.kind.attackIntervalMs - rules.windupMs + remainingMs),
         },
       };
     }

@@ -2,6 +2,8 @@ import type { AttackPattern } from "./attack-pattern";
 import { type HuntGround, standardHuntRules } from "./hunting-ground";
 import { beeStinger, type DropItem, grassRatCard, ratTail, shortBlade } from "./items";
 
+import { flee, hit, type Stats, softDef } from "./stats";
+
 export { beeStinger, ratTail } from "./items";
 
 declare const idBrand: unique symbol;
@@ -41,8 +43,27 @@ interface MonsterBase {
   readonly id: Id<"monster">;
   readonly name: string;
   readonly health: number;
-  readonly attack: number;
-  readonly defense: number;
+  readonly level: number;
+  readonly stats: Stats;
+  readonly attackRange: { readonly min: number; readonly max: number };
+  readonly hardDef: number;
+  readonly hardMdef: number;
+  readonly attackDistance: number;
+  readonly attackIntervalMs: number;
+  readonly element:
+    | "neutral"
+    | "water"
+    | "earth"
+    | "fire"
+    | "wind"
+    | "poison"
+    | "holy"
+    | "dark"
+    | "ghost"
+    | "undead";
+  readonly elementLevel: 1 | 2 | 3 | 4;
+  readonly size: "small" | "medium" | "large";
+  readonly movementDelayMs: number;
   readonly reward: {
     readonly baseExperience: number;
     readonly jobExperience: number;
@@ -63,15 +84,14 @@ interface PassiveTemperament {
   readonly temperament: "passive";
   readonly wander: WanderRules;
   /** 被動怪激怒後不看距離，所以沒有察覺半徑。 */
-  readonly pursuit: { readonly stopDistance: number; readonly speed: number };
+  readonly pursuit: { readonly stopDistance: number };
 }
 
-type AggressiveTemperament = { readonly temperament: "aggressive" } & (
+type AggressiveTemperament = { readonly temperament: "aggressive" | "boss" } & (
   | {
       readonly pursuit: {
         readonly noticeRadius: number;
         readonly stopDistance: number;
-        readonly speed: number;
       };
       readonly wander?: never;
     }
@@ -83,30 +103,57 @@ type AggressiveTemperament = { readonly temperament: "aggressive" } & (
 
 export type MonsterDefinition = MonsterBase & (PassiveTemperament | AggressiveTemperament);
 
+export function monsterCombatStats({ level, stats }: Pick<MonsterDefinition, "level" | "stats">) {
+  return {
+    hit: hit(level, stats.dex),
+    flee: flee(level, stats.agi),
+    softDef: softDef(stats.vit),
+  };
+}
+
 export const grassRat = {
   id: "grass-rat" as Id<"monster">,
   name: "草鼠",
   health: 16,
-  attack: 5,
-  defense: 0,
-  reward: { baseExperience: 5, jobExperience: 2, money: 1 },
+  level: 3,
+  stats: { str: 2, agi: 2, vit: 2, int: 1, dex: 2, luk: 1 },
+  attackRange: { min: 3, max: 5 },
+  hardDef: 0,
+  hardMdef: 0,
+  attackDistance: 40,
+  attackIntervalMs: 1500,
+  element: "neutral",
+  elementLevel: 1,
+  size: "small",
+  movementDelayMs: 250,
+  reward: { baseExperience: 5, jobExperience: 5, money: 1 },
   drops: ratDrops,
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
-  pursuit: { stopDistance: 32, speed: 135 },
-  attackPattern: { type: "melee", range: 40, intervalMs: 1500, windupMs: 500, multiplier: 1 },
+  pursuit: { stopDistance: 32 },
+  attackPattern: { type: "melee", windupMs: 500, multiplier: 1 },
 } as const satisfies MonsterDefinition;
 
 export const thornBee = {
   id: "thorn-bee" as Id<"monster">,
   name: "刺蜂",
   health: 24,
-  attack: 8,
-  defense: 1,
-  reward: { baseExperience: 8, jobExperience: 3, money: 2 },
+  level: 7,
+  stats: { str: 4, agi: 9, vit: 2, int: 1, dex: 5, luk: 2 },
+  attackRange: { min: 6, max: 8 },
+  hardDef: 1,
+  hardMdef: 1,
+  attackDistance: 40,
+  attackIntervalMs: 1320,
+  element: "neutral",
+  elementLevel: 1,
+  size: "small",
+  movementDelayMs: 200,
+  reward: { baseExperience: 8, jobExperience: 8, money: 2 },
   drops: beeDrops,
-  temperament: "aggressive",
-  pursuit: { noticeRadius: 320, stopDistance: 64, speed: 150 },
+  temperament: "passive",
+  wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
+  pursuit: { stopDistance: 64 },
   attackPattern: {
     type: "dash",
     triggerRange: 72,

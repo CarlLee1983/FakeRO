@@ -38,7 +38,7 @@ test("受傷草鼠超過自己的補生區中心 480 px 就停止攻擊，走回
   expect(abandoned.events).toEqual([]);
   expect(rat.health).toBe(12);
   expect(rat.melee).toBeUndefined();
-  expect(monsterPursuit(rat, outside, { x: 200, y: 600 }, meadow)).toEqual({ x: -135, y: 0 });
+  expect(monsterPursuit(rat, outside, { x: 200, y: 600 }, meadow)).toEqual({ x: -128, y: 0 });
   expect(confineWanderingMonster(rat, outside, meadow)).toEqual(outside);
 
   const nearingHome = step(abandoned.state, 0, { x: 585, y: 250 }, { x: 610, y: 250 }, 500);
@@ -66,11 +66,14 @@ test("刺蜂的短衝越過上限會取消命中，回補生區前不重新追�
   const inside = { x: 900, y: 500 };
   const outside = { x: 869, y: 500 };
   const nearby = { x: 850, y: 500 };
-  const pursued = step(initial, bee.id, inside, { x: 800, y: 500 });
+  const hit = step(initial, bee.id, { x: 1300, y: 500 }, { x: 1260, y: 500 }, 0, true);
+  const dashed = step(hit.state, bee.id, inside, { x: 800, y: 500 }, 600);
+  const cooled = step(dashed.state, bee.id, inside, { x: 800, y: 500 }, 180);
+  const pursued = step(cooled.state, bee.id, inside, { x: 800, y: 500 }, 720);
   const pursuingBee = pursued.state.monsters[bee.id];
   if (!pursuingBee) throw new Error("缺少刺蜂");
   expect(monsterPursuit(pursuingBee, inside, { x: 800, y: 500 }, meadow)).toEqual({
-    x: -150,
+    x: -160,
     y: 0,
   });
 
@@ -83,10 +86,10 @@ test("刺蜂的短衝越過上限會取消命中，回補生區前不重新追�
   expect(returning.state.monsters[bee.id]?.dash).toBeUndefined();
   const returningBee = returning.state.monsters[bee.id];
   if (!returningBee) throw new Error("缺少刺蜂");
-  expect(monsterPursuit(returningBee, outside, nearby, meadow)).toEqual({ x: 150, y: 0 });
+  expect(monsterPursuit(returningBee, outside, nearby, meadow)).toEqual({ x: 160, y: 0 });
 
   const nearlyHome = step(returning.state, bee.id, { x: 1249, y: 500 }, { x: 1179, y: 500 });
   expect(nearlyHome.state.monsters[bee.id]?.dash).toBeUndefined();
   const home = step(nearlyHome.state, bee.id, { x: 1250, y: 500 }, { x: 1179, y: 500 });
-  expect(home.state.monsters[bee.id]?.dash?.phase).toBe("windup");
+  expect(home.state.monsters[bee.id]?.dash).toBeUndefined();
 });

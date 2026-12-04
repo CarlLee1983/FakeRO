@@ -483,7 +483,11 @@ export class HuntScene extends Phaser.Scene {
           }
         }
         if (attackPattern.type === "melee" && monster.melee?.phase === "windup") {
-          this.drawMeleeTelegraph(body.body.center, monster.melee.facing, attackPattern.range);
+          this.drawMeleeTelegraph(
+            body.body.center,
+            monster.melee.facing,
+            monster.kind.attackDistance,
+          );
         }
         if (
           (attackPattern.type === "dash" || attackPattern.type === "charge") &&

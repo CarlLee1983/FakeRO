@@ -18,8 +18,6 @@ export type AttackPattern =
   | BeamRules
   | {
       readonly type: "melee";
-      readonly range: number;
-      readonly intervalMs: number;
       readonly requiresSight?: true;
       readonly windupMs: number;
       readonly multiplier: number;

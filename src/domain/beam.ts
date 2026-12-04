@@ -116,7 +116,11 @@ export function advanceAimedAttack(
       if (!atEntrance && hits) {
         const hit = hurtPlayer(health, character, {
           type: damageTypeForAttack(sweep ? "sweep" : "beam"),
-          damage: damageFor(monster.kind.attack, (sweep ?? rules).multiplier, character.defense),
+          damage: damageFor(
+            monster.kind.attackRange.max,
+            (sweep ?? rules).multiplier,
+            character.defense,
+          ),
         });
         health = hit.health;
         events.push(...hit.events);

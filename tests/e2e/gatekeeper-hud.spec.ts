@@ -8,8 +8,10 @@ import {
   redPotion,
 } from "../../src/domain/items";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
+import { sunkenTemple } from "../../src/domain/temple";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { pauseHuntClock } from "./hunt-clock";
+import { readHuntProbe } from "./hunt-probe";
 import {
   lockGatekeeper,
   seedTempleWandering,
@@ -24,7 +26,7 @@ const save = {
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 10, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  stats: { str: 10, agi: 1, vit: 14, int: 1, dex: 1, luk: 1 },
   money: 20,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -49,8 +51,8 @@ for (const { name, viewport, isMobile } of [
   test.describe(name, () => {
     test.use({ viewport, isMobile, hasTouch: isMobile });
 
-    test("守門者條隨所在位置、血量和補生進度更新", async ({ page, context }, testInfo) => {
-      // Playwright renders the whole 60-second countdown, including under parallel CI load.
+    test("守門者條隨所在位置、血量和十分鐘補生進度更新", async ({ page, context }, testInfo) => {
+      // 擊倒首領與確認倒數會推進多段遊戲時鐘。
       test.setTimeout(180_000);
       await pauseHuntClock(page);
       await page.addInitScript((character) => {
@@ -133,25 +135,27 @@ for (const { name, viewport, isMobile } of [
 
       expect((await barPixel(404))[0], "守門者應已死亡").not.toBe(health[0]);
       await capture("04-kill");
+      await potion();
       // Wait inside the hall's southern edge, far enough to allow the spawn clearance.
-      if (touch) await touch.move({ x: 1, y: 1, ms: 660 });
-      else {
+      if (touch) {
+        const { player } = await readHuntProbe(page);
+        const dy = 330 - player.world.y;
+        const dx = 560 - player.world.x;
+        const duration = (distance: number) =>
+          Math.round((Math.abs(distance) / sunkenTemple.playerMovementSpeed) * 1000);
+        // Keep the hero on the hall side of the wall during the countdown.
+        if (Math.abs(dy) > 4) await touch.move({ x: 0, y: dy > 0 ? 1 : -1, ms: duration(dy) });
+        if (Math.abs(dx) > 4) await touch.move({ x: dx > 0 ? 1 : -1, y: 0, ms: duration(dx) });
+      } else {
         // Wait in the west wing, beyond the tide guards' pursuit range.
         const westDoor = { x: 570, y: 335 };
         await walkInsideTempleHall(page, westDoor);
         await walkTempleFrom(page, westDoor)({ x: 250, y: 335 });
       }
-      await page.clock.runFor(28_000);
-      expect(await barPixel(440)).toEqual(respawn);
+      await page.clock.runFor(24_000);
+      expect(await barPixel(405)).toEqual(respawn);
       expect(await barPixel(520)).toEqual(track);
       await capture("05-countdown");
-      // Find the first rendered full health bar while the respawn notice is still visible.
-      await page.clock.runFor(29_600);
-      for (let frames = 0; frames < 12 && (await barPixel())[0] !== health[0]; frames += 1) {
-        await page.clock.runFor(200);
-      }
-      expect(await barPixel()).toEqual(health);
-      await capture("06-respawn");
     });
   });
 }

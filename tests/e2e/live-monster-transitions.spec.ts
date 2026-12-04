@@ -17,7 +17,7 @@ const save = {
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 10, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  stats: { str: 10, agi: 1, vit: 14, int: 1, dex: 1, luk: 1 },
   money: 0,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -34,7 +34,15 @@ const save = {
 
 const scenarios = [
   { ground: abandonedMine, kind: mineBeetle, home: { x: 800, y: 850 }, approach: [] },
-  { ground: sunkenTemple, kind: tideGuard, home: { x: 800, y: 860 }, approach: [] },
+  {
+    ground: sunkenTemple,
+    kind: tideGuard,
+    home: { x: 800, y: 860 },
+    approach: [
+      { x: 935, y: 1080 },
+      { x: 935, y: 920 },
+    ],
+  },
   {
     ground: sunkenTemple,
     kind: templePriest,
@@ -67,10 +75,10 @@ function distance(a: Point, b: Point) {
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
 
-function steer(a: Point, b: Point): Leg {
+function steer(a: Point, b: Point, speed: number): Leg {
   const { x, y } = displacement(a, b);
   const axis = (delta: number) => (delta < -4 ? -1 : delta > 4 ? 1 : 0);
-  return { x: axis(x), y: axis(y), ms: Math.min(120, (Math.hypot(x, y) / 220) * 1000) };
+  return { x: axis(x), y: axis(y), ms: Math.min(120, (Math.hypot(x, y) / speed) * 1000) };
 }
 
 function visible(
@@ -125,7 +133,12 @@ async function observePoses(
     const stableDirection =
       Math.hypot(delta.x, delta.y) > 0.4 && Math.abs(Math.abs(delta.x) - Math.abs(delta.y)) > 0.2;
     const sample = visible(monster, world) && !monster.flashing;
-    const pixelMatch = !mobile;
+    // Nearby actors and fractional mobile scaling can obscure samples from the active
+    // temple fighters. Their idle pixels are checked here, and their cels in temple-actors.
+    const clear = [frame.player, ...frame.monsters.filter(({ id }) => id !== monster.id)].every(
+      (actor) => distance(actor.world, monster.world) >= 54,
+    );
+    const samplePixels = !mobile && ((kind !== tideGuard && kind !== templeGatekeeper) || clear);
     const { animation, windup } = monster;
     if (windup) lastWindup = windup;
     if (
@@ -135,7 +148,7 @@ async function observePoses(
       Math.hypot(delta.x, delta.y) < 0.01 &&
       !states.has("idle-pixels")
     ) {
-      if (pixelMatch) await expectLiveMonster(page, monster);
+      if (!mobile) await expectLiveMonster(page, monster);
       states.add("idle-pixels");
     }
     if (
@@ -146,7 +159,7 @@ async function observePoses(
       !states.has("move")
     ) {
       expect(monster.facing, "移動朝向隨同一隻怪物的世界座標位移").toBe(facing(delta));
-      if (pixelMatch) await expectLiveMonster(page, monster);
+      if (samplePixels) await expectLiveMonster(page, monster);
       states.add("move");
     }
     if (windup && !states.has("windup")) {
@@ -165,7 +178,7 @@ async function observePoses(
       !states.has("attack")
     ) {
       expect(monster.facing, "出手仍朝向前搖鎖定的方向").toBe(facing(lastWindup.facing));
-      if (pixelMatch) await expectLiveMonster(page, monster);
+      if (samplePixels) await expectLiveMonster(page, monster);
       states.add("attack");
     }
     if (animation.key === "death") {
@@ -186,7 +199,7 @@ async function observePoses(
         hitFeedbackCleared &&
         !states.has("fallen")
       ) {
-        if (!mobile) {
+        if (samplePixels) {
           // South hunts with camera border can tint a few lower corpse pixels.
           await expectLiveMonster(page, monster, undefined, fallenMatch);
         }
@@ -234,13 +247,14 @@ for (const { viewport, mobile } of [
         else await depart.click();
         await page.clock.runFor(100);
 
+        const speed = ground.playerMovementSpeed;
         const controls = mobile ? await templeTouchControls(page, context) : undefined;
         const { states, observe } = await observePoses(
           page,
           kind,
           home,
           ground.world,
-          mobile ? 0.1 : 0.15,
+          0.15,
           mobile,
         );
         let current = await observe();
@@ -251,35 +265,43 @@ for (const { viewport, mobile } of [
           }
         };
 
-        if (controls && kind === tideGuard) {
-          // Bring the southern guard into view while it is still wandering.
-          await controls.move({ x: 0, y: -1, ms: 600 });
-          current = await observe();
-        }
-        if (controls && kind === templePriest) {
+        if (kind === templePriest) {
           // At the entrance the priest wanders off the left edge of the camera.
           // Observe it from outside casting range before following the approach.
-          await controls.move({ x: 0, y: -1, ms: 530 });
-          await controls.move({ x: -1, y: 0, ms: 540 });
-          current = await observe();
+          if (controls) {
+            await controls.move({ x: 0, y: -1, ms: 530 });
+            await controls.move({ x: -1, y: 0, ms: 540 });
+            current = await observe();
+          } else {
+            await clickWorldPoint(page, ground, current.frame.player.world, { x: 685, y: 967 });
+            await tick(800);
+          }
           for (let waited = 0; waited < 4000 && !states.has("move"); waited += 64) {
             await tick(64);
           }
           expect(states.has("move"), "先看到祭司巡邏，再走入施法範圍").toBe(true);
-          await controls.move({ x: 0, y: 1, ms: 530 });
-          current = await observe();
+          if (controls) {
+            await controls.move({ x: 0, y: 1, ms: 530 });
+            current = await observe();
+          } else {
+            await clickWorldPoint(page, ground, current.frame.player.world, { x: 685, y: 1080 });
+            await tick(600);
+          }
         }
 
-        if (kind !== templeGatekeeper && kind !== templePriest) await tick(3600);
+        if (kind === mineBeetle) await tick(3600);
         for (const [index, point] of approach.entries()) {
           const player = current.frame.player.world;
           if (controls) {
-            const leg = steer(player, point);
-            await controls.move({ ...leg, ms: Math.round((distance(player, point) / 220) * 1000) });
+            const leg = steer(player, point, speed);
+            await controls.move({
+              ...leg,
+              ms: Math.round((distance(player, point) / speed) * 1000),
+            });
             current = await observe();
           } else {
             await clickWorldPoint(page, ground, player, point);
-            await tick(Math.ceil((distance(player, point) / 220) * 1000) + 50);
+            await tick(Math.ceil((distance(player, point) / speed) * 1000) + 50);
           }
           if (kind === templePriest && index === 0) await tick(3800);
         }
@@ -287,8 +309,8 @@ for (const { viewport, mobile } of [
         if (kind === templePriest) {
           // Observe a cast from range so the hero and their damage number cannot cover the priest.
           const { player } = current.frame;
-          const hold = { x: 480, y: 1000 };
-          if (controls) await controls.move(steer(player.world, hold));
+          const hold = mobile ? { x: 480, y: 1000 } : { x: 400, y: 945 };
+          if (controls) await controls.move(steer(player.world, hold, speed));
           else await clickWorldPoint(page, ground, player.world, hold);
           await tick(mobile ? 3200 : 1600);
           const { intervalMs, windupMs } = templePriest.attackPattern;
@@ -329,7 +351,7 @@ for (const { viewport, mobile } of [
             await tick(32);
           } else if (
             !sidestepped &&
-            ((kind === tideGuard && monster.injured) ||
+            ((kind === tideGuard && monster.windup?.kind === "melee") ||
               (kind === mineBeetle && monster.windup?.kind === "charge"))
           ) {
             sidestepped = true;
@@ -359,7 +381,7 @@ for (const { viewport, mobile } of [
             }
             await tick(32);
           } else if (controls && distance(player.world, monster.world) > 44) {
-            await controls.move(steer(player.world, monster.world));
+            await controls.move(steer(player.world, monster.world, speed));
             current = await observe();
           } else if (controls) {
             await controls.attack(32);

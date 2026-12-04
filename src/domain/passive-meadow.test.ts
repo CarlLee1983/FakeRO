@@ -208,7 +208,7 @@ test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群�
     { x: 400, y: 400 },
     meadow,
   );
-  expect(farAway).toEqual({ x: -135, y: 0 });
+  expect(farAway).toEqual({ x: -128, y: 0 });
 });
 
 test("迴旋斬命中的每一隻草鼠都激怒，沒被打到的不連帶激怒", () => {
@@ -258,23 +258,25 @@ test("被打死的草鼠補生後回到被動怪", () => {
   expect(respawned.state.monsters[0]?.provoked).toBeUndefined();
 });
 
-test("刺蜂仍是主動怪：不必被打，進入察覺範圍就停頓 0.6 秒後衝刺", () => {
+test("刺蜂靠近角色時不出手，命中後才以短衝反擊", () => {
   const bee = createHunt(character, meadow).monsters.find(({ kind }) => kind.id === thornBee.id);
   if (!bee) throw new Error("缺少刺蜂");
   const position = { x: 1300, y: 500 };
-  const frame = frameOf({ x: 1360, y: 500 }, { [bee.id]: position });
-  const warning = advanceHunt(createHunt(character, meadow), 0, frame, noDrop);
-  expect(warning.state.monsters[bee.id]?.dash).toEqual({
+  const player = { x: 1325, y: 500 };
+  const frame = frameOf(player, { [bee.id]: position });
+  const nearby = runFor(createHunt(character, meadow), 10_000, 100, frame);
+  expect(nearby.events).toEqual([]);
+  expect(nearby.state.monsters[bee.id]?.dash).toBeUndefined();
+
+  const warning = advanceHunt(nearby.state, 0, { ...frame, intent: { basicAttack: true } }, noDrop);
+  expect(warning.state.monsters[bee.id]?.dash).toMatchObject({
     phase: "windup",
     remainingMs: 600,
-    facing: { x: 1, y: 0 },
   });
   const dashing = advanceHunt(warning.state, 600, frame, noDrop);
   expect(dashing.state.monsters[bee.id]?.dash?.phase).toBe("dashing");
-  expect(monsterPursuit(bee, { x: 1100, y: 500 }, { x: 1360, y: 500 }, meadow)).toEqual({
-    x: 150,
-    y: 0,
-  });
+  const strike = advanceHunt(dashing.state, 180, frame, noDrop);
+  expect(strike.events).toContainEqual({ type: "player-hurt", damage: 7 });
 });
 
 test("資料表：草鼠 8、刺蜂 2，補生 10 秒，補生區散布全圖且不含入口安全區", () => {
@@ -324,7 +326,7 @@ function rectGap(a: Rect, b: Rect): number {
   return Math.hypot(dx, dy);
 }
 
-test("刺蜂補生區離入口安全區與最近的草鼠補生區至少 420 px（察覺半徑 320 + 100）", () => {
+test("刺蜂補生區離入口安全區與最近的草鼠補生區至少 420 px", () => {
   const ratZones = meadow.spawnZones.filter(({ kind }) => kind.id === grassRat.id);
   const nearest = ratZones.reduce((a, b) =>
     rectGap(a, meadow.entrance) <= rectGap(b, meadow.entrance) ? a : b,

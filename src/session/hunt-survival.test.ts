@@ -48,7 +48,7 @@ test("初心者倒下後必須按回到存點，復活保留狩獵進度與剩�
     reviveVitals: { health: 25, sp: 1 },
     character: {
       baseExperience: 5,
-      jobExperience: 2,
+      jobExperience: 5,
       money: 1,
       inventory: { consumables: { [redPotion.id]: 2 } },
     },

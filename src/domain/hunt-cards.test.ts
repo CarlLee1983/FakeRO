@@ -188,7 +188,9 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
   const strongerRat = {
     ...rats,
     monsters: rats.monsters.map((monster) =>
-      monster.id === 0 ? { ...monster, kind: { ...monster.kind, attack: 8 } } : monster,
+      monster.id === 0
+        ? { ...monster, kind: { ...monster.kind, attackRange: { min: 8, max: 8 } } }
+        : monster,
     ),
   };
   const ratWindup = advanceHunt(
@@ -214,7 +216,7 @@ test("草鼠反擊與刺蜂短衝沿用同一種近戰減傷", () => {
     positions: { player: inside, monsters: { [bee.id]: bee.spawnPosition } },
     intent: {},
   };
-  const beeWindup = advanceHunt(bees, 0, beeAttack, rng);
+  const beeWindup = advanceHunt(bees, 0, { ...beeAttack, intent: { basicAttack: true } }, rng);
   const beeDashes = advanceHunt(beeWindup.state, 600, beeAttack, rng);
   expect(advanceHunt(beeDashes.state, 180, beeAttack, rng).events).toContainEqual({
     type: "player-hurt",

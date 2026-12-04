@@ -30,7 +30,7 @@ const ground: HuntGround = {
       ...grassRat,
       health,
       wander: { ...grassRat.wander, speed: 0 },
-      pursuit: { ...grassRat.pursuit, speed: 0 },
+      movementDelayMs: Number.POSITIVE_INFINITY,
     },
   })),
 };

@@ -15,6 +15,8 @@ const zone = abandonedMine.spawnZones.find(({ id }) => id === southBeetlesZoneId
 if (!zone) throw new Error("找不到入口礦甲蟲補生區");
 const ground = {
   ...abandonedMine,
+  // These sub-step contact samples use fixed player trajectories.
+  playerMovementSpeed: 220,
   // Spawn next to the left pillar's lower corner, clear of its collision body.
   spawnZones: [
     {

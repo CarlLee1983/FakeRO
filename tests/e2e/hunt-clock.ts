@@ -70,7 +70,7 @@ function pathLegs(from: Point, to: Point, chunkMs = maxLegMs): Leg[] {
 }
 
 // 蛇行掃過整個補生區：掃描線離上下緣各 36 px，上緣的草鼠也在 48 px 觸及內。
-// 每移動一小段就停一下：激怒的草鼠追擊速度（135 px/s）比角色慢，要停下來才吃得到第二下普攻。
+// 每移動一小段就停一下：激怒的草鼠追擊速度（128 px/s）比角色慢，要停下來才吃得到第二下普攻。
 function sweepLegs(): Leg[] {
   const edge = sweepRowGap / 2;
   const rows = Math.max(2, Math.ceil((ratZone.height - 2 * edge) / sweepRowGap) + 1);

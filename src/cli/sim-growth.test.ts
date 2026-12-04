@@ -79,9 +79,9 @@ test("ranks a manually observed Job cap and validates the supplied time", () => 
     );
     const run = (ms: string) =>
       spawnSync("bun", ["run", "sim:growth", path, "--job-cap-ms", ms], { encoding: "utf8" });
-    const result = run("1575000");
+    const result = run("900000");
     expect(result.status).toBe(0);
-    expect(result.stdout).toMatch(/Job 封頂.*26:15\.000（第 50\.0 百分位）/);
+    expect(result.stdout).toMatch(/Job 封頂.*15:00\.000（第 50\.0 百分位）/);
     for (const invalidTime of ["1800001", "1575000junk"]) {
       const invalid = run(invalidTime);
       expect(invalid.status).toBe(1);

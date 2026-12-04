@@ -68,8 +68,8 @@ test("狩獵六隻草鼠後升到 Base 2 並保留進度回城", () => {
   expect(session.getSnapshot().character).toMatchObject({
     baseLevel: 2,
     baseExperience: 0,
-    jobLevel: 1,
-    jobExperience: 12,
+    jobLevel: 2,
+    jobExperience: 10,
     maxHealth: 60,
     attack: 5,
     defense: 1,

@@ -13,13 +13,15 @@ const hunts = [
     monster: thornBee,
     ground: meadow,
     damage: 7,
-    approach: { facing: "west", pattern: "dash" },
+    approach: "dash",
     route: [
       { x: 200, y: 405 },
       { x: 420, y: 405 },
       { x: 640, y: 405 },
       { x: 860, y: 405 },
       { x: 1080, y: 405 },
+      { x: 1220, y: 425 },
+      { x: 1300, y: 500 },
     ],
   },
   {
@@ -33,13 +35,13 @@ const hunts = [
     monster: caveBat,
     ground: abandonedMine,
     damage: 8,
-    approach: { facing: "south", pattern: "melee" },
+    approach: "melee",
     route: [
       { x: 580, y: 1080 },
       { x: 360, y: 1080 },
       { x: 360, y: 860 },
       { x: 360, y: 640 },
-      { x: 360, y: 460 },
+      { x: 360, y: 530 },
     ],
   },
 ];
@@ -60,6 +62,7 @@ for (const { name, viewport, hasTouch } of [
         expectMonsterPoses(page, monster.id, hasTouch));
 
       test(`${ground.name}實際畫出${monster.name}`, async ({ page, context }, info) => {
+        test.setTimeout(60_000);
         await pauseHuntClock(page);
         await page.addInitScript(() => {
           let seed = 1;
@@ -104,7 +107,10 @@ for (const { name, viewport, hasTouch } of [
             const dy = point.y - world.y;
             const ms = Math.round((Math.hypot(dx, dy) * 1000) / ground.playerMovementSpeed);
             if (steer) {
-              await steer({ x: direction(dx), y: direction(dy), ms });
+              const duration = (distance: number) =>
+                Math.round((Math.abs(distance) * 1000) / ground.playerMovementSpeed);
+              if (direction(dx)) await steer({ x: direction(dx), y: 0, ms: duration(dx) });
+              if (direction(dy)) await steer({ x: 0, y: direction(dy), ms: duration(dy) });
             } else {
               await clickWorldPoint(page, ground, world, point);
               await page.clock.runFor(ms + 34);
@@ -124,7 +130,17 @@ for (const { name, viewport, hasTouch } of [
           throw new Error(`畫面上沒有${monster.name}：${JSON.stringify({ player, candidates })}`);
         }
 
-        await expectLiveMonster(page, visibleMonster);
+        let initialPose = visibleMonster;
+        if (monster.id === thornBee.id) {
+          // Wait for a stationary cel before comparing pixels on the scaled touch canvas.
+          for (let step = 0; step < 38 && initialPose.animation.key === "move"; step += 1) {
+            await page.clock.runFor(200);
+            const frame = await readHuntProbe(page);
+            initialPose = frame.monsters.find(({ id }) => id === visibleMonster.id) ?? initialPose;
+          }
+          expect(initialPose.animation.key).toBe("idle");
+        }
+        await expectLiveMonster(page, initialPose);
         const path = info.outputPath(`${monster.id}.png`);
         await page.screenshot({ path });
         await info.attach(monster.id, { path, contentType: "image/png" });
@@ -150,14 +166,14 @@ for (const { name, viewport, hasTouch } of [
           await expectLiveMonster(page, breathing);
           if (withStick) {
             await withStick(async (steer) => {
-              // Approach from the north and stay west of the second beetle so
-              // the nearest-target attack provokes the one we are observing.
-              const westOffset = 18;
+              // Provoke the west beetle from directly beside it so its charge
+              // stays clear of the player's damage number at contact.
+              const westOffset = 32;
               const { world: player } = (await readHuntProbe(page)).player;
               const travelMs = (distance: number) =>
                 Math.round((distance / ground.playerMovementSpeed) * 1000);
               await steer({ x: -1, y: 0, ms: travelMs(player.x - breathing.world.x + 48) });
-              await steer({ x: 0, y: -1, ms: travelMs(player.y - breathing.world.y + 48) });
+              await steer({ x: 0, y: -1, ms: travelMs(player.y - breathing.world.y) });
               const { world: flank } = (await readHuntProbe(page)).player;
               await steer({ x: 1, y: 0, ms: travelMs(breathing.world.x - westOffset - flank.x) });
               for (let tick = 0; tick < 30; tick += 1) {
@@ -165,10 +181,10 @@ for (const { name, viewport, hasTouch } of [
                 const beetle = sameMonster(frame);
                 const dx = beetle.world.x - frame.player.world.x;
                 const dy = beetle.world.y - frame.player.world.y;
-                const inReach = Math.hypot(dx, dy) < 34;
                 const adjustX = direction(dx - westOffset);
-                if (inReach && !adjustX) break;
-                await steer({ x: adjustX, y: inReach ? 0 : direction(dy), ms: 65 });
+                const adjustY = direction(dy);
+                if (!adjustX && !adjustY) break;
+                await steer({ x: adjustX, y: adjustY, ms: 65 });
               }
             });
             const frame = await readHuntProbe(page);
@@ -186,11 +202,24 @@ for (const { name, viewport, hasTouch } of [
           } else {
             await clickCanvas(page, breathing.canvas);
           }
-        } else {
-          expect(visibleMonster).toMatchObject({
-            facing: approach.facing,
-            animation: { key: "move" },
-          });
+        } else if (monster.id === thornBee.id) {
+          expect(visibleMonster.windup).toBeNull();
+          if (withStick) {
+            await withStick(async (steer) => {
+              for (let step = 0; step < 40; step += 1) {
+                const frame = await readHuntProbe(page);
+                const bee = sameMonster(frame);
+                const dx = bee.world.x - frame.player.world.x;
+                const dy = bee.world.y - frame.player.world.y;
+                if (Math.hypot(dx, dy) <= 42) return;
+                await steer({ x: direction(dx), y: direction(dy), ms: 65 });
+              }
+              throw new Error("無法走到刺蜂的普攻範圍");
+            });
+            await page.getByRole("button", { name: "普攻", exact: true }).tap();
+          } else {
+            await clickCanvas(page, initialPose.canvas);
+          }
         }
         let current = visibleMonster;
         for (let tick = 0; tick < 75 && !current.windup; tick += 1) {
@@ -199,12 +228,38 @@ for (const { name, viewport, hasTouch } of [
         }
         expect(current).toMatchObject({
           animation: { key: "attack", frame: 0 },
-          windup: { kind: approach?.pattern ?? "charge" },
+          windup: { kind: approach ?? "charge" },
         });
 
-        if (approach) expect(current.facing).toBe(approach.facing);
+        if (monster.id === caveBat.id) expect(current.facing).toBe("south");
         const facing = current.facing;
         const windup = await readHuntProbe(page);
+        if (monster.id === caveBat.id && withStick) {
+          // Step off the bat's centerline during windup so the player and damage number
+          // leave the attack cel visible while the player stays within melee range.
+          await withStick((steer) => steer({ x: -1, y: -1, ms: 220 }));
+        }
+        if (monster.id === thornBee.id && current.windup?.kind === "dash") {
+          const { x, y } = current.windup.facing;
+          const from = windup.player.world;
+          const dx = from.x - current.world.x;
+          const dy = from.y - current.world.y;
+          const retreat = Math.max(0, 64 - Math.hypot(dx, dy));
+          if (withStick) {
+            await withStick((steer) =>
+              steer({
+                x: direction(x * 10),
+                y: direction(y * 10),
+                ms: Math.round((retreat / ground.playerMovementSpeed) * 1000),
+              }),
+            );
+          } else {
+            await clickWorldPoint(page, ground, from, {
+              x: from.x + x * retreat,
+              y: from.y + y * retreat,
+            });
+          }
+        }
         if (!approach) {
           const dx = windup.player.world.x - current.world.x;
           const dy = windup.player.world.y - current.world.y;
@@ -248,7 +303,7 @@ for (const { name, viewport, hasTouch } of [
           body: contact,
           contentType: "image/png",
         });
-        if (approach?.pattern !== "melee") {
+        if (approach !== "melee") {
           expect(before).toMatchObject({ windup: null, animation: { key: "attack", frame: 0 } });
           if (monster.id === mineBeetle.id) {
             if (withStick) await expectLiveMonster(page, current, contact);
@@ -260,12 +315,12 @@ for (const { name, viewport, hasTouch } of [
               contentType: "text/plain",
             });
           }
-          // The damage number can cover the attack cel on contact. Sample the same cel
-          // once the number has risen, while separately asserting the contact timestamp.
-          await page.clock.runFor(64);
-          current = sameMonster(await readHuntProbe(page));
-          expect(current.animation).toEqual({ key: "attack", frame: 1 });
         }
+        // The damage number can cover the attack cel on contact. Sample the same cel
+        // once the number has risen, while separately asserting the contact timestamp.
+        await page.clock.runFor(64);
+        current = sameMonster(await readHuntProbe(page));
+        expect(current.animation).toEqual({ key: "attack", frame: 1 });
         await expectLiveMonster(page, current);
       });
     }

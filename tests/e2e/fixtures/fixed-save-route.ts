@@ -20,7 +20,7 @@ const save = {
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  stats: { str: 9, agi: 1, vit: 10, int: 1, dex: 1, luk: 1 },
   money: 30,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,

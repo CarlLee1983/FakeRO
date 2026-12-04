@@ -177,7 +177,7 @@ test("主存檔毀損時可從備份還原，寫入失敗後可以重試", async
     baseLevel: 1,
     baseExperience: 5,
     jobLevel: 1,
-    jobExperience: 2,
+    jobExperience: 5,
     stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
     money: 1,
     inventory: {
@@ -221,7 +221,7 @@ test("舊版主備檔進入復原，開新角色後可從工作桌確認初始�
     baseLevel: 1,
     baseExperience: 5,
     jobLevel: 1,
-    jobExperience: 2,
+    jobExperience: 5,
     money: 1,
     materials: {},
     potions: 3,

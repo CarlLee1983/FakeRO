@@ -164,7 +164,7 @@ async function playMineRoute(
       schemaVersion: 3,
       money: 28,
       baseExperience: 12,
-      jobExperience: 5,
+      jobExperience: 8,
       inventory: {
         materials: { [ore.id]: 5 },
         equipment: expect.arrayContaining([
@@ -180,7 +180,7 @@ async function playMineRoute(
     "value",
     "12",
   );
-  await expect(stats.getByRole("progressbar", { name: "Job 經驗" })).toHaveAttribute("value", "5");
+  await expect(stats.getByRole("progressbar", { name: "Job 經驗" })).toHaveAttribute("value", "8");
   await activate(workbench);
   await checkLooseCards(1);
   await activate(spare);
@@ -254,7 +254,7 @@ async function playMineRoute(
     "value",
     "12",
   );
-  await expect(stats.getByRole("progressbar", { name: "Job 經驗" })).toHaveAttribute("value", "5");
+  await expect(stats.getByRole("progressbar", { name: "Job 經驗" })).toHaveAttribute("value", "8");
   await activate(workbench);
   await checkWornBlade();
 }

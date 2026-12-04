@@ -68,7 +68,7 @@ test("守門者獨自補生，擊倒獎勵包含固定三個礦石及 35% 潮紋
     expect.objectContaining({
       type: "kill",
       target: gatekeeper.id,
-      reward: { baseExperience: 80, jobExperience: 30, money: 25 },
+      reward: { baseExperience: 80, jobExperience: 53, money: 25 },
     }),
   );
   expect(killed.state.groundDrops.map(({ item }) => item.id)).toEqual([
@@ -81,7 +81,7 @@ test("守門者獨自補生，擊倒獎勵包含固定三個礦石及 35% 潮紋
   expect(dropsAt(1).state.groundDrops.map(({ item }) => item.id)).toEqual(["ore", "ore", "ore"]);
   expect(killed.state.monsters[gatekeeper.id]).toMatchObject({
     health: 0,
-    respawnRemainingMs: 60_000,
+    respawnRemainingMs: 600_000,
   });
 });
 
@@ -267,7 +267,7 @@ test("Base 5 穿 +0 皮甲時，甲蟲卡只減守門者扇掃，隔小柱扇掃
   expect(damageTaken(carded)).toEqual([[14], [18], [14]]);
 });
 
-test("守門者補生 60 秒後仍等待距角色超過 200 px，補生後回滿血且先直射", () => {
+test("守門者補生 600 秒後仍等待距角色超過 200 px，補生後回滿血且先直射", () => {
   const { state, gatekeeper } = gatekeeperEncounter();
   const { id, spawnPosition } = gatekeeper;
   const fallen = {
@@ -284,7 +284,7 @@ test("守門者補生 60 秒後仍等待距角色超過 200 px，補生後回滿
       rng,
     );
   const waiting = step(fallen, 0, sunkenTemple.arrival);
-  const early = step(waiting.state, 59_999, sunkenTemple.arrival);
+  const early = step(waiting.state, 599_999, sunkenTemple.arrival);
   expect(early.events).toEqual([]);
   expect(early.state.monsters[id]).toMatchObject({ health: 0, respawnRemainingMs: 1 });
   const blocked = step(early.state, 1, spawnPosition);

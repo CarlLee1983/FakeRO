@@ -6,7 +6,7 @@ import { damageFor } from "./damage";
 import { advanceDash, type Dash } from "./dash";
 import type { ReviveVitals } from "./death";
 import { advanceMonsterReturn } from "./hunt-return";
-import { type HuntGround, isInside, isWithinPursuitBounds } from "./hunting-ground";
+import { type HuntGround, isInside, isWithinPursuitBounds, movementSpeed } from "./hunting-ground";
 import { countPotion } from "./inventory";
 import type { DropItem } from "./items";
 import type { Id, MonsterDefinition, Point } from "./meadow";
@@ -196,8 +196,9 @@ export function monsterPursuit(
   if (monster.aimedAttack?.phase === "windup") return noMovement;
   if (canWander(monster)) return wanderVelocity(monster);
   const { pursuit } = monster.kind;
-  if (!("speed" in pursuit)) return noMovement;
-  const { stopDistance, speed } = pursuit;
+  if (!("stopDistance" in pursuit)) return noMovement;
+  const { stopDistance } = pursuit;
+  const speed = movementSpeed(monster.kind.movementDelayMs);
   if (monster.returnTarget) return velocityToward(from, waypoint, speed, stepSeconds);
   const { attackPattern } = monster.kind;
   if (monster.dash?.phase === "dashing") {
@@ -266,8 +267,8 @@ function advanceNotice(
   const { kind } = monster;
   const { attackPattern, pursuit } = kind;
   if (
-    kind.temperament !== "aggressive" ||
-    !("speed" in pursuit) ||
+    kind.temperament === "passive" ||
+    !("stopDistance" in pursuit) ||
     !followsTargetAroundObstacles(attackPattern) ||
     monster.health <= 0 ||
     !position ||
@@ -469,7 +470,7 @@ function advancePlayerAttacks(
   let kills = 0;
 
   function hit(monster: HuntMonster, position: Point, multiplier: number): HuntMonster {
-    const damage = damageFor(character.attack, multiplier, monster.kind.defense);
+    const damage = damageFor(character.attack, multiplier, monster.kind.hardDef);
     const health = Math.max(0, monster.health - damage);
     events.push({ type: "hit", target: monster.id, damage });
     if (health === 0) {

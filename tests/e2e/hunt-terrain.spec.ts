@@ -88,9 +88,11 @@ for (const ground of huntingGrounds) {
       return data.subarray(start, start + info.channels).toString("hex");
     };
 
+    // Sample below the meadow entrance to clear the grass clump at (280, 570).
+    const floorOffsetY = ground.id === meadow.id ? 32 : -32;
     const sampleWorld = {
       x: Math.min(ground.world.width - 64, Math.max(64, player.world.x + 32)),
-      y: Math.min(ground.world.height - 64, Math.max(64, player.world.y - 32)),
+      y: Math.min(ground.world.height - 64, Math.max(64, player.world.y + floorOffsetY)),
     };
     const { scrollX, scrollY } = huntCameraScroll(ground.world, player.world);
     const sampleX = Math.round(sampleWorld.x - scrollX);
