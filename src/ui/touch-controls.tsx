@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import type { TouchAction, TouchControlInput } from "../session/touch-controls";
+import { handleTouchRelease } from "./touch-release";
 
 const actions: { label: string; action: TouchAction }[] = [
   { label: "普攻", action: "basicAttack" },
@@ -97,6 +98,7 @@ export function TouchControls({
         <button
           type="button"
           disabled={!sittingUnlocked}
+          onTouchEnd={handleTouchRelease(() => input.press("toggleSitting"))}
           onClick={() => input.press("toggleSitting")}
         >
           坐下
