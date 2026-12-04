@@ -241,7 +241,10 @@ for (const { name, viewport, hasTouch } of [
           }
         }
         let current = visibleMonster;
-        for (let tick = 0; tick < 75 && !current.windup; tick += 1) {
+        for (let tick = 0; tick < 160 && !current.windup; tick += 1) {
+          if (hasTouch && tick > 0 && tick % 54 === 0 && !current.injured) {
+            await page.getByRole("button", { name: "普攻", exact: true }).tap();
+          }
           await page.clock.runFor(25);
           current = sameMonster(await readHuntProbe(page));
         }
