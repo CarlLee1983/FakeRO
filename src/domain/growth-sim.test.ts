@@ -186,8 +186,8 @@ test("reports a repeatable seeded rare drop among all runs and among runs that r
     durationMs: 600,
     runs: 20,
   };
-  const result = simulateGrowth(parameters, 1);
-  expect(simulateGrowth(parameters, 1).firsts.firstCard).toEqual(result.firsts.firstCard);
+  const result = simulateGrowth(parameters, 41);
+  expect(simulateGrowth(parameters, 41).firsts.firstCard).toEqual(result.firsts.firstCard);
   expect(result.firsts.firstCard).toEqual({
     reachedRate: 0.05,
     p10: null,

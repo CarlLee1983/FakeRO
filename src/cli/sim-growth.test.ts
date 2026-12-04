@@ -91,3 +91,26 @@ test("ranks a manually observed Job cap and validates the supplied time", () => 
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("runs the novice Job 10 report without a playtest export", () => {
+  const result = spawnSync(
+    "bun",
+    ["run", "sim:growth", "--novice", "--runs", "100", "--seed", "170"],
+    {
+      encoding: "utf8",
+    },
+  );
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain("100 次");
+  expect(result.stdout).toContain("種子 170");
+  expect(result.stdout).toContain("全體 P10 / P50 / P90");
+  expect(result.stdout).toMatch(/Job 10 達成時間.*100\.0%.*\d+:\d+\.\d+/);
+});
+
+test("rejects mixing replay and novice inputs", () => {
+  const result = spawnSync("bun", ["run", "sim:growth", "--novice", "--layout", "current"], {
+    encoding: "utf8",
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("--novice");
+});
