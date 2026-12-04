@@ -80,6 +80,7 @@ test("狩獵暫停與背景重疊時不計時，回城可下載完整試玩紀�
     baseLevel: 1,
     jobLevel: 1,
     firsts: {
+      firstStatAllocation: null,
       firstBaseLevelUp: null,
       firstSocketedEquipment: null,
       firstRefine: null,

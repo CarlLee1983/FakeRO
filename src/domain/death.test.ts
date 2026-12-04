@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createCharacter } from "./character";
+import { createCharacter, levelCurves } from "./character";
 import { deathExperienceLoss, reviveAtSavePoint } from "./death";
 import { novice } from "./stats";
 
@@ -21,7 +21,7 @@ test("非初心者的死亡懲罰依升級所需經驗分別扣除 Base 與 Job 
 });
 
 test("已滿級的經驗免扣，另一條最多扣到零", () => {
-  const capped = { ...character, baseLevel: 15, jobExperience: 2 };
+  const capped = { ...character, baseLevel: levelCurves.base.maxLevel, jobExperience: 2 };
   expect(deathExperienceLoss(capped, "swordsman")).toEqual({ base: 0, job: 2 });
 });
 

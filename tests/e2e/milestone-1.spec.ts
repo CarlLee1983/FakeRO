@@ -87,6 +87,8 @@ async function startFromTown(page: Page, phone: boolean) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name: "圖鑑", exact: true })).toBeFocused();
       await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "角色", exact: true })).toBeFocused();
+      await page.keyboard.press("Tab");
       await expect(depart).toBeFocused();
       await page.keyboard.press("Enter");
     }
@@ -168,6 +170,13 @@ test.describe("桌面", () => {
       },
       () => returnFromMeadowRats(page),
     );
+
+    await page.getByRole("button", { name: "角色", exact: true }).click();
+    const stats = page.getByRole("dialog", { name: "角色素質" });
+    await expect(stats.getByText("剩餘素質點 51", { exact: true })).toBeVisible();
+    await stats.getByRole("button", { name: "增加 STR", exact: true }).click();
+    await stats.getByRole("button", { name: "確認加點" }).click();
+    await expect(stats.getByText("剩餘素質點 49", { exact: true })).toBeVisible();
   });
 });
 

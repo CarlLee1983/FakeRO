@@ -15,6 +15,7 @@ const playtestSchema = z
     baseLevel: z.int().positive(),
     jobLevel: z.int().positive(),
     firsts: z.strictObject({
+      firstStatAllocation: milliseconds.nullable().default(null),
       firstBaseLevelUp: milliseconds.nullable(),
       firstSocketedEquipment: milliseconds.nullable(),
       firstRefine: milliseconds.nullable(),

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { createCharacter } from "../domain/character";
 import { createPlaytestStorage, parsePlaytestExport } from "./playtest-record";
 
-const example = {
+const legacyExample = {
   version: 1,
   playTimeMs: 1000,
   baseLevel: 2,
@@ -24,6 +24,11 @@ const example = {
   },
   groundPlayTimeMs: { "windmill-meadow": 500, "abandoned-mine": 0, "sunken-temple": 0 },
   townVisits: 1,
+};
+
+const example = {
+  ...legacyExample,
+  firsts: { ...legacyExample.firsts, firstStatAllocation: 750 },
 };
 
 test("試玩紀錄會拒絕毀損 JSON，完整版本則可獨立存取", () => {
@@ -60,13 +65,13 @@ test.each([
 
 test("先前預覽的完整 V1 紀錄可在原角色接續，換新角色後不會沿用", () => {
   const storage = createPlaytestStorage(() => ({
-    getItem: () => JSON.stringify(example),
+    getItem: () => JSON.stringify(legacyExample),
     setItem: () => {},
   }));
   const character = createCharacter();
   expect(storage.load({ generation: 0, character })).toEqual({
     status: "loaded",
-    record: example,
+    record: { ...example, firsts: { ...example.firsts, firstStatAllocation: null } },
   });
   expect(storage.load({ generation: 1, character })).toEqual({ status: "empty" });
 });
