@@ -33,6 +33,7 @@ import {
   type VisualBounds,
 } from "./hunt-pointer";
 import { type HuntSceneSnapshot, installHuntProbe, monsterWindup } from "./hunt-probe";
+import { drawHuntReturnMarker } from "./hunt-return-marker";
 import { drawHuntTerrain } from "./hunt-terrain";
 import type { TouchInput } from "./touch-input";
 
@@ -74,6 +75,7 @@ export class HuntScene extends Phaser.Scene {
   private gatekeeperHud?: GatekeeperHud;
   private spHud!: SpHud;
   private hotbar!: HuntHotbar;
+  private returnDestination!: Phaser.GameObjects.Text;
   private destinationMarker!: Phaser.GameObjects.Graphics;
   private lockRing!: Phaser.GameObjects.Graphics;
   private touchMode = matchMedia("(pointer: coarse)").matches;
@@ -111,6 +113,7 @@ export class HuntScene extends Phaser.Scene {
       cameraBounds.height,
     );
     drawHuntTerrain(this, ground);
+    this.returnDestination = drawHuntReturnMarker(this, ground);
 
     this.player = this.physics.add
       .image(arrival.x, arrival.y, "__WHITE")
@@ -185,9 +188,15 @@ export class HuntScene extends Phaser.Scene {
     this.spHud = new SpHud(this);
     this.hotbar = new HuntHotbar(this);
     this.updateHud(this.hunt);
-    this.setAtEntrance(isInside(arrival, ground.entrance));
+    this.updateEntrance(arrival, ground.entrance);
     const { scrollX, scrollY } = huntCameraScroll(world, arrival);
     this.cameras.main.setScroll(scrollX, scrollY);
+  }
+
+  private updateEntrance(position: Point, entrance: Rectangle): void {
+    const inside = isInside(position, entrance);
+    this.returnDestination.setVisible(inside);
+    this.setAtEntrance(inside);
   }
 
   installProbe(): (() => void) | undefined {
@@ -314,7 +323,7 @@ export class HuntScene extends Phaser.Scene {
     const positions = huntPositions(this.player, this.monsterBodies);
     const { player } = positions;
     const { prev, halfWidth, halfHeight, newVelocity } = this.player.body;
-    this.setAtEntrance(isInside(player, ground.entrance));
+    this.updateEntrance(player, ground.entrance);
 
     const previous = this.hunt;
     const result = advanceHunt(

@@ -71,32 +71,19 @@
     }
   },
   "groundOverlays": {
-    "road": {
-      "sheet": "windmill-meadow-overlay-road.png",
-      "width": 1655,
-      "height": 936
-    },
-    "entrance": {
-      "sheet": "windmill-meadow-overlay-entrance.png",
-      "width": 1120,
-      "height": 720,
+    "turf": {
+      "sheet": "windmill-meadow-overlay-turf.png",
+      "width": 1776,
+      "height": 1224,
       "outline": false,
       "useGroundColors": true
     },
-    "grass-dark": {
-      "sheet": "windmill-meadow-overlay-grass-dark.png",
-      "width": 254,
-      "height": 144
-    },
-    "grass-light": {
-      "sheet": "windmill-meadow-overlay-grass-light.png",
-      "width": 238,
-      "height": 116
-    },
-    "dirt-verge": {
-      "sheet": "windmill-meadow-overlay-dirt-verge.png",
-      "width": 92,
-      "height": 42
+    "road": {
+      "sheet": "windmill-meadow-overlay-road.png",
+      "width": 1648,
+      "height": 938,
+      "outline": false,
+      "useGroundColors": true
     }
   },
   "borderStrips": {
