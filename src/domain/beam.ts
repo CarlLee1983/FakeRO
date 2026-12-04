@@ -1,7 +1,7 @@
 import type { AimedAttackType, BeamRules } from "./attack-pattern";
 import { positionAtFraction } from "./charge-sweep";
 import { damageFor, hurtPlayer } from "./damage";
-import type { HuntEvent, HuntFrame, HuntState } from "./hunt";
+import type { HuntEvent, HuntFrame, HuntMonster, HuntState } from "./hunt";
 import { crossesInterior, firstInteriorFraction, isInside, type Rectangle } from "./hunting-ground";
 import type { Point } from "./meadow";
 
@@ -62,11 +62,13 @@ export function advanceAimedAttack(
   state: HuntState,
   dtMs: number,
   { character, positions, physics }: HuntFrame,
+  includes: (monster: HuntMonster) => boolean,
 ): { state: HuntState; events: readonly HuntEvent[] } {
   const events: HuntEvent[] = [];
   let health = state.health;
   const { entrance, obstacles } = state.ground;
   const monsters = state.monsters.map((monster) => {
+    if (!includes(monster)) return monster;
     const rules = monster.kind.attackPattern;
     const position = positions.monsters[monster.id];
     const attack = monster.aimedAttack;

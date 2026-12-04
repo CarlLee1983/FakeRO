@@ -37,7 +37,7 @@ async function readChargeFixture(page: Page) {
   const { monsters, player, healthRatio } = await readHuntProbe(page);
   const [beetle] = monsters;
   if (!beetle) throw new Error("找不到前搖場景的礦甲蟲");
-  return { beetle: beetle.world, player: player.world, healthRatio };
+  return { beetle: beetle.world, player: player.world, healthRatio, animation: beetle.animation };
 }
 
 test.describe("礦甲蟲的物理接觸", () => {
@@ -100,6 +100,7 @@ test.describe("礦甲蟲的物理接觸", () => {
       const frame = await readChargeFixture(page);
       expect(frame.healthRatio).toBe(example.healthRatio);
       expect(frame.beetle.x).toBeCloseTo(example.x);
+      expect(frame.animation).toEqual({ key: "attack", frame: 1 });
     }
   });
 

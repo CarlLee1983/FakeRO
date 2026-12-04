@@ -1,4 +1,4 @@
-import { positionAtFraction, sweepCharge } from "./charge-sweep";
+import { clipBodyTravel, positionAtFraction, sweepCharge } from "./charge-sweep";
 import { damageFor, hurtPlayer } from "./damage";
 import type { HuntEvent, HuntFrame, HuntMonster, HuntState } from "./hunt";
 import { advanceMonsterReturn } from "./hunt-return";
@@ -21,11 +21,13 @@ export function advanceDash(
   state: HuntState,
   dtMs: number,
   { character, positions, physics }: HuntFrame,
+  includes: (monster: HuntMonster) => boolean,
 ): { state: HuntState; events: readonly HuntEvent[]; monsterMoves: ReadonlyMap<number, Point> } {
   const events: HuntEvent[] = [];
   const monsterMoves = new Map<number, Point>();
   let health = state.health;
   const monsters = state.monsters.map((monster): HuntMonster => {
+    if (!includes(monster)) return monster;
     const rules = monster.kind.attackPattern;
     const position = positions.monsters[monster.id];
     if (monster.health <= 0) {
@@ -61,7 +63,13 @@ export function advanceDash(
       let hits = false;
       if (!isInside(player, state.ground.entrance)) {
         if (rules.type === "dash") {
-          hits = Math.hypot(player.x - end.x, player.y - end.y) <= rules.hitRadius;
+          const landing = clipBodyTravel(
+            position,
+            end,
+            body ?? { halfWidth: 0, halfHeight: 0 },
+            state.ground,
+          );
+          hits = Math.hypot(player.x - landing.x, player.y - landing.y) <= rules.hitRadius;
         } else if (body && physics) {
           const reach = sweepCharge(
             position,

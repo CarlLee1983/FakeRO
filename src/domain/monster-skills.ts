@@ -1,7 +1,9 @@
 import type { MonsterSkillTrigger } from "./attack-pattern";
-import { hasSight } from "./beam";
-import type { HuntMonster, HuntPositions, HuntState } from "./hunt";
+import { advanceAimedAttack, hasSight } from "./beam";
+import { advanceDash } from "./dash";
+import type { HuntEvent, HuntFrame, HuntMonster, HuntPositions, HuntState } from "./hunt";
 import { type HuntGround, isInside } from "./hunting-ground";
+import type { Point } from "./meadow";
 import type { Rng } from "./rng";
 import { canEngage } from "./wander";
 
@@ -131,4 +133,53 @@ export function advanceMonsterSkills(
     );
   }
   return { ...state, monsterSkillTimeMs: frameEnd, monsters };
+}
+
+/** Windup releases use sub-step time. Ordinary attacks sample the end of the step. */
+export function resolveMonsterSkills(state: HuntState, dtMs: number, frame: HuntFrame) {
+  const due = new Map<number, { remainingMs: number; facing: Point; aimed: boolean }>();
+  const busy = new Set<number>();
+  for (const monster of state.monsters) {
+    const skill = monster.aimedAttack ?? monster.dash;
+    if (!skill) continue;
+    busy.add(monster.id);
+    if (
+      skill.phase === "windup" &&
+      skill.remainingMs <= dtMs &&
+      monster.health > 0 &&
+      !monster.returnTarget &&
+      frame.positions.monsters[monster.id]
+    ) {
+      due.set(monster.id, {
+        remainingMs: skill.remainingMs,
+        facing: skill.facing,
+        aimed: !!monster.aimedAttack,
+      });
+    }
+  }
+
+  const waiting = ({ id }: HuntMonster) => !due.has(id);
+  const dash = advanceDash(state, dtMs, frame, waiting);
+  const aimed = advanceAimedAttack(dash.state, dtMs, frame, waiting);
+  const events: HuntEvent[] = [...dash.events, ...aimed.events];
+  const monsterMoves = new Map(dash.monsterMoves);
+  const skillReleases = new Map<number, Point>();
+  let next = aimed.state;
+  const byRelease = [...due].sort(([, left], [, right]) => left.remainingMs - right.remainingMs);
+  for (const [id, skill] of byRelease) {
+    if (next.health <= 0) break;
+    const selected = (monster: HuntMonster) => monster.id === id;
+    if (skill.aimed) {
+      const release = advanceAimedAttack(next, dtMs, frame, selected);
+      next = release.state;
+      events.push(...release.events);
+    } else {
+      const release = advanceDash(next, dtMs, frame, selected);
+      next = release.state;
+      events.push(...release.events);
+      for (const [target, position] of release.monsterMoves) monsterMoves.set(target, position);
+    }
+    skillReleases.set(id, skill.facing);
+  }
+  return { state: next, events, monsterMoves, skillReleases, busy };
 }

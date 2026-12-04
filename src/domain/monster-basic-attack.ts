@@ -12,6 +12,7 @@ export function advanceMonsterBasicAttacks(
   dtMs: number,
   { character, positions }: HuntFrame,
   rng: Rng,
+  busy: ReadonlySet<number>,
 ): { state: HuntState; events: readonly HuntEvent[] } {
   const events: HuntEvent[] = [];
   let health = state.health;
@@ -49,9 +50,7 @@ export function advanceMonsterBasicAttacks(
     const needsSight = basicAttackNeedsSight(monster.kind);
     if (
       atEntrance ||
-      monster.aimedAttack?.phase === "windup" ||
-      monster.dash?.phase === "windup" ||
-      monster.dash?.phase === "dashing" ||
+      busy.has(monster.id) ||
       distance > attackDistance ||
       !canEngage(monster, distance, state.ground, player) ||
       (needsSight && !hasSight(position, player, state.ground.obstacles))

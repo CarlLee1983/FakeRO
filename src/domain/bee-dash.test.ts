@@ -126,3 +126,44 @@ test.each([
     expect(next.events.filter(({ type }) => type === "kill")).toEqual([]);
   },
 );
+
+test("草原的岩山截斷刺蜂短衝，前搖結束時另一側的角色不扣血", () => {
+  const initial = createHunt(character, meadow);
+  const bee = initial.monsters.find(({ kind }) => kind === thornBee);
+  if (!bee) throw new Error("風車草原缺少刺蜂");
+  const position = { x: 1320, y: 776 };
+  const player = { x: 1374, y: 821 };
+  const gap = Math.hypot(54, 45);
+  const state = {
+    ...initial,
+    monsters: initial.monsters.map((monster) =>
+      monster !== bee
+        ? monster
+        : {
+            ...monster,
+            provoked: true,
+            dash: {
+              phase: "windup",
+              remainingMs: 1,
+              facing: { x: 54 / gap, y: 45 / gap },
+            } as const,
+          },
+    ),
+  };
+  const cast = advanceHunt(
+    state,
+    1,
+    {
+      character,
+      positions: { player, monsters: { [bee.id]: position } },
+      physics: {
+        player: { from: player, to: player, halfWidth: 13, halfHeight: 13 },
+        monsters: { [bee.id]: { halfWidth: 11, halfHeight: 9 } },
+      },
+      intent: {},
+    },
+    rng,
+  );
+  expect(cast.state.health).toBe(character.maxHealth);
+  expect(cast.state.monsters[bee.id]?.dash?.phase).toBe("dashing");
+});

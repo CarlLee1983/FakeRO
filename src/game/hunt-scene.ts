@@ -386,15 +386,13 @@ export class HuntScene extends Phaser.Scene {
       const actor = this.monsterActors.get(monster.id);
       const before = previous.monsters[index];
       const windup = monsterWindup(monster);
-      if (windup) {
+      const release = result.skillReleases.get(monster.id);
+      if (release) {
+        actor?.release(this.presentationTimeMs, release);
+      } else if (windup) {
         actor?.windUp(windup.facing);
-      } else if (
-        before &&
-        (monsterWindup(before) || before.dash?.phase === "dashing") &&
-        monster.dash?.phase !== "dashing"
-      ) {
-        if (monster.returnTarget) actor?.cancelWindup();
-        else actor?.release(this.presentationTimeMs);
+      } else if (before && monsterWindup(before)) {
+        actor?.cancelWindup();
       }
     }
     if (hunt.health <= 0) {

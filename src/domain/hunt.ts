@@ -1,6 +1,6 @@
 import { followsTargetAroundObstacles } from "./attack-pattern";
 import { monsterBasicDefender, playerBasicAttacker, rollBasicAttack } from "./basic-combat";
-import { type AimedAttack, advanceAimedAttack } from "./beam";
+import type { AimedAttack } from "./beam";
 import {
   type Character,
   canSit,
@@ -9,7 +9,7 @@ import {
   useRedPotion,
 } from "./character";
 import type { BodyExtents, BodyMotion } from "./charge-sweep";
-import { advanceDash, type Dash } from "./dash";
+import type { Dash } from "./dash";
 import type { ReviveVitals } from "./death";
 import { advanceMonsterReturn } from "./hunt-return";
 import { type HuntGround, isInside, isWithinPursuitBounds, movementSpeed } from "./hunting-ground";
@@ -18,7 +18,7 @@ import type { DropItem } from "./items";
 import type { Id, MonsterDefinition, Point } from "./meadow";
 import { advanceMonsterBasicAttacks } from "./monster-basic-attack";
 import { rollMonsterLoot } from "./monster-loot";
-import { advanceMonsterSkills, type MonsterSkill } from "./monster-skills";
+import { advanceMonsterSkills, type MonsterSkill, resolveMonsterSkills } from "./monster-skills";
 import { recoverVitals } from "./natural-recovery";
 import { advancePotion } from "./potion";
 import type { Rng } from "./rng";
@@ -321,9 +321,16 @@ export function advanceHunt(
   events: readonly HuntEvent[];
   movement: Point;
   monsterMoves: ReadonlyMap<number, Point>;
+  skillReleases: ReadonlyMap<number, Point>;
 } {
   if (previous.health <= 0) {
-    return { state: previous, events: [], movement: noMovement, monsterMoves: new Map() };
+    return {
+      state: previous,
+      events: [],
+      movement: noMovement,
+      monsterMoves: new Map(),
+      skillReleases: new Map(),
+    };
   }
 
   const { moveTo, lockTarget, cancelMouseCommand } = frame.intent;
@@ -368,17 +375,10 @@ export function advanceHunt(
     previous.sitting || sitting ? undefined : nextLockTarget,
   );
   const monsterSkills = advanceMonsterSkills(attacks.state, dtMs, frame.positions, rng);
-  const monsterBasics = advanceMonsterBasicAttacks(monsterSkills, dtMs, frame, rng);
-  const dash = advanceDash(monsterBasics.state, dtMs, frame);
-  const aimed = advanceAimedAttack(dash.state, dtMs, frame);
-  const wandering = advanceWander(aimed.state, dtMs, frame, rng);
-  const events = [
-    ...potion.events,
-    ...attacks.events,
-    ...monsterBasics.events,
-    ...dash.events,
-    ...aimed.events,
-  ];
+  const skills = resolveMonsterSkills(monsterSkills, dtMs, frame);
+  const monsterBasics = advanceMonsterBasicAttacks(skills.state, dtMs, frame, rng, skills.busy);
+  const wandering = advanceWander(monsterBasics.state, dtMs, frame, rng);
+  const events = [...potion.events, ...attacks.events, ...skills.events, ...monsterBasics.events];
   // A respawn can reuse the same monster ID, so check the lock before respawning.
   const livingLock =
     wandering.health > 0 &&
@@ -389,7 +389,7 @@ export function advanceHunt(
   const monsters = wandering.monsters.map((monster) =>
     advanceRespawn(monster, dtMs, frame.positions.player, previous.ground, events),
   );
-  const nextSitting = sitting && aimed.state.health === attacks.state.health;
+  const nextSitting = sitting && monsterBasics.state.health === attacks.state.health;
   const vitals = recoverVitals(
     previous,
     wandering,
@@ -410,7 +410,8 @@ export function advanceHunt(
     },
     events,
     movement,
-    monsterMoves: dash.monsterMoves,
+    monsterMoves: skills.monsterMoves,
+    skillReleases: skills.skillReleases,
   };
 }
 
