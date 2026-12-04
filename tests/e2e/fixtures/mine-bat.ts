@@ -1,0 +1,15 @@
+import { startApp } from "../../../src/bootstrap";
+import { leatherArmor } from "../../../src/domain/items";
+import { caveBat } from "../../../src/domain/mine";
+import { GameSession } from "../../../src/session/game-session";
+import { createCharacterSave } from "../../../src/storage/character-save";
+
+const root = document.getElementById("game-shell");
+if (!root) throw new Error("找不到遊戲容器");
+const session = new GameSession(
+  createCharacterSave(() => window.localStorage),
+  { next: () => 0.5 },
+);
+startApp(root, session, {
+  roll: (monster, item) => (monster.kind.id === caveBat.id && item.id === leatherArmor.id ? 0 : 1),
+});
