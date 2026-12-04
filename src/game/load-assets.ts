@@ -10,16 +10,22 @@ import {
 } from "./runtime-assets";
 
 export class AssetLoadingScene extends Phaser.Scene {
+  private controller?: AbortController;
+
   constructor(private readonly report: (status: AssetLoadStatus) => void) {
     super("asset-loading");
   }
 
   create() {
-    const controller = new AbortController();
+    const controller = (this.controller = new AbortController());
     const abort = () => controller.abort();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, abort);
     this.events.once(Phaser.Scenes.Events.DESTROY, abort);
     void this.queueAssets(controller);
+  }
+
+  cancel() {
+    this.controller?.abort();
   }
 
   private async queueAssets(controller: AbortController) {
@@ -56,7 +62,12 @@ export class AssetLoadingScene extends Phaser.Scene {
 
       this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, fail);
       this.load.on(Phaser.Loader.Events.PROGRESS, (progress: number) => {
+        if (signal.aborted) return;
         if (!failed) this.report({ type: "loading", progress });
+        // Refill Phaser's download queue even when the game clock isn't ticking.
+        queueMicrotask(() => {
+          if (!signal.aborted) this.load.update();
+        });
       });
       this.load.once(Phaser.Loader.Events.COMPLETE, () => {
         if (failed || signal.aborted) return;

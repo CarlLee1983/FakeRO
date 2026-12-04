@@ -37,7 +37,7 @@ function addFloor(
   key: string,
 ) {
   const before = renderer.type === Phaser.CANVAS ? new Set(textures.getTextureKeys()) : undefined;
-  const floor = add.tileSprite(0, 0, width, height, key).setOrigin(0);
+  const floor = add.tileSprite(0, 0, width, height, key).setOrigin(0).setDepth(-2);
   if (!before) return;
 
   // Canvas TileSprite registers its display canvas under a new key. Its own
@@ -80,7 +80,8 @@ export function drawHuntTerrain(scene: TerrainScene, ground: HuntGround) {
           : (texture as HTMLCanvasElement).height;
       const y =
         fragment.layer === "upright" ? fragment.y + fragment.height - artHeight : fragment.y;
-      add.image(fragment.x, y, prop).setOrigin(0).setDepth(fragment.sortY);
+      const depth = fragment.layer === "flat" ? -1 : fragment.sortY;
+      add.image(fragment.x, y, prop).setOrigin(0).setDepth(depth);
     }
   }
 }

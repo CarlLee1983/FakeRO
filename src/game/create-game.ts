@@ -120,9 +120,10 @@ export function createGame(
     syncScene();
     game.scene.stop(assets);
   });
-  game.events.once(Phaser.Core.Events.READY, () => {
+  const startAssetLoading = () => {
     game.scene.add(assets.sys.settings.key, assets, true);
-  });
+  };
+  game.events.once(Phaser.Core.Events.READY, startAssetLoading);
 
   return {
     setTouchMode(value: boolean) {
@@ -136,6 +137,8 @@ export function createGame(
       clearDeathOverlay?.();
       removeProbe?.();
       unsubscribe?.();
+      game.events.off(Phaser.Core.Events.READY, startAssetLoading);
+      assets.cancel();
       game.destroy(true);
     },
   };
