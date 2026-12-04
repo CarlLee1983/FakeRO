@@ -1,5 +1,6 @@
 import {
   expectedBasicAttackDamage,
+  expectedBasicAttacksToDefeat,
   monsterBasicAttacker,
   monsterBasicDefender,
   playerBasicAttacker,
@@ -23,7 +24,17 @@ import { reviveAtSavePoint } from "./death";
 import { quantiles } from "./growth-sim";
 import type { SpawnZone } from "./hunting-ground";
 import { materialCatalog, redPotion, shortBlade } from "./items";
-import { type MonsterDefinition, meadow, type Point } from "./meadow";
+import {
+  eastBees,
+  type MonsterDefinition,
+  meadow,
+  northeastRats,
+  northwestRats,
+  type Point,
+  southeastBees,
+  southeastRats,
+  southwestRats,
+} from "./meadow";
 import { dropRateScale, rollMonsterLoot } from "./monster-loot";
 import { monsterThinkIntervalMs } from "./monster-skills";
 import { naturalHealthRecovery } from "./natural-recovery";
@@ -53,26 +64,16 @@ function spendNovicePoints(character: Character): Character {
   }
 }
 
-function meadowZone(id: string): SpawnZone {
-  const zone = meadow.spawnZones.find((candidate) => candidate.id === id);
-  if (!zone) throw new Error(`初心者路線缺少補生區 ${id}`);
-  return zone;
-}
-
 // Meadow perimeter, with a short loop between the two west-side rat zones.
-const northwestRats = meadowZone("northwest-rats");
-const southwestRats = meadowZone("southwest-rats");
-const eastBees = meadowZone("east-bees");
-const southeastBees = meadowZone("southeast-bees");
-const loop = [
+const loop: readonly SpawnZone[] = [
   northwestRats,
-  meadowZone("northeast-rats"),
+  northeastRats,
   eastBees,
   southeastBees,
-  meadowZone("southeast-rats"),
+  southeastRats,
   southwestRats,
 ];
-const westLoop = [northwestRats, southwestRats];
+const westLoop: readonly SpawnZone[] = [northwestRats, southwestRats];
 
 function center(zone: SpawnZone): Point {
   return { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 };
@@ -109,15 +110,15 @@ function returnTravelMs(from: SpawnZone | null): number {
 }
 
 function fight(character: Character, monster: MonsterDefinition, kitingRate: number) {
-  const damage = expectedBasicAttackDamage(
+  const attempts = expectedBasicAttacksToDefeat(
     playerBasicAttacker(character),
     monsterBasicDefender(monster),
+    monster.health,
   );
-  if (damage === 0) return { durationMs: Infinity, incomingDamage: 0 };
+  if (!Number.isFinite(attempts)) return { durationMs: Infinity, incomingDamage: 0 };
 
-  // The first attack is immediate on entering range. Fractional attack intervals represent mean work.
-  const durationMs =
-    Math.max(0, monster.health / damage - 1) * characterAttackIntervalMs(character);
+  // The first swing is immediate. Each subsequent attempt waits for an ASPD interval.
+  const durationMs = Math.max(0, attempts - 1) * characterAttackIntervalMs(character);
   const monsterAttacks = Math.ceil(durationMs / monster.attackIntervalMs);
   const basicDamage =
     monsterAttacks *

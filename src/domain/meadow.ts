@@ -1,6 +1,6 @@
 import type { AttackPattern } from "./attack-pattern";
 import type { AttackType } from "./damage";
-import { type HuntGround, standardHuntRules } from "./hunting-ground";
+import { type HuntGround, type SpawnZone, standardHuntRules } from "./hunting-ground";
 import { beeStinger, grassRatCard, ratTail, shortBlade } from "./items";
 
 import type { DropTable } from "./monster-loot";
@@ -162,6 +162,66 @@ export const thornBee = {
 
 export const eastBeesZoneId = "east-bees" as Id<"spawn-zone">;
 
+export const northwestRats = {
+  id: "northwest-rats" as Id<"spawn-zone">,
+  kind: grassRat,
+  x: 380,
+  y: 170,
+  width: 200,
+  height: 160,
+  count: 2,
+} as const satisfies SpawnZone;
+
+export const northeastRats = {
+  id: "northeast-rats" as Id<"spawn-zone">,
+  kind: grassRat,
+  x: 1230,
+  y: 170,
+  width: 200,
+  height: 160,
+  count: 2,
+} as const satisfies SpawnZone;
+
+export const southwestRats = {
+  id: "southwest-rats" as Id<"spawn-zone">,
+  kind: grassRat,
+  x: 380,
+  y: 830,
+  width: 200,
+  height: 160,
+  count: 2,
+} as const satisfies SpawnZone;
+
+export const southeastRats = {
+  id: "southeast-rats" as Id<"spawn-zone">,
+  kind: grassRat,
+  x: 1000,
+  y: 850,
+  width: 200,
+  height: 160,
+  count: 2,
+} as const satisfies SpawnZone;
+
+export const eastBees = {
+  id: eastBeesZoneId,
+  kind: thornBee,
+  x: 1250,
+  y: 420,
+  width: 200,
+  height: 160,
+  count: 1,
+} as const satisfies SpawnZone;
+
+export const southeastBees = {
+  id: "southeast-bees" as Id<"spawn-zone">,
+  kind: thornBee,
+  x: 1300,
+  y: 920,
+  width: 200,
+  height: 160,
+  count: 1,
+} as const satisfies SpawnZone;
+
 export const meadow = {
   id: "windmill-meadow" as Id<"hunting-ground">,
   name: "風車草原",
@@ -175,60 +235,5 @@ export const meadow = {
   ],
   entrance: { x: 80, y: 506, width: 240, height: 188 },
   ...standardHuntRules,
-  spawnZones: [
-    {
-      id: "northwest-rats" as Id<"spawn-zone">,
-      kind: grassRat,
-      x: 380,
-      y: 170,
-      width: 200,
-      height: 160,
-      count: 2,
-    },
-    {
-      id: "northeast-rats" as Id<"spawn-zone">,
-      kind: grassRat,
-      x: 1230,
-      y: 170,
-      width: 200,
-      height: 160,
-      count: 2,
-    },
-    {
-      id: "southwest-rats" as Id<"spawn-zone">,
-      kind: grassRat,
-      x: 380,
-      y: 830,
-      width: 200,
-      height: 160,
-      count: 2,
-    },
-    {
-      id: "southeast-rats" as Id<"spawn-zone">,
-      kind: grassRat,
-      x: 1000,
-      y: 850,
-      width: 200,
-      height: 160,
-      count: 2,
-    },
-    {
-      id: eastBeesZoneId,
-      kind: thornBee,
-      x: 1250,
-      y: 420,
-      width: 200,
-      height: 160,
-      count: 1,
-    },
-    {
-      id: "southeast-bees" as Id<"spawn-zone">,
-      kind: thornBee,
-      x: 1300,
-      y: 920,
-      width: 200,
-      height: 160,
-      count: 1,
-    },
-  ],
+  spawnZones: [northwestRats, northeastRats, southwestRats, southeastRats, eastBees, southeastBees],
 } as const satisfies HuntGround;

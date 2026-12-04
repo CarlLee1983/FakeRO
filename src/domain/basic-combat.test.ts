@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   expectedBasicAttackDamage,
+  expectedBasicAttacksToDefeat,
   hitRate,
   monsterBasicAttacker,
   playerBasicAttacker,
@@ -163,4 +164,20 @@ test("初心者的 1 點 LUK 保留 1⅓% 爆擊率並扣除怪物 LUK", () => {
   const novice = playerBasicAttacker(createCharacter());
   expect(rollBasicAttack(novice, { ...defender, luk: 1 }, rng(0.011, 0.99)).type).toBe("critical");
   expect(rollBasicAttack(novice, { ...defender, luk: 1 }, rng(0.012, 0.99)).type).toBe("miss");
+});
+
+test("期望擊殺刀數包括首刀落空，以及傷害浮動後需要的完整刀數", () => {
+  const hero = {
+    actor: "player",
+    attackers: 1,
+    perfectDodge: 0,
+    flee: 30,
+    hardDef: 0,
+    softDef: 0,
+  } as const;
+  const monster = { actor: "monster", hit: 0, attackRange: { min: 8, max: 8 } } as const;
+  expect(expectedBasicAttacksToDefeat(monster, hero, 7)).toBe(2); // A 50% one-shot.
+  expect(
+    expectedBasicAttacksToDefeat({ ...monster, hit: 50, attackRange: { min: 3, max: 5 } }, hero, 7),
+  ).toBeCloseTo(19 / 9); // Two hits suffice unless both rolled 3.
 });

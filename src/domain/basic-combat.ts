@@ -199,30 +199,65 @@ export function rollBasicAttack(
   if (!critical && rng.next() * 100 >= hitRate(attacker.hit, defense.flee)) return { type: "miss" };
 
   const { min, max } = attacker.attackRange;
-  const weaponAttack = critical || min === max ? max : min + Math.floor(rng.next() * (max - min + 1));
+  const weaponAttack =
+    critical || min === max ? max : min + Math.floor(rng.next() * (max - min + 1));
   return {
     type: critical ? "critical" : "hit",
     damage: basicDamage(attacker, defender, defense, weaponAttack, critical),
   };
 }
 
-/** Mean HP lost per attempted swing, including misses, Lucky and critical hits. */
+function basicDamageDistribution(attacker: BasicAttacker, defender: BasicDefender) {
+  const defense = basicDefense(defender);
+  const { min, max } = attacker.attackRange;
+  const critical = criticalRate(attacker, defender) / 100;
+  const lucky = defender.actor === "player" ? defender.perfectDodge / 100 : 0;
+  const criticalHit = (1 - lucky) * critical;
+  const normalHit = (1 - lucky) * (1 - critical) * (hitRate(attacker.hit, defense.flee) / 100);
+  const normalRoll = normalHit / (max - min + 1);
+  const damages = new Map<number, number>();
+  const add = (damage: number, chance: number) => {
+    if (damage > 0 && chance > 0) damages.set(damage, (damages.get(damage) ?? 0) + chance);
+  };
+  for (let roll = min; roll <= max; roll += 1) {
+    add(basicDamage(attacker, defender, defense, roll, false), normalRoll);
+  }
+  add(basicDamage(attacker, defender, defense, max, true), criticalHit);
+  return damages;
+}
+
+/** Mean HP lost per swing. Zero-damage outcomes contribute nothing. */
 export function expectedBasicAttackDamage(
   attacker: BasicAttacker,
   defender: BasicDefender,
 ): number {
-  const defense = basicDefense(defender);
-  const { min, max } = attacker.attackRange;
-  const outcomes = max - min + 1;
-  let totalNormal = 0;
-  for (let roll = 0; roll < outcomes; roll += 1) {
-    totalNormal += basicDamage(attacker, defender, defense, min + roll, false);
+  let expected = 0;
+  for (const [damage, chance] of basicDamageDistribution(attacker, defender)) {
+    expected += damage * chance;
   }
-  const normal = (totalNormal / outcomes) * (hitRate(attacker.hit, defense.flee) / 100);
-  const critical = criticalRate(attacker, defender) / 100;
-  const lucky = defender.actor === "player" ? defender.perfectDodge / 100 : 0;
-  return (
-    (1 - lucky) *
-    ((1 - critical) * normal + critical * basicDamage(attacker, defender, defense, max, true))
-  );
+  return expected;
+}
+
+export function expectedBasicAttacksToDefeat(
+  attacker: BasicAttacker,
+  defender: BasicDefender,
+  health: number,
+): number {
+  if (health <= 0) return 0;
+  const damages = basicDamageDistribution(attacker, defender);
+  const progress = [...damages.values()].reduce((sum, chance) => sum + chance, 0);
+  if (progress === 0) return Infinity;
+
+  // E(h) = (1 + Σ P(d)E(h − d)) / P(progress). A zero-damage swing retries at the same HP.
+  const attempts = [0];
+  let expected = 0;
+  for (let hp = 1; hp <= Math.ceil(health); hp += 1) {
+    let remaining = 1;
+    for (const [damage, chance] of damages) {
+      remaining += chance * (attempts[hp - damage] ?? 0);
+    }
+    expected = remaining / progress;
+    attempts.push(expected);
+  }
+  return expected;
 }
