@@ -789,6 +789,14 @@ button:focus-visible {
   min-inline-size: 7rem;
 }
 
+.character-window-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
+  margin: 0;
+}
+
 .progress-window footer span {
   color: #d6c395;
   font-size: 0.75rem;

@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { monsterBasicDefender, playerBasicAttacker, rollBasicAttack } from "./basic-combat";
+import {
+  monsterBasicAttacker,
+  monsterBasicDefender,
+  playerBasicAttacker,
+  playerBasicDefender,
+  rollBasicAttack,
+} from "./basic-combat";
 import { changeEquipment, characterCombatStats, createCharacter, gainEquipment } from "./character";
 import { hurtPlayer } from "./damage";
 import {
@@ -39,6 +45,13 @@ test("身體草鼠卡立即增加 VIT、軟 DEF 與 HP 上限，卸下後還原"
   expect(character.stats.vit).toBe(1);
   expect(characterCombatStats(character)).toMatchObject({ hardDef: 5, softDef: 2 });
   expect(character.maxHealth).toBe(151);
+  const attacker = monsterBasicAttacker({ ...grassRat, attackRange: { min: 20, max: 20 } });
+  expect(rollBasicAttack(attacker, playerBasicDefender(character, 1), { next: () => 0.5 })).toEqual(
+    {
+      type: "hit",
+      damage: 17,
+    },
+  );
   const bare = changeEquipment(character, 2, "unequip");
   expect(characterCombatStats(bare)).toMatchObject({ hardDef: 0, softDef: 1 });
   expect(bare.maxHealth).toBe(50);

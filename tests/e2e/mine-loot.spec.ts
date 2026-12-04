@@ -113,6 +113,7 @@ async function playMineRoute(
     refineRolls: mobile ? [0.1, 0.9, 0.1] : [0.1, 0.1],
     save: {
       ...initialMineSave,
+      stats: { ...initialMineSave.stats, str: 19, dex: 5 },
       inventory: { ...initialMineSave.inventory, cards: { [tidePriestCard.id]: 1 } },
     },
   });
@@ -125,7 +126,7 @@ async function playMineRoute(
   await expect(oldBlade).toBeVisible();
   await expect(acquired).toHaveCount(0);
   await activate(spare);
-  await checkBlade(next, "+0 礦刀 #2", "+8", "空洞");
+  await checkBlade(next, "+0 礦刀 #2", "+38", "空洞");
   await expect(
     value(page.getByRole("region", { name: "+0 礦刀 #2", exact: true }), "防具"),
   ).toHaveText("未穿戴");
@@ -186,9 +187,9 @@ async function playMineRoute(
   await activate(workbench);
   await checkLooseCards(1);
   await activate(spare);
-  await checkBlade(next, "+0 礦刀 #2", "+8", "空洞");
+  await checkBlade(next, "+0 礦刀 #2", "+38", "空洞");
   await activate(acquired);
-  await checkBlade(next, "+0 礦刀 #3", "+8", "空洞");
+  await checkBlade(next, "+0 礦刀 #3", "+38", "空洞");
   const list = await equipment.boundingBox();
   const selection = await page
     .getByRole("region", { name: "+0 礦刀 #3", exact: true })
@@ -204,13 +205,13 @@ async function playMineRoute(
 
   await refine(0, "升至 +1");
   await selectAfterBalance(200, 4);
-  await checkBlade(next, "+1 礦刀 #3", "+9", "空洞");
+  await checkBlade(next, "+1 礦刀 #3", "+39", "空洞");
   if (mobile) {
     await insertCard(1);
     await selectAfterBalance(200, 4);
     await refine(1, "未升階，維持 +1");
     await selectAfterBalance(100, 2);
-    await checkBlade(next, "+1 礦刀 #3", "+9", "潮祭卡");
+    await checkBlade(next, "+1 礦刀 #3", "+39", "潮祭卡");
   }
 
   const finalMoney = mobile ? 0 : 100;
@@ -221,11 +222,11 @@ async function playMineRoute(
 
   await checkSideBySide();
   await expect(current.getByText("+0 舊刀 #1", { exact: true })).toBeVisible();
-  await checkBlade(next, "+2 礦刀 #3", "+10", "潮祭卡");
+  await checkBlade(next, "+2 礦刀 #3", "+40", "潮祭卡");
   const equip = button("穿戴 +2 礦刀 #3");
   await activate(equip);
   const equipDialog = page.getByRole("dialog", { name: "穿戴 +2 礦刀 #3" });
-  await expect(value(equipDialog, "總攻擊")).toHaveText("13 → 19");
+  await expect(value(equipDialog, "總攻擊")).toHaveText("38 → 61");
   await expect(value(equipDialog, "總防禦")).toHaveText("1 → 1");
   await activate(equipDialog.getByRole("button", { name: "確認", exact: true }));
   await expect(equipDialog.getByRole("status")).toHaveText("已穿戴 +2 礦刀 #3");
@@ -235,14 +236,14 @@ async function playMineRoute(
     await expect(acquired).toHaveText("+2 礦刀 #3 穿戴中");
     await activate(spare);
     await checkSideBySide();
-    await checkBlade(current, "+2 礦刀 #3", "+10", "潮祭卡");
+    await checkBlade(current, "+2 礦刀 #3", "+40", "潮祭卡");
     const effect = value(current, "效果");
     await expect(effect.getByText("對火屬性怪物的傷害 +20%", { exact: true })).toBeVisible();
     await expect(effect.getByText("攻擊火屬性怪物時", { exact: true })).toBeVisible();
-    await checkBlade(next, "+0 礦刀 #2", "+8", "空洞");
+    await checkBlade(next, "+0 礦刀 #2", "+38", "空洞");
     await expect(value(next, "效果")).toHaveText("無");
     const details = page.getByRole("region", { name: "+0 礦刀 #2", exact: true });
-    await expect(value(details, "總攻擊")).toHaveText("19 → 17");
+    await expect(value(details, "總攻擊")).toHaveText("61 → 59");
     await expect(value(details, "總防禦")).toHaveText("1 → 1");
     await checkLooseCards(0);
   }

@@ -195,7 +195,7 @@ test("穿戴中的皮甲插入草鼠卡後，角色視窗顯示 VIT 與 HP 上�
     equipped: { weapon: 2, armor: 3 },
   });
   const character = page.getByRole("dialog", { name: "角色素質" });
-  await page.keyboard.press("Alt+a");
+  await page.getByRole("button", { name: "角色", exact: true }).click();
   await expect(character.getByRole("row", { name: /^VIT/ })).toContainText("1 + 0");
   await expect(character.getByText("HP 上限 50", { exact: true })).toBeVisible();
   await character.getByRole("button", { name: "關閉角色視窗" }).click();
@@ -207,7 +207,8 @@ test("穿戴中的皮甲插入草鼠卡後，角色視窗顯示 VIT 與 HP 上�
   await dialog.getByRole("button", { name: "確認", exact: true }).click();
   await dialog.getByRole("button", { name: "完成", exact: true }).click();
 
-  await page.keyboard.press("Alt+a");
+  await page.getByRole("button", { name: "返回風車鎮" }).click();
+  await page.getByRole("button", { name: "角色", exact: true }).click();
   await expect(character.getByRole("row", { name: /^VIT/ })).toContainText("1 + 1");
   await expect(character.getByText("HP 上限 151", { exact: true })).toBeVisible();
 });

@@ -107,7 +107,7 @@ test.describe("手機橫向", () => {
     if (!left || !right) throw new Error("找不到換裝比較欄");
     expect(left.x + left.width).toBeLessThan(right.x);
     expect(left.y).toBe(right.y);
-    await expect(page.getByText("11 → 9", { exact: true })).toBeVisible();
+    await expect(page.getByText("41 → 39", { exact: true })).toBeVisible();
 
     await worn.tap();
     const unequip = page.getByRole("button", { name: "卸下 +2 礦刀 #2" });
@@ -129,7 +129,7 @@ test.describe("手機橫向", () => {
     await worn.tap();
     await expect(current).toContainText("未穿戴");
     await expect(after).toContainText("潮祭卡");
-    await expect(page.getByText("1 → 11", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 → 41", { exact: true })).toBeVisible();
   });
 });
 
@@ -157,7 +157,7 @@ test("鍵盤比較同款礦刀、取消或確認換裝，重整保留實例", as
   await expect(after).toContainText("+0 礦刀 #3");
   await expect(after).toContainText("空洞");
   await expect(after).not.toContainText("潮祭卡");
-  await expect(page.getByText("11 → 9", { exact: true })).toBeVisible();
+  await expect(page.getByText("41 → 39", { exact: true })).toBeVisible();
   await expect(page.getByText("1 → 1", { exact: true })).toBeVisible();
   await expect(worn).toContainText("穿戴中");
 
@@ -188,6 +188,6 @@ test("鍵盤比較同款礦刀、取消或確認換裝，重整保留實例", as
   await page.getByRole("button", { name: "裝備工作桌" }).click();
   await expect(spare).toContainText("穿戴中");
   await worn.click();
-  await expect(page.getByText("9 → 11", { exact: true })).toBeVisible();
+  await expect(page.getByText("39 → 41", { exact: true })).toBeVisible();
   await expect(after).toContainText("潮祭卡");
 });

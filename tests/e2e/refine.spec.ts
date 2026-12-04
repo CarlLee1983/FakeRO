@@ -57,7 +57,7 @@ test("鍵盤可取消或確認精煉所選礦刀，升階後提示還差 1 金",
   await page.keyboard.press("Enter");
   const refineAgain = page.getByRole("button", { name: "精煉 +1 礦刀 #2" });
   await expect(refineAgain).toBeFocused();
-  await expect(page.getByText("10 → 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("40 → 1", { exact: true })).toBeVisible();
 
   await page.keyboard.press("Enter");
   const second = page.getByRole("dialog", { name: "精煉 +1 礦刀 #2" });
