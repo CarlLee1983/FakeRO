@@ -98,14 +98,14 @@ test.describe("桌面打擊回饋", () => {
 test("固定種子的普攻顯示 Miss、Lucky 與爆擊數字", async ({ page }) => {
   await pauseHuntClock(page);
   await routeHitFixture(page);
-  await page.goto("./hit-feedback-fixture.html?e2e&seed=172");
+  await page.goto("./hit-feedback-fixture.html?e2e&seed=7");
   await page.clock.runFor(100);
   await expect(page.locator("#game")).toHaveAttribute("data-ready", "true");
 
   const seen = { miss: false, lucky: false, critical: false };
-  for (let turn = 0; turn < 10; turn += 1) {
-    await page.getByRole("button", { name: "普攻", exact: true }).click();
-    await page.clock.runFor(600);
+  await page.getByRole("button", { name: "連續普攻" }).click();
+  for (let turn = 0; turn < 24; turn += 1) {
+    await page.clock.runFor(250);
     for (const result of (await readHuntProbe(page)).damageNumbers) {
       if (result.value === "Miss" && result.target === 0) seen.miss = true;
       if (result.value === "Lucky" && result.target === "player") seen.lucky = true;

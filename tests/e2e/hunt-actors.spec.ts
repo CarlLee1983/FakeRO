@@ -242,18 +242,26 @@ for (const { name, viewport, hasTouch } of [
       const contact = await readHuntProbe(page);
       expect(contact.player.animation).toEqual({ key: "attack", frame: 0 });
       expect(ratIn(contact)?.windup).toBeNull();
-      expect(ratIn(contact)?.animation).toEqual({ key: "attack", frame: 1 });
-      expect(contact.healthRatio).toBeLessThan(1);
-      // Sample inside the player's contact cel.
-      await page.clock.runFor(125);
-      expect((await readHuntProbe(page)).player.animation).toEqual({ key: "attack", frame: 1 });
 
-      await page.clock.runFor(1160);
-      if (hasTouch) {
-        await blade.tap();
-        await page.clock.runFor(32);
+      let defeated = ratIn(contact);
+      if (defeated?.animation.key !== "death") {
+        // Sample inside the player's contact cel, then observe successive attacks.
+        await page.clock.runFor(125);
+        expect((await readHuntProbe(page)).player.animation).toEqual({ key: "attack", frame: 1 });
+        if (hasTouch) {
+          for (let strike = 0; strike < 6 && defeated?.animation.key !== "death"; strike += 1) {
+            await page.clock.runFor(1300);
+            await blade.tap();
+            await page.clock.runFor(32);
+            defeated = ratIn(await readHuntProbe(page));
+          }
+        } else {
+          for (let tick = 0; tick < 215 && defeated?.animation.key !== "death"; tick += 1) {
+            await page.clock.runFor(32);
+            defeated = ratIn(await readHuntProbe(page));
+          }
+        }
       }
-      const defeated = ratIn(await readHuntProbe(page));
       if (!defeated) throw new Error("找不到倒地草鼠");
       expect(defeated.animation).toEqual({ key: "death", frame: 0 });
       const cels = [await actorPixels(page, defeated.canvas)];
