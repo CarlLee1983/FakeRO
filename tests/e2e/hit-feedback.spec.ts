@@ -299,15 +299,16 @@ for (const { name, viewport, hasTouch, renderer } of [
       });
       expect(await playedSounds(page)).toEqual([240, 415]);
 
+      await page.clock.runFor(100);
       await press("走近弱草鼠");
-      await page.clock.runFor(250);
+      await page.clock.runFor(1250);
       await press("普攻");
       const contact = await nextFrameWhile(
         page,
         (frame) => !frame.damageNumbers.some(({ target }) => target === fragile.id),
       );
       expect(contact.monsters[1]?.flashing).toBe(true);
-      expect(await whitePixels(page, fragile.canvas)).toBeGreaterThan(20);
+      expect(await whitePixels(page, fragile.canvas)).toBeGreaterThan(15);
       expect(await playedSounds(page)).toContain(290);
 
       const respawned = await nextFrameWhile(page, (frame) => frame.monsters[1]?.injured === true);

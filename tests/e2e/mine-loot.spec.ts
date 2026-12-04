@@ -113,11 +113,12 @@ async function playMineRoute(
     refineRolls: mobile ? [0.1, 0.9, 0.1] : [0.1, 0.1],
     save: {
       ...initialMineSave,
-      stats: { ...initialMineSave.stats, str: 19, dex: 5 },
+      baseLevel: 16,
+      stats: { ...initialMineSave.stats, str: 27, dex: 15 },
       inventory: { ...initialMineSave.inventory, cards: { [tidePriestCard.id]: 1 } },
     },
   });
-  await expect(stats.getByText("Base 等級 3")).toBeVisible();
+  await expect(stats.getByText("Base 等級 16")).toBeVisible();
   await expect(stats.getByText("Job 等級 1")).toBeVisible();
   await expect(stats.getByRole("progressbar", { name: "Base 經驗" })).toHaveAttribute("value", "0");
   await expect(stats.getByRole("progressbar", { name: "Job 經驗" })).toHaveAttribute("value", "0");
@@ -226,7 +227,7 @@ async function playMineRoute(
   const equip = button("穿戴 +2 礦刀 #3");
   await activate(equip);
   const equipDialog = page.getByRole("dialog", { name: "穿戴 +2 礦刀 #3" });
-  await expect(value(equipDialog, "總攻擊")).toHaveText("38 → 61");
+  await expect(value(equipDialog, "總攻擊")).toHaveText("51 → 74");
   await expect(value(equipDialog, "總防禦")).toHaveText("1 → 1");
   await activate(equipDialog.getByRole("button", { name: "確認", exact: true }));
   await expect(equipDialog.getByRole("status")).toHaveText("已穿戴 +2 礦刀 #3");
@@ -243,7 +244,7 @@ async function playMineRoute(
     await checkBlade(next, "+0 礦刀 #2", "+38", "空洞");
     await expect(value(next, "效果")).toHaveText("無");
     const details = page.getByRole("region", { name: "+0 礦刀 #2", exact: true });
-    await expect(value(details, "總攻擊")).toHaveText("61 → 59");
+    await expect(value(details, "總攻擊")).toHaveText("74 → 72");
     await expect(value(details, "總防禦")).toHaveText("1 → 1");
     await checkLooseCards(0);
   }

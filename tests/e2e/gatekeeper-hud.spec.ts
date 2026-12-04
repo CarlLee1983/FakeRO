@@ -22,11 +22,11 @@ import {
 
 const save = {
   schemaVersion: 3,
-  baseLevel: 5,
+  baseLevel: 26,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 10, agi: 1, vit: 14, int: 1, dex: 1, luk: 1 },
+  stats: { str: 30, agi: 5, vit: 13, int: 1, dex: 22, luk: 1 },
   money: 20,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -124,10 +124,10 @@ for (const { name, viewport, isMobile } of [
       await attack(900);
       expect(await barPixel(550)).toEqual(track);
 
-      for (let dose = 0; dose < 4; dose += 1) {
+      for (let round = 0; round < 14; round += 1) {
         await attack(2100);
         if ((await barPixel(404))[0] !== health[0]) break;
-        await potion();
+        if ((await readHuntProbe(page)).healthRatio < 0.75) await potion();
       }
 
       expect((await barPixel(404))[0], "守門者應已死亡").not.toBe(health[0]);

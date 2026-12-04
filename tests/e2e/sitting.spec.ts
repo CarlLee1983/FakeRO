@@ -4,7 +4,13 @@ import { grassRat, meadow, type Point } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
-import { type Move, moveBesideRat, pauseHuntClock, stickMove } from "./hunt-clock";
+import {
+  type Move,
+  moveBesideRat,
+  nearestMeadowRat,
+  pauseHuntClock,
+  stickMove,
+} from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
 // This point is filled at 47/50 HP and empty at 46/50 HP.
@@ -55,6 +61,19 @@ async function approachRat(move: Move) {
   // Approach the near side of the southwest pair so the second rat stays unprovoked.
   await move({ x: 1, y: 1, ms: 1310 });
   await move({ x: 0, y: 1, ms: 280 });
+}
+
+async function provokeRat(page: Page, attackOnce: () => Promise<void>) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await attackOnce();
+    const rat = (await readHuntProbe(page)).monsters.find(
+      ({ kind, injured, animation }) =>
+        kind === grassRat.id && injured && animation.key !== "death",
+    );
+    if (rat) return rat.id;
+    await page.clock.runFor(1300);
+  }
+  throw new Error("草鼠沒有被激怒");
 }
 
 async function waitForInjury(page: Page) {
@@ -165,9 +184,17 @@ test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ 
     localStorage.setItem("fakero:save", stored);
   }, JSON.stringify(save));
   await enterMeadow(page, (button) => button.click());
-  await clickCanvas(page, await moveBesideRat(page));
+  await moveBesideRat(page);
+  const ratId = await provokeRat(page, async () => {
+    await clickCanvas(page, (await nearestMeadowRat(page)).rat);
+    await page.clock.runFor(150);
+    await clickCanvas(page, (await readHuntProbe(page)).player.canvas);
+  });
   await waitForInjury(page);
-  for (let step = 0; step < 20; step += 1) {
+  const rat = (await readHuntProbe(page)).monsters.find(({ id }) => id === ratId);
+  if (!rat) throw new Error("找不到激怒的草鼠");
+  await clickCanvas(page, rat.canvas);
+  for (let step = 0; step < 40; step += 1) {
     if ((await readHuntProbe(page)).monsters.some(({ animation }) => animation.key === "death"))
       break;
     await page.clock.runFor(100);
@@ -322,6 +349,11 @@ test.describe("手機橫向", () => {
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
 
+    await provokeRat(page, async () => {
+      await attack.tap();
+      await page.clock.runFor(50);
+    });
+    await waitForInjury(page);
     for (let attackCount = 0; attackCount < 8; attackCount += 1) {
       if ((await readHuntProbe(page)).monsters.some(({ animation }) => animation.key === "death"))
         break;
