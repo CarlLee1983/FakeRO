@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
-import { createCharacter } from "./character";
+import { createCharacter, withCharacterStats } from "./character";
 import { advanceHunt, createHunt, type HuntState } from "./hunt";
 import { abandonedMine } from "./mine";
 import { seededRng } from "./rng";
-import { sunkenTemple, templeGatekeeper, templePriest } from "./temple";
+import { sunkenTemple, templeGatekeeper, templePriest, tideGuard } from "./temple";
 
 test("祭司進入攻擊範圍後每 100 ms 檢查一次，失敗的擲骰不觸發前搖", () => {
   const character = createCharacter();
@@ -83,11 +83,13 @@ test("礦甲蟲只在追擊且超過兩格時發動直衝，離開範圍仍計�
 });
 
 test.each([
-  { health: 96, roll: 0.079, casts: true },
-  { health: 96, roll: 0.08, casts: false },
-  { health: 95, roll: 0.149, casts: true },
-  { health: 95, roll: 0.15, casts: false },
-])("守門者 HP $health 時扇掃擲骰 $roll 的結果為 $casts", ({ health, roll, casts }) => {
+  { health: 96, roll: 0.049, skill: "beam" },
+  { health: 96, roll: 0.05, skill: "sweep" },
+  { health: 96, roll: 0.129, skill: "sweep" },
+  { health: 96, roll: 0.13, skill: undefined },
+  { health: 95, roll: 0.199, skill: "sweep" },
+  { health: 95, roll: 0.2, skill: undefined },
+])("守門者 HP $health 時一次擲骰 $roll 決定直射或扇掃", ({ health, roll, skill }) => {
   const character = createCharacter();
   const initial = createHunt(character, sunkenTemple);
   const gatekeeper = initial.monsters.find(({ kind }) => kind.id === templeGatekeeper.id);
@@ -103,8 +105,64 @@ test.each([
     positions: { player: { x: 860, y: 230 }, monsters: { [gatekeeper.id]: { x: 770, y: 230 } } },
     intent: {},
   };
-  // The eligible beam rolls first and fails. Sweep then has its own draw.
-  const rolls = [0.5, roll].values();
-  const result = advanceHunt(state, 100, frame, { next: () => rolls.next().value ?? 0.5 });
-  expect(result.state.monsters[gatekeeper.id]?.aimedAttack?.type).toBe(casts ? "sweep" : undefined);
+  let rolls = 0;
+  const result = advanceHunt(state, 100, frame, {
+    next: () => {
+      rolls += 1;
+      return roll;
+    },
+  });
+  expect(result.state.monsters[gatekeeper.id]?.aimedAttack?.type).toBe(skill);
+  expect(rolls).toBe(1);
 });
+
+test.each([
+  { priestY: 560, blocked: false, queued: false, expected: "player-hurt" },
+  { priestY: 590, blocked: true, queued: false, expected: "miss" },
+  { priestY: 590, blocked: true, queued: true, expected: "player-hurt" },
+])(
+  "圍攻依祭司的視線與既有前搖計數（$priestY、遮擋 $blocked、前搖 $queued）",
+  ({ priestY, blocked, queued, expected }) => {
+    const novice = createCharacter();
+    const character = withCharacterStats({ ...novice, stats: { ...novice.stats, agi: 90 } });
+    const initial = createHunt(character, {
+      ...sunkenTemple,
+      obstacles: blocked ? [{ x: 340, y: 720, width: 40, height: 40 }] : [],
+    });
+    const [striker, pursuer] = initial.monsters.filter(({ kind }) => kind === tideGuard);
+    const priest = initial.monsters.find(({ kind }) => kind === templePriest);
+    if (!striker || !pursuer || !priest) throw new Error("神殿缺少測試怪物");
+    const state = {
+      ...initial,
+      monsters: queued
+        ? initial.monsters.map((monster) =>
+            monster === priest
+              ? {
+                  ...monster,
+                  aimedAttack: {
+                    type: "beam",
+                    phase: "windup",
+                    facing: { x: 0, y: 1 },
+                    remainingMs: 500,
+                  } as const,
+                }
+              : monster,
+          )
+        : initial.monsters,
+    };
+    const frame = {
+      character,
+      positions: {
+        player: { x: 360, y: 890 },
+        monsters: {
+          [striker.id]: { x: 390, y: 890 },
+          [pursuer.id]: { x: 420, y: 890 },
+          [priest.id]: { x: 360, y: priestY },
+        },
+      },
+      intent: {},
+    };
+    // The tide guard hits on a 28% roll only when three monsters reduce FLEE.
+    expect(advanceHunt(state, 0, frame, { next: () => 0.28 }).events[1]?.type).toBe(expected);
+  },
+);

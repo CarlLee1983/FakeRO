@@ -42,7 +42,7 @@ export const tideGuard = {
   },
   temperament: "aggressive",
   pursuit: { noticeRadius: 96, stopDistance: 40 },
-  attackPattern: { type: "melee" },
+  attackPattern: { type: "none" },
 } as const satisfies MonsterDefinition;
 
 export const templePriest = {

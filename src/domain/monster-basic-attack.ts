@@ -1,3 +1,4 @@
+import { basicAttackNeedsSight } from "./attack-pattern";
 import { monsterBasicAttacker, playerBasicDefender, rollBasicAttack } from "./basic-combat";
 import { hasSight } from "./beam";
 import { hurtPlayer } from "./damage";
@@ -22,10 +23,14 @@ export function advanceMonsterBasicAttacks(
         const position = positions.monsters[monster.id];
         if (!position || monster.health <= 0 || monster.returnTarget) return false;
         const distance = Math.hypot(player.x - position.x, player.y - position.y);
-        return (
-          canEngage(monster, distance, state.ground, player) &&
-          ("stopDistance" in monster.kind.pursuit || distance <= monster.kind.attackDistance)
-        );
+        if (monster.dash || monster.aimedAttack) return true;
+        if (!canEngage(monster, distance, state.ground, player)) return false;
+        const { kind } = monster;
+        if ("stopDistance" in kind.pursuit) return true;
+        const rules = kind.attackPattern;
+        const range =
+          rules.type === "beam" ? Math.max(kind.attackDistance, rules.range) : kind.attackDistance;
+        return distance <= range && hasSight(position, player, state.ground.obstacles);
       }).length;
   const monsters = state.monsters.map((monster) => {
     if (monster.health <= 0 || monster.returnTarget) {
@@ -38,17 +43,10 @@ export function advanceMonsterBasicAttacks(
     const remainingMs = (monster.basicCooldownMs ?? 0) - dtMs;
     if (remainingMs > 0) return { ...monster, basicCooldownMs: remainingMs };
 
-    const {
-      attackDistance,
-      attackIntervalMs,
-      attackPattern,
-      basicAttackType = "melee",
-    } = monster.kind;
+    const { attackDistance, attackIntervalMs } = monster.kind;
     const facing = { x: player.x - position.x, y: player.y - position.y };
     const distance = Math.hypot(facing.x, facing.y);
-    const needsSight =
-      basicAttackType === "non-melee" ||
-      (attackPattern.type === "melee" && attackPattern.requiresSight);
+    const needsSight = basicAttackNeedsSight(monster.kind);
     if (
       atEntrance ||
       monster.aimedAttack?.phase === "windup" ||

@@ -70,10 +70,8 @@ export const caveBat = {
   },
   temperament: "aggressive",
   pursuit: { noticeRadius: 240, stopDistance: 40 },
-  attackPattern: {
-    type: "melee",
-    requiresSight: true,
-  },
+  basicAttackRequiresSight: true,
+  attackPattern: { type: "none" },
 } as const satisfies MonsterDefinition;
 
 function mineZone(

@@ -263,11 +263,11 @@ function advanceNotice(
   ground: HuntGround,
 ): HuntMonster {
   const { kind } = monster;
-  const { attackPattern, pursuit } = kind;
+  const { pursuit } = kind;
   if (
     kind.temperament === "passive" ||
     !("stopDistance" in pursuit) ||
-    !followsTargetAroundObstacles(attackPattern) ||
+    !followsTargetAroundObstacles(kind) ||
     monster.health <= 0 ||
     !position ||
     monster.returnTarget

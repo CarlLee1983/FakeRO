@@ -23,7 +23,7 @@ function tryMonsterSkill(
   const rules = monster.kind.attackPattern;
   const position = positions.monsters[monster.id];
   if (
-    rules.type === "melee" ||
+    rules.type === "none" ||
     !position ||
     monster.health <= 0 ||
     monster.returnTarget ||
@@ -43,33 +43,31 @@ function tryMonsterSkill(
   const attacking =
     engaged && distance <= (rules.type === "beam" ? rules.range : monster.kind.attackDistance);
 
-  function roll(type: MonsterSkill, trigger: MonsterSkillTrigger): boolean {
-    if ((monster.skillReadyAt?.[type] ?? 0) > thinkAt) return false;
+  function weight(type: MonsterSkill, trigger: MonsterSkillTrigger): number {
+    if ((monster.skillReadyAt?.[type] ?? 0) > thinkAt) return 0;
     const condition = trigger.condition;
     switch (condition.type) {
       case "chasing":
-        if (!engaged || attacking || distance <= (condition.beyond ?? 0)) return false;
+        if (!engaged || attacking || distance <= (condition.beyond ?? 0)) return 0;
         break;
       case "attacking":
-        if (!attacking) return false;
+        if (!attacking) return 0;
         break;
       case "idle":
-        if (engaged) return false;
+        if (engaged) return 0;
         break;
       case "low-health":
-        if (healthPercent >= condition.belowPercent) return false;
+        if (healthPercent >= condition.belowPercent) return 0;
         break;
       case "hit-by-skill":
-        if (!hitBySkill) return false;
+        if (!hitBySkill) return 0;
         break;
     }
 
     const bonus = trigger.lowHealthBonus;
-    const chance =
-      bonus && healthPercent < bonus.belowPercent
-        ? bonus.chancePerThousand
-        : trigger.chancePerThousand;
-    return rng.next() * 1000 < chance;
+    return bonus && healthPercent < bonus.belowPercent
+      ? bonus.chancePerThousand
+      : trigger.chancePerThousand;
   }
 
   const facing = distance === 0 ? { x: 1, y: 0 } : { x: x / distance, y: y / distance };
@@ -80,32 +78,36 @@ function tryMonsterSkill(
     facing,
   };
   if (rules.type !== "beam") {
-    if (distance > rules.triggerRange || !roll(rules.type, rules.trigger)) return monster;
+    if (distance > rules.triggerRange) return monster;
+    const chance = weight(rules.type, rules.trigger);
+    if (chance === 0 || rng.next() * 1000 >= chance) return monster;
     return {
       ...monster,
       dash: windup,
       skillReadyAt: { ...monster.skillReadyAt, [rules.type]: thinkAt + rules.trigger.cooldownMs },
     };
   }
-  if (
-    distance <= rules.range &&
-    hasSight(position, player, ground.obstacles) &&
-    roll("beam", rules.trigger)
-  ) {
-    return {
-      ...monster,
-      aimedAttack: { type: "beam", ...windup },
-      skillReadyAt: { ...monster.skillReadyAt, beam: thinkAt + rules.trigger.cooldownMs },
-    };
-  }
-  if (rules.sweep && distance <= rules.sweep.range && roll("sweep", rules.sweep.trigger)) {
-    return {
-      ...monster,
-      aimedAttack: { type: "sweep", ...windup },
-      skillReadyAt: { ...monster.skillReadyAt, sweep: thinkAt + rules.sweep.trigger.cooldownMs },
-    };
-  }
-  return monster;
+  const beam =
+    distance <= rules.range && hasSight(position, player, ground.obstacles)
+      ? weight("beam", rules.trigger)
+      : 0;
+  const sweep =
+    rules.sweep && distance <= rules.sweep.range ? weight("sweep", rules.sweep.trigger) : 0;
+  if (beam + sweep === 0) return monster;
+
+  const roll = rng.next() * 1000;
+  const cast =
+    roll < beam
+      ? ({ type: "beam", trigger: rules.trigger } as const)
+      : roll < beam + sweep && rules.sweep
+        ? ({ type: "sweep", trigger: rules.sweep.trigger } as const)
+        : undefined;
+  if (!cast) return monster;
+  return {
+    ...monster,
+    aimedAttack: { type: cast.type, ...windup },
+    skillReadyAt: { ...monster.skillReadyAt, [cast.type]: thinkAt + cast.trigger.cooldownMs },
+  };
 }
 
 export function advanceMonsterSkills(

@@ -1,4 +1,5 @@
 import type { AttackType } from "./damage";
+import type { MonsterDefinition } from "./meadow";
 
 type LowHealthCondition = { readonly type: "low-health"; readonly belowPercent: number };
 
@@ -31,10 +32,7 @@ export interface BeamRules {
 
 export type AttackPattern =
   | BeamRules
-  | {
-      readonly type: "melee";
-      readonly requiresSight?: true;
-    }
+  | { readonly type: "none" }
   | {
       readonly type: "dash";
       readonly triggerRange: number;
@@ -62,7 +60,7 @@ const damageTypeByAttack = {
   beam: "non-melee",
   charge: "melee",
   dash: "melee",
-  melee: "melee",
+  none: "melee",
   sweep: "melee",
 } as const satisfies Record<AttackPattern["type"] | AimedAttackType, AttackType>;
 
@@ -77,6 +75,10 @@ export function attackTypesFor(pattern: AttackPattern): readonly AttackType[] {
     : [primary];
 }
 
-export function followsTargetAroundObstacles(pattern: AttackPattern): boolean {
-  return pattern.type === "beam" || (pattern.type === "melee" && pattern.requiresSight === true);
+export function basicAttackNeedsSight(kind: MonsterDefinition): boolean {
+  return kind.basicAttackType === "non-melee" || kind.basicAttackRequiresSight === true;
+}
+
+export function followsTargetAroundObstacles(kind: MonsterDefinition): boolean {
+  return kind.attackPattern.type === "beam" || basicAttackNeedsSight(kind);
 }

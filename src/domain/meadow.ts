@@ -44,6 +44,7 @@ interface MonsterBase {
   readonly attackDistance: number;
   readonly attackIntervalMs: number;
   readonly basicAttackType?: AttackType;
+  readonly basicAttackRequiresSight?: true;
   readonly element:
     | "neutral"
     | "water"
@@ -124,7 +125,7 @@ export const grassRat = {
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
   pursuit: { stopDistance: 32 },
-  attackPattern: { type: "melee" },
+  attackPattern: { type: "none" },
 } as const satisfies MonsterDefinition;
 
 export const thornBee = {
