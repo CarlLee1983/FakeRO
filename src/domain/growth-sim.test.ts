@@ -13,6 +13,7 @@ function playtest(overrides: Partial<PlaytestExport> = {}): PlaytestExport {
     baseLevel: 2,
     jobLevel: 1,
     firsts: {
+      firstStatAllocation: null,
       firstBaseLevelUp: 600,
       firstSocketedEquipment: null,
       firstRefine: null,

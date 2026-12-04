@@ -51,11 +51,13 @@ type LevelDistribution = Quantiles & {
   readonly observed: Observation;
 };
 
+type SimulatedFirst = Exclude<keyof PlaytestExport["firsts"], "firstStatAllocation">;
+
 interface GrowthResult {
   readonly runs: number;
   readonly durationMs: number;
   readonly calibrationClock: CalibrationClock;
-  readonly firsts: { readonly [Key in keyof PlaytestExport["firsts"]]: MilestoneDistribution };
+  readonly firsts: { readonly [Key in SimulatedFirst]: MilestoneDistribution };
   readonly endBaseLevel: LevelDistribution;
   readonly endJobLevel: LevelDistribution;
   readonly jobCap: MilestoneDistribution;
@@ -219,7 +221,7 @@ function trial(
   rng: Rng,
 ) {
   let character = createCharacter();
-  const firsts: { -readonly [Key in keyof PlaytestExport["firsts"]]: number | null } = {
+  const firsts: { -readonly [Key in SimulatedFirst]: number | null } = {
     firstBaseLevelUp: null,
     firstSocketedEquipment: null,
     firstRefine: null,
@@ -367,7 +369,7 @@ export function simulateGrowth(parameters: GrowthParameters, seed: number): Grow
   const results = Array.from({ length: runs }, () =>
     trial(hunts, town, initialTownMs, durationMs, rng),
   );
-  const first = (key: keyof PlaytestExport["firsts"]) =>
+  const first = (key: SimulatedFirst) =>
     milestoneDistribution(
       results.map(({ firsts }) => firsts[key]),
       playtest.firsts[key],

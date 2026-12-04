@@ -50,6 +50,7 @@ export function Town({
   session,
   saveWarning,
   playtest,
+  characterButton,
 }: {
   details: TownDetails;
   reviveVitals: ReviveVitals | null;
@@ -58,6 +59,7 @@ export function Town({
   session: GameSession;
   saveWarning: string | null;
   playtest: boolean;
+  characterButton: ComponentChildren;
   shop: ComponentChildren;
   depart: (groundId: GameSession["huntingGroundPreviews"][number]["id"]) => void;
 }) {
@@ -79,11 +81,14 @@ export function Town({
           <p>風車鎮獵記</p>
           <h1 id="town-title">風車鎮</h1>
         </div>
-        {playtest && (
-          <button type="button" onClick={() => downloadPlaytest(session)}>
-            匯出試玩紀錄
-          </button>
-        )}
+        <div class="town-header-actions">
+          {showWorkbench && characterButton}
+          {playtest && (
+            <button type="button" onClick={() => downloadPlaytest(session)}>
+              匯出試玩紀錄
+            </button>
+          )}
+        </div>
       </header>
       {showWorkbench ? (
         <Workbench
@@ -202,6 +207,7 @@ export function Town({
               >
                 圖鑑
               </button>
+              {characterButton}
             </div>
           </section>
           {grounds.map(({ id, name, monsters, drops, recommendedLevel }) => (

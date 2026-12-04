@@ -36,6 +36,7 @@ test("城鎮與獵場只計前景未暫停時間，無擊殺也會儲存並接�
     baseLevel: 1,
     jobLevel: 1,
     firsts: {
+      firstStatAllocation: null,
       firstBaseLevelUp: null,
       firstSocketedEquipment: null,
       firstRefine: null,
@@ -172,6 +173,7 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
       baseLevel: 3,
       jobLevel: 2,
       firsts: {
+        firstStatAllocation: null,
         firstBaseLevelUp: 400,
         firstSocketedEquipment: 500,
         firstRefine: 200,
@@ -571,4 +573,32 @@ test("換回已保存穿戴時只需確認試玩紀錄，不重寫相同的 v2 �
   expect(failedWrites).toBe(1);
   expect(original.getItem("fakero:save")).toBe(initial);
   expect(new GameSession(saves, undefined, options).getPlaytestExport()?.playTimeMs).toBe(2500);
+});
+
+test("加點拒絕洗點與超支，重送確認不會扣點或覆寫首達", () => {
+  vi.useFakeTimers();
+  const gameStorage = memoryStorage();
+  const saves = createCharacterSave(() => gameStorage);
+  const storage = createPlaytestStorage(() => gameStorage);
+  const playtest = { now: Date.now, storage };
+  const session = new GameSession(saves, undefined, playtest);
+  const initial = session.getSnapshot().character.stats;
+
+  vi.advanceTimersByTime(500);
+  session.dispatch({ type: "allocate-stats", stats: { ...initial, str: 21 } });
+  expect(session.getSnapshot().character.stats).toEqual(initial);
+  expect(session.getPlaytestExport()?.firsts.firstStatAllocation).toBeNull();
+
+  const firstAllocation = { type: "allocate-stats", stats: { ...initial, str: 3 } } as const;
+  vi.advanceTimersByTime(450);
+  session.dispatch(firstAllocation);
+  vi.advanceTimersByTime(100);
+  session.dispatch(firstAllocation);
+  session.dispatch({ type: "allocate-stats", stats: { ...initial, agi: 2 } });
+  expect(session.getSnapshot().character.stats).toEqual({ ...initial, str: 3 });
+
+  session.dispatch({ type: "allocate-stats", stats: { ...initial, str: 3, agi: 2 } });
+  const reopened = new GameSession(saves, undefined, playtest);
+  expect(reopened.getSnapshot().character.stats).toEqual({ ...initial, str: 3, agi: 2 });
+  expect(reopened.getPlaytestExport()?.firsts.firstStatAllocation).toBe(950);
 });

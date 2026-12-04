@@ -12,11 +12,29 @@ import {
   type EquipmentDefinition,
   type EquipmentSlot,
   equipmentCatalog,
+  mineBlade,
   oldBlade,
   redPotion,
+  tideBlade,
 } from "./items";
 import type { Id } from "./meadow";
-import { maxHp, novice, remainingStatPoints, type Stats, softDef, statusAtk } from "./stats";
+import {
+  aspd,
+  critRate,
+  flee,
+  hit,
+  matk,
+  maxHp,
+  novice,
+  perfectDodge,
+  remainingStatPoints,
+  type Stats,
+  softDef,
+  softMdef,
+  statCap,
+  statKeys,
+  statusAtk,
+} from "./stats";
 
 export type { Stats } from "./stats";
 export { remainingStatPoints } from "./stats";
@@ -80,6 +98,45 @@ export function withCharacterStats(character: CharacterProgress): Character {
     }
   }
   return { ...character, maxHealth: derived.maxHealth, attack, defense };
+}
+
+/** 確認整份預覽，重驗成本與上限後才更新角色。 */
+export function allocateStats(character: Character, stats: Stats): Character {
+  if (
+    !statKeys.some((key) => stats[key] > character.stats[key]) ||
+    statKeys.some(
+      (key) =>
+        !Number.isInteger(stats[key]) || stats[key] < character.stats[key] || stats[key] > statCap,
+    ) ||
+    remainingStatPoints(character.baseLevel, stats) < 0
+  ) {
+    return character;
+  }
+  return withCharacterStats({ ...character, stats: { ...stats } });
+}
+
+/** 角色視窗顯示的衍生值，把裝備加成和素質一併納入。 */
+export function characterCombatStats(character: Character) {
+  const { baseLevel, stats, equipped, inventory, attack, defense } = character;
+  const { agi, dex, int, luk, vit } = stats;
+  const weapon = inventory.equipment.find(({ id }) => id === equipped.weapon)?.kindId;
+  const weaponType = !weapon
+    ? "none"
+    : weapon === mineBlade.id || weapon === tideBlade.id
+      ? "one-hand-sword"
+      : "dagger";
+  return {
+    attack,
+    matk: matk(int),
+    hit: hit(baseLevel, dex),
+    flee: flee(baseLevel, agi),
+    perfectDodge: perfectDodge(luk),
+    hardDef: defense - softDef(vit),
+    softDef: softDef(vit),
+    softMdef: softMdef(int, vit),
+    critRate: critRate(luk),
+    aspd: aspd(novice, weaponType, agi, dex),
+  };
 }
 
 export function equippedCardEffects(
