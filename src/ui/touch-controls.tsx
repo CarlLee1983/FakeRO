@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 import type { TouchAction, TouchControlInput } from "../session/touch-controls";
 
@@ -10,9 +11,11 @@ const actions: { label: string; action: TouchAction }[] = [
 export function TouchControls({
   input,
   sittingUnlocked,
+  progressButtons,
 }: {
   input: TouchControlInput;
   sittingUnlocked: boolean;
+  progressButtons: ComponentChildren;
 }) {
   const stickPointer = useRef<number | null>(null);
   const attackPointers = useRef(new Set<number>());
@@ -66,6 +69,7 @@ export function TouchControls({
       >
         <span aria-hidden="true" style={{ translate: `${thumb.x * 65}% ${thumb.y * 65}%` }} />
       </button>
+      <div class="touch-progress-buttons">{progressButtons}</div>
       <div class="touch-actions">
         {actions.map(({ label, action }) => (
           <button
