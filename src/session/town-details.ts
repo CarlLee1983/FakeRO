@@ -4,6 +4,7 @@ import {
   type EquipmentAction,
   experienceRequired,
   levelCurves,
+  remainingStatPoints,
 } from "../domain/character";
 import {
   countPotion,
@@ -21,6 +22,19 @@ import {
   redPotion,
 } from "../domain/items";
 import type { Id } from "../domain/meadow";
+import {
+  critRate,
+  flee,
+  hit,
+  matk,
+  maxHp,
+  maxSp,
+  novice,
+  perfectDodge,
+  softDef,
+  statPointCost,
+  statusAtk,
+} from "../domain/stats";
 import {
   maxRedPotionPurchase,
   refinementStepFor,
@@ -104,6 +118,7 @@ function workbenchDetails(character: Character) {
 
 export function townDetails(character: Character) {
   const potions = countPotion(character.inventory);
+  const { baseLevel, stats } = character;
   return {
     base: {
       level: character.baseLevel,
@@ -114,6 +129,31 @@ export function townDetails(character: Character) {
       level: character.jobLevel,
       amount: character.jobExperience,
       required: experienceRequired(levelCurves.job, character.jobLevel),
+    },
+    /** 六維素質（唯讀顯示）。 */
+    statPanel: {
+      stats,
+      remainingPoints: remainingStatPoints(baseLevel, stats),
+      nextCost: {
+        str: statPointCost(stats.str),
+        agi: statPointCost(stats.agi),
+        vit: statPointCost(stats.vit),
+        int: statPointCost(stats.int),
+        dex: statPointCost(stats.dex),
+        luk: statPointCost(stats.luk),
+      },
+      /** 衍生數值。 */
+      derived: {
+        hit: hit(baseLevel, stats.dex),
+        flee: flee(baseLevel, stats.agi),
+        statusAtk: statusAtk(stats.str, stats.dex, stats.luk),
+        matk: matk(stats.int),
+        softDef: softDef(stats.vit),
+        critRate: critRate(stats.luk),
+        perfectDodge: perfectDodge(stats.luk),
+        maxHp: maxHp(novice, baseLevel, stats.vit),
+        maxSp: maxSp(novice, baseLevel, stats.int),
+      },
     },
     maxHealth: character.maxHealth,
     attack: character.attack,

@@ -153,8 +153,8 @@ for (const { name, viewport, mobile } of [
       });
       await activate(button("穿戴 +0 潮紋刀 #4"));
       const equip = page.getByRole("dialog", { name: "穿戴 +0 潮紋刀 #4" });
-      await expect(value(equip, "總攻擊")).toHaveText("21 → 20");
-      await expect(value(equip, "總防禦")).toHaveText("8 → 8");
+      await expect(value(equip, "總攻擊")).toHaveText("22 → 21");
+      await expect(value(equip, "總防禦")).toHaveText("7 → 7");
       await complete(equip, "已穿戴 +0 潮紋刀 #4");
       await expect(button("+0 潮紋刀 #4 穿戴中", equipment)).toBeVisible();
 

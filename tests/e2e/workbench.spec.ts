@@ -1,13 +1,14 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import { grassRatCard, mineBlade, oldBlade, ore, redPotion } from "../../src/domain/items";
-import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../src/domain/save-format";
 
 const twoBladesSave = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   baseLevel: 1,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
+  stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 9,
   inventory: {
     materials: { [ore.id]: 2 },
@@ -21,7 +22,7 @@ const twoBladesSave = {
   },
   equipped: { weapon: 2, armor: null },
   nextEquipmentId: 4,
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 async function openTwoBladesSave(page: Page) {
   await page.addInitScript((stored) => {
     if (!localStorage.getItem("fakero:save")) {
@@ -106,7 +107,7 @@ test.describe("手機橫向", () => {
     if (!left || !right) throw new Error("找不到換裝比較欄");
     expect(left.x + left.width).toBeLessThan(right.x);
     expect(left.y).toBe(right.y);
-    await expect(page.getByText("16 → 14", { exact: true })).toBeVisible();
+    await expect(page.getByText("11 → 9", { exact: true })).toBeVisible();
 
     await worn.tap();
     const unequip = page.getByRole("button", { name: "卸下 +2 礦刀 #2" });
@@ -128,7 +129,7 @@ test.describe("手機橫向", () => {
     await worn.tap();
     await expect(current).toContainText("未穿戴");
     await expect(after).toContainText("草鼠卡");
-    await expect(page.getByText("6 → 16", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 → 11", { exact: true })).toBeVisible();
   });
 });
 
@@ -156,8 +157,8 @@ test("鍵盤比較同款礦刀、取消或確認換裝，重整保留實例", as
   await expect(after).toContainText("+0 礦刀 #3");
   await expect(after).toContainText("空洞");
   await expect(after).not.toContainText("草鼠卡");
-  await expect(page.getByText("16 → 14", { exact: true })).toBeVisible();
-  await expect(page.getByText("2 → 2", { exact: true })).toBeVisible();
+  await expect(page.getByText("11 → 9", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 → 1", { exact: true })).toBeVisible();
   await expect(worn).toContainText("穿戴中");
 
   const equip = page.getByRole("button", { name: "穿戴 +0 礦刀 #3" });
@@ -187,6 +188,6 @@ test("鍵盤比較同款礦刀、取消或確認換裝，重整保留實例", as
   await page.getByRole("button", { name: "裝備工作桌" }).click();
   await expect(spare).toContainText("穿戴中");
   await worn.click();
-  await expect(page.getByText("14 → 16", { exact: true })).toBeVisible();
+  await expect(page.getByText("9 → 11", { exact: true })).toBeVisible();
   await expect(after).toContainText("草鼠卡");
 });

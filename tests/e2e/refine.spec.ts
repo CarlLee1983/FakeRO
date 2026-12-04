@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { grassRatCard, mineBlade, oldBlade, ore, redPotion } from "../../src/domain/items";
-import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../src/domain/save-format";
 
 const startingSave = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   baseLevel: 1,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
+  stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 14,
   inventory: {
     materials: { [ore.id]: 3 },
@@ -20,7 +21,7 @@ const startingSave = {
   },
   equipped: { weapon: 2, armor: null },
   nextEquipmentId: 3,
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 
 test("鍵盤可取消或確認精煉所選礦刀，升階後提示還差 1 金", async ({ page }) => {
   await page.addInitScript((stored) => {
@@ -56,7 +57,7 @@ test("鍵盤可取消或確認精煉所選礦刀，升階後提示還差 1 金",
   await page.keyboard.press("Enter");
   const refineAgain = page.getByRole("button", { name: "精煉 +1 礦刀 #2" });
   await expect(refineAgain).toBeFocused();
-  await expect(page.getByText("15 → 6", { exact: true })).toBeVisible();
+  await expect(page.getByText("10 → 1", { exact: true })).toBeVisible();
 
   await page.keyboard.press("Enter");
   const second = page.getByRole("dialog", { name: "精煉 +1 礦刀 #2" });
@@ -70,7 +71,7 @@ test("鍵盤可取消或確認精煉所選礦刀，升階後提示還差 1 金",
 
   await page.reload();
   const character = page.getByRole("region", { name: "角色狀態" });
-  await expect(character.getByRole("definition")).toContainText(["15", "9", "2"]);
+  await expect(character.getByRole("definition")).toContainText(["48", "9", "2"]);
   await open.click();
   await expect(refineAgain).toBeVisible();
   await expect(page.getByRole("region", { name: "目前穿戴" })).toContainText("草鼠卡");

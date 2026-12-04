@@ -78,7 +78,7 @@ test("潮衛受擊後以 100 px/s 追擊，在 40 px 內停步並以前搖 600 m
   const reach = frame(48, { basicAttack: true });
   const provoked = advanceHunt(idle.state, 0, reach, rng);
   const pursuingGuard = firstTideGuard(provoked.state);
-  expect(provoked.events).toContainEqual({ type: "hit", target: guard.id, damage: 6 });
+  expect(provoked.events).toContainEqual({ type: "hit", target: guard.id, damage: 1 });
   expect(pursuingGuard.melee).toBeUndefined();
   expect(monsterPursuit(pursuingGuard, position, reach.positions.player, sunkenTemple)).toEqual({
     x: 100,
@@ -100,7 +100,7 @@ test("潮衛受擊後以 100 px/s 追擊，在 40 px 內停步並以前搖 600 m
   const beforeHit = advanceHunt(windup.state, 599, close, rng);
   expect(beforeHit.events).toEqual([]);
   const hit = advanceHunt(beforeHit.state, 1, close, rng);
-  expect(hit.events).toEqual([{ type: "player-hurt", damage: 14 }]);
+  expect(hit.events).toEqual([{ type: "player-hurt", damage: 15 }]);
 
   const beforeReady = advanceHunt(hit.state, 899, close, rng);
   expect(firstTideGuard(beforeReady.state).melee?.phase).toBe("cooldown");
@@ -134,7 +134,7 @@ test.each([
       },
     };
     let result = advanceHunt(initial, 0, frame, rng, lootRng);
-    for (let swing = 1; swing < 12; swing += 1) {
+    for (let swing = 1; swing < 68; swing += 1) {
       expect(result.events).not.toContainEqual(expect.objectContaining({ type: "kill" }));
       result = advanceHunt(result.state, 550, frame, rng, lootRng);
     }
@@ -155,7 +155,11 @@ test.each([
 
 test("相同時間與招式清完三群潮衛後，草鼠卡多回 12 能量且未碰上限", () => {
   const mineHunter = gainEquipment(
-    withCharacterStats({ ...beginner, baseLevel: 5, jobLevel: 4 }),
+    withCharacterStats({
+      ...beginner,
+      stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+      jobLevel: 4,
+    }),
     mineBlade,
   );
   const uncarded = changeEquipment(mineHunter, 2, "equip");

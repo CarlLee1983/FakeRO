@@ -32,8 +32,8 @@ async function expectLevelTwo(page: Page, ratKills: number) {
     "value",
     String(ratKills * 2 >= 20 ? ratKills * 2 - 20 : ratKills * 2),
   );
-  await expect(townStat(page, "生命上限")).toHaveText("108");
-  await expect(townStat(page, "攻擊")).toHaveText("11");
+  await expect(townStat(page, "HP 上限")).toHaveText("60");
+  await expect(townStat(page, "素質攻擊")).toHaveText("1");
   await expect(townStat(page, "錢")).toHaveText(String(ratKills));
   await expect(townStat(page, "鼠尾")).toHaveText(String(ratKills));
   await expect(townStat(page, "蜂針")).toHaveText("0");

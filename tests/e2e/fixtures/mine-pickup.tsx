@@ -18,6 +18,7 @@ const equipmentIdsExhausted = full || fixture.has("mixed");
 const fresh = createCharacter();
 const character = withCharacterStats({
   ...fresh,
+  stats: { str: 17, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   baseLevel: 15,
   jobLevel: 5,
   inventory: {

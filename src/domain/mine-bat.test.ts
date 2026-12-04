@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createCharacter, gainHuntReward } from "./character";
+import { createCharacter, gainHuntReward, withCharacterStats } from "./character";
 import { advanceHunt, createHunt, type HuntState } from "./hunt";
 import type { HuntGround } from "./hunting-ground";
 import { huntingGroundPreviews } from "./hunting-grounds";
@@ -32,7 +32,7 @@ test("穴蝠咬擊等滿 400 ms，使用結算當幀的距離與礦柱遮擋", (
   expect(windup.monsters[bat.id]?.melee?.phase).toBe("windup");
   const waiting = step(windup, 399);
   expect(waiting.events).toEqual([]);
-  expect(step(waiting.state, 1).events).toEqual([{ type: "player-hurt", damage: 7 }]);
+  expect(step(waiting.state, 1).events).toEqual([{ type: "player-hurt", damage: 8 }]);
   expect(step(waiting.state, 1, { x: 564, y: 596 }).events).toEqual([]);
   expect(step(waiting.state, 1, { x: 550, y: 572 }).events).toEqual([]);
 });
@@ -113,7 +113,11 @@ test("兩側與北端各區配置一隻穴蝠，預覽合併掉落且入口仍�
 });
 
 function huntBat(oreRoll: number, armorRoll: number) {
-  const player = gainHuntReward(character, { baseExperience: 90, jobExperience: 0, money: 0 });
+  const leveled = gainHuntReward(character, { baseExperience: 90, jobExperience: 0, money: 0 });
+  const player = withCharacterStats({
+    ...leveled,
+    stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  });
   expect(player.baseLevel).toBe(3);
   const { bat } = encounter();
   let state = createHunt(player, abandonedMine);

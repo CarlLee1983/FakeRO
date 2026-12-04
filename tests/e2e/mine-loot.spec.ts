@@ -161,7 +161,7 @@ async function playMineRoute(
     // Preserve the return-save check before a town transaction can save the same loot.
     const saved = await page.evaluate(() => localStorage.getItem("fakero:save"));
     expect(JSON.parse(saved ?? "null")).toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       money: 28,
       baseExperience: 12,
       jobExperience: 5,
@@ -223,8 +223,8 @@ async function playMineRoute(
   const equip = button("穿戴 +2 礦刀 #3");
   await activate(equip);
   const equipDialog = page.getByRole("dialog", { name: "穿戴 +2 礦刀 #3" });
-  await expect(value(equipDialog, "總攻擊")).toHaveText("12 → 18");
-  await expect(value(equipDialog, "總防禦")).toHaveText("2 → 2");
+  await expect(value(equipDialog, "總攻擊")).toHaveText("13 → 19");
+  await expect(value(equipDialog, "總防禦")).toHaveText("1 → 1");
   await activate(equipDialog.getByRole("button", { name: "確認", exact: true }));
   await expect(equipDialog.getByRole("status")).toHaveText("已穿戴 +2 礦刀 #3");
   await activate(equipDialog.getByRole("button", { name: "完成", exact: true }));
@@ -240,8 +240,8 @@ async function playMineRoute(
     await checkBlade(next, "+0 礦刀 #2", "+8", "空洞");
     await expect(value(next, "效果")).toHaveText("無");
     const details = page.getByRole("region", { name: "+0 礦刀 #2", exact: true });
-    await expect(value(details, "總攻擊")).toHaveText("18 → 16");
-    await expect(value(details, "總防禦")).toHaveText("2 → 2");
+    await expect(value(details, "總攻擊")).toHaveText("19 → 17");
+    await expect(value(details, "總防禦")).toHaveText("1 → 1");
     await checkLooseCards(0);
   }
   await checkWornBlade();
@@ -315,6 +315,8 @@ test("迴旋斬可從拾取半徑外擊倒礦甲蟲，走入 64 px 後才取得�
       ...initialMineSave,
       baseLevel: 15,
       jobLevel: 5,
+      // str=17 gives statusAtk=18; mineBlade(+3)=11; total=29; spin(×2.0)-def(4)=54 ≥ beetle HP 52.
+      stats: { str: 17, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
       equipped: { weapon: 2, armor: null },
       inventory: {
         ...initialMineSave.inventory,

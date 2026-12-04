@@ -93,7 +93,7 @@ test("精煉未升階也立即存檔，另一筆升階後重送仍回傳原結�
     refine: 2,
     sockets: [grassRatCard.id],
   });
-  expect(afterSecond.attack).toBe(16);
+  expect(afterSecond.attack).toBe(11);
   setItem.mockClear();
   expect(session.confirmTransaction(a, transaction)).toBe(first);
   expect(next).toHaveBeenCalledTimes(2);

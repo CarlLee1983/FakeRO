@@ -83,7 +83,7 @@ test("角色移到立柱後方，即使仍在未遮擋的直射邊緣也不受�
   const exposed = advanceHunt(casting.state, 1000, frame(488), rng);
   const covered = advanceHunt(casting.state, 1000, frame(494), rng);
 
-  expect(exposed.events).toContainEqual({ type: "player-hurt", damage: 16 });
+  expect(exposed.events).toContainEqual({ type: "player-hurt", damage: 17 });
   expect(covered.events).toEqual(exposed.events.filter(({ type }) => type === "beam-fired"));
 });
 
@@ -128,7 +128,7 @@ test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 2000
     y: 0,
   });
   const hit = tick(cast.state, 1000, position.x, position.y);
-  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 13 });
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 14 });
 
   const notReady = tick(hit.state, 999, position.x, position.y);
   expect(priestIn(notReady.state).aimedAttack).toEqual({

@@ -10,8 +10,9 @@ import {
   materialCatalog,
 } from "../domain/items";
 import {
-  type CharacterSaveV2,
+  type CharacterSaveV3,
   hasValidSavedExperience,
+  remainingStatPoints,
   restoreCharacter,
   saveCharacter,
   saveVersion,
@@ -51,7 +52,7 @@ const equipmentInstance = z.strictObject({
   sockets: z.array(cardKind.nullable()),
 });
 
-function hasValidSavedEquipment({ inventory, equipped, nextEquipmentId }: CharacterSaveV2) {
+function hasValidSavedEquipment({ inventory, equipped, nextEquipmentId }: CharacterSaveV3) {
   const slots = new Map<number, EquipmentSlot>();
   for (const item of inventory.equipment) {
     const kind = equipmentCatalog.find(({ id }) => id === item.kindId);
@@ -80,6 +81,8 @@ function hasValidSavedEquipment({ inventory, equipped, nextEquipmentId }: Charac
   );
 }
 
+const stat = z.int().min(1).max(99);
+
 const saveSchema = z
   .strictObject({
     schemaVersion: z.literal(saveVersion),
@@ -87,6 +90,7 @@ const saveSchema = z
     baseExperience: count,
     jobLevel: z.int().min(1).max(levelCurves.job.maxLevel),
     jobExperience: count,
+    stats: z.strictObject({ str: stat, agi: stat, vit: stat, int: stat, dex: stat, luk: stat }),
     money: count,
     inventory: z.strictObject({
       materials: stackCounts(materialCatalog),
@@ -98,7 +102,8 @@ const saveSchema = z
     nextEquipmentId: equipmentId,
   })
   .refine(hasValidSavedExperience)
-  .refine(hasValidSavedEquipment);
+  .refine(hasValidSavedEquipment)
+  .refine((save) => remainingStatPoints(save.baseLevel, save.stats) >= 0);
 
 function readSave(raw: string | null) {
   if (raw === null) {
@@ -109,6 +114,17 @@ function readSave(raw: string | null) {
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
+  }
+}
+
+/** v2 存檔偵測：JSON 有 schemaVersion: 2 就視為舊版存檔。 */
+function isLegacySaveV2(raw: string | null): boolean {
+  if (raw === null) return false;
+  try {
+    const parsed = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null && parsed.schemaVersion === 2;
+  } catch {
+    return false;
   }
 }
 
@@ -136,6 +152,7 @@ function effectiveGeneration({ current, pending }: Generation, primary: string |
 export type SaveLoadResult =
   | { status: "empty" }
   | { status: "loaded"; character: Character }
+  | { status: "legacy-save" }
   | { status: "recovery"; backup: Character | null }
   | { status: "read-failed" };
 
@@ -186,6 +203,10 @@ export function createCharacterSave(
         const primary = readSave(raw);
         if (primary) {
           return { status: "loaded", character: restoreCharacter(primary) };
+        }
+        // 偵測 v2 存檔：進入「舊版存檔」復原畫面，不寫遷移。
+        if (isLegacySaveV2(raw)) {
+          return { status: "legacy-save" };
         }
         const rawBackup = storage.getItem(backupKey);
         if (raw === null && rawBackup === null) {

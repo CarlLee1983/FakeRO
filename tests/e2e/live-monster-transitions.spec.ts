@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { leatherArmor, oreBeetleCard, redPotion, tideBlade } from "../../src/domain/items";
 import type { MonsterDefinition, Point } from "../../src/domain/meadow";
 import { abandonedMine, mineBeetle } from "../../src/domain/mine";
-import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper, templePriest, tideGuard } from "../../src/domain/temple";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Leg, pauseHuntClock } from "./hunt-clock";
@@ -11,11 +11,12 @@ import { expectLiveMonster } from "./live-monster";
 import { seedTempleWandering, templeTouchControls } from "./temple-playthrough";
 
 const save = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   baseLevel: 5,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
+  stats: { str: 10, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 0,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -28,7 +29,7 @@ const save = {
       { id: 2, kindId: leatherArmor.id, refine: 3, sockets: [oreBeetleCard.id] },
     ],
   },
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 
 const scenarios = [
   { ground: abandonedMine, kind: mineBeetle, home: { x: 800, y: 850 }, approach: [] },

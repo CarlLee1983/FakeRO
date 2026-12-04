@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
+import { createCharacter } from "../../src/domain/character";
 import { grassRat, type Point } from "../../src/domain/meadow";
+import { saveCharacter } from "../../src/domain/save-format";
 import { hudRegion } from "./hud-sampler";
 import { clickCanvas, pointOnCanvas } from "./hunt-canvas";
 import { type Leg, pauseHuntClock, stickMove, stickRadius } from "./hunt-clock";
@@ -107,6 +109,13 @@ for (const { name, viewport, hasTouch } of [
           return (seed >>> 0) / 2 ** 32;
         };
       });
+      const actorSave = saveCharacter({
+        ...createCharacter(),
+        stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+      });
+      await page.addInitScript((stored) => {
+        localStorage.setItem("fakero:save", stored);
+      }, JSON.stringify(actorSave));
       await page.goto("./?e2e");
       await page.clock.runFor(100);
       const depart = page.getByRole("button", { name: "出發前往風車草原" });

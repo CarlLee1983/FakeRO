@@ -1,13 +1,17 @@
 import { expect, test } from "vitest";
-import { createCharacter, gainHuntReward, gainLoot } from "./character";
+import { createCharacter, gainHuntReward, gainLoot, withCharacterStats } from "./character";
 import { advanceHunt, createHunt, type HuntState, type LootRng } from "./hunt";
 import { mineBlade, ore, oreBeetleCard } from "./items";
 import { abandonedMine } from "./mine";
 
-const character = gainHuntReward(createCharacter(), {
+const leveled = gainHuntReward(createCharacter(), {
   baseExperience: 90,
   jobExperience: 0,
   money: 0,
+});
+const character = withCharacterStats({
+  ...leveled,
+  stats: { str: 8, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
 });
 const fallen = { x: 760, y: 830 };
 const worldRng = { next: () => 0.5 };

@@ -50,6 +50,6 @@ test("死亡回到城鎮保留狩獵進度與剩餘紅藥，下次出發時生�
 
   session.dispatch({ type: "depart", groundId: meadow.id });
   const next = createHunt(session.getSnapshot().character, meadow);
-  expect(next).toMatchObject({ health: 100, energy: 30, potions: 2, potionCooldownMs: 0 });
+  expect(next).toMatchObject({ health: 50, energy: 30, potions: 2, potionCooldownMs: 0 });
   expect(next.monsters[0]).toMatchObject({ kind: { id: grassRat.id }, health: 16 });
 });

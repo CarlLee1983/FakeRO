@@ -14,7 +14,7 @@ import {
 } from "../domain/items";
 import { grassRat, meadow, thornBee } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
-import type { CharacterSaveV2 } from "../domain/save-format";
+import type { CharacterSaveV2, CharacterSaveV3 } from "../domain/save-format";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
 
@@ -72,7 +72,8 @@ test("狩獵進度從首次變動起等兩秒，合併期間的擊殺", () => {
 
   vi.advanceTimersByTime(1);
   expect(JSON.parse(storage.getItem(primary) ?? "null")).toEqual({
-    schemaVersion: 2,
+    schemaVersion: 3,
+    stats: defaultStats,
     baseLevel: 1,
     baseExperience: 10,
     jobLevel: 1,
@@ -212,8 +213,11 @@ const legacySave = JSON.stringify({
   materials: {},
   potions: 3,
 });
+const defaultStats = { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 } as const;
+
 const savedProgress = {
-  schemaVersion: 2,
+  schemaVersion: 3,
+  stats: defaultStats,
   baseLevel: 2,
   baseExperience: 16,
   jobLevel: 2,
@@ -231,7 +235,26 @@ const savedProgress = {
   },
   equipped: { weapon: 1, armor: null },
   nextEquipmentId: 3,
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
+
+/** v2 格式舊存檔，用於測試「舊版存檔，請開新角色」路徑。 */
+const legacySaveV2 = JSON.stringify({
+  schemaVersion: 2,
+  baseLevel: 2,
+  baseExperience: 16,
+  jobLevel: 2,
+  jobExperience: 4,
+  money: 9,
+  inventory: {
+    ...startingInventory,
+    materials: {},
+    consumables: { [redPotion.id]: 1 },
+    cards: {},
+    equipment: [startingEquipment],
+  },
+  equipped: { weapon: 1, armor: null },
+  nextEquipmentId: 2,
+} satisfies CharacterSaveV2);
 test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號，清除戰況和未拾物", () => {
   vi.useFakeTimers();
   const equipment = [
@@ -319,7 +342,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
     map: "town",
     character: {
       money: 13,
-      attack: 17,
+      attack: 11,
       equipped: { weapon: 2, armor: null },
       nextEquipmentId: 5,
       inventory: {
@@ -421,9 +444,9 @@ test.each([...invalidSaves, ["主存檔遺失", null] as const])(
       baseExperience: 16,
       jobLevel: 2,
       jobExperience: 4,
-      maxHealth: 108,
-      attack: 11,
-      defense: 2,
+      maxHealth: 60,
+      attack: 5,
+      defense: 1,
       money: 9,
       inventory: savedProgress.inventory,
       equipped: savedProgress.equipped,
@@ -546,10 +569,27 @@ test("明確選擇不存檔後可狩獵，瀏覽器恢復存取也保留原檔",
   expect(storage.getItem(backup)).toBe(validBackup);
 });
 
-test("有效 v2 主檔可直接載入，備份為 v1 時仍保留穿戴、堆疊與個別裝備", () => {
+test("v2 主檔進入舊版存檔復原畫面，開新角色後清除問題", () => {
+  const storage = memoryStorage({ [primary]: legacySaveV2, [backup]: legacySave });
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+
+  expect(session.getSnapshot().loadProblem).toEqual({ status: "legacy-save" });
+  session.dispatch({ type: "start-new-character" });
+  expect(session.getSnapshot().loadProblem).toBeNull();
+  expect(new GameSession(saves).getSnapshot().character.money).toBe(0);
+});
+
+test("v3 主檔可直接載入，保留穿戴、堆疊與個別裝備", () => {
+  const equipment = [
+    { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] },
+    { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] },
+    { id: 4, kindId: leatherArmor.id, refine: 1, sockets: [oreBeetleCard.id] },
+  ];
   const storage = memoryStorage({
     [primary]: JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: 3,
+      stats: defaultStats,
       baseLevel: 2,
       baseExperience: 16,
       jobLevel: 2,
@@ -559,11 +599,7 @@ test("有效 v2 主檔可直接載入，備份為 v1 時仍保留穿戴、堆疊
         materials: { [ratTail.id]: 2, [ore.id]: 1 },
         consumables: { [redPotion.id]: 4 },
         cards: { [grassRatCard.id]: 2 },
-        equipment: [
-          { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] },
-          { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] },
-          { id: 4, kindId: leatherArmor.id, refine: 1, sockets: [oreBeetleCard.id] },
-        ],
+        equipment,
       },
       equipped: { weapon: 2, armor: 4 },
       nextEquipmentId: 5,
@@ -573,6 +609,8 @@ test("有效 v2 主檔可直接載入，備份為 v1 時仍保留穿戴、堆疊
   const saves = createCharacterSave(() => storage);
   const session = new GameSession(saves);
 
+  // attack = statusAtk(1,1,1)+mineBlade(8+2)=11; defense = softDef(1)+leatherArmor(3+1)=5
+  // maxHealth = floor((40+10*2)*1.01) = floor(60.6) = 60
   expect(session.getSnapshot().loadProblem).toBeNull();
   expect(session.getSnapshot().character).toMatchObject({
     baseLevel: 2,
@@ -580,9 +618,9 @@ test("有效 v2 主檔可直接載入，備份為 v1 時仍保留穿戴、堆疊
     jobLevel: 2,
     jobExperience: 4,
     money: 9,
-    attack: 17,
-    defense: 6,
-    maxHealth: 108,
+    attack: 11,
+    defense: 5,
+    maxHealth: 60,
     equipped: { weapon: 2, armor: 4 },
     inventory: {
       consumables: { [redPotion.id]: 4 },
@@ -753,7 +791,7 @@ test("以實例換裝後立即存檔，保留同款裝備各自的精煉與卡�
       inventory: { ...savedProgress.inventory, equipment },
       equipped: { weapon: 2, armor: 4 },
       nextEquipmentId: 5,
-    } satisfies CharacterSaveV2),
+    } satisfies CharacterSaveV3),
   });
   const saves = createCharacterSave(() => storage);
   const session = new GameSession(saves);
@@ -762,9 +800,11 @@ test("以實例換裝後立即存檔，保留同款裝備各自的精煉與卡�
   session.dispatch({ type: "set-equipment", equipmentId: 2, action: "unequip" });
   session.dispatch({ type: "set-equipment", equipmentId: 99, action: "equip" });
 
+  // weapon=3 (mineBlade refine:0, attack=8), armor=4 (leatherArmor refine:0, defense=3)
+  // attack = statusAtk(1,1,1) + mineBlade(8+0) = 9; defense = softDef(1) + leatherArmor(3+0) = 4
   expect(session.getSnapshot().character).toMatchObject({
-    attack: 15,
-    defense: 5,
+    attack: 9,
+    defense: 4,
     equipped: { weapon: 3, armor: 4 },
     inventory: { equipment },
   });
@@ -775,11 +815,13 @@ test("以實例換裝後立即存檔，保留同款裝備各自的精煉與卡�
   expect(session.getSnapshot().character.equipped).toEqual({ weapon: 3, armor: 4 });
 });
 
-test("v2 存檔可載入已穿戴的潮紋刀，精煉後保留原編號與洞", () => {
+test("v3 存檔可載入已穿戴的潮紋刀，精煉後保留原編號與洞", () => {
+  // tideBlade: attack=10; statusAtk(1,1,1)=1; total attack=11; +1 after refine=12
   const blade = { id: 2, kindId: "tide-blade", refine: 0, sockets: [null] };
   const storage = memoryStorage({
     [primary]: JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: 3,
+      stats: defaultStats,
       baseLevel: 5,
       baseExperience: 0,
       jobLevel: 4,
@@ -799,7 +841,7 @@ test("v2 存檔可載入已穿戴的潮紋刀，精煉後保留原編號與洞",
 
   expect(session.getSnapshot()).toMatchObject({
     loadProblem: null,
-    character: { attack: 20, equipped: { weapon: 2 } },
+    character: { attack: 11, equipped: { weapon: 2 } },
   });
   expect(session.confirmTransaction(Symbol(), { type: "refine", equipmentId: 2, from: 0 })).toEqual(
     { type: "refined", refine: 1 },
@@ -808,7 +850,7 @@ test("v2 存檔可載入已穿戴的潮紋刀，精煉後保留原編號與洞",
     loadProblem: null,
     saveFailed: false,
     character: {
-      attack: 21,
+      attack: 12,
       money: 0,
       equipped: { weapon: 2, armor: null },
       inventory: {

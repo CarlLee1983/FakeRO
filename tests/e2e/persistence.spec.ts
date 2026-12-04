@@ -1,6 +1,6 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { oldBlade, redPotion } from "../../src/domain/items";
-import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import { hudPixel } from "./hud-sampler";
 import { clickCanvas } from "./hunt-canvas";
 import {
@@ -173,11 +173,12 @@ test.describe("手機橫向", () => {
 test("主存檔毀損時可從備份還原，寫入失敗後可以重試", async ({ page }) => {
   await page.goto("./");
   const backup = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     baseLevel: 1,
     baseExperience: 5,
     jobLevel: 1,
     jobExperience: 2,
+    stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
     money: 1,
     inventory: {
       materials: {},
@@ -187,7 +188,7 @@ test("主存檔毀損時可從備份還原，寫入失敗後可以重試", async
     },
     equipped: { weapon: 1, armor: null },
     nextEquipmentId: 2,
-  } satisfies CharacterSaveV2;
+  } satisfies CharacterSaveV3;
   await page.evaluate((stored) => {
     localStorage.setItem("fakero:save", "{");
     localStorage.setItem("fakero:save-backup", stored);

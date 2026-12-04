@@ -1,13 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
 import { grassRatCard, mineBlade, redPotion } from "../../src/domain/items";
-import type { CharacterSaveV2 } from "../../src/domain/save-format";
+import type { CharacterSaveV3 } from "../../src/domain/save-format";
 
 const save = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   baseLevel: 1,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
+  stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 25,
   inventory: {
     materials: {},
@@ -20,7 +21,7 @@ const save = {
   },
   equipped: { weapon: 2, armor: null },
   nextEquipmentId: 4,
-} satisfies CharacterSaveV2;
+} satisfies CharacterSaveV3;
 
 const saveWarning = "存檔寫入失敗，最新進度尚未儲存。";
 
