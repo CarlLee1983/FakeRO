@@ -310,12 +310,12 @@ for (const { name, viewport, hasTouch } of [
               contentType: "text/plain",
             });
           }
-          // The damage number can cover the attack cel on contact. Sample the same cel
-          // once the number has risen, while separately asserting the contact timestamp.
-          await page.clock.runFor(64);
-          current = sameMonster(await readHuntProbe(page));
-          expect(current.animation).toEqual({ key: "attack", frame: 1 });
         }
+        // The damage number can cover the attack cel on contact. Sample the same cel
+        // once the number has risen, while separately asserting the contact timestamp.
+        await page.clock.runFor(64);
+        current = sameMonster(await readHuntProbe(page));
+        expect(current.animation).toEqual({ key: "attack", frame: 1 });
         await expectLiveMonster(page, current);
       });
     }

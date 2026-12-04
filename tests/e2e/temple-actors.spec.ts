@@ -24,8 +24,8 @@ async function captureMonster(page: Page, info: TestInfo, kind: string) {
       `找不到可比對的 ${kind}：${JSON.stringify({ player: player.world, candidates })}`,
     );
   }
-  await expectLiveMonster(page, subject);
-  await page.screenshot({ path: info.outputPath(`${kind}.png`), scale: "css" });
+  const screenshot = await page.screenshot({ path: info.outputPath(`${kind}.png`), scale: "css" });
+  await expectLiveMonster(page, subject, screenshot);
 }
 
 for (const { name, viewport, hasTouch } of [
@@ -76,7 +76,8 @@ for (const { name, viewport, hasTouch } of [
       );
       if (hasTouch) {
         const touch = await templeTouchControls(page, context);
-        await touch.move({ x: 0, y: -1, ms: 1100 });
+        // Stop near the desktop waypoint, before the guards cover the sprite with melee windups.
+        await touch.move({ x: 0, y: -1, ms: 680 });
         await captureMonster(page, info, tideGuard.id);
         await touch.move({ x: -1, y: 0, ms: 2000 });
         await captureMonster(page, info, templePriest.id);
@@ -94,6 +95,9 @@ for (const { name, viewport, hasTouch } of [
       await walkToGatekeeper({ x: 650, y: 440 });
       await walkToGatekeeper({ x: 650, y: 401 });
       await walkToGatekeeper({ x: 800, y: 270 });
+      // Move farther through the doorway so the boss sprite is below its HUD health bar.
+      const walkInsideHall = walkTempleFrom(page, (await readHuntProbe(page)).player.world);
+      await walkInsideHall({ x: 800, y: 310 });
       await captureMonster(page, info, templeGatekeeper.id);
     });
   });
