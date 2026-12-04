@@ -1,7 +1,9 @@
 import Phaser from "phaser";
 import type { HuntGround } from "../domain/hunting-ground";
 import { meadow } from "../domain/meadow";
+import { abandonedMine } from "../domain/mine";
 import { sunkenTemple } from "../domain/temple";
+import { huntCameraBorderPx } from "./hunt-camera";
 import { sceneryByField } from "./scenery-data";
 import { buildScenery } from "./scenery-layout";
 
@@ -30,6 +32,26 @@ function colorTexture(textures: Phaser.Textures.TextureManager, key: string, col
 }
 
 type TerrainScene = Pick<Phaser.Scene, "add" | "renderer" | "textures">;
+
+const borderPlaceholderByField: Readonly<Record<string, number>> = {
+  [meadow.id]: 0x5a7348,
+  [abandonedMine.id]: 0x6b5544,
+  [sunkenTemple.id]: 0x3d5c56,
+};
+
+function drawBorderStrip(
+  add: Phaser.GameObjects.GameObjectFactory,
+  { width, height }: HuntGround["world"],
+  color: number,
+) {
+  const pad = huntCameraBorderPx;
+  const band = add.graphics().setDepth(-2);
+  band.fillStyle(color, 1);
+  band.fillRect(-pad, -pad, width + 2 * pad, pad);
+  band.fillRect(-pad, height, width + 2 * pad, pad);
+  band.fillRect(-pad, 0, pad, height);
+  band.fillRect(width, 0, pad, height);
+}
 
 function addFloor(
   { add, renderer, textures }: TerrainScene,
@@ -62,6 +84,8 @@ function addFloor(
 export function drawHuntTerrain(scene: TerrainScene, ground: HuntGround) {
   const { add, textures } = scene;
   const { id, world } = ground;
+  const borderColor = borderPlaceholderByField[id];
+  if (borderColor !== undefined) drawBorderStrip(add, world, borderColor);
   const floorKey = `${id}/tile-0`;
   // The frozen asset palette has warm greens. Shift them as the texture enters the scene.
   const floorColor = id === meadow.id ? "#eaffec" : id === sunkenTemple.id ? "#96d0ff" : undefined;

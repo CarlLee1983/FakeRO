@@ -22,7 +22,13 @@ const hunts = [
       { x: 1080, y: 405 },
     ],
   },
-  { monster: mineBeetle, ground: abandonedMine, damage: 12, route: [], approach: null },
+  {
+    monster: mineBeetle,
+    ground: abandonedMine,
+    damage: 12,
+    route: [{ x: 800, y: 920 }],
+    approach: null,
+  },
   {
     monster: caveBat,
     ground: abandonedMine,

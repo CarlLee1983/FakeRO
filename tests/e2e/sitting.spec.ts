@@ -1,9 +1,9 @@
 import { type CDPSession, devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
-import { grassRat, type Point } from "../../src/domain/meadow";
+import { grassRat, meadow, type Point } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
 import { hudPixel, hudRegion } from "./hud-sampler";
-import { clickCanvas } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Move, moveBesideRat, pauseHuntClock, stickMove } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
@@ -179,11 +179,12 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
   await page.clock.runFor(800);
   expect(await recoveryPixel(page)).toEqual(emptyBar);
 
-  // Cancel the lock and retreat along the southern bank, away from the rat's spawn zone.
-  await clickCanvas(page, { x: 745, y: 270 });
-  await page.clock.runFor(1700);
-  // Stop beyond the rat's leash and short of the bee's notice range.
-  await clickCanvas(page, { x: 750, y: 270 });
+  // Walk below the central obstacle and beyond the southwest rats' leash.
+  let { player } = await readHuntProbe(page);
+  await clickWorldPoint(page, meadow, player.world, { x: 800, y: 995 });
+  await page.clock.runFor(1900);
+  ({ player } = await readHuntProbe(page));
+  await clickWorldPoint(page, meadow, player.world, { x: 1050, y: 995 });
   await page.clock.runFor(1350);
   const samples: number[] = [];
   for (let step = 0; step < 36; step += 1) {
@@ -207,8 +208,13 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
   const beforeSitting = (await readHuntProbe(page)).healthRatio;
   expect(beforeSitting).toBeLessThan(fullHealth);
   await page.keyboard.press("Insert");
-  await recoverAndStand(page, () => page.keyboard.press("Insert"));
-  expect((await readHuntProbe(page)).healthRatio).toBeGreaterThan(beforeSitting);
+  await page.clock.runFor(3100);
+  const recovered = await readHuntProbe(page);
+  expect(recovered.player.animation.key).toBe("sit");
+  expect(recovered.healthRatio).toBeGreaterThan(beforeSitting);
+  await page.keyboard.press("Insert");
+  await page.clock.runFor(50);
+  expect((await readHuntProbe(page)).player.animation.key).toBe("idle");
 });
 
 test.describe("手機橫向", () => {

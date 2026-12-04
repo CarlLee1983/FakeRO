@@ -44,6 +44,8 @@ const assets = new AssetLoadingScene(({ type }) => {
     game.scene.stop(assets);
     game.scene.add(scene.sys.settings.key, scene);
     game.scene.start(scene.sys.settings.key, ground);
+    // Overlay pixels are calibrated against the legacy world-aligned camera clamp.
+    scene.cameras.main.setBounds(0, 0, ground.world.width, ground.world.height);
     session.dispatch({ type: "depart", groundId: ground.id });
 
     let time = 0;

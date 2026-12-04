@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
-import { clickCanvas } from "./hunt-canvas";
+import { abandonedMine } from "../../src/domain/mine";
+import { clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
@@ -19,10 +20,13 @@ test("新角色可從城鎮選廢棄礦坑，自南側安全區入場並原路�
   const returnButton = page.getByRole("button", { name: "返回城鎮" });
   await expect(returnButton).toBeVisible();
 
-  await clickCanvas(page, { x: 480, y: 310 });
+  let { player } = await readHuntProbe(page);
+  await clickWorldPoint(page, abandonedMine, player.world, { x: player.world.x, y: 980 });
   await page.clock.runFor(550);
   await expect(returnButton).toBeHidden();
-  await clickCanvas(page, { x: 480, y: 420 });
+  ({ player } = await readHuntProbe(page));
+  const { x, y, width, height } = abandonedMine.entrance;
+  await clickWorldPoint(page, abandonedMine, player.world, { x: x + width / 2, y: y + height / 2 });
   await page.clock.runFor(550);
   await expect(returnButton).toBeVisible();
   await returnButton.click();
