@@ -4,10 +4,12 @@ import { z } from "zod";
 export const positiveInt = z.int().positive();
 export const sheetName = z.string().regex(/^[a-z0-9][a-z0-9-]*\.png$/);
 export const assetId = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
+// The ground extension follows the original swatches in palette.json.
+export const basePaletteSize = 32;
 export const paletteSchema = z
   .array(z.string().regex(/^#[0-9A-F]{6}$/))
-  .length(32)
-  .refine((colors) => new Set(colors).size === colors.length, "Expected 32 distinct colors");
+  .length(41)
+  .refine((colors) => new Set(colors).size === colors.length, "Expected 41 distinct colors");
 
 export type RGB = readonly [number, number, number];
 export type Image = { data: Buffer; width: number; height: number };

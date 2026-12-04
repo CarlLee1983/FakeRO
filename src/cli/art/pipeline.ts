@@ -3,7 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { actorSchema, buildActor, checkActor } from "./actors";
 import { writeOneHandSwordReview } from "./appearance-review";
 import { processAppearances } from "./appearances";
-import { assetId, color, paletteSchema } from "./images";
+import { assetId, basePaletteSize, color, paletteSchema } from "./images";
 import { processTerrain } from "./terrain";
 
 const root = resolve("assets/art");
@@ -23,7 +23,8 @@ async function main() {
   const palettePath = join(root, "palette.json");
   const colors = paletteSchema.safeParse(await json(palettePath));
   if (!colors.success) throw new Error(`${palettePath}: ${colors.error.message}`);
-  const palette = colors.data.map(color);
+  const groundPalette = colors.data.map(color);
+  const palette = groundPalette.slice(0, basePaletteSize);
   const actors = join(root, "actors");
   const files = (await readdir(actors)).filter((name) => name.endsWith(".json")).sort();
   if (files.length === 0) throw new Error(`${actors}: no actor manifests`);
@@ -49,7 +50,7 @@ async function main() {
     const path = join(terrain, name);
     try {
       const id = assetId.parse(basename(name, ".json"));
-      await processTerrain(root, id, path, palette, mode);
+      await processTerrain(root, id, path, { base: palette, ground: groundPalette }, mode);
     } catch (error) {
       throw new Error(`${path}: ${error}`);
     }

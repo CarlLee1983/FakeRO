@@ -40,6 +40,7 @@ const propSchema = cutoutSchema.extend({
 const groundOverlaySchema = cutoutSchema.extend({
   // Painted ground can feather into adjacent tiles without an inked silhouette.
   outline: z.boolean().default(true),
+  useGroundColors: z.boolean().default(false),
 });
 
 const terrainSchema = z.object({
@@ -144,26 +145,38 @@ async function buildCutout(
 
 async function processCutoutKind(
   root: string,
-  entries: Record<string, z.infer<typeof cutoutSchema> & { outline?: boolean }>,
+  entries: Record<
+    string,
+    z.infer<typeof cutoutSchema> & { outline?: boolean; useGroundColors?: boolean }
+  >,
   prefix: "decoration" | "overlay" | "border",
   output: string,
   palette: RGB[],
   mode: "build" | "check",
-  options: { irregularEdges?: boolean; opaque?: boolean; placement?: "fill" | "fit-bottom" } = {},
+  options: {
+    irregularEdges?: boolean;
+    opaque?: boolean;
+    placement?: "fill" | "fit-bottom";
+    groundPalette?: RGB[];
+  } = {},
 ) {
-  for (const [entryId, { sheet, width, height, outline: withOutline }] of Object.entries(entries)) {
+  for (const [
+    entryId,
+    { sheet, width, height, outline: withOutline, useGroundColors },
+  ] of Object.entries(entries)) {
     const path = join(output, `${prefix}-${entryId}.png`);
+    const colors = useGroundColors ? (options.groundPalette ?? palette) : palette;
     if (mode === "build") {
-      await buildCutout(root, sheet, width, height, palette, path, options.placement, withOutline);
+      await buildCutout(root, sheet, width, height, colors, path, options.placement, withOutline);
     }
     const image = await readImage(path);
     if (image.width !== width || image.height !== height) {
       throw new Error(`${path}: expected ${width}×${height} ${prefix}`);
     }
     if (options.opaque) {
-      checkPixels(image, palette, path, true);
+      checkPixels(image, colors, path, true);
     } else {
-      checkPixels(image, palette, path);
+      checkPixels(image, colors, path);
       checkTransparentCutout(image, path, options.irregularEdges ?? false);
     }
     unionBounds([image], path);
@@ -174,7 +187,7 @@ export async function processTerrain(
   root: string,
   id: string,
   manifest: string,
-  palette: RGB[],
+  { base: palette, ground: groundPalette }: { base: RGB[]; ground: RGB[] },
   mode: "build" | "check",
 ) {
   const terrain = terrainSchema.parse(JSON.parse(await readFile(manifest, "utf8")));
@@ -229,6 +242,7 @@ export async function processTerrain(
   });
   await processCutoutKind(root, terrain.groundOverlays, "overlay", output, palette, mode, {
     irregularEdges: true,
+    groundPalette,
     placement: "fit-bottom",
   });
   await processCutoutKind(root, terrain.borderStrips, "border", output, palette, mode, {
