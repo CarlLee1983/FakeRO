@@ -166,14 +166,14 @@ for (const { name, viewport, hasTouch } of [
           await expectLiveMonster(page, breathing);
           if (withStick) {
             await withStick(async (steer) => {
-              // Approach from the north and stay west of the second beetle so
-              // the nearest-target attack provokes the one we are observing.
-              const westOffset = 18;
+              // Provoke the west beetle from directly beside it so its charge
+              // stays clear of the player's damage number at contact.
+              const westOffset = 32;
               const { world: player } = (await readHuntProbe(page)).player;
               const travelMs = (distance: number) =>
                 Math.round((distance / ground.playerMovementSpeed) * 1000);
               await steer({ x: -1, y: 0, ms: travelMs(player.x - breathing.world.x + 48) });
-              await steer({ x: 0, y: -1, ms: travelMs(player.y - breathing.world.y + 48) });
+              await steer({ x: 0, y: -1, ms: travelMs(player.y - breathing.world.y) });
               const { world: flank } = (await readHuntProbe(page)).player;
               await steer({ x: 1, y: 0, ms: travelMs(breathing.world.x - westOffset - flank.x) });
               for (let tick = 0; tick < 30; tick += 1) {
@@ -181,10 +181,10 @@ for (const { name, viewport, hasTouch } of [
                 const beetle = sameMonster(frame);
                 const dx = beetle.world.x - frame.player.world.x;
                 const dy = beetle.world.y - frame.player.world.y;
-                const inReach = Math.hypot(dx, dy) < 34;
                 const adjustX = direction(dx - westOffset);
-                if (inReach && !adjustX) break;
-                await steer({ x: adjustX, y: inReach ? 0 : direction(dy), ms: 65 });
+                const adjustY = direction(dy);
+                if (!adjustX && !adjustY) break;
+                await steer({ x: adjustX, y: adjustY, ms: 65 });
               }
             });
             const frame = await readHuntProbe(page);
