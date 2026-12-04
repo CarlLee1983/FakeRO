@@ -24,7 +24,7 @@ const save = {
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 10, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
+  stats: { str: 10, agi: 1, vit: 14, int: 1, dex: 1, luk: 1 },
   money: 20,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -143,7 +143,7 @@ for (const { name, viewport, isMobile } of [
         await walkTempleFrom(page, westDoor)({ x: 250, y: 335 });
       }
       await page.clock.runFor(24_000);
-      expect(await barPixel(408)).toEqual(respawn);
+      expect(await barPixel(405)).toEqual(respawn);
       expect(await barPixel(520)).toEqual(track);
       await capture("05-countdown");
     });

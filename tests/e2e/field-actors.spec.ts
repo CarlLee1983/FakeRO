@@ -13,13 +13,14 @@ const hunts = [
     monster: thornBee,
     ground: meadow,
     damage: 7,
-    approach: { facing: "west", pattern: "dash" },
+    approach: "dash",
     route: [
       { x: 200, y: 405 },
       { x: 420, y: 405 },
       { x: 640, y: 405 },
       { x: 860, y: 405 },
       { x: 1080, y: 405 },
+      { x: 1220, y: 425 },
     ],
   },
   { monster: mineBeetle, ground: abandonedMine, damage: 12, route: [], approach: null },
@@ -27,13 +28,13 @@ const hunts = [
     monster: caveBat,
     ground: abandonedMine,
     damage: 8,
-    approach: { facing: "south", pattern: "melee" },
+    approach: "melee",
     route: [
       { x: 580, y: 1080 },
       { x: 360, y: 1080 },
       { x: 360, y: 860 },
       { x: 360, y: 640 },
-      { x: 360, y: 460 },
+      { x: 360, y: 530 },
     ],
   },
 ];
@@ -98,7 +99,10 @@ for (const { name, viewport, hasTouch } of [
             const dy = point.y - world.y;
             const ms = Math.round((Math.hypot(dx, dy) * 1000) / ground.playerMovementSpeed);
             if (steer) {
-              await steer({ x: direction(dx), y: direction(dy), ms });
+              const duration = (distance: number) =>
+                Math.round((Math.abs(distance) * 1000) / ground.playerMovementSpeed);
+              if (direction(dx)) await steer({ x: direction(dx), y: 0, ms: duration(dx) });
+              if (direction(dy)) await steer({ x: 0, y: direction(dy), ms: duration(dy) });
             } else {
               await clickWorldPoint(page, ground, world, point);
               await page.clock.runFor(ms + 34);
@@ -118,7 +122,17 @@ for (const { name, viewport, hasTouch } of [
           throw new Error(`畫面上沒有${monster.name}：${JSON.stringify({ player, candidates })}`);
         }
 
-        await expectLiveMonster(page, visibleMonster);
+        let initialPose = visibleMonster;
+        if (monster.id === thornBee.id) {
+          // Wait for a stationary cel before comparing pixels on the scaled touch canvas.
+          for (let step = 0; step < 24 && initialPose.animation.key === "move"; step += 1) {
+            await page.clock.runFor(100);
+            const frame = await readHuntProbe(page);
+            initialPose = frame.monsters.find(({ id }) => id === visibleMonster.id) ?? initialPose;
+          }
+          expect(initialPose.animation.key).toBe("idle");
+        }
+        await expectLiveMonster(page, initialPose);
         const path = info.outputPath(`${monster.id}.png`);
         await page.screenshot({ path });
         await info.attach(monster.id, { path, contentType: "image/png" });
@@ -184,7 +198,7 @@ for (const { name, viewport, hasTouch } of [
           expect(visibleMonster.windup).toBeNull();
           if (withStick) {
             await withStick(async (steer) => {
-              for (let step = 0; step < 28; step += 1) {
+              for (let step = 0; step < 40; step += 1) {
                 const frame = await readHuntProbe(page);
                 const bee = sameMonster(frame);
                 const dx = bee.world.x - frame.player.world.x;
@@ -196,7 +210,7 @@ for (const { name, viewport, hasTouch } of [
             });
             await page.getByRole("button", { name: "普攻", exact: true }).tap();
           } else {
-            await clickCanvas(page, visibleMonster.canvas);
+            await clickCanvas(page, initialPose.canvas);
           }
         }
         let current = visibleMonster;
@@ -206,7 +220,7 @@ for (const { name, viewport, hasTouch } of [
         }
         expect(current).toMatchObject({
           animation: { key: "attack", frame: 0 },
-          windup: { kind: approach?.pattern ?? "charge" },
+          windup: { kind: approach ?? "charge" },
         });
 
         if (monster.id === caveBat.id) expect(current.facing).toBe("south");
@@ -276,7 +290,7 @@ for (const { name, viewport, hasTouch } of [
           body: contact,
           contentType: "image/png",
         });
-        if (approach?.pattern !== "melee") {
+        if (approach !== "melee") {
           expect(before).toMatchObject({ windup: null, animation: { key: "attack", frame: 0 } });
           if (monster.id === mineBeetle.id) {
             if (withStick) await expectLiveMonster(page, current, contact);

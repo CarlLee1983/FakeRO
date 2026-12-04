@@ -33,7 +33,15 @@ const save = {
 
 const scenarios = [
   { ground: abandonedMine, kind: mineBeetle, home: { x: 800, y: 850 }, approach: [] },
-  { ground: sunkenTemple, kind: tideGuard, home: { x: 800, y: 860 }, approach: [] },
+  {
+    ground: sunkenTemple,
+    kind: tideGuard,
+    home: { x: 800, y: 860 },
+    approach: [
+      { x: 935, y: 1080 },
+      { x: 935, y: 920 },
+    ],
+  },
   {
     ground: sunkenTemple,
     kind: templePriest,
@@ -76,7 +84,7 @@ function visible({ onScreen, canvas }: Monster) {
   return onScreen && canvas.x > 95 && canvas.x < 865 && canvas.y > 120 && canvas.y < 430;
 }
 
-async function observePoses(page: Page, kind: MonsterDefinition, home: Point) {
+async function observePoses(page: Page, kind: MonsterDefinition, home: Point, mobile: boolean) {
   const initial = await readHuntProbe(page);
   const [subject] = initial.monsters
     .filter((monster) => monster.kind === kind.id)
@@ -102,6 +110,12 @@ async function observePoses(page: Page, kind: MonsterDefinition, home: Point) {
     const stableDirection =
       Math.hypot(delta.x, delta.y) > 0.4 && Math.abs(Math.abs(delta.x) - Math.abs(delta.y)) > 0.2;
     const sample = visible(monster) && !monster.flashing;
+    // Nearby actors and fractional mobile scaling can obscure samples from the active
+    // temple fighters. Their idle pixels are checked here, and their cels in temple-actors.
+    const clear = [frame.player, ...frame.monsters.filter(({ id }) => id !== monster.id)].every(
+      (actor) => distance(actor.world, monster.world) >= 54,
+    );
+    const samplePixels = (kind !== tideGuard && kind !== templeGatekeeper) || (clear && !mobile);
     const { animation, windup } = monster;
     if (windup) lastWindup = windup;
     if (
@@ -122,7 +136,7 @@ async function observePoses(page: Page, kind: MonsterDefinition, home: Point) {
       !states.has("move")
     ) {
       expect(monster.facing, "移動朝向隨同一隻怪物的世界座標位移").toBe(facing(delta));
-      await expectLiveMonster(page, monster);
+      if (samplePixels) await expectLiveMonster(page, monster);
       states.add("move");
     }
     if (windup && !states.has("windup")) {
@@ -141,7 +155,7 @@ async function observePoses(page: Page, kind: MonsterDefinition, home: Point) {
       !states.has("attack")
     ) {
       expect(monster.facing, "出手仍朝向前搖鎖定的方向").toBe(facing(lastWindup.facing));
-      await expectLiveMonster(page, monster);
+      if (samplePixels) await expectLiveMonster(page, monster);
       states.add("attack");
     }
     if (animation.key === "death") {
@@ -162,7 +176,7 @@ async function observePoses(page: Page, kind: MonsterDefinition, home: Point) {
         hitFeedbackCleared &&
         !states.has("fallen")
       ) {
-        await expectLiveMonster(page, monster);
+        if (samplePixels) await expectLiveMonster(page, monster);
         states.add("fallen");
       }
     }
@@ -197,7 +211,7 @@ for (const { viewport, mobile } of [
 
         const speed = ground.playerMovementSpeed;
         const controls = mobile ? await templeTouchControls(page, context) : undefined;
-        const { states, observe } = await observePoses(page, kind, home);
+        const { states, observe } = await observePoses(page, kind, home, mobile);
         let current = await observe();
         const tick = async (ms: number) => {
           for (let left = ms; left > 0; left -= 32) {
@@ -261,7 +275,7 @@ for (const { viewport, mobile } of [
             await tick(32);
           } else if (
             !sidestepped &&
-            ((kind === tideGuard && monster.injured) ||
+            ((kind === tideGuard && monster.windup?.kind === "melee") ||
               (kind === mineBeetle && monster.windup?.kind === "charge"))
           ) {
             sidestepped = true;
