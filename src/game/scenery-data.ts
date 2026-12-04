@@ -3,6 +3,7 @@ import { meadow } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
 import { sunkenTemple } from "../domain/temple";
 import type { DecorationSpec, FlatScenerySpec, HuntSceneryData } from "./scenery-layout";
+import { templeScenery } from "./temple-scenery";
 
 function meadowPlacements(
   texture: string,
@@ -149,17 +150,6 @@ const mineScenery: HuntSceneryData = {
   obstacleMaterials: {
     "224x320": `${abandonedMine.id}/prop-224x320`,
     "112x112": `${abandonedMine.id}/prop-112x112`,
-  },
-  groundOverlays: [],
-  borderStrips: [],
-  decorations: [],
-};
-
-const templeScenery: HuntSceneryData = {
-  obstacleMaterials: {
-    "588x40": `${sunkenTemple.id}/prop-588x40`,
-    "96x96": `${sunkenTemple.id}/prop-96x96`,
-    "64x64": `${sunkenTemple.id}/prop-64x64`,
   },
   groundOverlays: [],
   borderStrips: [],
