@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { abandonedMine, southBeetlesZoneId } from "../../../src/domain/mine";
+import { abandonedMine, mineBeetle, southBeetlesZoneId } from "../../../src/domain/mine";
 import { HuntScene } from "../../../src/game/hunt-scene";
 import { AssetLoadingScene } from "../../../src/game/load-assets";
 import { assetTimeoutMs } from "../../../src/game/runtime-assets";
@@ -21,6 +21,20 @@ const ground = {
   spawnZones: [
     {
       ...zone,
+      kind: {
+        ...mineBeetle,
+        attackDistance: 0,
+        movementDelayMs: Number.POSITIVE_INFINITY,
+        // The collision cases exercise fixed paths after a guaranteed charge starts.
+        attackPattern: {
+          ...mineBeetle.attackPattern,
+          trigger: {
+            condition: { type: "chasing" as const },
+            chancePerThousand: 1000,
+            cooldownMs: 5000,
+          },
+        },
+      },
       x: sliding ? 755 : crossing ? 775 : 470,
       y: sliding ? slideY - 9 : crossing ? 841 : 596,
       width: 100,
@@ -89,6 +103,8 @@ function setup() {
   document.querySelector("#windup")?.addEventListener("click", () => {
     touch.press("basicAttack");
     frame(17);
+    // The first two steps already elapsed during setup and the player attack.
+    for (let step = 0; step < 4; step += 1) frame(1000 / 60);
     if (!crossing) player.reset(579, 587);
     frame(800);
     sample();

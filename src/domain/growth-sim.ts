@@ -291,7 +291,7 @@ function rank(samples: readonly number[], value: number, total: number) {
   return { status: "ranked" as const, value, percentile: ((lower + tied / 2) / total) * 100 };
 }
 
-function quantiles(sorted: readonly number[], total: number): Quantiles {
+export function quantiles(sorted: readonly number[], total: number): Quantiles {
   const at = (p: number) => sorted[Math.ceil(p * total) - 1] ?? null;
   return { p10: at(0.1), p50: at(0.5), p90: at(0.9) };
 }

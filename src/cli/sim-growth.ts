@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { levelCurves } from "../domain/character";
 import { simulateGrowth } from "../domain/growth-sim";
+import { simulateNoviceGrowth } from "../domain/novice-growth";
 import { parsePlaytestExport } from "../storage/playtest-record";
 
 type GrowthResult = ReturnType<typeof simulateGrowth>;
@@ -67,6 +68,33 @@ function levels(result: GrowthResult) {
   return [row("Base", result.endBaseLevel), row("Job", result.endJobLevel)];
 }
 
+function runNovice(runs: number | undefined, noviceSeed: number) {
+  const result = simulateNoviceGrowth({ runs }, noviceSeed);
+  const { job10, firstBaseLevelUp, cardsAtEightHours, baseLevel, deaths, kills } = result;
+  const summary = (label: string, sample: typeof firstBaseLevelUp, time = false) => ({
+    指標: label,
+    達成率: `${(sample.reachedRate * 100).toFixed(1)}%`,
+    "全體 P10 / P50 / P90": time
+      ? times(sample.p10, sample.p50, sample.p90)
+      : [sample.p10, sample.p50, sample.p90].map((value) => value ?? "未達").join(" / "),
+  });
+  console.log(
+    `初心者成長模擬（${result.runs} 次，每次最多 ${formatTime(result.durationMs)}，種子 ${noviceSeed}）`,
+  );
+  console.table([
+    summary("Job 10 達成時間", job10, true),
+    summary("首升級", firstBaseLevelUp, true),
+    summary("結束 Base 等級", baseLevel),
+    summary("擊殺數", kills),
+    summary("倒下次數", deaths),
+    summary("8 小時卡片數（草原路線推估）", cardsAtEightHours),
+  ]);
+  const target = "Job 10 門檻：P50 為 30–45 分鐘，P10、P90 在 P50 的 ±30% 內";
+  console.log(`${target}（${job10.withinTarget ? "通過" : "未通過"}）。`);
+  console.log("全體分位數將未達成列在已達成之後。");
+  if (!job10.withinTarget) process.exitCode = 1;
+}
+
 async function main() {
   const { positionals, values } = parseArgs({
     args: process.argv.slice(2),
@@ -74,14 +102,36 @@ async function main() {
     options: {
       "job-cap-ms": { type: "string" },
       "stop-ms": { type: "string" },
-      layout: { type: "string", default: "v1" },
+      layout: { type: "string" },
+      novice: { type: "boolean" },
+      seed: { type: "string" },
+      runs: { type: "string" },
     },
   });
   const [path] = positionals;
-  const { "job-cap-ms": capTime, "stop-ms": stopTime, layout } = values;
-  if (!path || positionals.length !== 1 || (layout !== "v1" && layout !== "current")) {
+  const { "job-cap-ms": capTime, "stop-ms": stopTime, layout = "v1" } = values;
+  if (values.novice) {
+    if (
+      positionals.length ||
+      capTime !== undefined ||
+      stopTime !== undefined ||
+      values.layout !== undefined
+    ) {
+      throw new Error("用法：bun run sim:growth --novice [--seed <整數>] [--runs <次數>]");
+    }
+    const runs = values.runs === undefined ? undefined : Number(values.runs.trim() || NaN);
+    const noviceSeed = values.seed === undefined ? seed : Number(values.seed.trim() || NaN);
+    return runNovice(runs, noviceSeed);
+  }
+  if (
+    !path ||
+    positionals.length !== 1 ||
+    (layout !== "v1" && layout !== "current") ||
+    values.seed !== undefined ||
+    values.runs !== undefined
+  ) {
     throw new Error(
-      "用法：bun run sim:growth <匯出 JSON 路徑> [--layout v1|current] [--stop-ms <整數毫秒>] [--job-cap-ms <整數毫秒>]",
+      "用法：bun run sim:growth <匯出 JSON 路徑> [--layout v1|current] [--stop-ms <整數毫秒>] [--job-cap-ms <整數毫秒>]\n或：bun run sim:growth --novice [--seed <整數>] [--runs <次數>]",
     );
   }
   const observedJobCapMs = capTime === undefined ? undefined : Number(capTime.trim() || NaN);

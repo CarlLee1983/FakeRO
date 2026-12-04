@@ -20,7 +20,9 @@ const ground = {
 
 const host = document.querySelector<HTMLElement>("#game");
 if (!host) throw new Error("找不到遊戲容器");
-const session = new GameSession();
+// Let the first beam fade before the sweep can tint the same floor pixels.
+const rolls = [0.02, 0.5, 0.5].values();
+const session = new GameSession(undefined, { next: () => rolls.next().value ?? 0.02 });
 const scene = new HuntScene(session, () => {}, new TouchInput());
 
 const game = new Phaser.Game({

@@ -5,7 +5,7 @@ import { abandonedMine, mineBeetle } from "../../src/domain/mine";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper, templePriest, tideGuard } from "../../src/domain/temple";
 import { huntCameraBorderPx } from "../../src/game/hunt-camera";
-import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint, pointOnCanvas, worldToLogicalCanvas } from "./hunt-canvas";
 import { type Leg, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
@@ -238,9 +238,17 @@ for (const { viewport, mobile } of [
           });
         }
         await pauseHuntClock(page);
-        await page.addInitScript((character) => {
-          window.localStorage.setItem("fakero:save", JSON.stringify(character));
-        }, save);
+        const character =
+          kind === templeGatekeeper
+            ? {
+                ...save,
+                baseLevel: 26,
+                stats: { ...save.stats, str: 30, agi: 5, vit: 13, dex: 22 },
+              }
+            : save;
+        await page.addInitScript((stored) => {
+          window.localStorage.setItem("fakero:save", JSON.stringify(stored));
+        }, character);
         await page.goto("./?e2e&seed=7");
         await page.clock.runFor(500);
         const depart = page.getByRole("button", { name: `出發前往${ground.name}`, exact: true });
@@ -324,6 +332,21 @@ for (const { viewport, mobile } of [
           }
         }
 
+        // Dragging always issues a ground move, even if a beetle overlaps the endpoint.
+        const dragTo = async (player: Snapshot["player"], destination: Point) => {
+          const from = await pointOnCanvas(page, player.canvas);
+          const to = await pointOnCanvas(
+            page,
+            worldToLogicalCanvas(ground.world, player.world, destination),
+          );
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          try {
+            await page.mouse.move(to.x, to.y);
+          } finally {
+            await page.mouse.up();
+          }
+        };
         let sidestepped = false;
         let locked = false;
         let clearedCorpse = false;
@@ -357,11 +380,19 @@ for (const { viewport, mobile } of [
             sidestepped = true;
             locked = false;
             if (controls) await controls.move({ x: 1, y: 0, ms: 325 });
-            else
+            else if (monster.windup?.kind === "charge") {
+              const { x, y } = monster.windup.facing;
+              const side = player.world.y + x * 72 < abandonedMine.entrance.y - 20 ? 1 : -1;
+              await dragTo(player, {
+                x: player.world.x - y * 72 * side,
+                y: player.world.y + x * 72 * side,
+              });
+            } else {
               await clickWorldPoint(page, ground, player.world, {
                 x: player.world.x + 72,
                 y: player.world.y,
               });
+            }
             await tick(controls ? 32 : 360);
           } else if (!states.has("attack") && monster.injured) {
             // Keep the beetle chasing in its charge trigger range after the first hit.
@@ -371,22 +402,24 @@ for (const { viewport, mobile } of [
               !states.has("windup") &&
               (locked || separation < 80 || separation > 125)
             ) {
-              const away =
-                separation > 0
-                  ? {
-                      x: (player.world.x - monster.world.x) / separation,
-                      y: (player.world.y - monster.world.y) / separation,
-                    }
-                  : { x: 1, y: 0 };
-              const destination = {
-                x: monster.world.x + away.x * 105,
-                y: monster.world.y + away.y * 105,
-              };
+              // Stay north of the safe entrance, where the charge cannot start.
+              const { x, y } = monster.world;
+              const destination = [
+                { x: x - 105, y },
+                { x: x + 105, y },
+                { x, y: y - 105 },
+                { x, y: y + 105 },
+              ]
+                .filter(({ y }) => y > 740 && y < abandonedMine.entrance.y - 20)
+                .sort(
+                  (left, right) => distance(player.world, left) - distance(player.world, right),
+                )[0];
+              if (!destination) throw new Error("找不到礦坑入口外的直衝距離");
               if (controls) {
                 await controls.move(steer(player.world, destination, speed));
                 current = await observe();
               } else {
-                await clickWorldPoint(page, ground, player.world, destination);
+                await dragTo(player, destination);
                 locked = false;
               }
             } else if (locked && !controls) {

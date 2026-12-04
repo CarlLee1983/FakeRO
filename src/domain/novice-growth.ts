@@ -1,0 +1,369 @@
+import {
+  expectedBasicAttackDamage,
+  monsterBasicAttacker,
+  monsterBasicDefender,
+  playerBasicAttacker,
+  playerBasicDefender,
+} from "./basic-combat";
+import {
+  allocateStats,
+  type Character,
+  canSit,
+  changeEquipment,
+  characterAttackIntervalMs,
+  createCharacter,
+  gainHuntReward,
+  gainLoot,
+  learnBasicSkill,
+  levelCurves,
+  useRedPotion,
+} from "./character";
+import { damageFor } from "./damage";
+import { reviveAtSavePoint } from "./death";
+import { quantiles } from "./growth-sim";
+import type { SpawnZone } from "./hunting-ground";
+import { materialCatalog, redPotion, shortBlade } from "./items";
+import { type MonsterDefinition, meadow, type Point } from "./meadow";
+import { dropRateScale, rollMonsterLoot } from "./monster-loot";
+import { monsterThinkIntervalMs } from "./monster-skills";
+import { naturalHealthRecovery } from "./natural-recovery";
+import { type Rng, seededRng } from "./rng";
+import { novice, statCap } from "./stats";
+import { settleTownTransaction } from "./town-transaction";
+
+const minuteMs = 60_000;
+const defaultDurationMs = 70 * minuteMs;
+const defaultRuns = 2_000;
+const maxEncounters = 2_000;
+
+interface NoviceGrowthParameters {
+  readonly durationMs?: number;
+  readonly runs?: number;
+}
+
+function spendNovicePoints(character: Character): Character {
+  let next = character;
+  for (;;) {
+    const { dex, str, agi } = next.stats;
+    const stat = dex < 9 ? "dex" : str <= agi ? "str" : "agi";
+    if (next.stats[stat] === statCap) return next;
+    const allocated = allocateStats(next, { ...next.stats, [stat]: next.stats[stat] + 1 });
+    if (allocated === next) return next;
+    next = allocated;
+  }
+}
+
+function meadowZone(id: string): SpawnZone {
+  const zone = meadow.spawnZones.find((candidate) => candidate.id === id);
+  if (!zone) throw new Error(`初心者路線缺少補生區 ${id}`);
+  return zone;
+}
+
+// Meadow perimeter, with a short loop between the two west-side rat zones.
+const northwestRats = meadowZone("northwest-rats");
+const southwestRats = meadowZone("southwest-rats");
+const eastBees = meadowZone("east-bees");
+const southeastBees = meadowZone("southeast-bees");
+const loop = [
+  northwestRats,
+  meadowZone("northeast-rats"),
+  eastBees,
+  southeastBees,
+  meadowZone("southeast-rats"),
+  southwestRats,
+];
+const westLoop = [northwestRats, southwestRats];
+
+function center(zone: SpawnZone): Point {
+  return { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 };
+}
+
+function distance(from: Point, to: Point): number {
+  return Math.hypot(from.x - to.x, from.y - to.y);
+}
+
+function travelMs(from: SpawnZone | null, to: SpawnZone): number {
+  const start = from ? center(from) : meadow.arrival;
+  const end = center(to);
+  // Walk around the east wall between the two bee zones.
+  const betweenBees =
+    (from === eastBees && to === southeastBees) || (from === southeastBees && to === eastBees);
+  const eastTurn = { x: center(southeastBees).x, y: center(eastBees).y };
+  const pixels = betweenBees
+    ? distance(start, eastTurn) + distance(eastTurn, end)
+    : distance(start, end);
+  return (pixels / meadow.playerMovementSpeed) * 1000;
+}
+
+const perimeterLegs = loop.slice(1).map((zone, index) => travelMs(loop[index] ?? null, zone));
+
+function returnTravelMs(from: SpawnZone | null): number {
+  if (!from) return 0;
+  const start = loop.indexOf(from);
+  const across = (fromIndex: number, toIndex: number) =>
+    perimeterLegs.slice(fromIndex, toIndex).reduce((total, legMs) => total + legMs, 0);
+  return Math.min(
+    across(0, start) + travelMs(null, northwestRats),
+    across(start, perimeterLegs.length) + travelMs(null, southwestRats),
+  );
+}
+
+function fight(character: Character, monster: MonsterDefinition, kitingRate: number) {
+  const damage = expectedBasicAttackDamage(
+    playerBasicAttacker(character),
+    monsterBasicDefender(monster),
+  );
+  if (damage === 0) return { durationMs: Infinity, incomingDamage: 0 };
+
+  // The first attack is immediate on entering range. Fractional attack intervals represent mean work.
+  const durationMs =
+    Math.max(0, monster.health / damage - 1) * characterAttackIntervalMs(character);
+  const monsterAttacks = Math.ceil(durationMs / monster.attackIntervalMs);
+  const basicDamage =
+    monsterAttacks *
+    expectedBasicAttackDamage(monsterBasicAttacker(monster), playerBasicDefender(character, 1));
+  const skill = monster.attackPattern;
+  if (skill.type !== "dash" || skill.trigger.condition.type !== "chasing" || durationMs === 0) {
+    return { durationMs, incomingDamage: basicDamage };
+  }
+
+  // A bee only dashes while pursuing a provocation. A brief kite permits at most one proc.
+  const kiteMs = Math.min(800, durationMs, skill.trigger.cooldownMs);
+  const tries = Math.floor(kiteMs / monsterThinkIntervalMs);
+  const expectedDashes = kitingRate * (1 - (1 - skill.trigger.chancePerThousand / 1000) ** tries);
+  return {
+    durationMs:
+      durationMs + kiteMs * kitingRate + expectedDashes * (skill.windupMs + skill.durationMs),
+    incomingDamage:
+      basicDamage +
+      expectedDashes *
+        0.35 *
+        damageFor(monster.attackRange.max, skill.multiplier, character.defense),
+  };
+}
+
+function visitTown(character: Character, rng: Rng): Character {
+  let next = character;
+  const upgrade = next.inventory.equipment.find(({ kindId }) => kindId === shortBlade.id);
+  if (upgrade) next = changeEquipment(next, upgrade.id, "equip");
+  for (const material of materialCatalog) {
+    const quantity = next.inventory.materials[material.id];
+    if (quantity) {
+      next = settleTownTransaction(
+        next,
+        { type: "sell-item", itemId: material.id, quantity },
+        rng,
+      ).character;
+    }
+  }
+  const quantity = Math.max(
+    0,
+    redPotion.initialCount - (next.inventory.consumables[redPotion.id] ?? 0),
+  );
+  const affordable = Math.min(quantity, Math.floor(next.money / redPotion.purchasePrice));
+  if (affordable > 0) {
+    next = settleTownTransaction(
+      next,
+      { type: "buy-red-potion", quantity: affordable },
+      rng,
+    ).character;
+  }
+  return next;
+}
+
+function countProjectedCards(
+  kills: ReadonlyMap<MonsterDefinition, number>,
+  elapsedMs: number,
+  rng: Rng,
+) {
+  let cards = 0;
+  for (const [monster, count] of kills) {
+    const attempts = Math.round(count * ((8 * 60 * minuteMs) / elapsedMs));
+    for (const { item, chancePerTenThousand, quantity = 1 } of monster.drops.entries) {
+      if (item.category !== "card" || chancePerTenThousand === 0) continue;
+      const logMiss = Math.log1p(-chancePerTenThousand / dropRateScale);
+      let trial = 0;
+      // Geometric gaps sample the same Bernoulli sequence without visiting every miss.
+      for (;;) {
+        trial += 1 + Math.floor(Math.log1p(-rng.next()) / logMiss);
+        if (trial > attempts) break;
+        cards += quantity;
+      }
+    }
+  }
+  return cards;
+}
+
+function noviceTrial(durationMs: number, rng: Rng) {
+  const attention = rng.next();
+  const pace = 0.75 + attention * 0.5;
+  const travelFactor = 1 + attention * 0.175;
+  const westOnly = rng.next() < 0.25;
+  const reverse = rng.next() < 0.5;
+  const kitingRate = 0.1 + rng.next() * 0.4;
+  const restockKills = 30 + Math.floor(rng.next() * 16);
+  let time = (20 + rng.next() * 30) * 1000;
+  let character = spendNovicePoints(createCharacter());
+  let health = character.maxHealth;
+  let deaths = 0;
+  let killsSinceTown = 0;
+  let killCount = 0;
+  let firstBaseLevelUp = null;
+  let job10 = null;
+  const kills = new Map<MonsterDefinition, number>();
+  let route = reverse ? [...westLoop].reverse() : westLoop;
+  let zoneIndex = 0;
+  let spawnIndex = 0;
+  let from: SpawnZone | null = null;
+  const readyAt = new Map<SpawnZone, number[]>();
+  const recoverWhileStanding = (elapsedMs: number) => {
+    const { intervalMs, perTick } = naturalHealthRecovery(character, false);
+    health = Math.min(character.maxHealth, health + (elapsedMs / intervalMs) * perTick);
+  };
+
+  const returnToTown = (reviving: boolean) => {
+    time += returnTravelMs(reviving ? null : from) * travelFactor + (25 + rng.next() * 30) * 1000;
+    character = visitTown(character, rng);
+    health = reviving ? reviveAtSavePoint(character, novice, 0).health : character.maxHealth;
+    killsSinceTown = 0;
+    from = null;
+    zoneIndex = 0;
+    spawnIndex = 0;
+    readyAt.clear();
+    const nextRoute = westOnly || character.jobLevel < 4 ? westLoop : loop;
+    route = reverse ? [...nextRoute].reverse() : nextRoute;
+  };
+
+  for (let attempt = 0; attempt < maxEncounters && time < durationMs; attempt += 1) {
+    const zone = route[zoneIndex];
+    if (!zone) break;
+    const monster = zone.kind;
+    const arrivals = readyAt.get(zone) ?? [];
+    const searchMs = (1300 + rng.next() * 2600) * pace;
+    const movingMs = zone === from ? 0 : travelMs(from, zone) * travelFactor;
+    const remainingSpawnMs = Math.max(0, (arrivals[spawnIndex] ?? 0) - time - movingMs - searchMs);
+    const approachMs = movingMs + searchMs + remainingSpawnMs;
+    time += approachMs;
+    recoverWhileStanding(approachMs);
+    from = zone;
+
+    const { durationMs: battleMs, incomingDamage } = fight(character, monster, kitingRate);
+    if (health - incomingDamage < character.maxHealth * 0.25) {
+      const used = useRedPotion(character);
+      if (used !== character) {
+        character = used;
+        health = Math.min(character.maxHealth, health + redPotion.healing);
+        time += redPotion.useIntervalMs;
+      } else if (canSit(character)) {
+        const healTo = Math.min(character.maxHealth, character.maxHealth * 0.65 + incomingDamage);
+        const { intervalMs, perTick } = naturalHealthRecovery(character, true);
+        time += Math.ceil(Math.max(0, healTo - health) / perTick) * intervalMs + 1000;
+        health = Math.max(health, healTo);
+      } else if (killsSinceTown > 0) {
+        returnToTown(false);
+        continue;
+      }
+    }
+
+    time += battleMs;
+    if (time > durationMs) break;
+    health -= incomingDamage;
+    if (health <= 0) {
+      deaths += 1;
+      returnToTown(true);
+      continue;
+    }
+
+    const defeatedAt = time;
+    const previousBaseLevel = character.baseLevel;
+    character = gainHuntReward(character, monster.reward);
+    kills.set(monster, (kills.get(monster) ?? 0) + 1);
+    killCount += 1;
+    if (character.baseLevel > previousBaseLevel) firstBaseLevelUp ??= time;
+    if (character.jobLevel === levelCurves.job.maxLevel) {
+      job10 = time;
+      break;
+    }
+
+    for (const item of rollMonsterLoot(monster, () => rng.next())) {
+      character = gainLoot(character, item);
+    }
+    time += 650 * pace; // Pick up and move on, after the kill itself.
+    if (character.baseLevel > previousBaseLevel) {
+      character = spendNovicePoints(character);
+      time += (1500 + rng.next() * 2000) * (character.baseLevel - previousBaseLevel);
+    }
+    while (character.skills.basic < character.jobLevel - 1) {
+      const skilled = learnBasicSkill(character, character.skills.basic + 1);
+      if (skilled === character) break;
+      time += 2500 * pace;
+      character = skilled;
+    }
+
+    arrivals[spawnIndex] = defeatedAt + (zone.respawnDelayMs ?? meadow.respawn.delayMs);
+    readyAt.set(zone, arrivals);
+    spawnIndex += 1;
+    if (spawnIndex === zone.count) {
+      // Visit each slot once; the next zone is beyond the respawn clearance distance.
+      spawnIndex = 0;
+      zoneIndex = (zoneIndex + 1) % route.length;
+    }
+    killsSinceTown += 1;
+    if (killsSinceTown >= restockKills) returnToTown(false);
+  }
+
+  return {
+    job10,
+    firstBaseLevelUp,
+    baseLevel: character.baseLevel,
+    deaths,
+    killCount,
+    cardsAtEightHours: job10 === null ? null : countProjectedCards(kills, job10, rng),
+  };
+}
+
+function distribution(samples: readonly (number | null)[]) {
+  const reached = samples.filter((sample) => sample !== null).sort((a, b) => a - b);
+  return { ...quantiles(reached, samples.length), reachedRate: reached.length / samples.length };
+}
+
+export function simulateNoviceGrowth(
+  { durationMs = defaultDurationMs, runs = defaultRuns }: NoviceGrowthParameters,
+  seed: number,
+) {
+  if (
+    !Number.isSafeInteger(runs) ||
+    runs < 1 ||
+    runs > 5_000 ||
+    !Number.isFinite(durationMs) ||
+    durationMs <= 0 ||
+    !Number.isSafeInteger(seed)
+  ) {
+    throw new RangeError("初心者模擬需要 1–5000 次、正數遊玩時間與整數種子");
+  }
+
+  const rng = seededRng(seed);
+  const trials = Array.from({ length: runs }, () =>
+    noviceTrial(durationMs, seededRng(rng.next() * 2 ** 32)),
+  );
+  const job10 = distribution(trials.map((trial) => trial.job10));
+  const { p10, p50, p90 } = job10;
+  const withinTarget =
+    p10 !== null &&
+    p50 !== null &&
+    p90 !== null &&
+    p50 >= 30 * minuteMs &&
+    p50 <= 45 * minuteMs &&
+    p10 >= 0.7 * p50 &&
+    p90 <= 1.3 * p50;
+  return {
+    runs,
+    durationMs,
+    job10: { ...job10, withinTarget },
+    firstBaseLevelUp: distribution(trials.map((trial) => trial.firstBaseLevelUp)),
+    baseLevel: distribution(trials.map((trial) => trial.baseLevel)),
+    deaths: distribution(trials.map((trial) => trial.deaths)),
+    kills: distribution(trials.map((trial) => trial.killCount)),
+    cardsAtEightHours: distribution(trials.map((trial) => trial.cardsAtEightHours)),
+  };
+}

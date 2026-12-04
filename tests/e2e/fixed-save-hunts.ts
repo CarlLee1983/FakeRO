@@ -159,17 +159,19 @@ async function defeatGatekeeper(page: Page, controls?: TouchControls) {
   const advance = (ms: number) => page.clock.runFor(ms);
   expect(await hudPixel(page, 480, 42)).toEqual([216, 87, 74, 255]);
   let lastFrame: Awaited<ReturnType<typeof readHuntProbe>> | undefined;
+  let usedPotion = false;
   for (let round = 0; round < 28; round += 1) {
     lastFrame = await readHuntProbe(page);
     const { healthRatio, player, monsters } = lastFrame;
     const gatekeeper = monsters.find(({ kind }) => kind === templeGatekeeper.id);
     if (gatekeeper?.animation.key === "death") return;
 
-    // Heal once the character has lost enough health for most of the potion to count.
-    if (healthRatio > 0 && healthRatio < 0.78) {
+    // Heal the first wound to exercise the potion control. Save later potions for larger wounds.
+    if (healthRatio > 0 && healthRatio < (usedPotion ? 0.89 : 1)) {
       if (controls) await controls.potion();
       else await page.keyboard.press("F1");
       await advance(40);
+      usedPotion = true;
     }
 
     if (

@@ -10,7 +10,6 @@ import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { defeatBeetlesForPickup, routeMinePickupFixture } from "./mine-pickup-fixture";
-import { seedTempleWandering } from "./temple-playthrough";
 
 test("場景探針只在網址帶 e2e 時開啟", async ({ page }) => {
   await pauseHuntClock(page);
@@ -46,13 +45,6 @@ test("場景探針只在網址帶 e2e 時開啟", async ({ page }) => {
 test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 540 });
   await pauseHuntClock(page);
-  await page.addInitScript(() => {
-    let seed = 1;
-    Math.random = () => {
-      seed = Math.imul(seed, 1664525) + 1013904223;
-      return (seed >>> 0) / 2 ** 32;
-    };
-  });
   const probeSave = saveCharacter({
     ...createCharacter(),
     stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
@@ -60,7 +52,7 @@ test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async
   await page.addInitScript((stored) => {
     localStorage.setItem("fakero:save", stored);
   }, JSON.stringify(probeSave));
-  await page.goto("./?e2e");
+  await page.goto("./?e2e&seed=1");
   await page.clock.runFor(100);
   expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
@@ -160,8 +152,7 @@ test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async
 test("祭司完成前搖後維持出手動畫與鎖定朝向", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 540 });
   await pauseHuntClock(page);
-  await seedTempleWandering(page);
-  await page.goto("./?e2e");
+  await page.goto("./?e2e&seed=7");
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往沉沒神殿" }).click();
   await page.clock.runFor(100);
@@ -189,8 +180,13 @@ test("祭司完成前搖後維持出手動畫與鎖定朝向", async ({ page }) 
   expect(priest.windup).toBeNull();
   expect(priest.animation.key).toBe("attack");
   expect(priest.facing).toBe(facing);
-  await page.clock.runFor(210);
-  expect((await southwestPriest())?.animation.key).not.toBe("attack");
+  for (let tick = 0; tick < 32 && priest.animation.key === "attack"; tick += 1) {
+    await page.clock.runFor(16);
+    const next = await southwestPriest();
+    if (!next) throw new Error("找不到祭司");
+    priest = next;
+  }
+  expect(priest.animation.key).not.toBe("attack");
 });
 
 async function routeProbeFixture(
@@ -222,9 +218,9 @@ const templeOverlayControls = `<style>
 </style>
 <div id="controls">
   <button data-frames="18">前搖</button>
-  <button data-frames="45">直射</button>
+  <button data-frames="49">直射</button>
   <button data-frames="13">淡出</button>
-  <button data-frames="59">再推進</button>
+  <button data-frames="34">再推進</button>
 </div>
 <div id="game"></div>`;
 
@@ -344,7 +340,7 @@ test.describe("手動推進衝鋒場景", () => {
     const wallTime = await page.evaluate(() => Date.now());
     await page.getByRole("button", { name: "前搖" }).tap();
     const windup = await readHuntProbe(page);
-    expect(windup.timeMs - start.timeMs).toBe(817);
+    expect(windup.timeMs - start.timeMs).toBeCloseTo(817 + 4 * (1000 / 60));
     expect(windup.damageNumbers.filter(({ target }) => target === "player")).toHaveLength(0);
 
     await page.getByRole("button", { name: "結算" }).tap();

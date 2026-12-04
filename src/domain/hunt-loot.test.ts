@@ -31,11 +31,11 @@ function killRat(state: HuntState, target: number, rng: LootRng) {
 }
 
 test.each([
-  { rolls: [0.5999, 0.0029], drops: ["rat-tail", "grass-rat-card"] },
-  { rolls: [0.6, 0.0029], drops: ["grass-rat-card"] },
-  { rolls: [0.5999, 0.003], drops: ["rat-tail"] },
-  { rolls: [0.6, 0.003], drops: [] },
-])("草鼠依鼠尾 60%、草鼠卡 0.3% 的獨立機率掉落（亂數 $rolls）", ({ rolls, drops }) => {
+  { rolls: [0.5999, 0.0012], drops: ["rat-tail", "grass-rat-card"] },
+  { rolls: [0.6, 0.0012], drops: ["grass-rat-card"] },
+  { rolls: [0.5999, 0.0013], drops: ["rat-tail"] },
+  { rolls: [0.6, 0.0013], drops: [] },
+])("草鼠依鼠尾 60%、草鼠卡 0.13% 的獨立機率掉落（亂數 $rolls）", ({ rolls, drops }) => {
   const sequence = rolls.values();
   const killed = killRat(createHunt(character, meadow), 0, {
     roll(monster) {

@@ -1,6 +1,10 @@
 import Phaser from "phaser";
 import { render } from "preact";
-import { createCharacter, withCharacterStats } from "../../../src/domain/character";
+import {
+  characterAttackIntervalMs,
+  createCharacter,
+  withCharacterStats,
+} from "../../../src/domain/character";
 import type { LootRng } from "../../../src/domain/hunt";
 import { mineBlade, oreBeetleCard } from "../../../src/domain/items";
 import type { Id } from "../../../src/domain/meadow";
@@ -106,7 +110,8 @@ render(
           document.querySelector("#step")?.addEventListener("click", () => frame(17));
           document.querySelector("#double-step")?.addEventListener("click", () => frame(34));
           document.querySelector("#ready-attack")?.addEventListener("click", () => {
-            for (let step = 0; step < 38; step += 1) frame(17);
+            const attackMs = characterAttackIntervalMs(character);
+            for (let elapsed = 0; elapsed <= attackMs; elapsed += 1000 / 60) frame(17);
           });
           reportAssets({ type: "ready" });
           game.canvas.dataset.ready = "true";
