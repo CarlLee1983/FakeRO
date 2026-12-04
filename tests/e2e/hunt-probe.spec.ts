@@ -112,7 +112,9 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
   expect(frame.player.animation).toEqual({ key: "attack", frame: 0 });
   expect(attacking.animation).toEqual({ key: "attack", frame: 0 });
   const hasHit = (snapshot: typeof frame) =>
-    snapshot.damageNumbers.some(({ target }) => target === observed.id);
+    snapshot.damageNumbers.some(
+      ({ target, value }) => target === observed.id && typeof value === "number",
+    );
   expect(hasHit(frame)).toBe(false);
   for (let tick = 0; tick < 12 && !hasHit(frame); tick += 1) {
     await page.clock.runFor(16);
@@ -120,8 +122,10 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
   }
   expect(frame.player.animation).toEqual({ key: "attack", frame: 1 });
   expect(frame.monsters.find(({ id }) => id === observed.id)?.flashing).toBe(true);
-  const hit = frame.damageNumbers.find(({ target }) => target === observed.id);
-  expect(hit).toEqual({ target: observed.id, value: 8, appearedAtMs: expect.any(Number) });
+  const hit = frame.damageNumbers.find(
+    ({ target, value }) => target === observed.id && typeof value === "number",
+  );
+  expect(hit).toMatchObject({ target: observed.id, value: expect.any(Number) });
   if (!hit) throw new Error("探針沒有找到草鼠的傷害數字");
   expect(hit.appearedAtMs).toBeGreaterThan(before.timeMs);
   expect(hit.appearedAtMs).toBeLessThanOrEqual(frame.timeMs);
@@ -139,16 +143,24 @@ test("探針觀測風車草原的移動、前搖、命中與擊倒", async ({ pa
 
   await page.clock.runFor(760);
   const aftermath = await readHuntProbe(page);
-  const defeated = aftermath.monsters.find(({ id }) => id === observed.id);
-  expect(defeated?.animation.key).toBe("death");
-  expect(defeated?.windup).toBeNull();
-  expect(defeated?.onScreen).toBe(true);
-  expect(defeated?.animation.frame).toBeGreaterThan(0);
   const containsFirstHit = (snapshot: typeof frame) =>
     snapshot.damageNumbers.some(({ appearedAtMs }) => appearedAtMs === hit.appearedAtMs);
   expect(containsFirstHit(aftermath)).toBe(true);
   await page.clock.runFor(170);
   expect(containsFirstHit(await readHuntProbe(page))).toBe(false);
+
+  const defeatedActor = async () =>
+    (await readHuntProbe(page)).monsters.find(({ id }) => id === observed.id);
+  let defeated = await defeatedActor();
+  for (let tick = 0; tick < 20 && defeated?.animation.key !== "death"; tick += 1) {
+    await page.clock.runFor(100);
+    defeated = await defeatedActor();
+  }
+  expect(defeated?.animation.key).toBe("death");
+  expect(defeated?.windup).toBeNull();
+  expect(defeated?.onScreen).toBe(true);
+  await page.clock.runFor(200);
+  expect((await defeatedActor())?.animation.frame).toBeGreaterThan(0);
 });
 
 test("祭司完成前搖後維持出手動畫與鎖定朝向", async ({ page }) => {

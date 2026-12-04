@@ -12,10 +12,8 @@ import {
   type EquipmentDefinition,
   type EquipmentSlot,
   equipmentCatalog,
-  mineBlade,
   oldBlade,
   redPotion,
-  tideBlade,
 } from "./items";
 import type { Id } from "./meadow";
 import {
@@ -45,6 +43,7 @@ export interface Character {
   readonly jobLevel: number;
   readonly jobExperience: number;
   readonly stats: Stats;
+  readonly skills: Skills;
   readonly maxHealth: number;
   readonly attack: number;
   readonly defense: number;
@@ -52,6 +51,31 @@ export interface Character {
   readonly inventory: Inventory;
   readonly equipped: Equipped;
   readonly nextEquipmentId: number;
+}
+
+export interface Skills {
+  readonly basic: number;
+}
+
+export const basicSkill = { maxLevel: 9, sittingLevel: 3 } as const;
+
+export function remainingSkillPoints(jobLevel: number, skills: Skills): number {
+  return jobLevel - 1 - skills.basic;
+}
+
+export function learnBasicSkill(character: Character, level: number): Character {
+  if (
+    level !== character.skills.basic + 1 ||
+    level > basicSkill.maxLevel ||
+    remainingSkillPoints(character.jobLevel, character.skills) < 1
+  ) {
+    return character;
+  }
+  return { ...character, skills: { basic: level } };
+}
+
+export function canSit({ skills }: Character): boolean {
+  return skills.basic >= basicSkill.sittingLevel;
 }
 
 /** 新角色所有素質的初始值。 */
@@ -71,7 +95,12 @@ export const levelCurves = {
     maxLevel: 50,
     step: { level: 5, experience: 480, multiplier: 1.15 },
   },
-  job: { id: "job" as Id<"level-curve">, experiencePerLevel: 20, maxLevel: 5 },
+  job: {
+    id: "job" as Id<"level-curve">,
+    experiencePerLevel: 20,
+    maxLevel: 10,
+    step: { level: 4, experience: 90, multiplier: 1.5 },
+  },
 } as const;
 
 /** 由等級與素質計算衍生的基礎值（裝備加成前）。 */
@@ -115,16 +144,17 @@ export function allocateStats(character: Character, stats: Stats): Character {
   return withCharacterStats({ ...character, stats: { ...stats } });
 }
 
+export function equippedWeapon({ equipped, inventory }: Pick<Character, "equipped" | "inventory">) {
+  const item = inventory.equipment.find(({ id }) => id === equipped.weapon);
+  const kind = equipmentCatalog.find(({ id }) => id === item?.kindId);
+  return item && kind?.slot === "weapon" ? { item, kind } : undefined;
+}
+
 /** 角色視窗顯示的衍生值，把裝備加成和素質一併納入。 */
 export function characterCombatStats(character: Character) {
-  const { baseLevel, stats, equipped, inventory, attack, defense } = character;
+  const { baseLevel, stats, attack, defense } = character;
   const { agi, dex, int, luk, vit } = stats;
-  const weapon = inventory.equipment.find(({ id }) => id === equipped.weapon)?.kindId;
-  const weaponType = !weapon
-    ? "none"
-    : weapon === mineBlade.id || weapon === tideBlade.id
-      ? "one-hand-sword"
-      : "dagger";
+  const weaponType = equippedWeapon(character)?.kind.weaponType ?? "none";
   return {
     attack,
     matk: matk(int),
@@ -180,6 +210,7 @@ export function createCharacter(): Character {
     jobLevel: 1,
     jobExperience: 0,
     stats: defaultStats,
+    skills: { basic: 0 },
     money: 0,
     inventory: {
       materials: {},
@@ -196,7 +227,7 @@ type LevelCurve = (typeof levelCurves)[keyof typeof levelCurves];
 
 export function experienceRequired(curve: LevelCurve, level: number) {
   if (level >= curve.maxLevel) return 0;
-  if ("step" in curve && level >= curve.step.level) {
+  if (level >= curve.step.level) {
     const { step } = curve;
     return Math.round(step.experience * step.multiplier ** (level - step.level));
   }

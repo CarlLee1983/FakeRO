@@ -28,7 +28,7 @@ const legacyExample = {
 
 const example = {
   ...legacyExample,
-  firsts: { ...legacyExample.firsts, firstStatAllocation: 750 },
+  firsts: { ...legacyExample.firsts, firstStatAllocation: 750, firstJob10: null },
 };
 
 test("試玩紀錄會拒絕毀損 JSON，完整版本則可獨立存取", () => {

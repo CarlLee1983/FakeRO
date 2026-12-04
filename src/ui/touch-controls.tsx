@@ -7,7 +7,13 @@ const actions: { label: string; action: TouchAction }[] = [
   { label: "紅藥", action: "potion" },
 ];
 
-export function TouchControls({ input }: { input: TouchControlInput }) {
+export function TouchControls({
+  input,
+  sittingUnlocked,
+}: {
+  input: TouchControlInput;
+  sittingUnlocked: boolean;
+}) {
   const stickPointer = useRef<number | null>(null);
   const attackPointers = useRef(new Set<number>());
   const [thumb, setThumb] = useState({ x: 0, y: 0 });
@@ -85,7 +91,11 @@ export function TouchControls({ input }: { input: TouchControlInput }) {
             {label}
           </button>
         ))}
-        <button type="button" onClick={() => input.press("toggleSitting")}>
+        <button
+          type="button"
+          disabled={!sittingUnlocked}
+          onClick={() => input.press("toggleSitting")}
+        >
           坐下
         </button>
       </div>

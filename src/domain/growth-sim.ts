@@ -1,5 +1,4 @@
 import { createCharacter, gainHuntReward, gainLoot, levelCurves } from "./character";
-import type { Rng } from "./hunt";
 import { huntGroundMonsters } from "./hunting-ground";
 import { huntingGrounds } from "./hunting-grounds";
 import { materialCatalog, ore } from "./items";
@@ -11,6 +10,7 @@ import {
   playtestCalibrationV1,
   playtestMonsterIds,
 } from "./playtest";
+import { type Rng, seededRng } from "./rng";
 import { settleTownTransaction } from "./town-transaction";
 
 const defaultDurationMs = 30 * 60_000;
@@ -52,7 +52,7 @@ type LevelDistribution = Quantiles & {
   readonly observed: Observation;
 };
 
-type SimulatedFirst = Exclude<keyof PlaytestExport["firsts"], "firstStatAllocation">;
+type SimulatedFirst = Exclude<keyof PlaytestExport["firsts"], "firstStatAllocation" | "firstJob10">;
 
 interface GrowthResult {
   readonly runs: number;
@@ -62,18 +62,6 @@ interface GrowthResult {
   readonly endBaseLevel: LevelDistribution;
   readonly endJobLevel: LevelDistribution;
   readonly jobCap: MilestoneDistribution;
-}
-
-function seededRng(seed: number): Rng {
-  return {
-    // Mulberry32 uses 32-bit integer arithmetic.
-    next() {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let mixed = Math.imul(seed ^ (seed >>> 15), seed | 1);
-      mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-      return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
-    },
-  };
 }
 
 interface HuntSegment {

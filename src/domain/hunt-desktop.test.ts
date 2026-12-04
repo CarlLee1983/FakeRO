@@ -10,7 +10,7 @@ import {
 } from "./hunt";
 import { meadow } from "./meadow";
 
-const character = createCharacter();
+const character = { ...createCharacter(), jobLevel: 4, skills: { basic: 3 } };
 const quietPositions = { player: { x: 200, y: 600 }, monsters: {} };
 const noDrop = { next: () => 0.5 };
 
@@ -75,23 +75,19 @@ test("鎖定後只向指定怪物出手，到達普攻距離才開始並依 550m
   const first = step(locked.state, {}, inRange);
   expect(first.events).toEqual([
     { type: "swing", facing: { x: 48, y: 0 } },
-    { type: "hit", target: 0, damage: 5 },
+    { type: "hit", target: 0, damage: 8 },
   ]);
 
   const beforeReady = step(first.state, {}, inRange, 549);
   expect(beforeReady.events).toEqual([]);
   const next = step(beforeReady.state, {}, inRange, 1);
-  expect(next.events).toContainEqual({ type: "hit", target: 0, damage: 5 });
+  expect(next.events).toContainEqual({ type: "hit", target: 0, damage: 8 });
 });
 
 test("鎖定中的怪物被打倒時解除鎖定，補生不會恢復舊鎖定", () => {
   const positions = { player: { x: 200, y: 600 }, monsters: { 0: { x: 248, y: 600 } } };
-  // lock step fires attack 1 (distance=48, in range); 2 more in loop, then kill
-  let state = step(createHunt(character, meadow), { lockTarget: 0 }, positions).state;
-  for (let i = 0; i < 2; i += 1) {
-    state = step(state, {}, positions, 550).state;
-  }
-  const killed = step(state, {}, positions, 550);
+  const first = step(createHunt(character, meadow), { lockTarget: 0 }, positions);
+  const killed = step(first.state, {}, positions, 550);
 
   expect(killed.events).toContainEqual(expect.objectContaining({ type: "kill", target: 0 }));
   expect(killed.state.lockTarget).toBeUndefined();
@@ -125,7 +121,7 @@ test("點另一隻怪物會切換鎖定和下一次普攻對象", () => {
   const switched = step(first.state, { lockTarget: 1 }, positions, 550);
 
   expect(switched.state.lockTarget).toBe(1);
-  expect(switched.events).toContainEqual({ type: "hit", target: 1, damage: 5 });
+  expect(switched.events).toContainEqual({ type: "hit", target: 1, damage: 8 });
   expect(switched.events).not.toContainEqual(expect.objectContaining({ type: "hit", target: 0 }));
 });
 
@@ -193,7 +189,7 @@ test("切換到觸控時清除舊鎖定，首下普攻命中最近的怪物", ()
   expect(switched.state.lockTarget).toBeUndefined();
   expect(switched.events).toEqual([
     { type: "swing", facing: { x: 25, y: 0 } },
-    { type: "hit", target: 1, damage: 5 },
+    { type: "hit", target: 1, damage: 8 },
   ]);
   expect(playerDestination(step(switched.state).state, positions)).toBeUndefined();
 });

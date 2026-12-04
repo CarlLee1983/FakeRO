@@ -1,4 +1,5 @@
 import { startApp } from "./bootstrap";
+import { rngForSeed } from "./domain/rng";
 import { GameSession } from "./session/game-session";
 import { createCharacterSave } from "./storage/character-save";
 import { createPlaytestStorage } from "./storage/playtest-record";
@@ -10,8 +11,12 @@ if (!root) {
 }
 
 const getStorage = () => window.localStorage;
-const playtest = new URLSearchParams(window.location.search).has("playtest")
+const params = new URLSearchParams(window.location.search);
+const playtest = params.has("playtest")
   ? { storage: createPlaytestStorage(getStorage), now: () => performance.now() }
   : undefined;
 
-startApp(root, new GameSession(createCharacterSave(getStorage), undefined, playtest));
+startApp(
+  root,
+  new GameSession(createCharacterSave(getStorage), rngForSeed(params.get("seed")), playtest),
+);

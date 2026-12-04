@@ -70,7 +70,7 @@ test("拔掉穿戴中礦刀的草鼠卡後，擊殺立即停止回復能量", ()
         positions: { player: { x: 368, y: 400 }, monsters: { 0: { x: 400, y: 400 } } },
         intent: { basicAttack: true },
       },
-      { next: () => 0.999 },
+      { next: () => 0.5 },
     );
   }
 

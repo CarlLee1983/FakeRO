@@ -135,8 +135,8 @@ for (const { name, viewport, mobile } of [
         await expect(value(column, "精煉")).toHaveText(refine);
         await expect(value(column, "洞內卡片")).toHaveText(card);
       }
-      await checkGear(current, "+3 礦刀 #2", "+11", "+3", "草鼠卡");
-      await checkGear(candidate, "+0 潮紋刀 #4", "+10", "+0", "潮祭卡");
+      await checkGear(current, "+3 礦刀 #2", "+41", "+3", "草鼠卡");
+      await checkGear(candidate, "+0 潮紋刀 #4", "+55", "+0", "潮祭卡");
       await expect(value(current, "效果")).toContainText("每次擊殺回復 2 能量，上限 30");
       await expect(value(current, "效果")).toContainText("續航：連續擊殺時補迴旋斬的能量");
       await expect(value(candidate, "效果")).toContainText("迴旋半徑 +20 px");
@@ -155,8 +155,8 @@ for (const { name, viewport, mobile } of [
       });
       await activate(button("穿戴 +0 潮紋刀 #4"));
       const equip = page.getByRole("dialog", { name: "穿戴 +0 潮紋刀 #4" });
-      await expect(value(equip, "總攻擊")).toHaveText("22 → 21");
-      await expect(value(equip, "總防禦")).toHaveText("20 → 20");
+      await expect(value(equip, "總攻擊")).toHaveText("52 → 66");
+      await expect(value(equip, "總防禦")).toHaveText("22 → 22");
       await complete(equip, "已穿戴 +0 潮紋刀 #4");
       await expect(button("+0 潮紋刀 #4 穿戴中", equipment)).toBeVisible();
 
@@ -169,8 +169,8 @@ for (const { name, viewport, mobile } of [
       await expect(button("+0 潮紋刀 #4 穿戴中", equipment)).toBeVisible();
       await expect(button("+3 皮甲 #3 穿戴中", equipment)).toBeVisible();
       await activate(button("+3 礦刀 #2", equipment));
-      await checkGear(current, "+0 潮紋刀 #4", "+10", "+0", "潮祭卡");
-      await checkGear(candidate, "+3 礦刀 #2", "+11", "+3", "草鼠卡");
+      await checkGear(current, "+0 潮紋刀 #4", "+55", "+0", "潮祭卡");
+      await checkGear(candidate, "+3 礦刀 #2", "+41", "+3", "草鼠卡");
       await activate(button("+3 皮甲 #3 穿戴中", equipment));
       await expect(value(current, "洞內卡片")).toHaveText("甲蟲卡");
       await expect(value(current, "精煉")).toHaveText("+3");

@@ -21,12 +21,12 @@ test("迴旋斬同時命中半徑 80px 內的所有活怪", () => {
     noDrop,
   );
 
-  // spin damage at job 1: floor(5*1.4)=7
+  // spin damage at job 1: floor(18*1.4)=25
   expect(result.events.filter(({ type }) => type === "hit")).toEqual([
-    { type: "hit", target: 0, damage: 7 },
-    { type: "hit", target: 1, damage: 7 },
+    { type: "hit", target: 0, damage: 25 },
+    { type: "hit", target: 1, damage: 25 },
   ]);
-  expect(result.state.monsters.slice(0, 3).map(({ health }) => health)).toEqual([9, 9, 16]);
+  expect(result.state.monsters.slice(0, 3).map(({ health }) => health)).toEqual([0, 0, 16]);
 });
 
 test("能量從 30 開始，迴旋斬扣 8 並冷卻 3 秒，能量每秒回 1", () => {
@@ -81,11 +81,11 @@ test("能量不足時無法施放，能量回復至 8 時可以再施放，能�
 });
 
 test.each([
-  [1, 7],
-  [2, 8],
-  [3, 8],
-  [4, 10],
-  [5, 10],
+  [1, 25],
+  [2, 30],
+  [3, 30],
+  [4, 36],
+  [5, 36],
 ])("Job %i 的迴旋斬對草鼠造成 %i 傷害", (jobLevel, damage) => {
   const character = { ...createCharacter(), jobLevel };
   const result = advanceHunt(
@@ -108,7 +108,7 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
     character,
     positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 30, y: 0 } } },
   };
-  // basic=5, spin=7, total=12 → 預先傷害到 health=10 讓兩攻都命中時才擊殺
+  // The 8-damage basic attack leaves a 10-HP rat alive for the 25-damage spin.
   const initial = createHunt(character, meadow);
   const preWounded = {
     ...initial,
@@ -121,7 +121,8 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
       ...frame,
       intent: { basicAttack: true, spinAttack: true },
     },
-    { next: () => 0 },
+    noDrop,
+    { roll: () => 0 },
   );
   expect(bothHit.events.filter(({ type }) => type === "hit")).toHaveLength(2);
   expect(bothHit.events.filter(({ type }) => type === "kill")).toHaveLength(1);
@@ -131,7 +132,7 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
     { item: { id: "grass-rat-card" }, position: { x: 30, y: 0 } },
   ]);
 
-  // 普攻先命中 health=5→0 殺死，迴旋斬不再重複結算
+  // A second basic attack kills the weakened rat before the spin.
   const wounded = advanceHunt(
     preWounded,
     0,
@@ -141,7 +142,6 @@ test("普攻與迴旋斬同幀命中同一隻怪只結算一次", () => {
     },
     noDrop,
   );
-  // After 1 basic: health = 10-5 = 5
   const lethalBasic = advanceHunt(
     wounded.state,
     550,

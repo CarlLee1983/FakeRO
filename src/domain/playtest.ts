@@ -1,4 +1,4 @@
-import type { Character } from "./character";
+import { type Character, levelCurves } from "./character";
 import { type DropItem, equipmentCatalog } from "./items";
 import { grassRat, type Id, type MonsterDefinition, meadow, thornBee } from "./meadow";
 import { abandonedMine, caveBat, mineBeetle } from "./mine";
@@ -35,6 +35,7 @@ export interface PlaytestExport {
   readonly firsts: {
     readonly firstStatAllocation: number | null;
     readonly firstBaseLevelUp: number | null;
+    readonly firstJob10: number | null;
     readonly firstSocketedEquipment: number | null;
     readonly firstRefine: number | null;
     readonly firstCard: number | null;
@@ -55,6 +56,7 @@ export function createPlaytestRecord({ baseLevel, jobLevel }: Levels): PlaytestE
     firsts: {
       firstStatAllocation: null,
       firstBaseLevelUp: null,
+      firstJob10: null,
       firstSocketedEquipment: null,
       firstRefine: null,
       firstCard: null,
@@ -110,7 +112,12 @@ export function recordPlaytestKill(
 ): PlaytestExport {
   const leveled =
     after.baseLevel > before.baseLevel ? recordFirst(record, "firstBaseLevelUp") : record;
-  const levels = syncPlaytestLevels(leveled, after);
+  const jobCap = levelCurves.job.maxLevel;
+  const reachedJob10 = before.jobLevel < jobCap && after.jobLevel === jobCap;
+  const levels = syncPlaytestLevels(
+    reachedJob10 ? recordFirst(leveled, "firstJob10") : leveled,
+    after,
+  );
   const kills = record.kills[kind];
   return kills === undefined
     ? levels

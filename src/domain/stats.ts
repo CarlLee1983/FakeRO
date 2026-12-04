@@ -42,7 +42,7 @@ export interface JobData {
   readonly usableWeapons: readonly string[];
 }
 
-type WeaponType = "none" | "dagger" | "one-hand-sword";
+export type WeaponType = "none" | "dagger" | "one-hand-sword";
 
 /** 初心者職業資料（Pre-renewal RO 預設）。 */
 export const novice: JobData = {

@@ -21,6 +21,15 @@ async function heroPixels(page: Page, { x, y }: Point) {
 
 test.use({ locale: "zh-TW" });
 
+async function enableSitting(page: Page) {
+  await page.addInitScript(
+    (save) => {
+      localStorage.setItem("fakero:save", JSON.stringify(save));
+    },
+    saveCharacter({ ...createCharacter(), jobLevel: 4, skills: { basic: 3 } }),
+  );
+}
+
 async function enterMeadow(
   page: Page,
   activate: (button: Locator) => Promise<void>,
@@ -117,6 +126,7 @@ async function pressPhysicalKey(
 
 test("桌面快速按實體 Insert，角色坐姿與 HUD 隨同一次切換", async ({ page, context }) => {
   await page.setViewportSize({ width: 960, height: 540 });
+  await enableSitting(page);
   await enterMeadow(page, (button) => button.click());
   const input = await context.newCDPSession(page);
   const standingBadge = await sittingBadgePixel(page);
@@ -149,6 +159,8 @@ test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ 
   test.setTimeout(60_000);
   const save = saveCharacter({
     ...createCharacter(),
+    jobLevel: 4,
+    skills: { basic: 3 },
     stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   });
   await page.addInitScript((stored) => {
@@ -168,7 +180,7 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1200, height: 800 });
   // Bare-handed basic attacks leave the rat alive after two hits.
-  const save = saveCharacter(createCharacter());
+  const save = saveCharacter({ ...createCharacter(), jobLevel: 4, skills: { basic: 3 } });
   const unarmed = { ...save, equipped: { ...save.equipped, weapon: null } };
   await page.addInitScript((stored) => {
     localStorage.setItem("fakero:save", stored);
@@ -222,7 +234,19 @@ test.describe("手機橫向", () => {
   const { viewport, isMobile, hasTouch, deviceScaleFactor } = devices["iPhone 13 landscape"];
   test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
 
+  test("新角色的觸控坐下鍵停用，點擊不會坐下", async ({ page }) => {
+    await enterMeadow(page, (button) => button.tap(), true);
+    const sit = page.getByRole("button", { name: "坐下" });
+    await expect(sit).toBeDisabled();
+    const box = await sit.boundingBox();
+    if (!box) throw new Error("找不到觸控坐下鍵");
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.clock.runFor(50);
+    expect((await readHuntProbe(page)).player.animation.key).toBe("idle");
+  });
+
   test("觸控點坐下與起身，角色姿勢與 HUD 同步", async ({ page }) => {
+    await enableSitting(page);
     await enterMeadow(page, (button) => button.tap(), true);
     const sit = page.getByRole("button", { name: "坐下" });
     await checkPoseToggle(page, () => sit.tap(), true);
@@ -240,6 +264,7 @@ test.describe("手機橫向", () => {
         return result;
       };
     });
+    await enableSitting(page);
     await enterMeadow(page, (button) => button.tap(), true);
     const stick = page.getByRole("button", { name: "移動搖桿" });
     await expect(stick).toBeVisible();
@@ -267,6 +292,8 @@ test.describe("手機橫向", () => {
   test("點坐下後，狩獵受傷的角色回復生命", async ({ page, context }) => {
     const save = saveCharacter({
       ...createCharacter(),
+      jobLevel: 4,
+      skills: { basic: 3 },
       stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
     });
     await page.addInitScript((stored) => {

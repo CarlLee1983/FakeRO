@@ -165,7 +165,7 @@ test("碰撞推擠後，停頓的草鼠仍留在補生區，激怒後則能跨�
     frameOf(outsidePlayer, { 0: confined }, { basicAttack: true }),
     noDrop,
   );
-  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 5 });
+  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 8 });
   const provokedRat = hit.state.monsters[0];
   if (!provokedRat) throw new Error("缺少草鼠");
   expect(confineWanderingMonster(provokedRat, displaced, meadow)).toEqual(displaced);
@@ -178,7 +178,7 @@ test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群�
     { basicAttack: true },
   );
   const hit = advanceHunt(createHunt(character, meadow), 0, frame, noDrop);
-  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 5 });
+  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 8 });
   expect(hit.state.monsters[0]?.provoked).toBe(true);
   expect(hit.state.monsters[1]?.provoked).toBeUndefined();
 
@@ -197,7 +197,7 @@ test("普攻命中一隻草鼠後牠激怒追擊並在前搖後反擊，同群�
   expect(windup.state.monsters[1]?.melee).toBeUndefined();
 
   const strike = advanceHunt(windup.state, 400, quiet, noDrop);
-  expect(strike.events).toEqual([{ type: "player-hurt", damage: 4 }]);
+  expect(strike.events).toEqual([{ type: "player-hurt", damage: 3 }]);
   expect(strike.state.monsters[1]?.melee).toBeUndefined();
 
   const rat = strike.state.monsters[0];
@@ -217,7 +217,12 @@ test("迴旋斬命中的每一隻草鼠都激怒，沒被打到的不連帶激�
     { 0: { x: 48, y: 64 }, 1: { x: -65, y: 0 }, 2: { x: 80.01, y: 0 } },
     { spinAttack: true },
   );
-  const result = advanceHunt(createHunt(character, meadow), 0, frame, noDrop);
+  const initial = createHunt(character, meadow);
+  const sturdy = {
+    ...initial,
+    monsters: initial.monsters.map((monster) => ({ ...monster, health: 30 })),
+  };
+  const result = advanceHunt(sturdy, 0, frame, noDrop);
 
   expect(result.state.monsters.slice(0, 3).map(({ provoked }) => provoked)).toEqual([
     true,

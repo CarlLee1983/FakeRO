@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
+import { createCharacter } from "../../src/domain/character";
 import { grassRat, meadow } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
+import { saveCharacter } from "../../src/domain/save-format";
 import { huntCameraScroll } from "../../src/game/hunt-camera";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
@@ -322,6 +324,12 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
         return result;
       };
     });
+    await page.addInitScript(
+      (save) => {
+        localStorage.setItem("fakero:save", JSON.stringify(save));
+      },
+      saveCharacter({ ...createCharacter(), jobLevel: 4, skills: { basic: 3 } }),
+    );
     await enterMeadow(page);
     const returnButton = page.getByRole("button", { name: "返回城鎮" });
     const stick = page.getByRole("button", { name: "移動搖桿" });
