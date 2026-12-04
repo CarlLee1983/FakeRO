@@ -8,6 +8,34 @@ async function tabTo(page: Page, target: Locator) {
   await expect(target).toBeFocused();
 }
 
+test("圖鑑顯示七隻怪物的等級、屬性等級、體型與掉落百分比", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "圖鑑", exact: true }).click();
+  const codex = page.getByRole("dialog", { name: "圖鑑" });
+  const index = codex.getByRole("navigation", { name: "怪物清單" });
+  const monsters = [
+    { name: "草鼠", level: 3, element: "無 1 級", size: "小型" },
+    { name: "刺蜂", level: 7, element: "無 1 級", size: "小型" },
+    { name: "礦甲蟲", level: 15, element: "地 2 級", size: "中型" },
+    { name: "穴蝠", level: 12, element: "暗 1 級", size: "小型" },
+    { name: "潮衛", level: 22, element: "水 2 級", size: "中型" },
+    { name: "祭司", level: 24, element: "水 1 級", size: "中型" },
+    { name: "守門者", level: 28, element: "水 3 級", size: "大型" },
+  ];
+  for (const { name, level, element, size } of monsters) {
+    await index.getByRole("button", { name, exact: true }).click();
+    const details = codex.getByRole("region", { name, exact: true });
+    await expect(details).toContainText(`等級 ${level}`);
+    await expect(details).toContainText(`屬性 ${element}`);
+    await expect(details).toContainText(`體型 ${size}`);
+  }
+
+  await index.getByRole("button", { name: "礦甲蟲", exact: true }).click();
+  const beetle = codex.getByRole("region", { name: "礦甲蟲", exact: true });
+  // Mine beetle's drop table lists 6500, 150, and 40 chances per ten thousand.
+  await expect(beetle.getByRole("button")).toHaveText(["礦石 65%", "礦刀 1.5%", "甲蟲卡 0.4%"]);
+});
+
 test("用 Tab 和 Enter 瀏覽圖鑑、雙向反查，再回到城鎮或工作桌", async ({ page }) => {
   await page.goto("./");
   const entry = page.getByRole("button", { name: "圖鑑", exact: true });

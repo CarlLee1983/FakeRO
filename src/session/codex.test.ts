@@ -18,6 +18,10 @@ test("城鎮圖鑑從獵場與物品定義產生雙向來源，開局可看未�
   expect(rat).toEqual({
     id: "grass-rat",
     name: "草鼠",
+    level: 3,
+    element: "neutral",
+    elementLevel: 1,
+    size: "small",
     temperament: "passive",
     attackTypes: ["melee"],
     grounds: [{ id: "windmill-meadow", name: "風車草原", recommendedLevel: 1 }],
