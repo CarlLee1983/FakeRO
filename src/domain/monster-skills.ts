@@ -5,7 +5,7 @@ import { type HuntGround, isInside } from "./hunting-ground";
 import type { Rng } from "./rng";
 import { canEngage } from "./wander";
 
-const thinkIntervalMs = 100;
+export const monsterThinkIntervalMs = 100;
 const clockToleranceMs = 1e-7;
 
 export type MonsterSkill = "dash" | "charge" | "beam" | "sweep";
@@ -116,12 +116,13 @@ export function advanceMonsterSkills(
 ): HuntState {
   const frameStart = state.monsterSkillTimeMs;
   const frameEnd = frameStart + dtMs;
-  const lastThink = Math.floor((frameStart + clockToleranceMs) / thinkIntervalMs) * thinkIntervalMs;
+  const lastThink =
+    Math.floor((frameStart + clockToleranceMs) / monsterThinkIntervalMs) * monsterThinkIntervalMs;
   let monsters = state.monsters;
   for (
-    let thinkAt = lastThink + thinkIntervalMs;
+    let thinkAt = lastThink + monsterThinkIntervalMs;
     thinkAt <= frameEnd + clockToleranceMs;
-    thinkAt += thinkIntervalMs
+    thinkAt += monsterThinkIntervalMs
   ) {
     monsters = monsters.map((monster) =>
       tryMonsterSkill(monster, state.ground, positions, thinkAt, frameStart, rng),

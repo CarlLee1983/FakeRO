@@ -146,24 +146,23 @@ export function surroundedDefense(defense: Defense, attackers: number): Defense 
   };
 }
 
-export function rollBasicAttack(
+function criticalRate(attacker: BasicAttacker, defender: BasicDefender): number {
+  return attacker.actor === "player" && defender.actor === "monster"
+    ? Math.max(0, Math.min(100, attacker.critRate - defender.luk / 5))
+    : 0;
+}
+
+function basicDefense(defender: BasicDefender): Defense {
+  return defender.actor === "player" ? surroundedDefense(defender, defender.attackers) : defender;
+}
+
+function basicDamage(
   attacker: BasicAttacker,
   defender: BasicDefender,
-  rng: Rng,
-): BasicAttackResult {
-  if (defender.actor === "player" && rng.next() * 100 < defender.perfectDodge) {
-    return { type: "lucky" };
-  }
-  const critical =
-    attacker.actor === "player" &&
-    defender.actor === "monster" &&
-    rng.next() * 100 < attacker.critRate - defender.luk / 5;
-  const defense =
-    defender.actor === "player" ? surroundedDefense(defender, defender.attackers) : defender;
-  if (!critical && rng.next() * 100 >= hitRate(attacker.hit, defense.flee)) return { type: "miss" };
-
-  const { min, max } = attacker.attackRange;
-  const weaponAttack = critical || min === max ? max : min + Math.floor(rng.next() * (max - min));
+  defense: Defense,
+  weaponAttack: number,
+  critical: boolean,
+): number {
   const size =
     attacker.actor === "player" && defender.actor === "monster"
       ? sizePercent[attacker.weaponType][defender.size]
@@ -181,7 +180,49 @@ export function rollBasicAttack(
     attacker.actor === "player" && defender.actor === "monster" && defender.element === "fire"
       ? (attacker.fireDamageBonus ?? 0)
       : 0;
-  const damage =
-    element === 0 ? 0 : Math.max(1, Math.floor((defended * element * (100 + bonus)) / 10_000));
-  return { type: critical ? "critical" : "hit", damage };
+  return element === 0 ? 0 : Math.max(1, Math.floor((defended * element * (100 + bonus)) / 10_000));
+}
+
+export function rollBasicAttack(
+  attacker: BasicAttacker,
+  defender: BasicDefender,
+  rng: Rng,
+): BasicAttackResult {
+  if (defender.actor === "player" && rng.next() * 100 < defender.perfectDodge) {
+    return { type: "lucky" };
+  }
+  const critical =
+    attacker.actor === "player" &&
+    defender.actor === "monster" &&
+    rng.next() * 100 < criticalRate(attacker, defender);
+  const defense = basicDefense(defender);
+  if (!critical && rng.next() * 100 >= hitRate(attacker.hit, defense.flee)) return { type: "miss" };
+
+  const { min, max } = attacker.attackRange;
+  const weaponAttack = critical || min === max ? max : min + Math.floor(rng.next() * (max - min));
+  return {
+    type: critical ? "critical" : "hit",
+    damage: basicDamage(attacker, defender, defense, weaponAttack, critical),
+  };
+}
+
+/** Mean HP lost per attempted swing, including misses, Lucky and critical hits. */
+export function expectedBasicAttackDamage(
+  attacker: BasicAttacker,
+  defender: BasicDefender,
+): number {
+  const defense = basicDefense(defender);
+  const { min, max } = attacker.attackRange;
+  const outcomes = Math.max(1, max - min);
+  let totalNormal = 0;
+  for (let roll = 0; roll < outcomes; roll += 1) {
+    totalNormal += basicDamage(attacker, defender, defense, min + roll, false);
+  }
+  const normal = (totalNormal / outcomes) * (hitRate(attacker.hit, defense.flee) / 100);
+  const critical = criticalRate(attacker, defender) / 100;
+  const lucky = defender.actor === "player" ? defender.perfectDodge / 100 : 0;
+  return (
+    (1 - lucky) *
+    ((1 - critical) * normal + critical * basicDamage(attacker, defender, defense, max, true))
+  );
 }

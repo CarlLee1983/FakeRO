@@ -6,6 +6,16 @@ function recover(value: number, cap: number, elapsed: number, interval: number, 
   return { value: restored, elapsed: restored < cap ? elapsed % interval : 0 };
 }
 
+export function naturalHealthRecovery(character: Character, sitting: boolean) {
+  const { maxHealth, stats } = character;
+  return {
+    intervalMs: sitting ? 3000 : 6000,
+    perTick:
+      Math.floor((stats.vit + characterCardBonuses(character).vit) / 5) +
+      Math.max(1, Math.floor(maxHealth / 200)),
+  };
+}
+
 export function recoverVitals(
   previous: HuntState,
   current: HuntState,
@@ -21,13 +31,13 @@ export function recoverVitals(
 
   // rAthena status_calc_regen and natural_healhp/sp_interval in conf/battle/player.conf.
   const speed = previous.sitting ? 2 : 1;
+  const hp = naturalHealthRecovery(character, previous.sitting);
   const health = recover(
     current.health,
     maxHealth,
     healthAfterPotion < maxHealth ? previous.healthRecoveryMs + dtMs : 0,
-    6000 / speed,
-    Math.floor((stats.vit + characterCardBonuses(character).vit) / 5) +
-      Math.max(1, Math.floor(maxHealth / 200)),
+    hp.intervalMs,
+    hp.perTick,
   );
   const sp = recover(
     current.sp,

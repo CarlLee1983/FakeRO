@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { hitRate, playerBasicAttacker, rollBasicAttack, surroundedDefense } from "./basic-combat";
+import {
+  expectedBasicAttackDamage,
+  hitRate,
+  playerBasicAttacker,
+  rollBasicAttack,
+  surroundedDefense,
+} from "./basic-combat";
 import { changeEquipment, createCharacter, gainLoot } from "./character";
 import { tideBlade } from "./items";
 import { seededRng } from "./rng";
@@ -71,6 +77,26 @@ test("完全迴避優先於命中；怪物只擲完全迴避、命中與傷害",
   } as const;
   expect(rollBasicAttack(monster, hero, rng(0.039))).toEqual({ type: "lucky" });
   expect(rollBasicAttack(monster, hero, rng(0.04, 0.999))).toEqual({ type: "hit", damage: 15 });
+});
+
+test("期望傷害包含扣除 LUK 的爆擊並平均每個已取整的普攻值", () => {
+  // Four normal weapon rolls (20–23) give 18, 18, 18 and 19. Crit deals 42.
+  expect(
+    expectedBasicAttackDamage({ ...attacker, attackRange: { min: 20, max: 24 } }, defender),
+  ).toBeCloseTo(2.966875, 8);
+});
+
+test("怪物固定傷害仍計入完全迴避", () => {
+  const monster = { actor: "monster", hit: 200, attackRange: { min: 24, max: 24 } } as const;
+  const hero = {
+    actor: "player",
+    flee: 80,
+    hardDef: 20,
+    softDef: 4,
+    perfectDodge: 4,
+    attackers: 1,
+  } as const;
+  expect(expectedBasicAttackDamage(monster, hero)).toBeCloseTo(14.4, 8);
 });
 
 test("三隻以上才開始按鎖定數折減 FLEE 與兩項 DEF", () => {
