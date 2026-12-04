@@ -17,7 +17,8 @@ export class AssetLoadingScene extends Phaser.Scene {
   }
 
   create() {
-    const controller = (this.controller = new AbortController());
+    const controller = new AbortController();
+    this.controller = controller;
     const abort = () => controller.abort();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, abort);
     this.events.once(Phaser.Scenes.Events.DESTROY, abort);
