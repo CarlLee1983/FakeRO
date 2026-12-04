@@ -79,7 +79,7 @@ export interface HuntState {
   readonly lockTarget?: number;
   readonly healthRecoveryMs: number;
   readonly potions: number;
-  readonly potionCooldownMs: number;
+  readonly potionIntervalRemainingMs: number;
   readonly lastMovement: Point;
   readonly basicCooldownMs: number;
   readonly spinCooldownMs: number;
@@ -173,7 +173,7 @@ export function createHunt(
     sitting: false,
     healthRecoveryMs: 0,
     potions: countPotion(character.inventory),
-    potionCooldownMs: 0,
+    potionIntervalRemainingMs: 0,
     lastMovement: { x: 1, y: 0 },
     basicCooldownMs: 0,
     spinCooldownMs: 0,

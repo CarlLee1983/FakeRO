@@ -1,7 +1,8 @@
 import type { AttackPattern } from "./attack-pattern";
 import { type HuntGround, standardHuntRules } from "./hunting-ground";
-import { beeStinger, type DropItem, grassRatCard, ratTail, shortBlade } from "./items";
+import { beeStinger, grassRatCard, ratTail, shortBlade } from "./items";
 
+import type { DropTable } from "./monster-loot";
 import { flee, hit, type Stats, softDef } from "./stats";
 
 export { beeStinger, ratTail } from "./items";
@@ -14,28 +15,19 @@ export interface Point {
   readonly y: number;
 }
 
-interface DropTable {
-  readonly id: Id<"drop-table">;
-  readonly entries: readonly {
-    readonly item: DropItem;
-    readonly chance: number;
-    readonly quantity?: number;
-  }[];
-}
-
 const ratDrops = {
   id: "grass-rat-drops" as Id<"drop-table">,
   entries: [
-    { item: { category: "material", ...ratTail }, chance: 0.5 },
-    { item: { category: "card", ...grassRatCard }, chance: 0.02 },
+    { item: { category: "material", ...ratTail }, chancePerTenThousand: 6000 },
+    { item: { category: "card", ...grassRatCard }, chancePerTenThousand: 30 },
   ],
 } as const satisfies DropTable;
 
 const beeDrops = {
   id: "thorn-bee-drops" as Id<"drop-table">,
   entries: [
-    { item: { category: "material", ...beeStinger }, chance: 0.4 },
-    { item: { category: "equipment", ...shortBlade }, chance: 0.08 },
+    { item: { category: "material", ...beeStinger }, chancePerTenThousand: 6500 },
+    { item: { category: "equipment", ...shortBlade }, chancePerTenThousand: 200 },
   ],
 } as const satisfies DropTable;
 
@@ -67,7 +59,6 @@ interface MonsterBase {
   readonly reward: {
     readonly baseExperience: number;
     readonly jobExperience: number;
-    readonly money: number;
   };
   readonly drops: DropTable;
   readonly attackPattern: AttackPattern;
@@ -126,7 +117,7 @@ export const grassRat = {
   elementLevel: 1,
   size: "small",
   movementDelayMs: 250,
-  reward: { baseExperience: 5, jobExperience: 5, money: 1 },
+  reward: { baseExperience: 5, jobExperience: 5 },
   drops: ratDrops,
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },
@@ -149,7 +140,7 @@ export const thornBee = {
   elementLevel: 1,
   size: "small",
   movementDelayMs: 200,
-  reward: { baseExperience: 8, jobExperience: 8, money: 2 },
+  reward: { baseExperience: 8, jobExperience: 8 },
   drops: beeDrops,
   temperament: "passive",
   wander: { speed: 40, pauseMinMs: 1500, pauseMaxMs: 4000, edgeMargin: 8 },

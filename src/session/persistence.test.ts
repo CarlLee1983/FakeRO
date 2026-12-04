@@ -83,7 +83,7 @@ test("狩獵進度從首次變動起等兩秒，合併期間的擊殺", () => {
     baseExperience: 10,
     jobLevel: 1,
     jobExperience: 10,
-    money: 2,
+    money: 0,
     inventory: startingInventory,
     ...startingReferences,
   });
@@ -127,7 +127,7 @@ test.each(["return-to-town", "death", "hidden"] as const)(
     expect(reloaded.character).toMatchObject({
       baseExperience: 10,
       jobExperience: 10,
-      money: 2,
+      money: 0,
       inventory: {
         consumables: { [redPotion.id]: reason === "death" ? 2 : 3 },
         materials: reason === "death" ? { [ratTail.id]: 1 } : {},
@@ -175,7 +175,7 @@ test.each([backup, primary])("寫入 %s 失敗時通知玩家，重試保存最�
   vi.advanceTimersByTime(2000);
   expect(session.getSnapshot().saveFailed).toBe(false);
   expect(notices.at(-1)).toBe(false);
-  expect(new GameSession(saves).getSnapshot().character.money).toBe(3);
+  expect(new GameSession(saves).getSnapshot().character.baseExperience).toBe(15);
   expect(storage.getItem(backup)).toBe(previous);
 });
 
@@ -205,7 +205,7 @@ test("切到背景時寫入失敗，回到前景後恢復儲存", () => {
   session.dispatch({ type: "visibility-changed", hidden: false });
   vi.advanceTimersByTime(2000);
   expect(session.getSnapshot().saveFailed).toBe(false);
-  expect(new GameSession(saves).getSnapshot().character.money).toBe(1);
+  expect(new GameSession(saves).getSnapshot().character.baseExperience).toBe(5);
 });
 
 const legacySave = JSON.stringify({
@@ -313,7 +313,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   const beeDown = advance(session, initial, 1260, 405, true);
   expect(beeDown.groundDrops.map(({ item }) => item.id)).toEqual(["bee-stinger", "short-blade"]);
   expect(session.getSnapshot().character).toMatchObject({
-    money: 11,
+    money: 9,
     baseExperience: 24,
     jobExperience: 12,
     nextEquipmentId: 4,
@@ -358,7 +358,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   expect(reloaded.getSnapshot()).toMatchObject({
     map: "town",
     character: {
-      money: 13,
+      money: 9,
       attack: 11,
       equipped: { weapon: 2, armor: null },
       nextEquipmentId: 5,
@@ -580,7 +580,7 @@ test("明確選擇不存檔後可狩獵，瀏覽器恢復存取也保留原檔",
   expect(session.getSnapshot()).toMatchObject({
     map: "town",
     unsavedPlay: true,
-    character: { money: 1 },
+    character: { money: 0, baseExperience: 5 },
   });
   expect(storage.getItem(primary)).toBe(validBackup);
   expect(storage.getItem(backup)).toBe(validBackup);
@@ -701,7 +701,7 @@ test("下一號用到安全整數上限，仍可保存及重開", () => {
 
   expect(new GameSession(saves).getSnapshot().character).toMatchObject({
     nextEquipmentId: Number.MAX_SAFE_INTEGER,
-    money: 10,
+    money: 9,
   });
   expect(storage.getItem(backup)).toBe(stored);
 });
@@ -843,7 +843,7 @@ test("v3 存檔可載入已穿戴的潮紋刀，精煉後保留原編號與洞",
       baseExperience: 0,
       jobLevel: 4,
       jobExperience: 0,
-      money: 5,
+      money: 50,
       inventory: {
         ...startingInventory,
         materials: { ore: 1 },

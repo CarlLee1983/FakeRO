@@ -34,7 +34,7 @@ async function expectLevelTwo(page: Page, ratKills: number) {
   await expect(townStat(page, "HP 上限")).toHaveText("60");
   await expect(townStat(page, "剩餘素質點")).toHaveText("51");
   await expect(townStat(page, "素質攻擊")).toHaveText("1");
-  await expect(townStat(page, "錢")).toHaveText(String(ratKills));
+  await expect(townStat(page, "錢")).toHaveText("0");
   await expect(townStat(page, "鼠尾")).toHaveText(String(ratKills));
   await expect(townStat(page, "蜂針")).toHaveText("0");
 }
@@ -142,7 +142,7 @@ async function earnLevelTwo(
       await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
       const tails = Number(await townStat(page, "鼠尾").textContent());
       expect(tails).toBeGreaterThan(ratKills);
-      await expect(townStat(page, "錢")).toHaveText(String(tails));
+      await expect(townStat(page, "錢")).toHaveText("0");
       ratKills = tails;
     });
   }

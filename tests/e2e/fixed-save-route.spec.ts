@@ -119,7 +119,7 @@ for (const { name, viewport, mobile } of [
         for (const name of ["Base 經驗", "Job 經驗"]) {
           await expect(town.getByRole("progressbar", { name })).toHaveAttribute("value", "0");
         }
-        await checkTown(30, 0, 4);
+        await checkTown(80, 0, 4);
         await select("裝備工作桌");
         await checkGear(initialEquipment);
         await checkBackpack({ ore: 0, potions: 4, card: false });
@@ -130,7 +130,7 @@ for (const { name, viewport, mobile } of [
         await select("出發前往風車草原");
         await returnWithMeadowCard(page, context, mobile);
         await home();
-        await checkTown(31, 0, 4);
+        await checkTown(80, 0, 4);
         await select("裝備工作桌");
         await checkGear(initialEquipment);
         await checkBackpack({ ore: 0, potions: 4, card: true });
@@ -141,7 +141,7 @@ for (const { name, viewport, mobile } of [
         await select("出發前往廢棄礦坑");
         await returnWithMineBlade(page, context, mobile);
         await home();
-        await checkTown(34, 1, 4);
+        await checkTown(80, 1, 4);
         await select("裝備工作桌");
         await checkGear([...initialEquipment, "+0 礦刀 #3"]);
         await checkBackpack({ ore: 1, potions: 4, card: true });
@@ -150,7 +150,7 @@ for (const { name, viewport, mobile } of [
         await transact("插入草鼠卡", "已插入草鼠卡。");
         await transact("穿戴 +1 礦刀 #3", "已穿戴 +1 礦刀 #3");
         await select("返回風車鎮");
-        await checkTown(29, 0, 4);
+        await checkTown(30, 0, 4);
       });
 
       async function checkFinal(potions: number) {
@@ -167,7 +167,7 @@ for (const { name, viewport, mobile } of [
         await select("出發前往沉沒神殿");
         await returnAfterGatekeeper(page, context, mobile);
         await home();
-        const remaining = await checkTown(54, 3, /^[0-3]$/);
+        const remaining = await checkTown(30, 3, /^[0-3]$/);
         await checkFinal(remaining);
         return remaining;
       });
@@ -175,14 +175,14 @@ for (const { name, viewport, mobile } of [
       await test.step("重整後保留完整裝備與背包", async () => {
         await page.reload();
         await page.clock.runFor(100);
-        await checkTown(54, 3, potions);
+        await checkTown(30, 3, potions);
         await checkFinal(potions);
       });
 
       await info.attach("固定存檔路線觀察", {
         contentType: "application/json",
         body: JSON.stringify({
-          money: 54,
+          money: 30,
           ore: 3,
           potionsUsed: 4 - potions,
           potionsRemaining: potions,

@@ -38,14 +38,12 @@ test("卸下舊刀攻擊回到素質攻擊值，升級按當前穿戴重算 HP �
   // Level 2: maxHp = floor((40+10*2)*1.01) = floor(60.6) = 60
   // attack = statusAtk(1,1,1) + oldBlade(4) = 5（升等不影響素質攻擊）
   // defense = softDef(1) + leatherArmor(3+0) = 4
-  expect(gainHuntReward(wearing, { baseExperience: 30, jobExperience: 0, money: 0 })).toMatchObject(
-    {
-      baseLevel: 2,
-      attack: 5,
-      defense: 4,
-      maxHealth: 60,
-    },
-  );
+  expect(gainHuntReward(wearing, { baseExperience: 30, jobExperience: 0 })).toMatchObject({
+    baseLevel: 2,
+    attack: 5,
+    defense: 4,
+    maxHealth: 60,
+  });
 });
 
 test("重開後接續裝備編號，同款裝備各有一個空洞", () => {

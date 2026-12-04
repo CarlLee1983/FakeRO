@@ -16,7 +16,7 @@ export const initialMineSave = {
   jobLevel: 1,
   jobExperience: 0,
   stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
-  money: 25,
+  money: 250,
   equipped: { weapon: 1, armor: null },
   nextEquipmentId: 3,
   inventory: {

@@ -36,6 +36,7 @@ import {
   statusAtk,
 } from "../domain/stats";
 import {
+  materialBuybackPrice,
   maxRedPotionPurchase,
   refinementStepFor,
   shopTotal,
@@ -168,13 +169,17 @@ export function townDetails(character: Character) {
       purchaseMaximum: maxRedPotionPurchase(character.money, potions),
       totalFor: (quantity: number) => shopTotal(redPotion.purchasePrice, quantity),
     },
-    materials: materialCatalog.map(({ id, name, salePrice }) => ({
-      id,
-      name,
-      salePrice,
-      count: character.inventory.materials[id] ?? 0,
-      totalFor: (quantity: number) => shopTotal(salePrice, quantity),
-    })),
+    materials: materialCatalog.map((material) => {
+      const { id, name } = material;
+      const salePrice = materialBuybackPrice(material);
+      return {
+        id,
+        name,
+        salePrice,
+        count: character.inventory.materials[id] ?? 0,
+        totalFor: (quantity: number) => shopTotal(salePrice, quantity),
+      };
+    }),
   };
 }
 

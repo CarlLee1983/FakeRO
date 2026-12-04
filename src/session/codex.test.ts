@@ -22,8 +22,8 @@ test("城鎮圖鑑從獵場與物品定義產生雙向來源，開局可看未�
     attackTypes: ["melee"],
     grounds: [{ id: "windmill-meadow", name: "風車草原", recommendedLevel: 1 }],
     drops: [
-      { key: "material:rat-tail", name: "鼠尾", chance: 0.5 },
-      { key: "card:grass-rat-card", name: "草鼠卡", chance: 0.02 },
+      { key: "material:rat-tail", name: "鼠尾", chance: 0.6 },
+      { key: "card:grass-rat-card", name: "草鼠卡", chance: 0.003 },
     ],
   });
   expect(bat).toMatchObject({
@@ -45,7 +45,7 @@ test("城鎮圖鑑從獵場與物品定義產生雙向來源，開局可看未�
         monsterId: "grass-rat",
         monsterName: "草鼠",
         groundName: "風車草原",
-        chance: 0.02,
+        chance: 0.003,
       },
     ],
   });
@@ -53,8 +53,8 @@ test("城鎮圖鑑從獵場與物品定義產生雙向來源，開局可看未�
     category: "material",
     owned: false,
     drops: expect.arrayContaining([
-      { monsterId: "mine-beetle", monsterName: "礦甲蟲", groundName: "廢棄礦坑", chance: 0.4 },
-      { monsterId: "cave-bat", monsterName: "穴蝠", groundName: "廢棄礦坑", chance: 0.2 },
+      { monsterId: "mine-beetle", monsterName: "礦甲蟲", groundName: "廢棄礦坑", chance: 0.65 },
+      { monsterId: "cave-bat", monsterName: "穴蝠", groundName: "廢棄礦坑", chance: 0.55 },
     ]),
   });
   expect(codex.items.find(({ name }) => name === "舊刀")).toMatchObject({
@@ -69,7 +69,7 @@ test("城鎮圖鑑從獵場與物品定義產生雙向來源，開局可看未�
     starting: true,
     owned: true,
     drops: [
-      { monsterId: "temple-priest", monsterName: "祭司", groundName: "沉沒神殿", chance: 0.2 },
+      { monsterId: "temple-priest", monsterName: "祭司", groundName: "沉沒神殿", chance: 0.15 },
     ],
   });
 });
@@ -125,12 +125,12 @@ test("神殿定義在城鎮圖鑑自動提供潮衛與潮紋刀的雙向來源",
     temperament: "aggressive",
     attackTypes: ["melee"],
     grounds: [{ name: "沉沒神殿", recommendedLevel: 5 }],
-    drops: expect.arrayContaining([{ key: "equipment:tide-blade", name: "潮紋刀", chance: 0.05 }]),
+    drops: expect.arrayContaining([{ key: "equipment:tide-blade", name: "潮紋刀", chance: 0.01 }]),
   });
   expect(codex.items.find(({ name }) => name === "潮紋刀")).toMatchObject({
     owned: false,
     drops: expect.arrayContaining([
-      { monsterId: "tide-guard", monsterName: "潮衛", groundName: "沉沒神殿", chance: 0.05 },
+      { monsterId: "tide-guard", monsterName: "潮衛", groundName: "沉沒神殿", chance: 0.01 },
     ]),
   });
 });

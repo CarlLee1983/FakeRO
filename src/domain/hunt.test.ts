@@ -3,7 +3,7 @@ import { createCharacter, gainHuntReward, withCharacterStats } from "./character
 import { advanceHunt, createHunt, damageFor, monsterPursuit } from "./hunt";
 import { grassRat, meadow } from "./meadow";
 
-const noDrop = { next: () => 0.5 };
+const noDrop = { next: () => 0.9 };
 
 test("普攻可命中剛好 48px 的草鼠", () => {
   const character = createCharacter();
@@ -95,7 +95,7 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
     target: 0,
     kind: "grass-rat",
     position: { x: 44, y: 0 },
-    reward: { baseExperience: 5, jobExperience: 5, money: 1 },
+    reward: { baseExperience: 5, jobExperience: 5 },
     drops: [],
   });
 

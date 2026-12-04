@@ -12,6 +12,7 @@ import {
   materialCatalog,
 } from "../domain/items";
 import type { Id, MonsterDefinition } from "../domain/meadow";
+import { dropRateScale } from "../domain/monster-loot";
 import { cardDetails } from "./card-details";
 
 type ItemCategory = DropItem["category"];
@@ -54,10 +55,10 @@ function describeMonstersAndDrops() {
           temperament,
           attackTypes: attackTypesFor(attackPattern),
           grounds: [],
-          drops: drops.entries.map(({ item, chance }) => ({
+          drops: drops.entries.map(({ item, chancePerTenThousand }) => ({
             key: codexItemKey(item.category, item.id),
             name: item.name,
-            chance,
+            chance: chancePerTenThousand / dropRateScale,
           })),
         };
         monsters.set(id, monster);
