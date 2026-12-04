@@ -195,20 +195,35 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
   await expect(card).toBeVisible({ timeout: 1500 });
   await capture("01-priest-pickup");
 
+  // Drag to walk through the guard zones. A plain click can lock a guard
+  // whose padded hit area overlaps a waypoint.
+  const walk = async (destination: Point) => {
+    const { player } = await readHuntProbe(page);
+    const from = await pointOnCanvas(page, player.canvas);
+    const to = await pointOnCanvas(
+      page,
+      worldToLogicalCanvas(sunkenTemple.world, player.world, destination),
+    );
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(to.x, to.y);
+    } finally {
+      await page.mouse.up();
+    }
+    const distance = Math.hypot(destination.x - player.world.x, destination.y - player.world.y);
+    await advance(Math.ceil((distance / sunkenTemple.playerMovementSpeed) * 1000) + 100);
+  };
+
   const { player } = await readHuntProbe(page);
-  const walk = walkTempleFrom(page, player.world);
-  // Keep to the south wall while crossing back to the main aisle.
   await walk({ x: player.world.x, y: 1050 });
-  await walk({ x: 800, y: 1050 });
-  // Navigate via x=650 (east of the x=[512,608] pillars, west of guard zones at
-  // x=[720,880]; dx≈70 >> halfWidth+pad 36.5) so clicks stay clear of wandering guards.
-  // The left partition wall (x=[112,700]) blocks at y=[360,400]: stop at y=401, then
-  // cut east through the gap (x=[700,900]) to reach the gatekeeper hall.
   await walk({ x: 650, y: 1050 });
-  await walk({ x: 650, y: 710 });
+  // Keep each waypoint in view and approach the partition opening from below.
+  await walk({ x: 650, y: 850 });
+  await walk({ x: 650, y: 650 });
   await walk({ x: 650, y: 440 });
-  await walk({ x: 650, y: 401 });
-  await walk({ x: 800, y: 330 });
+  await walk({ x: 750, y: 440 });
+  await walk({ x: 750, y: 330 });
 
   // Break the first beam behind the west pillar before locking on.
   await walk({ x: 570, y: 330 });
@@ -229,30 +244,12 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
   await expect(blade).toBeVisible({ timeout: 1500 });
   await capture("03-gatekeeper-pickup");
 
-  // Drag through the gap to issue a ground move even if a guard's click
-  // margin overlaps the other side of the doorway.
-  let { player: returning } = await readHuntProbe(page);
-  const doorway = worldToLogicalCanvas(sunkenTemple.world, returning.world, { x: 800, y: 384 });
-  const from = await pointOnCanvas(page, returning.canvas);
-  const to = await pointOnCanvas(page, doorway);
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  try {
-    await page.mouse.move(to.x, to.y);
-  } finally {
-    await page.mouse.up();
-  }
-  await advance(1500);
-
-  // Return along the west side of the guard zones and cross to the entrance.
-  for (const destination of [
-    { x: 650, y: 653 },
-    { x: 650, y: 922 },
-    { x: 800, y: 1060 },
-  ]) {
-    ({ player: returning } = await readHuntProbe(page));
-    await walkTempleFrom(page, returning.world)(destination);
-  }
+  await walk({ x: 800, y: 384 });
+  await walk({ x: 760, y: 440 });
+  await walk({ x: 650, y: 520 });
+  await walk({ x: 650, y: 720 });
+  await walk({ x: 650, y: 920 });
+  await walk({ x: 800, y: 1060 });
   await expect(home).toBeVisible();
 }
 
