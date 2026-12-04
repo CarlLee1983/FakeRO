@@ -265,18 +265,28 @@ for (const { viewport, mobile } of [
           }
         };
 
-        if (controls && kind === templePriest) {
+        if (kind === templePriest) {
           // At the entrance the priest wanders off the left edge of the camera.
           // Observe it from outside casting range before following the approach.
-          await controls.move({ x: 0, y: -1, ms: 530 });
-          await controls.move({ x: -1, y: 0, ms: 540 });
-          current = await observe();
+          if (controls) {
+            await controls.move({ x: 0, y: -1, ms: 530 });
+            await controls.move({ x: -1, y: 0, ms: 540 });
+            current = await observe();
+          } else {
+            await clickWorldPoint(page, ground, current.frame.player.world, { x: 685, y: 967 });
+            await tick(800);
+          }
           for (let waited = 0; waited < 4000 && !states.has("move"); waited += 64) {
             await tick(64);
           }
           expect(states.has("move"), "先看到祭司巡邏，再走入施法範圍").toBe(true);
-          await controls.move({ x: 0, y: 1, ms: 530 });
-          current = await observe();
+          if (controls) {
+            await controls.move({ x: 0, y: 1, ms: 530 });
+            current = await observe();
+          } else {
+            await clickWorldPoint(page, ground, current.frame.player.world, { x: 685, y: 1080 });
+            await tick(600);
+          }
         }
 
         if (kind === mineBeetle) await tick(3600);
@@ -299,7 +309,7 @@ for (const { viewport, mobile } of [
         if (kind === templePriest) {
           // Observe a cast from range so the hero and their damage number cannot cover the priest.
           const { player } = current.frame;
-          const hold = { x: 480, y: 1000 };
+          const hold = mobile ? { x: 480, y: 1000 } : { x: 400, y: 945 };
           if (controls) await controls.move(steer(player.world, hold, speed));
           else await clickWorldPoint(page, ground, player.world, hold);
           await tick(mobile ? 3200 : 1600);
