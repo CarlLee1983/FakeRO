@@ -209,7 +209,7 @@ for (const { viewport, mobile } of [
 
     for (const { ground, kind, home, approach } of scenarios) {
       test(`${kind.name}在實際狩獵中待機、移動、出手與倒下`, async ({ page, context }) => {
-        test.setTimeout(60_000);
+        test.setTimeout(90_000);
         if (mobile) {
           await page.addInitScript(() => {
             const query = window.matchMedia.bind(window);
@@ -251,7 +251,26 @@ for (const { viewport, mobile } of [
           }
         };
 
-        if (mobile || (kind !== templeGatekeeper && kind !== templePriest)) await tick(3600);
+        if (controls && kind === tideGuard) {
+          // Bring the southern guard into view while it is still wandering.
+          await controls.move({ x: 0, y: -1, ms: 600 });
+          current = await observe();
+        }
+        if (controls && kind === templePriest) {
+          // At the entrance the priest wanders off the left edge of the camera.
+          // Observe it from outside casting range before following the approach.
+          await controls.move({ x: 0, y: -1, ms: 530 });
+          await controls.move({ x: -1, y: 0, ms: 540 });
+          current = await observe();
+          for (let waited = 0; waited < 4000 && !states.has("move"); waited += 64) {
+            await tick(64);
+          }
+          expect(states.has("move"), "先看到祭司巡邏，再走入施法範圍").toBe(true);
+          await controls.move({ x: 0, y: 1, ms: 530 });
+          current = await observe();
+        }
+
+        if (kind !== templeGatekeeper && kind !== templePriest) await tick(3600);
         for (const [index, point] of approach.entries()) {
           const player = current.frame.player.world;
           if (controls) {

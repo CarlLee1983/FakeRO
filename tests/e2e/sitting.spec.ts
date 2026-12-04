@@ -181,10 +181,10 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
 
   // Walk below the central obstacle and beyond the southwest rats' leash.
   let { player } = await readHuntProbe(page);
-  await clickWorldPoint(page, meadow, player.world, { x: 800, y: 995 });
-  await page.clock.runFor(1900);
+  await clickWorldPoint(page, meadow, player.world, { x: 800, y: 1070 });
+  await page.clock.runFor(2300);
   ({ player } = await readHuntProbe(page));
-  await clickWorldPoint(page, meadow, player.world, { x: 1050, y: 995 });
+  await clickWorldPoint(page, meadow, player.world, { x: 1000, y: 1120 });
   await page.clock.runFor(1350);
   const samples: number[] = [];
   for (let step = 0; step < 36; step += 1) {
@@ -205,6 +205,7 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
   if (first === undefined || last === undefined) throw new Error("找不到受傷但仍存活的草鼠");
   expect(peak - first, `活著的草鼠持續右移追擊 ${samples}`).toBeGreaterThan(35);
   expect(peak - last, `角色停住後草鼠轉向左方的補生區 ${samples}`).toBeGreaterThan(35);
+  await page.clock.runFor(800);
   const beforeSitting = (await readHuntProbe(page)).healthRatio;
   expect(beforeSitting).toBeLessThan(fullHealth);
   await page.keyboard.press("Insert");
