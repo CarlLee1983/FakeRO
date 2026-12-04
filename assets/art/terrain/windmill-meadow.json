@@ -78,8 +78,9 @@
     },
     "entrance": {
       "sheet": "windmill-meadow-overlay-entrance.png",
-      "width": 240,
-      "height": 188
+      "width": 1120,
+      "height": 720,
+      "outline": false
     },
     "grass-dark": {
       "sheet": "windmill-meadow-overlay-grass-dark.png",

@@ -37,11 +37,16 @@ const propSchema = cutoutSchema.extend({
   footHeight: positiveInt.min(3),
 });
 
+const groundOverlaySchema = cutoutSchema.extend({
+  // Painted ground can feather into adjacent tiles without an inked silhouette.
+  outline: z.boolean().default(true),
+});
+
 const terrainSchema = z.object({
   tiles: z.array(sheetName).min(1),
   props: z.record(assetId, propSchema).default({}),
   decorations: z.record(assetId, cutoutSchema).default({}),
-  groundOverlays: z.record(assetId, cutoutSchema).default({}),
+  groundOverlays: z.record(assetId, groundOverlaySchema).default({}),
   borderStrips: z.record(assetId, cutoutSchema).default({}),
 });
 
@@ -109,6 +114,7 @@ async function buildCutout(
   palette: RGB[],
   outputPath: string,
   placement: "fill" | "fit-bottom" = "fill",
+  withOutline = true,
 ) {
   const input = join(root, "raw", sheet);
   const source = await readImage(input);
@@ -131,22 +137,24 @@ async function buildCutout(
     blit(scaled, cutout, Math.floor((innerWidth - scaled.width) / 2), innerHeight - scaled.height);
   }
   quantize(cutout, palette);
-  await writeFile(outputPath, await png(outline(cutout)));
+  const padded = withOutline ? outline(cutout) : canvas(width, height);
+  if (!withOutline) blit(cutout, padded, 1, 1);
+  await writeFile(outputPath, await png(padded));
 }
 
 async function processCutoutKind(
   root: string,
-  entries: Record<string, z.infer<typeof cutoutSchema>>,
+  entries: Record<string, z.infer<typeof cutoutSchema> & { outline?: boolean }>,
   prefix: "decoration" | "overlay" | "border",
   output: string,
   palette: RGB[],
   mode: "build" | "check",
   options: { irregularEdges?: boolean; opaque?: boolean; placement?: "fill" | "fit-bottom" } = {},
 ) {
-  for (const [entryId, { sheet, width, height }] of Object.entries(entries)) {
+  for (const [entryId, { sheet, width, height, outline: withOutline }] of Object.entries(entries)) {
     const path = join(output, `${prefix}-${entryId}.png`);
     if (mode === "build") {
-      await buildCutout(root, sheet, width, height, palette, path, options.placement);
+      await buildCutout(root, sheet, width, height, palette, path, options.placement, withOutline);
     }
     const image = await readImage(path);
     if (image.width !== width || image.height !== height) {

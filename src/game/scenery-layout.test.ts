@@ -100,16 +100,16 @@ test("入口小路連通西側缺口，在中央岩丘前分岔通往東北與�
   expect(alpha(offsetAt(792, 600))).toBe(0);
 });
 
-test("入口鋪面貼合安全區，路牌落在入口鋪面上", () => {
+test("入口至岩丘的地表覆蓋安全區與雙岔路，路牌留在入口", async () => {
   const fragments = buildScenery(meadow, meadowData);
   expect(fragments).toEqual(
     expect.arrayContaining([
       {
         materialKey: "windmill-meadow/overlay-entrance",
-        x: 80,
-        y: 506,
-        width: 240,
-        height: 188,
+        x: -1,
+        y: 231,
+        width: 1120,
+        height: 720,
         layer: "flat",
         sortY: Number.NEGATIVE_INFINITY,
       },
@@ -124,6 +124,30 @@ test("入口鋪面貼合安全區，路牌落在入口鋪面上", () => {
       },
     ]),
   );
+  const image = await readImage(
+    fileURLToPath(
+      new URL("../../assets/art/terrain/windmill-meadow/overlay-entrance.png", import.meta.url),
+    ),
+  );
+  expect(image).toMatchObject({ width: 1120, height: 720 });
+  const outlined = image.data.some(
+    (red, offset, rgba) =>
+      offset % 4 === 0 &&
+      red === 0x22 &&
+      rgba[offset + 1] === 0x0b &&
+      rgba[offset + 2] === 0x20 &&
+      rgba[offset + 3] === 0xff,
+  );
+  expect(outlined).toBe(false);
+  for (const [x, y] of [
+    [200, 600],
+    [480, 600],
+    [720, 360],
+    [680, 840],
+  ] as const) {
+    const offset = ((y - 231) * image.width + x + 1) * 4;
+    expect(image.data[offset + 3], `地表在 (${x}, ${y}) 未覆蓋`).toBe(255);
+  }
 });
 
 function overlaps(a: Rectangle, b: Rectangle) {
@@ -200,6 +224,24 @@ test("障礙物片段的排序基準 y 等於碰撞矩形下緣", () => {
       expect.objectContaining({ materialKey: "windmill-meadow/prop-112x88", x: 1248, sortY: 874 }),
     ]),
   );
+});
+
+test("中央岩丘的岩面從腳底北緣到南緣覆蓋既有碰撞框", async () => {
+  const { width, height } = meadow.obstacles[0];
+  const art = await readImage(
+    fileURLToPath(
+      new URL("../../assets/art/terrain/windmill-meadow/prop-448x280.png", import.meta.url),
+    ),
+  );
+  expect(art.width).toBe(width);
+  // Ignore the two-pixel rounded corners at the outer edge of the cutout.
+  for (let y = art.height - height + 2; y < art.height - 2; y++) {
+    for (let x = 2; x < width - 2; x++) {
+      if (art.data[(y * width + x) * 4 + 3] !== 255) {
+        throw new Error(`中央岩丘在圖面 (${x}, ${y}) 留有不可通行的缺口`);
+      }
+    }
+  }
 });
 
 test("平面裝飾物排在最前且 sortY 為 -Infinity", () => {

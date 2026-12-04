@@ -94,10 +94,8 @@ const meadowScenery: HuntSceneryData = {
       [1191, 1012],
     ]),
     ...meadowPlacements("overlay-road", 1655, 936, [[-168, 138]]),
-    {
-      materialKey: `${meadow.id}/overlay-entrance`,
-      ...meadow.entrance,
-    },
+    // The entrance and fork share a painted surface that feathers into the tiled meadow.
+    ...meadowPlacements("overlay-entrance", 1120, 720, [[-1, 231]]),
   ],
   borderStrips: [
     ...meadowPlacements("border-north-woods", 1920, 160, [[-160, -160]]),
