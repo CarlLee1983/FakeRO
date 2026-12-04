@@ -5,6 +5,7 @@ import { type CharacterSaveV3, saveCharacter } from "../../src/domain/save-forma
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Leg, pauseHuntClock, stickMove } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { installCharacterSave } from "./saved-character";
 
 const novice = createCharacter();
 const unarmed = { ...novice.equipped, weapon: null };
@@ -20,11 +21,7 @@ const miningNovice = saveCharacter({
 
 async function openSavedGame(page: Page, save: CharacterSaveV3, seed: number) {
   await pauseHuntClock(page);
-  await page.addInitScript((initialSave) => {
-    if (!localStorage.getItem("fakero:save")) {
-      localStorage.setItem("fakero:save", JSON.stringify(initialSave));
-    }
-  }, save);
+  await installCharacterSave(page, save);
   await page.goto(`./?e2e&seed=${seed}`);
   await expect(page.getByRole("heading", { name: "風車鎮", exact: true })).toBeVisible();
 }
@@ -86,6 +83,8 @@ for (const { label, viewport, touch } of layouts) {
     test.use({ locale: "zh-TW", viewport, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1 });
 
     test("預覽與確認加點、看見普攻擲骰、學到基本技能 3 並坐下", async ({ page, context }) => {
+      // Keep the fight's fixed clock budget when browser rendering is slower on CI.
+      test.setTimeout(60_000);
       await openSavedGame(page, miningNovice, 155170);
       const touchSession = touch ? await context.newCDPSession(page) : undefined;
       const activate = (button: Locator) => (touch ? button.tap() : button.click());

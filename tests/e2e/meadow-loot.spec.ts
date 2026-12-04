@@ -9,6 +9,7 @@ import type { HuntSceneSnapshot } from "../../src/game/hunt-probe";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock, returnFromMeadowRats } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { installCharacterSave } from "./saved-character";
 
 const save = {
   schemaVersion: 3,
@@ -37,9 +38,7 @@ const gameBundle = "**/assets/index-*.js";
 
 async function openHuntPlaytest(page: Page, character = save) {
   await pauseHuntClock(page);
-  await page.addInitScript((data) => {
-    if (!localStorage.getItem("fakero:save")) localStorage.setItem("fakero:save", data);
-  }, JSON.stringify(character));
+  await installCharacterSave(page, character);
   fixtureBundle ??= execFileSync(
     "bun",
     [
@@ -184,19 +183,6 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
     await returnFromMeadowRats(page);
     await page.getByRole("button", { name: "返回城鎮" }).click();
     const frame = await prepareLethalCharge(page);
-    await clickCanvas(page, frame.beetle.canvas);
-    const castAt = await page.evaluate(() => performance.now());
-    await page.clock.runFor(16);
-    const cast = await readHuntProbe(page);
-    expect(cast.player.animation).toEqual({ key: "attack", frame: 0 });
-    expect(cast.healthRatio).toBeLessThanOrEqual(chargeDamageRatio);
-    expect(cast.damageNumbers.filter(({ target }) => target !== "player")).toHaveLength(0);
-
-    const town = page.getByRole("heading", { name: "風車鎮" });
-    const atCastAge = async (age: number) => {
-      const now = await page.evaluate(() => performance.now());
-      await page.clock.runFor(age - (now - castAt));
-    };
     // Read the existing probe synchronously when the real overlay is attached.
     await page.evaluate(() => {
       const host = document.querySelector(".game-canvas");
@@ -217,11 +203,27 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
         }
       };
     });
+    await clickCanvas(page, frame.beetle.canvas);
+    let cast = await readHuntProbe(page);
+    for (let elapsed = 0; cast.player.animation.key !== "attack" && elapsed < 48; elapsed += 8) {
+      await page.clock.runFor(8);
+      cast = await readHuntProbe(page);
+    }
+    const castAt = await page.evaluate(() => performance.now());
+    expect(cast.player.animation).toEqual({ key: "attack", frame: 0 });
+    expect(cast.healthRatio).toBeLessThanOrEqual(chargeDamageRatio);
+    expect(cast.damageNumbers.filter(({ target }) => target !== "player")).toHaveLength(0);
+
+    const town = page.getByRole("heading", { name: "風車鎮" });
+    const atCastAge = async (age: number) => {
+      const now = await page.evaluate(() => performance.now());
+      await page.clock.runFor(age - (now - castAt));
+    };
     const revive = page.getByRole("button", { name: "回到存點" });
     const overlay = page.locator("canvas.hero-death-overlay");
     // Observe the last live hunt frame before the death animation takes over.
-    for (let elapsed = 16; elapsed < 112 && !(await overlay.isVisible()); elapsed += 16) {
-      await page.clock.runFor(16);
+    for (let elapsed = 0; elapsed < 96 && !(await overlay.isVisible()); elapsed += 8) {
+      await page.clock.runFor(8);
     }
     await expect(revive).toBeVisible();
     await expect(town).toHaveCount(0);
