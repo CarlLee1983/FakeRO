@@ -106,6 +106,9 @@ test("手機從頂部視窗確認素質、學技能、暫停及回城", async ({
   await agi.getByRole("button", { name: "增加 AGI" }).tap();
   await expect(agi.getByText("1 → 2", { exact: true })).toBeVisible();
   await expect(characterPanel.getByText("ASPD", { exact: true })).toBeInViewport({ ratio: 1 });
+  // Exercise a wider font without depending on the CI runner's fonts.
+  await page.addStyleTag({ content: ".character-derived { font-family: monospace; }" });
+  await expect(characterPanel.locator("dl")).toBeInViewport({ ratio: 1 });
   await expect(characterPanel.getByText("剩餘素質點 48", { exact: true })).toBeVisible();
   await characterPanel.getByRole("button", { name: "確認加點" }).tap();
   await expect(characterPanel.getByText("剩餘素質點 46", { exact: true })).toBeVisible();
