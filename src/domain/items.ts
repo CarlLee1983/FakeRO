@@ -6,7 +6,7 @@ export type EquipmentSlot = "weapon" | "armor";
 export interface MaterialDefinition {
   readonly id: Id<"material">;
   readonly name: string;
-  readonly salePrice: number;
+  readonly purchasePrice: number;
 }
 
 export type WeaponElement = "neutral" | "water";
@@ -62,17 +62,39 @@ export function cardFitsEquipment(
   return card?.slot === equipment.slot;
 }
 
-export const ratTail = { id: "rat-tail" as Id<"material">, name: "鼠尾", salePrice: 1 } as const;
+export const ratTail = {
+  id: "rat-tail" as Id<"material">,
+  name: "鼠尾",
+  purchasePrice: 16,
+} as const;
 export const beeStinger = {
   id: "bee-stinger" as Id<"material">,
   name: "蜂針",
-  salePrice: 2,
+  purchasePrice: 18,
 } as const;
-export const ore = { id: "ore" as Id<"material">, name: "礦石", salePrice: 5 } as const;
+export const ore = { id: "ore" as Id<"material">, name: "礦石", purchasePrice: 20 } as const;
+export const tideGuardScale = {
+  id: "tide-guard-scale" as Id<"material">,
+  name: "潮衛鱗",
+  purchasePrice: 32,
+} as const;
+export const priestVestment = {
+  id: "priest-vestment" as Id<"material">,
+  name: "祭袍碎片",
+  purchasePrice: 36,
+} as const;
+export const gatekeeperSeal = {
+  id: "gatekeeper-seal" as Id<"material">,
+  name: "潮門印",
+  purchasePrice: 120,
+} as const;
 export const materialCatalog = [
   ratTail,
   beeStinger,
   ore,
+  tideGuardScale,
+  priestVestment,
+  gatekeeperSeal,
 ] as const satisfies readonly MaterialDefinition[];
 
 export const redPotion = {
@@ -80,8 +102,8 @@ export const redPotion = {
   name: "紅藥",
   initialCount: 3,
   healing: 40,
-  cooldownMs: 4000,
-  purchasePrice: 5,
+  useIntervalMs: 100,
+  purchasePrice: 50,
 } as const;
 export const consumableCatalog = [redPotion] as const;
 

@@ -40,7 +40,7 @@ for (const route of [
       let seed = 1;
       Math.random = () => {
         seed = Math.imul(seed, 1664525) + 1013904223;
-        return ((seed >>> 0) / 2 ** 32) * 0.1;
+        return ((seed >>> 0) / 2 ** 32) * 0.015;
       };
     }, save);
     await page.goto("./?e2e");

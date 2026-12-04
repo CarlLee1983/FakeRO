@@ -81,7 +81,7 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
       ...saveCharacter(character),
       baseExperience: 26,
       jobExperience: 19,
-      money: 20,
+      money: 200,
       inventory: {
         ...character.inventory,
         materials: { [ore.id]: 5 },
@@ -109,7 +109,7 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
       target: 0,
       kind,
       position,
-      reward: { baseExperience, jobExperience, money: 0 },
+      reward: { baseExperience, jobExperience },
       drops: [blade.item, card.item],
     });
 
@@ -291,7 +291,7 @@ test.each(["fakero:save", "fakero:playtest"])(
     session.dispatch({ type: "return-to-town" });
     expect(session.getSnapshot().saveFailed).toBe(true);
     const afterFailure = new GameSession(saves, undefined, options);
-    expect(afterFailure.getSnapshot().character.money).toBe(0);
+    expect(afterFailure.getSnapshot().character.baseExperience).toBe(0);
     expect(afterFailure.getPlaytestExport()).toMatchObject({
       playTimeMs: 2000,
       townVisits: 0,
@@ -301,7 +301,7 @@ test.each(["fakero:save", "fakero:playtest"])(
     fail = false;
     session.dispatch({ type: "visibility-changed", hidden: true });
     expect(session.getSnapshot().saveFailed).toBe(false);
-    expect(saves.load()).toMatchObject({ status: "loaded", character: { money: 1 } });
+    expect(saves.load()).toMatchObject({ status: "loaded", character: { baseExperience: 5 } });
     expect(new GameSession(saves, undefined, options).getPlaytestExport()).toMatchObject({
       playTimeMs: 2500,
       townVisits: 1,
@@ -343,14 +343,14 @@ test("試玩紀錄的寫入回呼觸發回城與獎勵時，重開載入最新�
   const session = new GameSession(saves, undefined, { now: Date.now, storage });
 
   vi.advanceTimersByTime(2000);
-  expect(saves.load()).toMatchObject({ status: "loaded", character: { money: 1 } });
+  expect(saves.load()).toMatchObject({ status: "loaded", character: { baseExperience: 5 } });
   expect(
     new GameSession(saves, undefined, { now: Date.now, storage }).getPlaytestExport(),
   ).toMatchObject({ townVisits: 1, kills: { [grassRat.id]: 1 } });
   session.dispatch({ type: "visibility-changed", hidden: true });
 
   const reopened = new GameSession(saves, undefined, { now: Date.now, storage });
-  expect(reopened.getSnapshot().character.money).toBe(1);
+  expect(reopened.getSnapshot().character.baseExperience).toBe(5);
   expect(reopened.getPlaytestExport()).toMatchObject({
     playTimeMs: 2000,
     townVisits: 1,

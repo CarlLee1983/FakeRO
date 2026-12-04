@@ -17,13 +17,13 @@ export const mineBeetle = {
   elementLevel: 2,
   size: "medium",
   movementDelayMs: 400,
-  reward: { baseExperience: 12, jobExperience: 8, money: 3 },
+  reward: { baseExperience: 12, jobExperience: 8 },
   drops: {
     id: "mine-beetle-drops" as Id<"drop-table">,
     entries: [
-      { item: { category: "material", ...ore }, chance: 0.4 },
-      { item: { category: "equipment", ...mineBlade }, chance: 0.08 },
-      { item: { category: "card", ...oreBeetleCard }, chance: 0.02 },
+      { item: { category: "material", ...ore }, chancePerTenThousand: 6500 },
+      { item: { category: "equipment", ...mineBlade }, chancePerTenThousand: 150 },
+      { item: { category: "card", ...oreBeetleCard }, chancePerTenThousand: 40 },
     ],
   },
   temperament: "passive",
@@ -56,12 +56,12 @@ export const caveBat = {
   elementLevel: 1,
   size: "small",
   movementDelayMs: 120,
-  reward: { baseExperience: 8, jobExperience: 5, money: 2 },
+  reward: { baseExperience: 8, jobExperience: 5 },
   drops: {
     id: "cave-bat-drops" as Id<"drop-table">,
     entries: [
-      { item: { category: "material", ...ore }, chance: 0.2 },
-      { item: { category: "equipment", ...leatherArmor }, chance: 0.1 },
+      { item: { category: "material", ...ore }, chancePerTenThousand: 5500 },
+      { item: { category: "equipment", ...leatherArmor }, chancePerTenThousand: 150 },
     ],
   },
   temperament: "aggressive",

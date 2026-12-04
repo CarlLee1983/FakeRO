@@ -1,7 +1,12 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
-import { beeStinger, grassRatCard, ore, ratTail, redPotion } from "./items";
-import { settleTownTransaction, shopTotal, type TownTransaction } from "./town-transaction";
+import { beeStinger, grassRatCard, materialCatalog, ore, ratTail, redPotion } from "./items";
+import {
+  materialBuybackPrice,
+  settleTownTransaction,
+  shopTotal,
+  type TownTransaction,
+} from "./town-transaction";
 
 function settleShopTransaction(
   character: ReturnType<typeof createCharacter>,
@@ -14,8 +19,8 @@ function settleShopTransaction(
   });
 }
 
-test("花 5 金買第 4 瓶紅藥，原角色保持原狀", () => {
-  const previous = { ...createCharacter(), money: 5 };
+test("花 50 金買第 4 瓶紅藥，原角色保持原狀", () => {
+  const previous = { ...createCharacter(), money: 50 };
 
   const { character, outcome } = settleShopTransaction(previous, {
     type: "buy-red-potion",
@@ -25,12 +30,12 @@ test("花 5 金買第 4 瓶紅藥，原角色保持原狀", () => {
   expect(character.money).toBe(0);
   expect(character.inventory.consumables[redPotion.id]).toBe(4);
   expect(outcome).toEqual({ type: "bought-red-potion" });
-  expect(previous.money).toBe(5);
+  expect(previous.money).toBe(50);
   expect(previous.inventory.consumables[redPotion.id]).toBe(3);
 });
 
-test("23 金可以一次買 4 瓶紅藥，整筆扣 20 金", () => {
-  const previous = { ...createCharacter(), money: 23 };
+test("203 金可以一次買 4 瓶紅藥，整筆扣 200 金", () => {
+  const previous = { ...createCharacter(), money: 203 };
 
   const { character, outcome } = settleShopTransaction(previous, {
     type: "buy-red-potion",
@@ -40,14 +45,20 @@ test("23 金可以一次買 4 瓶紅藥，整筆扣 20 金", () => {
   expect(outcome).toEqual({ type: "bought-red-potion" });
   expect(character.money).toBe(3);
   expect(character.inventory.consumables[redPotion.id]).toBe(7);
-  expect(previous.money).toBe(23);
+  expect(previous.money).toBe(203);
   expect(previous.inventory.consumables[redPotion.id]).toBe(3);
 });
 
+test("所有素材收購價為售價的一半", () => {
+  for (const material of materialCatalog) {
+    expect(materialBuybackPrice(material) * 2).toBe(material.purchasePrice);
+  }
+});
+
 test.each([
-  [ratTail, 1],
-  [beeStinger, 2],
-  [ore, 5],
+  [ratTail, 8],
+  [beeStinger, 9],
+  [ore, 10],
 ] as const)("賣一個 $name 按單價加錢，只扣一個素材", (material, price) => {
   const starting = createCharacter();
   const previous = {
@@ -68,7 +79,7 @@ test.each([
   expect(previous.inventory.materials[material.id]).toBe(2);
 });
 
-test("一次賣完 4 個礦石，獲得 20 金並移除堆疊", () => {
+test("一次賣完 4 個礦石，獲得 40 金並移除堆疊", () => {
   const starting = createCharacter();
   const previous = {
     ...starting,
@@ -83,13 +94,13 @@ test("一次賣完 4 個礦石，獲得 20 金並移除堆疊", () => {
   });
 
   expect(outcome).toEqual({ type: "sold-material" });
-  expect(character.money).toBe(45);
+  expect(character.money).toBe(65);
   expect(character.inventory.materials).not.toHaveProperty(ore.id);
   expect(previous.inventory.materials[ore.id]).toBe(4);
 });
 
 test("差 1 金時無法買紅藥，改變前的角色保持原狀", () => {
-  const previous = { ...createCharacter(), money: 4 };
+  const previous = { ...createCharacter(), money: 49 };
 
   const result = settleShopTransaction(previous, { type: "buy-red-potion", quantity: 1 });
 
@@ -148,7 +159,7 @@ test("賣兩個鼠尾超出金錢上限時，提示最多賣一個並保留原�
   const starting = createCharacter();
   const previous = {
     ...starting,
-    money: Number.MAX_SAFE_INTEGER - 1,
+    money: Number.MAX_SAFE_INTEGER - 8,
     inventory: { ...starting.inventory, materials: { [ratTail.id]: 2 } },
   };
 
@@ -163,8 +174,8 @@ test("賣兩個鼠尾超出金錢上限時，提示最多賣一個並保留原�
 });
 
 test.each([
-  [2, 5],
-  [3, 10],
+  [2, 10],
+  [3, 20],
 ])("賣 %i 個礦石同時超出持有量與金錢上限（剩 %i 金），提示最多賣一個", (quantity, headroom) => {
   const starting = createCharacter();
   const previous = {
@@ -187,7 +198,7 @@ test("買三瓶紅藥超出持有上限時，依空位和預算提示最多買�
   const starting = createCharacter();
   const previous = {
     ...starting,
-    money: 5,
+    money: 50,
     inventory: {
       ...starting.inventory,
       consumables: { [redPotion.id]: Number.MAX_SAFE_INTEGER - 2 },
@@ -204,7 +215,7 @@ test("買兩瓶紅藥但只剩一個空位且錢不夠時，提示最多買零�
   const starting = createCharacter();
   const previous = {
     ...starting,
-    money: 4,
+    money: 49,
     inventory: {
       ...starting.inventory,
       consumables: { [redPotion.id]: Number.MAX_SAFE_INTEGER - 1 },
@@ -218,11 +229,11 @@ test("買兩瓶紅藥但只剩一個空位且錢不夠時，提示最多買零�
 });
 
 test("錢夠買一瓶時，買兩瓶仍須付足兩瓶的價格", () => {
-  const previous = { ...createCharacter(), money: 7 };
+  const previous = { ...createCharacter(), money: 70 };
 
   const result = settleShopTransaction(previous, { type: "buy-red-potion", quantity: 2 });
 
-  expect(result.outcome).toEqual({ type: "insufficient-money", missing: 3 });
+  expect(result.outcome).toEqual({ type: "insufficient-money", missing: 30 });
   expect(result.character).toBe(previous);
 });
 
@@ -232,10 +243,10 @@ test("超出安全整數範圍的紅藥交易仍回報精確差額", () => {
 
   const result = settleShopTransaction(previous, { type: "buy-red-potion", quantity });
 
-  expect(shopTotal(redPotion.purchasePrice, quantity)).toBe(45_035_996_273_704_935n);
+  expect(shopTotal(redPotion.purchasePrice, quantity)).toBe(450_359_962_737_049_350n);
   expect(result.outcome).toEqual({
     type: "insufficient-money",
-    missing: 45_035_996_273_704_933n,
+    missing: 450_359_962_737_049_348n,
   });
   expect(result.character).toBe(previous);
 });

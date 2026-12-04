@@ -4,7 +4,16 @@ import {
   type SpawnZone,
   standardHuntRules,
 } from "./hunting-ground";
-import { leatherArmor, ore, redPotion, tideBlade, tidePriestCard } from "./items";
+import {
+  gatekeeperSeal,
+  leatherArmor,
+  ore,
+  priestVestment,
+  redPotion,
+  tideBlade,
+  tideGuardScale,
+  tidePriestCard,
+} from "./items";
 import type { Id, MonsterDefinition } from "./meadow";
 
 export const tideGuard = {
@@ -22,12 +31,13 @@ export const tideGuard = {
   elementLevel: 2,
   size: "medium",
   movementDelayMs: 320,
-  reward: { baseExperience: 18, jobExperience: 12, money: 4 },
+  reward: { baseExperience: 18, jobExperience: 12 },
   drops: {
     id: "tide-guard-drops" as Id<"drop-table">,
     entries: [
-      { item: { category: "equipment", ...leatherArmor }, chance: 0.12 },
-      { item: { category: "equipment", ...tideBlade }, chance: 0.05 },
+      { item: { category: "material", ...tideGuardScale }, chancePerTenThousand: 6500 },
+      { item: { category: "equipment", ...leatherArmor }, chancePerTenThousand: 200 },
+      { item: { category: "equipment", ...tideBlade }, chancePerTenThousand: 100 },
     ],
   },
   temperament: "aggressive",
@@ -50,12 +60,13 @@ export const templePriest = {
   elementLevel: 1,
   size: "medium",
   movementDelayMs: 800,
-  reward: { baseExperience: 16, jobExperience: 11, money: 4 },
+  reward: { baseExperience: 16, jobExperience: 11 },
   drops: {
     id: "temple-priest-drops" as Id<"drop-table">,
     entries: [
-      { item: { category: "consumable", ...redPotion }, chance: 0.2 },
-      { item: { category: "card", ...tidePriestCard }, chance: 0.03 },
+      { item: { category: "material", ...priestVestment }, chancePerTenThousand: 6000 },
+      { item: { category: "consumable", ...redPotion }, chancePerTenThousand: 1500 },
+      { item: { category: "card", ...tidePriestCard }, chancePerTenThousand: 50 },
     ],
   },
   temperament: "aggressive",
@@ -86,12 +97,13 @@ export const templeGatekeeper = {
   elementLevel: 3,
   size: "large",
   movementDelayMs: 400,
-  reward: { baseExperience: 80, jobExperience: 53, money: 25 },
+  reward: { baseExperience: 80, jobExperience: 53 },
   drops: {
     id: "temple-gatekeeper-drops" as Id<"drop-table">,
     entries: [
-      { item: { category: "equipment", ...tideBlade }, chance: 0.35 },
-      { item: { category: "material", ...ore }, chance: 1, quantity: 3 },
+      { item: { category: "material", ...gatekeeperSeal }, chancePerTenThousand: 7000 },
+      { item: { category: "equipment", ...tideBlade }, chancePerTenThousand: 2500 },
+      { item: { category: "material", ...ore }, chancePerTenThousand: 2000, quantity: 3 },
     ],
   },
   temperament: "boss",

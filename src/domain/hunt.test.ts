@@ -3,7 +3,8 @@ import { createCharacter, gainHuntReward, withCharacterStats } from "./character
 import { advanceHunt, createHunt, damageFor, monsterPursuit } from "./hunt";
 import { grassRat, meadow } from "./meadow";
 
-const noDrop = { next: () => 0.5 };
+const regularRoll = { next: () => 0.5 };
+const noDrop = { roll: () => 0.9 };
 
 test("普攻可命中剛好 48px 的草鼠", () => {
   const character = createCharacter();
@@ -15,7 +16,7 @@ test("普攻可命中剛好 48px 的草鼠", () => {
       positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 48, y: 0 } } },
       intent: { basicAttack: true },
     },
-    noDrop,
+    regularRoll,
   );
 
   expect(result.events).toContainEqual({ type: "hit", target: 0, damage: 8 });
@@ -33,7 +34,7 @@ test("超出 48px 時沿最後的移動方向揮砍", () => {
       positions,
       intent: { movement: { x: 0, y: -1 } },
     },
-    noDrop,
+    regularRoll,
   );
   const result = advanceHunt(
     moving.state,
@@ -43,7 +44,7 @@ test("超出 48px 時沿最後的移動方向揮砍", () => {
       positions,
       intent: { basicAttack: true, movement: { x: 0, y: 0 } },
     },
-    noDrop,
+    regularRoll,
   );
 
   expect(result.events).toEqual([{ type: "swing", facing: { x: 0, y: -1 } }]);
@@ -59,7 +60,7 @@ test("普攻自動轉向最近的活怪", () => {
       positions: { player: { x: 0, y: 0 }, monsters: { 0: { x: 40, y: 0 }, 1: { x: 0, y: 20 } } },
       intent: { basicAttack: true, movement: { x: -1, y: 0 } },
     },
-    noDrop,
+    regularRoll,
   );
 
   expect(result.events).toEqual([
@@ -77,12 +78,12 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
   };
   // Each deterministic roll deals 8 damage, so the second hit kills the rat.
   const initial = createHunt(character, meadow);
-  const first = advanceHunt(initial, 0, frame, noDrop);
-  const beforeReady = advanceHunt(first.state, 549, frame, noDrop);
+  const first = advanceHunt(initial, 0, frame, regularRoll, noDrop);
+  const beforeReady = advanceHunt(first.state, 549, frame, regularRoll, noDrop);
   expect(initial.monsters[0]?.health).toBe(16);
   expect(beforeReady.events).toEqual([]);
 
-  const second = advanceHunt(beforeReady.state, 1, frame, noDrop);
+  const second = advanceHunt(beforeReady.state, 1, frame, regularRoll, noDrop);
   expect(second.events).toContainEqual({ type: "hit", target: 0, damage: 8 });
   expect(second.state.monsters[0]?.health).toBe(0);
   expect(second.events).toContainEqual({
@@ -90,11 +91,11 @@ test("按住普攻每隔 550ms 命中，草鼠死亡只結算一次", () => {
     target: 0,
     kind: "grass-rat",
     position: { x: 44, y: 0 },
-    reward: { baseExperience: 5, jobExperience: 5, money: 1 },
+    reward: { baseExperience: 5, jobExperience: 5 },
     drops: [],
   });
 
-  expect(advanceHunt(second.state, 550, frame, noDrop).events).toEqual([
+  expect(advanceHunt(second.state, 550, frame, regularRoll, noDrop).events).toEqual([
     { type: "swing", facing: { x: 1, y: 0 } },
   ]);
 });
@@ -113,7 +114,7 @@ test.each([1, 12])("Base %i 擊倒草鼠，獲得相同的 Base／Job 經驗", (
       monster.id === 0 ? { ...monster, health: 1 } : monster,
     ),
   };
-  const { events } = advanceHunt(weakened, 0, frame, noDrop);
+  const { events } = advanceHunt(weakened, 0, frame, regularRoll, noDrop);
   const kill = events.find((event) => event.type === "kill");
   if (!kill) throw new Error("沒有擊殺獎勵");
   expect(kill.reward).toEqual(grassRat.reward);

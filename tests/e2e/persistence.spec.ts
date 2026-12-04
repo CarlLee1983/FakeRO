@@ -32,7 +32,7 @@ const hasBaseExperience = async (page: Page, touchMode = false) => {
   return { reached: sample === [224, 160, 48, 255].join(), sample };
 };
 
-test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗與錢", async ({ page }) => {
+test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗，擊殺不加錢", async ({ page }) => {
   test.setTimeout(60_000);
   await delayAutosave(page);
   await pauseHuntClock(page);
@@ -55,7 +55,7 @@ test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗�
   const progress = await readTownProgress(page);
   expect(progress.base).toBeGreaterThan(0);
   expect(progress.job).toBeGreaterThan(0);
-  expect(progress.money).toBeGreaterThan(0);
+  expect(progress.money).toBe(0);
 });
 
 test("瀏覽器拒絕讀取存檔時，可選擇不存檔遊玩", async ({ page }) => {
@@ -164,7 +164,7 @@ test.describe("手機橫向", () => {
     const progress = await readTownProgress(page);
     expect(progress.base).toBeGreaterThan(0);
     expect(progress.job).toBeGreaterThan(0);
-    expect(progress.money).toBeGreaterThan(0);
+    expect(progress.money).toBe(0);
     await page.reload();
     expect(await readTownProgress(page)).toEqual(progress);
   });

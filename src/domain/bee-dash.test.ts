@@ -84,12 +84,12 @@ test.each([
 });
 
 test.each([
-  { rolls: [0.3999, 0.0799], drops: ["bee-stinger", "short-blade"] },
-  { rolls: [0.3999, 0.08], drops: ["bee-stinger"] },
-  { rolls: [0.4, 0.0799], drops: ["short-blade"] },
-  { rolls: [0.4, 0.08], drops: [] },
+  { rolls: [0.6499, 0.0199], drops: ["bee-stinger", "short-blade"] },
+  { rolls: [0.6499, 0.02], drops: ["bee-stinger"] },
+  { rolls: [0.65, 0.0199], drops: ["short-blade"] },
+  { rolls: [0.65, 0.02], drops: [] },
 ])(
-  "刺蜂承受四次普攻後結算經驗和錢，蜂針 40%、短刀 8% 各自掉落（亂數 $rolls）",
+  "刺蜂承受四次普攻後結算 Base 和 Job 經驗，蜂針 65%、短刀 2% 各自掉落（亂數 $rolls）",
   ({ rolls, drops }) => {
     const initial = createHunt(character, meadow);
     const bee = initial.monsters.find(({ kind }) => kind.id === thornBee.id);
@@ -118,7 +118,7 @@ test.each([
       target: bee.id,
       kind: "thorn-bee",
       position: landed,
-      reward: { baseExperience: 8, jobExperience: 8, money: 2 },
+      reward: { baseExperience: 8, jobExperience: 8 },
       drops: drops.map((id) => expect.objectContaining({ id })),
     });
     expect(fourth.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);

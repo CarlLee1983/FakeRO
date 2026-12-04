@@ -4,7 +4,7 @@ import type { RefineLevel } from "./inventory";
 import { grassRatCard, leatherArmor, mineBlade, ore } from "./items";
 import { settleTownTransaction } from "./town-transaction";
 
-function withMineBlade(refine: RefineLevel = 1, money = 25, ores = 4) {
+function withMineBlade(refine: RefineLevel = 1, money = 250, ores = 4) {
   const character = createCharacter();
   return withCharacterStats({
     ...character,
@@ -37,7 +37,7 @@ test.each([
 
   expect(outcome.type).toBe(outcomeType);
   expect(next).toHaveBeenCalledTimes(1);
-  expect(character.money).toBe(15);
+  expect(character.money).toBe(150);
   expect(character.inventory.materials).toEqual({ [ore.id]: 2 });
   expect(character.inventory.equipment[1]).toEqual({
     id: 2,
@@ -52,15 +52,15 @@ test.each([
 
 test.each([
   {
-    scenario: "只剩 9 金",
-    character: withMineBlade(1, 9),
+    scenario: "只剩 99 金",
+    character: withMineBlade(1, 99),
     equipmentId: 2,
     from: 1,
     outcome: { type: "insufficient-money", missing: 1 },
   },
   {
     scenario: "只剩 1 礦石",
-    character: withMineBlade(1, 25, 1),
+    character: withMineBlade(1, 250, 1),
     equipmentId: 2,
     from: 1,
     outcome: { type: "insufficient-ore", missing: 1 },
@@ -121,7 +121,7 @@ test.each([
     { type: "refine", equipmentId: 4, from: 2 },
     { next: () => roll },
   );
-  expect(character.money).toBe(10);
+  expect(character.money).toBe(100);
   expect(character.inventory.materials).toEqual({ [ore.id]: 1 });
   expect(character.inventory.equipment[2]?.refine).toBe(0);
   expect(character.inventory.equipment[3]?.refine).toBe(refine);

@@ -26,7 +26,7 @@ function gatekeeperEncounter(hunter: Character = character) {
   return { state, gatekeeper };
 }
 
-test("守門者獨自補生，擊倒獎勵包含固定三個礦石及 35% 潮紋刀", () => {
+test("守門者獨自補生，擊倒獎勵包含潮門印 70%、潮紋刀 25%、礦石 20%", () => {
   const { state, gatekeeper } = gatekeeperEncounter();
   expect(gatekeeper.health).toBe(320);
   expect(state.ground.spawnZones.find(({ id }) => id === gatekeeper.spawnZoneId)).toMatchObject({
@@ -53,7 +53,7 @@ test("守門者獨自補生，擊倒獎勵包含固定三個礦石及 35% 潮紋
   };
   const combatRoll = { next: () => 0.25 };
   const kill = (roll: number) => advanceHunt(weakened, 0, frame, combatRoll, { roll: () => roll });
-  const atThreshold = kill(0.35);
+  const atThreshold = kill(0.25);
   expect(atThreshold.events).toContainEqual({ type: "hit", target: gatekeeper.id, damage: 1 });
   expect(atThreshold.state.groundDrops).toHaveLength(0);
 
@@ -64,22 +64,27 @@ test("守門者獨自補生，擊倒獎勵包含固定三個礦石及 35% 潮紋
     ),
   };
   const dropsAt = (roll: number) => advanceHunt(lethal, 0, frame, combatRoll, { roll: () => roll });
-  const killed = dropsAt(0.3499);
+  const killed = dropsAt(0.2499);
   expect(killed.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
       target: gatekeeper.id,
-      reward: { baseExperience: 80, jobExperience: 53, money: 25 },
+      reward: { baseExperience: 80, jobExperience: 53 },
     }),
   );
   expect(killed.state.groundDrops.map(({ item }) => item.id)).toEqual([
+    "gatekeeper-seal",
+    "tide-blade",
+  ]);
+  expect(dropsAt(0.25).state.groundDrops.map(({ item }) => item.id)).toEqual(["gatekeeper-seal"]);
+  expect(dropsAt(0.1999).state.groundDrops.map(({ item }) => item.id)).toEqual([
+    "gatekeeper-seal",
     "tide-blade",
     "ore",
     "ore",
     "ore",
   ]);
-  expect(dropsAt(0.35).state.groundDrops.map(({ item }) => item.id)).toEqual(["ore", "ore", "ore"]);
-  expect(dropsAt(1).state.groundDrops.map(({ item }) => item.id)).toEqual(["ore", "ore", "ore"]);
+  expect(dropsAt(0.7).state.groundDrops).toEqual([]);
   expect(killed.state.monsters[gatekeeper.id]).toMatchObject({
     health: 0,
     respawnRemainingMs: 600_000,

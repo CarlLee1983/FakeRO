@@ -1,6 +1,5 @@
 import type Phaser from "phaser";
 import { type HuntState, spinAttack } from "../domain/hunt";
-import { redPotion } from "../domain/items";
 import type { Point } from "../domain/meadow";
 import { drawHudPanel, hudSecondaryTextColor, hudTextColor } from "./hunt-hud";
 
@@ -111,7 +110,7 @@ export class HuntHotbar {
     return hotbarAction(Math.floor(localX / pitch));
   }
 
-  update({ energy, spinCooldownMs, potions, potionCooldownMs }: HuntState): void {
+  update({ energy, spinCooldownMs, potions }: HuntState): void {
     const graphics = this.graphics;
     graphics.clear();
     drawHudPanel(graphics, -padding, -padding, barWidth + padding * 2, slotSize + padding * 2);
@@ -124,7 +123,7 @@ export class HuntHotbar {
       potion: {
         available: potions > 0,
         color: 0xe2b5a0,
-        remaining: potionCooldownMs / redPotion.cooldownMs,
+        remaining: 0,
       },
     };
     for (let index = 0; index < slotCount; index += 1) {
@@ -145,6 +144,6 @@ export class HuntHotbar {
       }
       graphics.lineStyle(1, wood).strokeRoundedRect(x, 0, slotSize, slotSize, 4);
     }
-    this.potionCount?.setText(String(potions)).setVisible(potions > 0 || potionCooldownMs > 0);
+    this.potionCount?.setText(String(potions)).setVisible(potions > 0);
   }
 }

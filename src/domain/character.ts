@@ -218,7 +218,6 @@ export function gainHuntReward(
   reward: {
     readonly baseExperience: number;
     readonly jobExperience: number;
-    readonly money: number;
   },
 ): Character {
   const base = gainExperience(
@@ -237,7 +236,6 @@ export function gainHuntReward(
     baseExperience: base.experience,
     jobLevel: job.level,
     jobExperience: job.experience,
-    money: Math.min(Number.MAX_SAFE_INTEGER, character.money + reward.money),
   });
 }
 

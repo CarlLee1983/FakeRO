@@ -31,7 +31,7 @@ const ground = {
   obstacles: withPillar ? abandonedMine.obstacles : [],
 };
 
-const session = new GameSession();
+const session = new GameSession(undefined, { next: () => 0.5 });
 session.dispatch({ type: "depart", groundId: ground.id });
 const touch = new TouchInput();
 const scene = new HuntScene(session, () => {}, touch);

@@ -118,7 +118,7 @@ export class HuntHud {
   }
 
   update(
-    { health, potions, potionCooldownMs }: HuntState,
+    { health, potions }: HuntState,
     character: Character,
     touchMode: boolean,
     seated: boolean,
@@ -150,9 +150,7 @@ export class HuntHud {
     drawHudPanel(this.bars, 0, 0, panelWidth, touchMode ? 112 : 142);
     this.potion.setVisible(touchMode);
     if (touchMode) {
-      const cooldown =
-        potionCooldownMs > 0 ? `　${(Math.ceil(potionCooldownMs / 100) / 10).toFixed(1)} 秒` : "";
-      this.potion.setText(`紅藥 ${potions}${cooldown}`);
+      this.potion.setText(`紅藥 ${potions}`);
       drawHudPanel(this.bars, 230, 76, 128, 36);
     }
     if (seated) this.bars.fillStyle(0xd9c595).fillRoundedRect(146, moneyY - 5, 62, 24, 4);

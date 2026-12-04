@@ -49,7 +49,7 @@ test("初心者倒下後必須按回到存點，復活保留狩獵進度與剩�
     character: {
       baseExperience: 5,
       jobExperience: 5,
-      money: 1,
+      money: 0,
       inventory: { consumables: { [redPotion.id]: 2 } },
     },
   });
@@ -60,6 +60,6 @@ test("初心者倒下後必須按回到存點，復活保留狩獵進度與剩�
     meadow,
     session.getSnapshot().reviveVitals,
   );
-  expect(next).toMatchObject({ health: 25, energy: 1, potions: 2, potionCooldownMs: 0 });
+  expect(next).toMatchObject({ health: 25, energy: 1, potions: 2, potionIntervalRemainingMs: 0 });
   expect(next.monsters[0]).toMatchObject({ kind: { id: grassRat.id }, health: 16 });
 });

@@ -38,7 +38,7 @@ async function openHuntPlaytest(page: Page, character = save) {
     let seed = 1;
     Math.random = () => {
       seed = Math.imul(seed, 1664525) + 1013904223;
-      return ((seed >>> 0) / 2 ** 32) * 0.08;
+      return ((seed >>> 0) / 2 ** 32) * 0.02;
     };
   });
   await page.goto("./?e2e");
