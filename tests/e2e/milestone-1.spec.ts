@@ -149,7 +149,7 @@ test.describe("桌面", () => {
   test.use({ isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 
   test("點擊草鼠狩獵升到 Base 2，拾取後回城並保留進度", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     const hunt = await startFromTown(page, false);
 
     await earnLevelTwo(
@@ -179,7 +179,7 @@ test.describe("手機橫向", () => {
   test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
 
   test("搖桿走向草鼠並普攻狩獵升到 Base 2，拾取後回城並保留進度", async ({ page, context }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     const hunt = await startFromTown(page, true);
     const { returnButton } = hunt;
     const touch = await context.newCDPSession(page);

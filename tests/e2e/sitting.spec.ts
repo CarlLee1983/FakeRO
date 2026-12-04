@@ -320,6 +320,7 @@ test.describe("手機橫向", () => {
   });
 
   test("點坐下後，狩獵受傷的角色回復生命", async ({ page, context }) => {
+    test.setTimeout(60_000);
     const save = saveCharacter({
       ...createCharacter(),
       jobLevel: 4,

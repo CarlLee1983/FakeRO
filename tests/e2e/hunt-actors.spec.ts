@@ -101,7 +101,8 @@ for (const { name, viewport, hasTouch } of [
       page,
       context,
     }, info) => {
-      test.setTimeout(60_000);
+      // Allow for frame-by-frame sampling on the hosted browser.
+      test.setTimeout(120_000);
       await pauseHuntClock(page);
       await page.addInitScript(() => {
         let seed = 1;

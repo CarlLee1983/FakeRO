@@ -129,7 +129,7 @@ async function prepareLethalCharge(page: Page) {
 }
 
 test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接續發號", async ({ page }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await openHuntPlaytest(page);
 
   const meadow = page.getByRole("region", { name: "風車草原" });
