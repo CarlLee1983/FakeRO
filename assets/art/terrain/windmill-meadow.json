@@ -6,29 +6,24 @@
       "footWidth": 448,
       "footHeight": 280,
       "width": 448,
-      "height": 280
+      "height": 395
     },
     "112x88": {
       "sheet": "windmill-meadow-112x88.png",
       "footWidth": 112,
       "footHeight": 88,
       "width": 112,
-      "height": 88
+      "height": 102
     },
     "108x96": {
       "sheet": "windmill-meadow-108x96.png",
       "footWidth": 108,
       "footHeight": 96,
       "width": 108,
-      "height": 120
+      "height": 110
     }
   },
   "decorations": {
-    "meadow-clump": {
-      "sheet": "windmill-meadow-decoration-clump.png",
-      "width": 28,
-      "height": 22
-    },
     "road-sign": {
       "sheet": "windmill-meadow-decoration-road-sign.png",
       "width": 30,
@@ -48,6 +43,31 @@
       "sheet": "windmill-meadow-decoration-border-tuft.png",
       "width": 88,
       "height": 48
+    },
+    "scatter-grass": {
+      "sheet": "windmill-meadow-decoration-scatter-grass.png",
+      "width": 27,
+      "height": 14
+    },
+    "scatter-flowers-gold": {
+      "sheet": "windmill-meadow-decoration-scatter-flowers-gold.png",
+      "width": 19,
+      "height": 13
+    },
+    "scatter-flowers-coral": {
+      "sheet": "windmill-meadow-decoration-scatter-flowers-coral.png",
+      "width": 19,
+      "height": 13
+    },
+    "scatter-gravel": {
+      "sheet": "windmill-meadow-decoration-scatter-gravel.png",
+      "width": 21,
+      "height": 10
+    },
+    "scatter-mushrooms": {
+      "sheet": "windmill-meadow-decoration-scatter-mushrooms.png",
+      "width": 19,
+      "height": 13
     }
   },
   "groundOverlays": {

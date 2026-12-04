@@ -1,11 +1,11 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import sharp from "sharp";
 import { huntingGrounds } from "../../src/domain/hunting-grounds";
-import { meadow } from "../../src/domain/meadow";
+import { meadow, type Point } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
 import { sunkenTemple } from "../../src/domain/temple";
 import { huntCameraScroll } from "../../src/game/hunt-camera";
-import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint, worldToLogicalCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
@@ -125,6 +125,57 @@ for (const ground of huntingGrounds) {
     expect(colors.has(pixel(x, bottom))).toBe(true);
   });
 }
+
+test("角色走到岩丘北側時部分被遮住，走到南側時在岩丘前方", async ({ page, hasTouch }) => {
+  await openTown(page, "./?e2e", hasTouch);
+  await activate(page.getByRole("button", { name: "出發前往風車草原" }), hasTouch);
+  await page.clock.runFor(100);
+
+  const move = async (to: Point) => {
+    const { player } = await readHuntProbe(page);
+    await clickWorldPoint(page, meadow, player.world, to);
+    await page.clock.runFor(2000);
+    const { player: arrived } = await readHuntProbe(page);
+    expect(Math.hypot(arrived.world.x - to.x, arrived.world.y - to.y)).toBeLessThan(2);
+  };
+  const sample = async (at: Point) => {
+    const { player } = await readHuntProbe(page);
+    const { x, y } = worldToLogicalCanvas(meadow.world, player.world, at);
+    const frame = await readCanvasFrame(page);
+    const row = (offset: number) =>
+      sharp(frame)
+        .extract({ left: Math.round(x) - 12, top: Math.round(y) + offset, width: 24, height: 16 })
+        .removeAlpha()
+        .raw()
+        .toBuffer();
+    return { head: await row(-48), body: await row(-21) };
+  };
+  const north = { x: 700, y: 443 };
+  await move({ x: 440, y: north.y });
+  const northBefore = await sample(north);
+  await move(north);
+  const northAfter = await sample(north);
+  await test.info().attach("meadow-mound-north", {
+    body: await readCanvasFrame(page),
+    contentType: "image/png",
+  });
+  expect(northAfter.head.equals(northBefore.head)).toBe(false);
+  expect(northAfter.body.equals(northBefore.body)).toBe(true);
+
+  const south = { x: 700, y: 754 };
+  await move({ x: 500, y: north.y });
+  await move({ x: 500, y: 595 });
+  await move({ x: 500, y: south.y });
+  const southBefore = await sample(south);
+  await move(south);
+  const southAfter = await sample(south);
+  await test.info().attach("meadow-mound-south", {
+    body: await readCanvasFrame(page),
+    contentType: "image/png",
+  });
+  expect(southAfter.head.equals(southBefore.head)).toBe(false);
+  expect(southAfter.body.equals(southBefore.body)).toBe(false);
+});
 
 for (const { ground, at, color, edge } of [
   // The lane continues through the western forest gap into the camera border.

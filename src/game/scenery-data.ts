@@ -1,3 +1,4 @@
+import type { HuntGround } from "../domain/hunting-ground";
 import { meadow } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
 import { sunkenTemple } from "../domain/temple";
@@ -17,6 +18,32 @@ function meadowPlacements(
     height,
   }));
 }
+
+// Conservative road bounds in segments from the west lane through the two forks.
+const meadowRoadExclusion = (
+  [
+    [0, 330, 548, 654],
+    [330, 450, 555, 670],
+    [450, 520, 414, 798],
+    [520, 580, 354, 845],
+    [580, 650, 337, 471],
+    [650, 750, 318, 420],
+    [750, 900, 309, 400],
+    [900, 1030, 279, 399],
+    [1030, 1120, 208, 389],
+    [1120, 1220, 170, 315],
+    [1220, 1350, 139, 244],
+    [1350, 1487, 138, 231],
+    [580, 650, 738, 870],
+    [650, 750, 779, 907],
+    [750, 900, 824, 938],
+    [900, 1030, 860, 963],
+    [1030, 1120, 874, 988],
+    [1120, 1220, 902, 1020],
+    [1220, 1350, 935, 1069],
+    [1350, 1487, 975, 1074],
+  ] as const
+).map(([x, right, y, bottom]) => ({ x, y, width: right - x, height: bottom - y }));
 
 const meadowScenery: HuntSceneryData = {
   obstacleMaterials: {
@@ -110,9 +137,9 @@ const meadowScenery: HuntSceneryData = {
       [986, 1178],
       [1164, 1180],
       [1401, 1177],
-    ]).map((spec) => ({ ...spec, layer: "flat" as const })),
+    ]).map(flat),
     ...meadowPlacements("decoration-windmill", 124, 142, [[846, -154]]).map(upright),
-    ...meadowPlacements("decoration-road-sign", 30, 26, [[276, 523]]).map(upright),
+    ...meadowPlacements("decoration-road-sign", 30, 26, [[276, 523]]).map(flat),
     ...meadowPlacements("decoration-road-stake", 14, 18, [
       [19, 544],
       [352, 643],
@@ -130,9 +157,31 @@ const meadowScenery: HuntSceneryData = {
       [1122, 990],
       [1310, 971],
       [1430, 1059],
-    ]).map(upright),
+    ]).map(flat),
   ],
+  scatter: {
+    seed: 130,
+    spacing: 96,
+    materials: (
+      [
+        ["grass", 27, 14],
+        ["flowers-gold", 19, 13],
+        ["flowers-coral", 19, 13],
+        ["gravel", 21, 10],
+        ["mushrooms", 19, 13],
+      ] as const
+    ).map(([name, width, height]) => ({
+      materialKey: `${meadow.id}/decoration-scatter-${name}`,
+      width,
+      height,
+    })),
+    exclude: meadowRoadExclusion,
+  },
 };
+
+function flat(spec: FlatScenerySpec): DecorationSpec {
+  return { ...spec, layer: "flat" };
+}
 
 function upright(spec: FlatScenerySpec): DecorationSpec {
   return { ...spec, layer: "upright" };
@@ -160,7 +209,7 @@ const templeScenery: HuntSceneryData = {
 };
 
 /** Scenery constants keyed by hunt-field ID.  Game layer only — not in domain (ADR 0005). */
-export const sceneryByField: Readonly<Record<string, HuntSceneryData>> = {
+export const sceneryByField: Readonly<Partial<Record<HuntGround["id"], HuntSceneryData>>> = {
   [meadow.id]: meadowScenery,
   [abandonedMine.id]: mineScenery,
   [sunkenTemple.id]: templeScenery,

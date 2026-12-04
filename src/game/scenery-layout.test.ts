@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { readImage } from "../cli/art/images";
+import type { Rectangle } from "../domain/hunting-ground";
 import { huntingGrounds } from "../domain/hunting-grounds";
 import { meadow } from "../domain/meadow";
 import { sceneryByField } from "./scenery-data";
@@ -96,11 +97,76 @@ test("入口鋪面貼合安全區，路牌落在入口鋪面上", () => {
         y: 523,
         width: 30,
         height: 26,
-        layer: "upright",
-        sortY: 549,
+        layer: "flat",
+        sortY: Number.NEGATIVE_INFINITY,
       },
     ]),
   );
+});
+
+function overlaps(a: Rectangle, b: Rectangle) {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+test("可走範圍內的直立外觀都由既有障礙物支撐", () => {
+  const fragments = buildScenery(meadow, meadowData);
+  const walkable = { x: 0, y: 0, ...meadow.world };
+  const upright = fragments.filter(
+    (fragment) => fragment.layer === "upright" && overlaps(fragment, walkable),
+  );
+  expect(upright.map(({ x, y, width, height }) => ({ x, y, width, height }))).toEqual(
+    expect.arrayContaining([...meadow.obstacles]),
+  );
+  expect(upright).toHaveLength(meadow.obstacles.length);
+});
+
+test("矮裝飾物散佈在草地，不蓋住小路、入口或障礙物腳底", async () => {
+  const fragments = buildScenery(meadow, meadowData);
+  const scatter = fragments.filter(({ materialKey }) =>
+    materialKey.includes("/decoration-scatter-"),
+  );
+  const materials = new Set(scatter.map(({ materialKey }) => materialKey));
+  expect(materials).toEqual(
+    new Set([
+      "windmill-meadow/decoration-scatter-grass",
+      "windmill-meadow/decoration-scatter-flowers-gold",
+      "windmill-meadow/decoration-scatter-flowers-coral",
+      "windmill-meadow/decoration-scatter-gravel",
+      "windmill-meadow/decoration-scatter-mushrooms",
+    ]),
+  );
+  const road = fragments.find(({ materialKey }) => materialKey === "windmill-meadow/overlay-road");
+  if (!road) throw new Error("風車草原缺少小路");
+  const image = await readImage(
+    fileURLToPath(new URL(`../../assets/art/terrain/${road.materialKey}.png`, import.meta.url)),
+  );
+  for (const material of materials) {
+    const texture = await readImage(
+      fileURLToPath(new URL(`../../assets/art/terrain/${material}.png`, import.meta.url)),
+    );
+    expect(scatter.find(({ materialKey }) => materialKey === material)).toMatchObject({
+      width: texture.width,
+      height: texture.height,
+    });
+  }
+  for (const fragment of scatter) {
+    const { x, y, width, height } = fragment;
+    expect(fragment.layer).toBe("flat");
+    expect(fragment.sortY).toBe(Number.NEGATIVE_INFINITY);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(x + width).toBeLessThanOrEqual(meadow.world.width);
+    expect(y + height).toBeLessThanOrEqual(meadow.world.height);
+    for (const blocked of [meadow.entrance, ...meadow.obstacles]) {
+      expect(overlaps(fragment, blocked), `佈景 ${x},${y}`).toBe(false);
+    }
+    for (let px = Math.max(x, road.x); px < Math.min(x + width, road.x + road.width); px++) {
+      for (let py = Math.max(y, road.y); py < Math.min(y + height, road.y + road.height); py++) {
+        const alpha = image.data[((py - road.y) * image.width + px - road.x) * 4 + 3];
+        if (alpha) throw new Error(`佈景 ${x},${y} 蓋住小路像素 ${px},${py}`);
+      }
+    }
+  }
 });
 
 test("障礙物片段的排序基準 y 等於碰撞矩形下緣", () => {
