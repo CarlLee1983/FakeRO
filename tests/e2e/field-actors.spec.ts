@@ -234,6 +234,11 @@ for (const { name, viewport, hasTouch } of [
         if (monster.id === caveBat.id) expect(current.facing).toBe("south");
         const facing = current.facing;
         const windup = await readHuntProbe(page);
+        if (monster.id === caveBat.id && withStick) {
+          // Step off the bat's centerline during windup so the player and damage number
+          // leave the attack cel visible while the player stays within melee range.
+          await withStick((steer) => steer({ x: -1, y: -1, ms: 220 }));
+        }
         if (monster.id === thornBee.id && current.windup?.kind === "dash") {
           const { x, y } = current.windup.facing;
           const from = windup.player.world;
