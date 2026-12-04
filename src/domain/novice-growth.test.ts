@@ -20,3 +20,9 @@ test("時限內未達 Job 10 的試驗保留在全體分位數", () => {
   expect(job10.p90).toBeNull();
   expect(job10.withinTarget).toBe(false);
 });
+
+test("草原路線以正式草鼠掉率推估的 8 小時卡片數符合 ADR 0008", () => {
+  const { cardsAtEightHours } = simulateNoviceGrowth({ runs: 100 }, 155_170);
+  expect(cardsAtEightHours.p50).toBeGreaterThanOrEqual(4);
+  expect(cardsAtEightHours.p50).toBeLessThanOrEqual(6);
+});

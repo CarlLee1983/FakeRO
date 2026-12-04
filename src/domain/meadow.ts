@@ -20,7 +20,7 @@ const ratDrops = {
   id: "grass-rat-drops" as Id<"drop-table">,
   entries: [
     { item: { category: "material", ...ratTail }, chancePerTenThousand: 6000 },
-    { item: { category: "card", ...grassRatCard }, chancePerTenThousand: 30 },
+    { item: { category: "card", ...grassRatCard }, chancePerTenThousand: 13 },
   ],
 } as const satisfies DropTable;
 

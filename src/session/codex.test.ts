@@ -27,7 +27,7 @@ test("城鎮圖鑑從獵場與物品定義產生雙向來源，開局可看未�
     grounds: [{ id: "windmill-meadow", name: "風車草原", recommendedLevel: 1 }],
     drops: [
       { key: "material:rat-tail", name: "鼠尾", chance: 0.6 },
-      { key: "card:grass-rat-card", name: "草鼠卡", chance: 0.003 },
+      { key: "card:grass-rat-card", name: "草鼠卡", chance: 0.0013 },
     ],
   });
   expect(bat).toMatchObject({
@@ -49,7 +49,7 @@ test("城鎮圖鑑從獵場與物品定義產生雙向來源，開局可看未�
         monsterId: "grass-rat",
         monsterName: "草鼠",
         groundName: "風車草原",
-        chance: 0.003,
+        chance: 0.0013,
       },
     ],
   });

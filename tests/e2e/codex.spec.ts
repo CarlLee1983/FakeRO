@@ -53,13 +53,13 @@ test("用 Tab 和 Enter 瀏覽圖鑑、雙向反查，再回到城鎮或工作�
   await expect(rat).toContainText("建議 Base Lv.1");
   await expect(rat).toContainText("被動");
   await expect(rat).toContainText("近戰");
-  await tabTo(page, rat.getByRole("button", { name: "草鼠卡 0.3%" }));
+  await tabTo(page, rat.getByRole("button", { name: "草鼠卡 0.13%" }));
   await page.keyboard.press("Enter");
 
   const card = codex.getByRole("region", { name: "草鼠卡", exact: true });
   await expect(card.getByRole("heading", { name: "草鼠卡" })).toBeFocused();
   await expect(card).toContainText("尚未擁有");
-  await tabTo(page, card.getByRole("button", { name: "草鼠 + 風車草原 + 0.3%" }));
+  await tabTo(page, card.getByRole("button", { name: "草鼠 + 風車草原 + 0.13%" }));
   await page.keyboard.press("Enter");
   await expect(rat.getByRole("heading", { name: "草鼠", exact: true })).toBeFocused();
 
@@ -118,10 +118,10 @@ test.describe("手機橫向", () => {
     const codex = page.getByRole("dialog", { name: "圖鑑" });
     const card = codex.getByRole("region", { name: "草鼠卡", exact: true });
     await expect(card).toContainText("已擁有");
-    await card.getByRole("button", { name: "草鼠 + 風車草原 + 0.3%" }).tap();
+    await card.getByRole("button", { name: "草鼠 + 風車草原 + 0.13%" }).tap();
     await codex
       .getByRole("region", { name: "草鼠", exact: true })
-      .getByRole("button", { name: "草鼠卡 0.3%" })
+      .getByRole("button", { name: "草鼠卡 0.13%" })
       .tap();
     await expect(card).toBeVisible();
     await codex.getByRole("button", { name: "關閉圖鑑" }).tap();
