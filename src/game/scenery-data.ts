@@ -2,6 +2,7 @@ import type { HuntGround } from "../domain/hunting-ground";
 import { meadow } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
 import { sunkenTemple } from "../domain/temple";
+import { mineScenery } from "./mine-scenery";
 import type { DecorationSpec, FlatScenerySpec, HuntSceneryData } from "./scenery-layout";
 
 function meadowPlacements(
@@ -144,16 +145,6 @@ function flat(spec: FlatScenerySpec): DecorationSpec {
 function upright(spec: FlatScenerySpec): DecorationSpec {
   return { ...spec, layer: "upright" };
 }
-
-const mineScenery: HuntSceneryData = {
-  obstacleMaterials: {
-    "224x320": `${abandonedMine.id}/prop-224x320`,
-    "112x112": `${abandonedMine.id}/prop-112x112`,
-  },
-  groundOverlays: [],
-  borderStrips: [],
-  decorations: [],
-};
 
 const templeScenery: HuntSceneryData = {
   obstacleMaterials: {
