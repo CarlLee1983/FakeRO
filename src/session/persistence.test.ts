@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { remainingSkillPoints } from "../domain/character";
+import { characterAttackIntervalMs, remainingSkillPoints } from "../domain/character";
 import { advanceHunt, createHunt, type GroundDrop, type HuntState } from "../domain/hunt";
 import {
   beeStinger,
@@ -12,6 +12,7 @@ import {
   ratTail,
   redPotion,
   shortBlade,
+  tidePriestCard,
 } from "../domain/items";
 import { grassRat, meadow, thornBee } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
@@ -319,13 +320,14 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   const ratPosition = { x: 1300, y: 475 };
 
   function advance(session: GameSession, state: HuntState, x: number, y: number, attack = false) {
+    const { character } = session.getSnapshot();
     const result = advanceHunt(
       state,
-      1294,
+      characterAttackIntervalMs(character),
       {
-        character: session.getSnapshot().character,
+        character,
         positions: { player: { x, y }, monsters: { 0: ratPosition, 8: beePosition } },
-        intent: { basicAttack: attack, spinAttack: attack },
+        intent: { basicAttack: attack },
       },
       random,
       loot,
@@ -336,7 +338,8 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
 
   session.dispatch({ type: "depart", groundId: meadow.id });
   const initial = createHunt(session.getSnapshot().character, meadow);
-  const beeDown = advance(session, initial, 1260, 405, true);
+  const beeHit = advance(session, initial, 1260, 405, true);
+  const beeDown = advance(session, beeHit, 1260, 405, true);
   expect(beeDown.groundDrops.map(({ item }) => item.id)).toEqual(["bee-stinger", "short-blade"]);
   expect(session.getSnapshot().character).toMatchObject({
     money: 9,
@@ -362,15 +365,21 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   expect(advance(session, ratDown, 1236, 475).groundDrops).toEqual([]);
   expect(session.getSnapshot().character.inventory.cards).toEqual({ [grassRatCard.id]: 3 });
 
-  // Take another grass rat out with a ranged spin and leave its drops on the ground.
-  const state = createHunt(session.getSnapshot().character, meadow);
+  // Take another grass rat out with a basic attack and leave its drops on the ground.
+  const firstHit = advance(
+    session,
+    createHunt(session.getSnapshot().character, meadow),
+    1260,
+    475,
+    true,
+  );
   const unpicked = advanceHunt(
-    state,
-    0,
+    firstHit,
+    firstHit.basicCooldownMs,
     {
       character: session.getSnapshot().character,
-      positions: { player: { x: 1230, y: 475 }, monsters: { 0: ratPosition } },
-      intent: { spinAttack: true },
+      positions: { player: { x: 1260, y: 475 }, monsters: { 0: ratPosition } },
+      intent: { basicAttack: true },
     },
     random,
     loot,
@@ -399,7 +408,8 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   const fresh = createHunt(reloaded.getSnapshot().character, meadow);
   expect(fresh.groundDrops).toEqual([]);
   expect(fresh.monsters[8]?.health).toBe(thornBee.health);
-  const secondBee = advance(reloaded, fresh, 1260, 405, true);
+  const nextBeeHit = advance(reloaded, fresh, 1260, 405, true);
+  const secondBee = advance(reloaded, nextBeeHit, 1260, 405, true);
   advance(reloaded, secondBee, 1236, 405);
   expect(reloaded.getSnapshot().character.inventory.equipment.at(-1)).toEqual({
     ...oneShortBlade,
@@ -454,7 +464,10 @@ const invalidSaves = [
   ["精煉為小數", forgedEquipment({ refine: 1.5 })],
   ["裝備洞數錯誤", forgedEquipment({ sockets: [] })],
   ["裝備洞內卡片種類未知", forgedEquipment({ sockets: ["unknown-card"] })],
-  ["防具洞內插入武器卡", forgedEquipment({ kindId: leatherArmor.id })],
+  [
+    "防具洞內插入武器卡",
+    forgedEquipment({ kindId: leatherArmor.id, sockets: [tidePriestCard.id] }),
+  ],
 ] as const;
 
 test.each([...invalidSaves, ["主存檔遺失", null] as const])(

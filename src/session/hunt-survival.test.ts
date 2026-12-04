@@ -15,10 +15,10 @@ test("初心者倒下後必須按回到存點，復活保留狩獵進度與剩�
   const frame = {
     character,
     positions: { player: { x: 356, y: 400 }, monsters: { 0: position } },
-    intent: { basicAttack: true, potion: true, spinAttack: true },
+    intent: { basicAttack: true, potion: true },
   };
   const first = advanceHunt({ ...hunt, health: 45 }, 0, frame, noDrop);
-  expect(first.state.energy).toBe(22);
+  expect(first.state.sp).toBe(character.maxSp);
   const second = advanceHunt(first.state, 1294, frame, noDrop);
   session.dispatch({ type: "hunt-events", events: [...first.events, ...second.events] });
   expect(second.state.monsters[0]?.health).toBe(0);
@@ -54,6 +54,6 @@ test("初心者倒下後必須按回到存點，復活保留狩獵進度與剩�
     meadow,
     session.getSnapshot().reviveVitals,
   );
-  expect(next).toMatchObject({ health: 25, energy: 1, potions: 2, potionIntervalRemainingMs: 0 });
+  expect(next).toMatchObject({ health: 25, sp: 1, potions: 2, potionIntervalRemainingMs: 0 });
   expect(next.monsters[0]).toMatchObject({ kind: { id: grassRat.id }, health: 16 });
 });

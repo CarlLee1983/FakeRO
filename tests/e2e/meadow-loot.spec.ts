@@ -15,7 +15,6 @@ const save = {
   baseExperience: 0,
   jobLevel: 2,
   jobExperience: 0,
-  // Keep STR low so a single spin does not delete the entrance beetles before they charge.
   stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 9,
   equipped: { weapon: 2, armor: null },
@@ -101,9 +100,13 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
     await page.clock.runFor(100);
     await clickWorldPoint(page, abandonedMine, abandonedMine.arrival, { x: 800, y: 870 });
     await page.clock.runFor(1200);
-    await page.keyboard.press("F1");
+    const beetle = (await readHuntProbe(page)).monsters.find(({ id }) => id === 0);
+    if (!beetle) throw new Error("找不到礦甲蟲");
+    await clickCanvas(page, beetle.canvas);
+    await page.clock.runFor(100);
+    await clickCanvas(page, (await readHuntProbe(page)).player.canvas);
     // One mine-beetle charge deals 12; with HP≈101 that is ~0.12 of the bar. Stop once a
-    // single charge would kill — beetles may already be dead from the spin, so waiting for
+    // single charge would kill, so waiting for
     // 0.01 can hang.
     const nearDeathRatio = 12 / 101;
     let frame = await readHuntProbe(page);
@@ -112,11 +115,10 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
       const probe = await page.evaluate(() => window.__huntProbe?.());
       if (!probe) break;
       frame = probe;
-      if (elapsed > 0 && elapsed % 2000 === 0) await page.keyboard.press("F1");
     }
     expect(frame.healthRatio).toBeLessThanOrEqual(nearDeathRatio);
 
-    // Both injured beetles are already close enough to connect at the end of their windup.
+    // Wait for the provoked beetle to begin its charge.
     for (
       let elapsed = 0;
       elapsed < 1_300 && !frame.monsters.some(({ windup }) => windup);
@@ -127,7 +129,11 @@ test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接�
     }
     expect(frame.monsters.some(({ windup }) => windup?.kind === "charge")).toBe(true);
     await page.clock.runFor(768);
-    await page.keyboard.press("F1");
+    const chargingBeetle = (await readHuntProbe(page)).monsters.find(
+      ({ windup }) => windup?.kind === "charge",
+    );
+    if (!chargingBeetle) throw new Error("找不到前搖中的礦甲蟲");
+    await clickCanvas(page, chargingBeetle.canvas);
     const castAt = await page.evaluate(() => performance.now());
     await page.clock.runFor(16);
     const cast = await readHuntProbe(page);
@@ -423,7 +429,11 @@ test("倒下後按回到存點才復活，保留經驗並以一半 HP 再出發"
   await page.clock.runFor(100);
   await clickCanvas(page, { x: arrived.player.canvas.x, y: arrived.player.canvas.y - 20 });
   await page.clock.runFor(450);
-  await page.keyboard.press("F1");
+  const beetle1 = (await readHuntProbe(page)).monsters.find(({ id }) => id === 1);
+  if (!beetle1) throw new Error("找不到礦甲蟲 1");
+  await clickCanvas(page, beetle1.canvas);
+  await page.clock.runFor(100);
+  await clickCanvas(page, (await readHuntProbe(page)).player.canvas);
 
   const chargeDamageRatio = 12 / 101;
   let last = await readHuntProbe(page);

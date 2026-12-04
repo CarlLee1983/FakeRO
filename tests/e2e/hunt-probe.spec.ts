@@ -9,7 +9,7 @@ import { hudPixel } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { routeMinePickupFixture, spinForPickup } from "./mine-pickup-fixture";
+import { defeatBeetlesForPickup, routeMinePickupFixture } from "./mine-pickup-fixture";
 import { seedTempleWandering } from "./temple-playthrough";
 
 test("場景探針只在網址帶 e2e 時開啟", async ({ page }) => {
@@ -366,7 +366,6 @@ test("手動推進拾取場景可用同一探針觀測稀有掉落", async ({ pa
   await page.goto("./pickup-fixture.html?e2e");
   await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
   expect((await readHuntProbe(page)).drops).toHaveLength(0);
-  await spinForPickup(page, hasTouch);
-  await page.getByRole("button", { name: "一個物理步" }).press("Enter");
+  await defeatBeetlesForPickup(page, hasTouch);
   expect((await readHuntProbe(page)).drops.filter(({ rare }) => rare)).toHaveLength(2);
 });

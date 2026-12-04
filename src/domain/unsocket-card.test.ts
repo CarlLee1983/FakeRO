@@ -1,14 +1,14 @@
 import { expect, test } from "vitest";
 import { type Character, createCharacter } from "./character";
 import { createEquipment } from "./inventory";
-import { grassRatCard, mineBlade, oldBlade, oreBeetleCard } from "./items";
+import { mineBlade, oldBlade, oreBeetleCard, tidePriestCard } from "./items";
 import { settleTownTransaction, type TownTransaction } from "./town-transaction";
 
 const unsocket = {
   type: "unsocket-card",
   equipmentId: 2,
   socketIndex: 0,
-  cardId: grassRatCard.id,
+  cardId: tidePriestCard.id,
 } as const;
 
 function settle(character: Character, transaction: TownTransaction) {
@@ -30,7 +30,7 @@ function equippedBlades(money = 10): Character {
       ...fresh.inventory,
       equipment: [
         createEquipment(1, oldBlade),
-        { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] },
+        { id: 2, kindId: mineBlade.id, refine: 2, sockets: [tidePriestCard.id] },
         createEquipment(3, mineBlade),
       ],
     },
@@ -46,7 +46,7 @@ test("付 10 金清空指定裝備的洞，完整返還一張卡且保留穿戴�
     money: 0,
     equipped: { weapon: 2, armor: null },
     inventory: {
-      cards: { [grassRatCard.id]: 1 },
+      cards: { [tidePriestCard.id]: 1 },
       equipment: [
         { id: 1, sockets: [] },
         { id: 2, refine: 2, sockets: [null] },
@@ -55,7 +55,7 @@ test("付 10 金清空指定裝備的洞，完整返還一張卡且保留穿戴�
     },
   });
   expect(previous.money).toBe(10);
-  expect(previous.inventory.equipment[1]?.sockets).toEqual([grassRatCard.id]);
+  expect(previous.inventory.equipment[1]?.sockets).toEqual([tidePriestCard.id]);
   expect(previous.inventory.cards).toEqual({});
 });
 
@@ -74,7 +74,7 @@ test("卡片堆疊達存檔整數上限時保留原洞與金錢", () => {
   const fresh = equippedBlades();
   const previous = {
     ...fresh,
-    inventory: { ...fresh.inventory, cards: { [grassRatCard.id]: Number.MAX_SAFE_INTEGER } },
+    inventory: { ...fresh.inventory, cards: { [tidePriestCard.id]: Number.MAX_SAFE_INTEGER } },
   };
   expect(settle(previous, unsocket)).toEqual({
     character: previous,
@@ -84,7 +84,7 @@ test("卡片堆疊達存檔整數上限時保留原洞與金錢", () => {
 
 test.each(["empty", "full"] as const)("拔回一張卡後轉插到 %s 的同款礦刀", (target) => {
   const fresh = equippedBlades();
-  const originalSocket = target === "full" ? grassRatCard.id : null;
+  const originalSocket = target === "full" ? tidePriestCard.id : null;
   const previous = {
     ...fresh,
     inventory: {
@@ -107,12 +107,12 @@ test.each(["empty", "full"] as const)("拔回一張卡後轉插到 %s 的同款�
       equipment: [
         { id: 1, sockets: [] },
         { id: 2, refine: 2, sockets: [null] },
-        { id: 3, refine: 0, sockets: [grassRatCard.id] },
+        { id: 3, refine: 0, sockets: [tidePriestCard.id] },
       ],
     },
   });
   expect(transfer.character.inventory.cards).toEqual(
-    target === "full" ? { [grassRatCard.id]: 1 } : {},
+    target === "full" ? { [tidePriestCard.id]: 1 } : {},
   );
   expect(transfer.outcome.type).toBe(target === "full" ? "occupied-socket" : "inserted-card");
   if (target === "full") expect(transfer.character).toBe(removed);

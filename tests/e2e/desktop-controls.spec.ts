@@ -18,8 +18,8 @@ import {
 import { readHuntProbe } from "./hunt-probe";
 import { initialMineSave } from "./mine-playthrough";
 
-const fullEnergy = [79, 143, 216, 255];
-const energy = (page: Page) => hudPixel(page, 924, 518);
+const fullSp = [79, 143, 216, 255];
+const sp = (page: Page) => hudPixel(page, 924, 518);
 
 async function enterMeadow(page: Page) {
   await pauseHuntClock(page);
@@ -54,7 +54,7 @@ test("點立柱後方的地面會自動繞到另一側", async ({ page }) => {
 });
 
 for (const source of ["按鍵", "點格子"] as const) {
-  test(`用${source}觸發 F1 旋風斬和 F2 紅藥`, async ({ page }) => {
+  test(`用${source}觸發 F1 紅藥，F2 留空`, async ({ page }) => {
     test.setTimeout(60_000);
     await enterMeadow(page);
     const activate = (key: "F1" | "F2") =>
@@ -63,27 +63,21 @@ for (const source of ["按鍵", "點格子"] as const) {
         : clickCanvas(page, { x: key === "F1" ? 264 : 318, y: 497 });
 
     const fullHealth = (await readHuntProbe(page)).healthRatio;
-    expect(await energy(page)).toEqual(fullEnergy);
-    expect(await hudPixel(page, 297, 516)).toEqual([226, 181, 160, 255]);
-    expect(await hudPixel(page, 351, 516)).toEqual([205, 187, 146, 255]);
-    await activate("F1");
-    await page.clock.runFor(100);
-    expect(await energy(page)).toEqual([201, 180, 138, 255]);
-    expect(await hudPixel(page, 243, 516)).toEqual([140, 111, 75, 255]);
-
-    await activate("F1");
-    await page.clock.runFor(100);
-    expect(await hudPixel(page, 866, 518)).toEqual(fullEnergy);
-    await page.clock.runFor(3100);
-    expect(await hudPixel(page, 243, 516)).toEqual([217, 197, 149, 255]);
-    await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
+    expect(await sp(page)).toEqual(fullSp);
+    expect(await hudPixel(page, 243, 516)).toEqual([226, 181, 160, 255]);
+    expect(await hudPixel(page, 297, 516)).toEqual([205, 187, 146, 255]);
 
     await clickCanvas(page, await moveBesideRat(page));
     await page.clock.runFor(900);
     const injured = await readHuntProbe(page);
     expect(injured.healthRatio).toBeLessThan(fullHealth);
     expect(injured.player.onScreen).toBe(true);
+    await clickCanvas(page, injured.player.canvas);
     await activate("F2");
+    await page.clock.runFor(50);
+    expect((await readHuntProbe(page)).healthRatio).toBe(injured.healthRatio);
+    expect(await sp(page)).toEqual(fullSp);
+    await activate("F1");
     await page.clock.runFor(50);
     const healed = await readHuntProbe(page);
     expect(healed.healthRatio).toBe(fullHealth);
@@ -106,9 +100,9 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   await expect
     .poll(async () => {
       await page.clock.runFor(50);
-      return energy(page);
+      return sp(page);
     })
-    .toEqual(fullEnergy);
+    .toEqual(fullSp);
   const { player, healthRatio: fullHealth } = await readHuntProbe(page);
   expect(player.onScreen).toBe(true);
   for (const key of ["w", "a", "s", "d"]) {
@@ -119,7 +113,7 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   }
   for (const key of ["q", "e", "x"]) await page.keyboard.press(key);
   await page.clock.runFor(50);
-  expect(await energy(page)).toEqual(fullEnergy);
+  expect(await sp(page)).toEqual(fullSp);
   expect(await hudPixel(page, 155, 510)).not.toEqual([217, 197, 149, 255]);
 
   await moveBesideRat(page);
@@ -160,7 +154,7 @@ test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) =
   }
   const injured = counterattack.healthRatio;
   expect(injured).toBeLessThan(fullHealth);
-  const countRegion = await hudRegion(page, 324, 504, 18, 17);
+  const countRegion = await hudRegion(page, 270, 504, 18, 17);
   const potionCount = await page.screenshot({ clip: countRegion, scale: "css" });
   await page.keyboard.press("e");
   await page.clock.runFor(50);
@@ -363,11 +357,11 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
     const stopped = (await readHuntProbe(page)).player.world;
     expect(stopped.x).toBeCloseTo(moving.x, 0);
 
-    // Only F1 switches back to desktop: it casts without renewing the interrupted walk.
+    // F1 switches back to desktop without renewing the interrupted walk.
     await page.keyboard.press("F1");
     await page.clock.runFor(1200);
     await expect(stick).toBeHidden();
-    expect(await energy(page)).toEqual([201, 180, 138, 255]);
+    expect(await sp(page)).toEqual(fullSp);
     expect((await readHuntProbe(page)).player.world).toEqual(stopped);
 
     await page.touchscreen.tap(ground.x, ground.y);
@@ -437,17 +431,5 @@ test("入口安全區下緣的角色仍完整可見，快捷列也能點選", as
 
   await clickCanvas(page, { x: 264, y: 497 });
   await page.clock.runFor(100);
-  expect(await energy(page)).toEqual([201, 180, 138, 255]);
-});
-
-test("快捷列顯示能量不足，且與空格有不同標記", async ({ page }) => {
-  test.setTimeout(60_000);
-  await page.setViewportSize({ width: 960, height: 540 });
-  await enterMeadow(page);
-  for (let cast = 0; cast < 5; cast += 1) {
-    await page.keyboard.press("F1");
-    await page.clock.runFor(3050);
-  }
-  expect(await hudPixel(page, 243, 510)).toEqual([107, 74, 43, 255]);
-  expect(await hudPixel(page, 351, 510)).toEqual([205, 187, 146, 255]);
+  expect(await sp(page)).toEqual(fullSp);
 });

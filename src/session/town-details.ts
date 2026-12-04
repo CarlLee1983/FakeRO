@@ -1,6 +1,7 @@
 import {
   type Character,
   changeEquipment,
+  characterCardBonuses,
   type EquipmentAction,
   experienceRequired,
   levelCurves,
@@ -27,9 +28,6 @@ import {
   flee,
   hit,
   matk,
-  maxHp,
-  maxSp,
-  novice,
   perfectDodge,
   softDef,
   statPointCost,
@@ -133,7 +131,7 @@ export function townDetails(character: Character) {
     },
     /** 六維素質（唯讀顯示）。 */
     statPanel: {
-      stats,
+      stats: { ...stats, vit: stats.vit + characterCardBonuses(character).vit },
       remainingPoints: remainingStatPoints(baseLevel, stats),
       nextCost: {
         str: statPointCost(stats.str),
@@ -149,11 +147,11 @@ export function townDetails(character: Character) {
         flee: flee(baseLevel, stats.agi),
         statusAtk: statusAtk(stats.str, stats.dex, stats.luk),
         matk: matk(stats.int),
-        softDef: softDef(stats.vit),
+        softDef: softDef(stats.vit + characterCardBonuses(character).vit),
         critRate: critRate(stats.luk),
         perfectDodge: perfectDodge(stats.luk),
-        maxHp: maxHp(novice, baseLevel, stats.vit),
-        maxSp: maxSp(novice, baseLevel, stats.int),
+        maxHp: character.maxHealth,
+        maxSp: character.maxSp,
       },
     },
     maxHealth: character.maxHealth,

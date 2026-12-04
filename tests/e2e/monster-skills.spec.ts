@@ -29,7 +29,9 @@ test("看到守門者直射前搖後走出射線，出手時角色不扣血", as
   await page.clock.runFor(100);
 
   const walk = walkTempleFrom(page);
-  for (const y of [935, 745, 555, 335]) await walk({ x: 800, y });
+  for (const y of [1080, 900, 710, 525, 445]) await walk({ x: 650, y });
+  await walk({ x: 800, y: 425 });
+  await walk({ x: 800, y: 335 });
 
   const read = async () => {
     const frame = await readHuntProbe(page);
@@ -57,12 +59,15 @@ test("看到守門者直射前搖後走出射線，出手時角色不扣血", as
     Math.abs((point.x - origin.x) * beam.facing.y - (point.y - origin.y) * beam.facing.x);
   expect(axisDistance(player)).toBeLessThan(14);
   await clickWorldPoint(page, sunkenTemple, player, { x: player.x + 95, y: player.y });
-  for (let i = 0; i < 36 && current.boss.windup; i += 1) {
-    await page.clock.runFor(32);
+  let beforeRelease = current.frame;
+  for (let i = 0; i < 70 && current.boss.windup; i += 1) {
+    beforeRelease = current.frame;
+    await page.clock.runFor(16);
     current = await read();
   }
   expect(current.boss.windup).toBeNull();
   expect(current.boss.animation.key).toBe("attack");
   expect(axisDistance(current.frame.player.world)).toBeGreaterThan(14);
-  expect(current.frame.healthRatio).toBe(frame.healthRatio);
+  expect(axisDistance(beforeRelease.player.world)).toBeGreaterThan(14);
+  expect(current.frame.healthRatio).toBe(beforeRelease.healthRatio);
 });

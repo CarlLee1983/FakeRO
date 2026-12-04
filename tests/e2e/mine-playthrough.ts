@@ -133,10 +133,9 @@ export async function huntMineBeetleWithMouse(page: Page) {
   await clickCanvas(page, charged.canvas);
 
   // Watch the final hits one frame at a time so the automatic pickup cannot hide the drop.
-  await advance(2300);
   let loot = await readHuntProbe(page);
   let drop = loot.drops.find(({ rare }) => rare);
-  for (let frame = 0; frame < 86 && !drop; frame += 1) {
+  for (let frame = 0; frame < 300 && !drop; frame += 1) {
     await advance(16);
     loot = await readHuntProbe(page);
     drop = loot.drops.find(({ rare }) => rare);

@@ -39,6 +39,7 @@ export interface HuntSceneSnapshot {
   readonly obstacles: readonly CanvasRectangle[];
   readonly drops: readonly GroundMarker[];
   readonly healthRatio: number;
+  readonly spLabel: string;
   readonly damageNumbers: readonly DamageNumber[];
 }
 

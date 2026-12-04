@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createCharacter } from "../domain/character";
 import type { GroundDrop, HuntEvent } from "../domain/hunt";
-import { grassRatCard, mineBlade, oldBlade, ore } from "../domain/items";
+import { grassRatCard, mineBlade, oldBlade, ore, tidePriestCard } from "../domain/items";
 import { grassRat, meadow, thornBee } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
 import { saveCharacter } from "../domain/save-format";
@@ -85,7 +85,7 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
       inventory: {
         ...character.inventory,
         materials: { [ore.id]: 5 },
-        cards: { [grassRatCard.id]: 1 },
+        cards: { [tidePriestCard.id]: 1 },
         equipment: [
           ...character.inventory.equipment,
           { id: 2, kindId: mineBlade.id, refine: 1, sockets: [null] },
@@ -120,7 +120,7 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
       type: "insert-card",
       equipmentId: 2,
       socketIndex: 0,
-      cardId: grassRatCard.id,
+      cardId: tidePriestCard.id,
     }),
   ).toEqual({ type: "inserted-card" });
   expect(session.getPlaytestExport()?.firsts.firstCard).toBeNull();

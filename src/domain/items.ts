@@ -36,9 +36,9 @@ export interface CardDefinition {
   readonly slot: EquipmentSlot;
   readonly scenario: string;
   readonly effect:
-    | { readonly type: "kill-energy"; readonly amount: number }
-    | { readonly type: "melee-damage"; readonly multiplier: number }
-    | { readonly type: "spin-radius"; readonly amount: number };
+    | { readonly type: "vitality"; readonly vit: number; readonly maxHealth: number }
+    | { readonly type: "medium-damage-reduction"; readonly percent: number }
+    | { readonly type: "fire-damage"; readonly percent: number };
 }
 
 type DropCategory = "material" | "consumable" | "card" | "equipment";
@@ -169,25 +169,25 @@ export const equipmentCatalog = [oldBlade, shortBlade, mineBlade, leatherArmor, 
 export const grassRatCard = {
   id: "grass-rat-card" as Id<"card">,
   name: "草鼠卡",
-  slot: "weapon",
-  scenario: "續航：連續擊殺時補迴旋斬的能量",
-  effect: { type: "kill-energy", amount: 2 },
+  slot: "armor",
+  scenario: "提高生存能力",
+  effect: { type: "vitality", vit: 1, maxHealth: 100 },
 } as const satisfies CardDefinition;
 
 export const oreBeetleCard = {
   id: "ore-beetle-card" as Id<"card">,
   name: "甲蟲卡",
   slot: "armor",
-  scenario: "近戰怪多的獵場",
-  effect: { type: "melee-damage", multiplier: 0.8 },
+  scenario: "面對中型怪物時",
+  effect: { type: "medium-damage-reduction", percent: 15 },
 } as const satisfies CardDefinition;
 
 export const tidePriestCard = {
   id: "tide-priest-card" as Id<"card">,
   name: "潮祭卡",
   slot: "weapon",
-  scenario: "範圍：怪物聚在身邊時，迴旋斬多打到外圈",
-  effect: { type: "spin-radius", amount: 20 },
+  scenario: "攻擊火屬性怪物時",
+  effect: { type: "fire-damage", percent: 20 },
 } as const satisfies CardDefinition;
 
 export const cardCatalog = [grassRatCard, oreBeetleCard, tidePriestCard] as const;

@@ -1,12 +1,6 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
-import {
-  grassRatCard,
-  leatherArmor,
-  mineBlade,
-  oreBeetleCard,
-  redPotion,
-} from "../../src/domain/items";
+import { leatherArmor, mineBlade, oreBeetleCard, redPotion } from "../../src/domain/items";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper } from "../../src/domain/temple";
 import { hudPixel, hudRegion } from "./hud-sampler";
@@ -21,11 +15,11 @@ import {
 
 const save = {
   schemaVersion: 3,
-  baseLevel: 25,
+  baseLevel: 26,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
-  stats: { str: 26, agi: 12, vit: 14, int: 1, dex: 15, luk: 1 },
+  stats: { str: 30, agi: 5, vit: 13, int: 1, dex: 22, luk: 1 },
   money: 20,
   equipped: { weapon: 1, armor: 2 },
   nextEquipmentId: 3,
@@ -34,7 +28,7 @@ const save = {
     consumables: { [redPotion.id]: 4 },
     cards: {},
     equipment: [
-      { id: 1, kindId: mineBlade.id, refine: 3, sockets: [grassRatCard.id] },
+      { id: 1, kindId: mineBlade.id, refine: 3, sockets: [null] },
       { id: 2, kindId: leatherArmor.id, refine: 3, sockets: [oreBeetleCard.id] },
     ],
   },
@@ -128,7 +122,7 @@ for (const { name, viewport, isMobile } of [
           await touch.move({ x, y, ms: 100 });
         }
       }
-      const potion = touch?.potion ?? (() => page.keyboard.press("F2"));
+      const potion = touch?.potion ?? (() => page.keyboard.press("F1"));
       const attack = touch?.attack ?? ((ms: number) => page.clock.runFor(ms));
       await attack(1200);
       expect(await barPixel(550)).toEqual(track);

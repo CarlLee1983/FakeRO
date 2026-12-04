@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { leatherArmor, oreBeetleCard, redPotion, tideBlade } from "../../src/domain/items";
+import { leatherArmor, mineBlade, oreBeetleCard, redPotion } from "../../src/domain/items";
 import type { MonsterDefinition, Point } from "../../src/domain/meadow";
 import { abandonedMine, mineBeetle } from "../../src/domain/mine";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
@@ -26,7 +26,7 @@ const save = {
     consumables: { [redPotion.id]: 10 },
     cards: {},
     equipment: [
-      { id: 1, kindId: tideBlade.id, refine: 3, sockets: [null] },
+      { id: 1, kindId: mineBlade.id, refine: 3, sockets: [null] },
       { id: 2, kindId: leatherArmor.id, refine: 3, sockets: [oreBeetleCard.id] },
     ],
   },
@@ -347,7 +347,7 @@ for (const { viewport, mobile } of [
             await tick(32);
           } else if (healthRatio < 0.55) {
             if (controls) await controls.potion();
-            else await page.keyboard.press("F2");
+            else await page.keyboard.press("F1");
             await tick(32);
           } else if (
             !sidestepped &&
@@ -401,7 +401,7 @@ for (const { viewport, mobile } of [
             await controls.attack(32);
             current = await observe();
           } else {
-            if (!locked) {
+            if (!locked || step % 30 === 0) {
               await clickCanvas(page, monster.canvas);
               locked = true;
             }

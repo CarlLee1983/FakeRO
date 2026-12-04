@@ -1,6 +1,11 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { allocateStats, type Character, characterCombatStats } from "../domain/character";
+import {
+  allocateStats,
+  type Character,
+  characterCardBonuses,
+  characterCombatStats,
+} from "../domain/character";
 import { remainingStatPoints, type Stats, statCap, statKeys, statPointCost } from "../domain/stats";
 
 import { ProgressWindow } from "./progress-window";
@@ -50,6 +55,7 @@ export function CharacterWindow({
   const preview = draft ? allocateStats(character, draft) : character;
   const remaining = remainingStatPoints(character.baseLevel, character.stats);
   const previewRemaining = remainingStatPoints(character.baseLevel, preview.stats);
+  const bonuses = characterCardBonuses(character);
   const originalValues = combatValues(character, touchMode);
   const previewValues = combatValues(preview, touchMode);
 
@@ -63,7 +69,14 @@ export function CharacterWindow({
       title="角色素質"
       label="角色"
       onClose={onClose}
-      headerActions={headerActions}
+      headerActions={
+        <>
+          <span>
+            HP 上限 <PreviewValue before={character.maxHealth} after={preview.maxHealth} />
+          </span>
+          {headerActions}
+        </>
+      }
     >
       <div class="character-window-columns">
         <div>
@@ -93,7 +106,8 @@ export function CharacterWindow({
                       {label}
                     </th>
                     <td role={touchMode ? "cell" : undefined}>
-                      <PreviewValue before={before} after={after} /> + 0
+                      <PreviewValue before={before} after={after} /> +{" "}
+                      {key === "vit" ? bonuses.vit : 0}
                     </td>
                     <td class="stat-cost" role={touchMode ? "cell" : undefined}>
                       <span class="touch-stat-cost-label">需 </span>

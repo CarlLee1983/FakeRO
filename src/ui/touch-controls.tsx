@@ -4,7 +4,6 @@ import type { TouchAction, TouchControlInput } from "../session/touch-controls";
 
 const actions: { label: string; action: TouchAction }[] = [
   { label: "普攻", action: "basicAttack" },
-  { label: "迴旋斬", action: "spinAttack" },
   { label: "紅藥", action: "potion" },
 ];
 

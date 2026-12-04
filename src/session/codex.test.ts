@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createCharacter, gainEquipment } from "../domain/character";
-import { grassRatCard, leatherArmor, mineBlade, oreBeetleCard } from "../domain/items";
+import { grassRatCard, leatherArmor, mineBlade, tidePriestCard } from "../domain/items";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
 import { townDetails } from "./town-details";
@@ -90,7 +90,7 @@ test("城鎮圖鑑即時辨認持有的未插卡片、穿戴裝備和背包裝�
     equipped: { weapon: 2, armor: null },
     inventory: {
       ...fresh.inventory,
-      cards: { [grassRatCard.id]: 1, [oreBeetleCard.id]: 1 },
+      cards: { [grassRatCard.id]: 1, [tidePriestCard.id]: 1 },
     },
   });
   const session = new GameSession(saves);
@@ -100,12 +100,12 @@ test("城鎮圖鑑即時辨認持有的未插卡片、穿戴裝備和背包裝�
         .codex.items.filter(({ owned }) => owned)
         .map(({ name }) => name),
     );
-  expect(owned()).toEqual(new Set(["草鼠卡", "甲蟲卡", "舊刀", "礦刀", "皮甲", "紅藥"]));
+  expect(owned()).toEqual(new Set(["草鼠卡", "潮祭卡", "舊刀", "礦刀", "皮甲", "紅藥"]));
 
   expect(
     session.confirmTransaction(Symbol(), {
       type: "insert-card",
-      equipmentId: 2,
+      equipmentId: 3,
       socketIndex: 0,
       cardId: grassRatCard.id,
     }),
@@ -113,13 +113,13 @@ test("城鎮圖鑑即時辨認持有的未插卡片、穿戴裝備和背包裝�
   expect(
     session.confirmTransaction(Symbol(), {
       type: "insert-card",
-      equipmentId: 3,
+      equipmentId: 2,
       socketIndex: 0,
-      cardId: oreBeetleCard.id,
+      cardId: tidePriestCard.id,
     }),
   ).toEqual({ type: "inserted-card" });
   expect(session.getSnapshot().character.inventory.cards).toEqual({});
-  expect(owned()).toEqual(new Set(["草鼠卡", "甲蟲卡", "舊刀", "礦刀", "皮甲", "紅藥"]));
+  expect(owned()).toEqual(new Set(["草鼠卡", "潮祭卡", "舊刀", "礦刀", "皮甲", "紅藥"]));
 });
 
 test("神殿定義在城鎮圖鑑自動提供潮衛與潮紋刀的雙向來源", () => {
@@ -145,22 +145,22 @@ test("圖鑑在開局提供每張卡片的效果和適用情境", () => {
     {
       name: "草鼠卡",
       card: {
-        effectLabel: "每次擊殺回復 2 能量，上限 30",
-        scenario: "續航：連續擊殺時補迴旋斬的能量",
+        effectLabel: "VIT +1、HP 上限 +100",
+        scenario: "提高生存能力",
       },
     },
     {
       name: "甲蟲卡",
       card: {
-        effectLabel: "受到近戰傷害時，傷害乘 0.8，向下取整，最低 1",
-        scenario: "近戰怪多的獵場",
+        effectLabel: "受到中型怪物的傷害 −15%",
+        scenario: "面對中型怪物時",
       },
     },
     {
       name: "潮祭卡",
       card: {
-        effectLabel: "迴旋半徑 +20 px",
-        scenario: "範圍：怪物聚在身邊時，迴旋斬多打到外圈",
+        effectLabel: "對火屬性怪物的傷害 +20%",
+        scenario: "攻擊火屬性怪物時",
       },
     },
   ]);

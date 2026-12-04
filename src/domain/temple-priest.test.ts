@@ -135,7 +135,7 @@ test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 4000
     y: 0,
   });
   const hit = tick(cast.state, 1000, position.x, position.y);
-  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 12 });
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 10 });
 
   const outOfRange = tick(hit.state, 2400, 360, 1000, success);
   const notReady = tick(outOfRange.state, 599, position.x, position.y, success);

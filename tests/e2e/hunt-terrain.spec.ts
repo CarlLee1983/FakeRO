@@ -116,7 +116,7 @@ for (const ground of huntingGrounds) {
       ({ x, y, w, h }) => x - w / 2 < 920 && x + w / 2 > 40 && y - h / 2 < 430 && y + h / 2 > 55,
     );
     if (!visible) throw new Error("入口視野沒有可抽查的障礙物");
-    // The meadow obstacle's center is behind the energy panel in the touch layout.
+    // The meadow obstacle's center is behind the SP panel in the touch layout.
     const x = visible.x - visible.w / 4;
     const bottom = visible.y + visible.h / 2;
     expect(colors.has(pixel(x, bottom - 1))).toBe(false);

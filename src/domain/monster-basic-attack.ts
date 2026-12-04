@@ -70,7 +70,10 @@ export function advanceMonsterBasicAttacks(
       rng,
     );
     if ("damage" in outcome) {
-      const hit = hurtPlayer(health, character, { type: basicAttackType, damage: outcome.damage });
+      const hit = hurtPlayer(health, character, {
+        monsterSize: monster.kind.size,
+        damage: outcome.damage,
+      });
       health = hit.health;
       events.push(...hit.events);
     } else {

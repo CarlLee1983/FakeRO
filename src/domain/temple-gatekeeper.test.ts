@@ -222,7 +222,7 @@ test.each([
   expect(struck.events.some(({ type }) => type === "player-hurt")).toBe(hits);
 });
 
-test("Base 5 穿 +0 皮甲時，甲蟲卡只減守門者扇掃，隔小柱扇掃也會命中", () => {
+test("Base 5 穿 +0 皮甲時，甲蟲卡降低中型祭司直射傷害，對大型守門者無效", () => {
   const baseFive = withCharacterStats({ ...character, baseLevel: 5 });
   const empty = changeEquipment(gainEquipment(baseFive, leatherArmor), 2, "equip");
   const ready = gainLoot(empty, { category: "card", ...oreBeetleCard });
@@ -257,7 +257,7 @@ test("Base 5 穿 +0 皮甲時，甲蟲卡只減守門者扇掃，隔小柱扇掃
   }
 
   expect(damageTaken(empty)).toEqual([[16], [16], [12]]);
-  expect(damageTaken(carded)).toEqual([[12], [16], [12]]);
+  expect(damageTaken(carded)).toEqual([[16], [16], [10]]);
 });
 
 test("守門者補生 600 秒後仍等待距角色超過 200 px，補生後回滿血並可重新直射", () => {

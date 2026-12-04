@@ -1,11 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  type Character,
-  changeEquipment,
-  createCharacter,
-  gainEquipment,
-  withCharacterStats,
-} from "./character";
+import { createCharacter } from "./character";
 import {
   advanceHunt,
   createHunt,
@@ -14,7 +8,6 @@ import {
   type LootRng,
   monsterPursuit,
 } from "./hunt";
-import { grassRatCard, mineBlade } from "./items";
 import { sunkenTemple, tideGuard } from "./temple";
 
 const rng = { next: () => 0.5 };
@@ -140,64 +133,3 @@ test.each([
     ).toEqual(drops);
   },
 );
-
-test("相同時間與招式清完三群潮衛後，草鼠卡多回 12 能量且未碰上限", () => {
-  const mineHunter = gainEquipment(
-    withCharacterStats({
-      ...beginner,
-      stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
-      jobLevel: 4,
-    }),
-    mineBlade,
-  );
-  const uncarded = changeEquipment(mineHunter, 2, "equip");
-  const carded = {
-    ...uncarded,
-    inventory: {
-      ...uncarded.inventory,
-      equipment: uncarded.inventory.equipment.map((item) =>
-        item.id === 2 ? { ...item, sockets: [grassRatCard.id] } : item,
-      ),
-    },
-  };
-  const hunt = createHunt(uncarded, sunkenTemple);
-  const initial = {
-    ...hunt,
-    energy: 27,
-    monsters: hunt.monsters.map((monster) =>
-      monster.kind.id === tideGuard.id ? { ...monster, health: 185 } : monster,
-    ),
-  };
-
-  function defeatThreeGroups(character: Character): number {
-    let state: HuntState = initial;
-    let groupIndex = 0;
-    for (const zone of initial.ground.spawnZones.filter(({ kind }) => kind.id === tideGuard.id)) {
-      const group = initial.monsters.filter(({ spawnZoneId }) => spawnZoneId === zone.id);
-      const positions = {
-        player: { x: zone.x + 60, y: zone.y + 80 },
-        monsters: Object.fromEntries(group.map(({ id, spawnPosition }) => [id, spawnPosition])),
-      };
-      const steps = [
-        { dt: groupIndex === 0 ? 0 : 3500, intent: { spinAttack: true }, event: "spin", kills: 0 },
-        { dt: 4500, intent: { spinAttack: true }, event: "spin", kills: 0 },
-        { dt: 0, intent: { basicAttack: true }, event: "swing", kills: 1 },
-        { dt: 1394, intent: { basicAttack: true }, event: "swing", kills: 1 },
-      ];
-      for (const { dt, intent, event, kills } of steps) {
-        // Energy recovery precedes attack costs, so check both sides of each step.
-        expect(state.energy + dt / 1000).toBeLessThan(30);
-        const result = advanceHunt(state, dt, { character, positions, intent }, rng);
-        expect(result.events).toContainEqual(expect.objectContaining({ type: event }));
-        expect(result.events.filter(({ type }) => type === "kill")).toHaveLength(kills);
-        expect(result.state.energy).toBeLessThan(30);
-        state = result.state;
-      }
-      groupIndex += 1;
-    }
-    expect(groupIndex).toBe(3);
-    return state.energy;
-  }
-
-  expect(defeatThreeGroups(carded) - defeatThreeGroups(uncarded)).toBeCloseTo(12);
-});

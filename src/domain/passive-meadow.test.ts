@@ -192,26 +192,6 @@ test("普攻命中一隻草鼠後牠激怒追擊並立即反擊，同群其他�
   expect(farAway).toEqual({ x: -128, y: 0 });
 });
 
-test("迴旋斬命中的每一隻草鼠都激怒，沒被打到的不連帶激怒", () => {
-  const frame = frameOf(
-    { x: 0, y: 0 },
-    { 0: { x: 48, y: 64 }, 1: { x: -65, y: 0 }, 2: { x: 80.01, y: 0 } },
-    { spinAttack: true },
-  );
-  const initial = createHunt(character, meadow);
-  const sturdy = {
-    ...initial,
-    monsters: initial.monsters.map((monster) => ({ ...monster, health: 30 })),
-  };
-  const result = advanceHunt(sturdy, 0, frame, noDrop);
-
-  expect(result.state.monsters.slice(0, 3).map(({ provoked }) => provoked)).toEqual([
-    true,
-    true,
-    undefined,
-  ]);
-});
-
 test("被打死的草鼠補生後回到被動怪", () => {
   const hit1 = advanceHunt(
     createHunt(character, meadow),
