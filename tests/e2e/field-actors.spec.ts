@@ -257,9 +257,12 @@ for (const { name, viewport, hasTouch } of [
               }),
             );
           } else {
+            // Move to the north side of this dash so the bee draws in front of the
+            // player on contact. The lateral step stays inside the dash hit radius.
+            const sidestep = 20;
             await clickWorldPoint(page, ground, from, {
-              x: from.x + x * retreat,
-              y: from.y + y * retreat,
+              x: from.x + x * retreat - y * sidestep,
+              y: from.y + y * retreat + x * sidestep,
             });
           }
         }
