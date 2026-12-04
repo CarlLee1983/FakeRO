@@ -128,13 +128,19 @@ for (const { name, viewport, isMobile } of [
       expect(await barPixel(550)).toEqual(track);
       await capture("03-injured");
 
+      let gatekeeperDefeated = false;
       for (let round = 0; round < 14; round += 1) {
         await attack(2100);
-        if ((await barPixel(404))[0] !== health[0]) break;
-        if ((await readHuntProbe(page)).healthRatio < 0.75) await potion();
+        const { healthRatio, monsters } = await readHuntProbe(page);
+        gatekeeperDefeated = monsters.some(
+          ({ kind, animation }) => kind === templeGatekeeper.id && animation.key === "death",
+        );
+        if (gatekeeperDefeated) break;
+        if (healthRatio < 0.75) await potion();
       }
 
-      expect((await barPixel(404))[0], "守門者應已死亡").not.toBe(health[0]);
+      // The last red pixels can end before any fixed interior sample while the boss is alive.
+      expect(gatekeeperDefeated, "守門者應已死亡").toBe(true);
       await capture("04-kill");
       await potion();
       // Wait inside the hall's southern edge, far enough to allow the spawn clearance.
