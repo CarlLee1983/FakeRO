@@ -126,7 +126,7 @@ for (const route of [
     const armor = page.getByRole("region", { name: "+0 皮甲 #2" });
     const candidate = armor.getByRole("region", { name: "換穿後" });
     await expect(candidate.getByText("空洞")).toBeVisible();
-    await expect(candidate.getByText("+3", { exact: true })).toBeVisible();
-    await expect(armor.getByText("1 → 4")).toBeVisible();
+    await expect(candidate.getByText("+5", { exact: true })).toBeVisible();
+    await expect(armor.getByText("1 → 6")).toBeVisible();
   });
 }
