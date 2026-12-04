@@ -3,7 +3,7 @@ import { createCharacter, withCharacterStats } from "../../src/domain/character"
 import { crossesInterior } from "../../src/domain/hunting-ground";
 import { saveCharacter } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper } from "../../src/domain/temple";
-import { clickWorldPoint } from "./hunt-canvas";
+import { pointOnCanvas, worldToLogicalCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { walkTempleFrom } from "./temple-playthrough";
@@ -70,7 +70,16 @@ test("看到守門者直射前搖後走出射線，出手時角色不扣血", as
         sunkenTemple.obstacles.every((obstacle) => !crossesInterior(player, point, obstacle)),
     );
   if (!dodge) throw new Error("守門者直射旁沒有閃避空間");
-  await clickWorldPoint(page, sunkenTemple, player, dodge);
+  // Drag to issue a ground move even when a monster overlaps the dodge point.
+  const from = await pointOnCanvas(page, frame.player.canvas);
+  const to = await pointOnCanvas(page, worldToLogicalCanvas(sunkenTemple.world, player, dodge));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(to.x, to.y);
+  } finally {
+    await page.mouse.up();
+  }
   let beforeRelease = current.frame;
   for (let i = 0; i < 70 && current.boss.windup; i += 1) {
     beforeRelease = current.frame;
