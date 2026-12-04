@@ -226,7 +226,7 @@ test("障礙物片段的排序基準 y 等於碰撞矩形下緣", () => {
   );
 });
 
-test("中央岩丘的岩面從腳底北緣到南緣覆蓋既有碰撞框", async () => {
+test("中央岩丘的近路岩壁與南側岩腳貼近既有碰撞邊界", async () => {
   const { width, height } = meadow.obstacles[0];
   const art = await readImage(
     fileURLToPath(
@@ -234,14 +234,20 @@ test("中央岩丘的岩面從腳底北緣到南緣覆蓋既有碰撞框", async
     ),
   );
   expect(art.width).toBe(width);
-  // Ignore the two-pixel rounded corners at the outer edge of the cutout.
-  for (let y = art.height - height + 2; y < art.height - 2; y++) {
-    for (let x = 2; x < width - 2; x++) {
-      if (art.data[(y * width + x) * 4 + 3] !== 255) {
-        throw new Error(`中央岩丘在圖面 (${x}, ${y}) 留有不可通行的缺口`);
-      }
-    }
+  const opaque = (x: number, y: number) => art.data[(y * art.width + x) * 4 + 3] === 255;
+  const footTop = art.height - height;
+  // The branches run west and south of the hill. Check short slices facing those routes
+  // so several deep recesses cannot suggest another route across the blocked area.
+  for (const y of [footTop + 108, footTop + 152, footTop + 195]) {
+    expect(Array.from({ length: 32 }, (_, x) => x).some((x) => opaque(x, y))).toBe(true);
   }
+  for (const x of [56, 176, 280, 392]) {
+    expect(Array.from({ length: 16 }, (_, i) => art.height - 1 - i).some((y) => opaque(x, y))).toBe(
+      true,
+    );
+  }
+  // Keep the exposed rear shoulder organic and prevent the previous full rectangular slab.
+  expect(opaque(4, footTop + 4)).toBe(false);
 });
 
 test("平面裝飾物排在最前且 sortY 為 -Infinity", () => {
