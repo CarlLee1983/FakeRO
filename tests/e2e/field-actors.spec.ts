@@ -1,12 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { basicAttack } from "../../src/domain/hunt";
-import { meadow, thornBee } from "../../src/domain/meadow";
+import { grassRat, meadow, thornBee } from "../../src/domain/meadow";
 import { abandonedMine, caveBat, mineBeetle } from "../../src/domain/mine";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Move, pauseHuntClock, stickMove, stickRadius } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
-import { expectMonsterPoses } from "./monster-poses";
+import { expectMonsterOcclusion, expectMonsterPoses } from "./monster-poses";
+
+test("草鼠依腳底位置被障礙物遮住或出現在前方", ({ page }) =>
+  expectMonsterOcclusion(page, grassRat.id));
 
 const hunts = [
   {

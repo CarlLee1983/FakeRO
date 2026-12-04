@@ -80,9 +80,7 @@ export class HuntActor {
     this.shadow = scene.add
       .ellipse(x, y, displayWidth, displayHeight / 2, shadowColor, shadowOpacity)
       .setDepth(0.5);
-    this.sprite = scene.add
-      .sprite(x, y, textureKey, "south/idle/0")
-      .setDepth(this.hero ? y : y + 30);
+    this.sprite = scene.add.sprite(x, y, textureKey, "south/idle/0").setDepth(y);
     this.layers.push(this.sprite);
     if (this.hero) this.spritesByPart.set("body", this.sprite);
   }
@@ -141,7 +139,7 @@ export class HuntActor {
     this.shadow.setPosition(x, y);
     for (const sprite of this.layers) {
       sprite.setPosition(x, y);
-      sprite.setDepth(this.hero ? y : y + 30);
+      sprite.setDepth(y);
     }
     return movement;
   }

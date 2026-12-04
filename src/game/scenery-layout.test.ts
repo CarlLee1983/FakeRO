@@ -56,11 +56,33 @@ test("入口小路連通西側缺口，在中央岩丘前分岔通往東北與�
   const image = await readImage(
     fileURLToPath(new URL(`../../assets/art/terrain/${road.materialKey}.png`, import.meta.url)),
   );
-  const alphaAt = (x: number, y: number) =>
-    image.data[((y - road.y) * image.width + x - road.x) * 4 + 3];
+  const { width, height, data } = image;
+  const offsetAt = (x: number, y: number) => (y - road.y) * width + x - road.x;
+  const alpha = (offset: number) => data[offset * 4 + 3];
+  const entrance = offsetAt(-154, 600);
+  expect(alpha(entrance)).toBe(255);
+
+  const connected = new Uint8Array(width * height);
+  const pending = [entrance];
+  connected[entrance] = 1;
+  for (const offset of pending) {
+    const x = offset % width;
+    const y = Math.floor(offset / width);
+    for (const [px, py] of [
+      [x - 1, y],
+      [x + 1, y],
+      [x, y - 1],
+      [x, y + 1],
+    ] as const) {
+      if (px < 0 || px >= width || py < 0 || py >= height) continue;
+      const neighbor = py * width + px;
+      if (connected[neighbor] || alpha(neighbor) !== 255) continue;
+      connected[neighbor] = 1;
+      pending.push(neighbor);
+    }
+  }
 
   for (const [x, y] of [
-    [-154, 600],
     [200, 600],
     [482, 600],
     [542, 440],
@@ -72,10 +94,10 @@ test("入口小路連通西側缺口，在中央岩丘前分岔通往東北與�
     [1160, 956],
     [1446, 1039],
   ] as const) {
-    expect(alphaAt(x, y), `小路應連通 (${x}, ${y})`).toBe(255);
+    expect(connected[offsetAt(x, y)], `西側入口應連通 (${x}, ${y})`).toBe(1);
   }
-  expect(alphaAt(560, 600)).toBe(0);
-  expect(alphaAt(792, 600)).toBe(0);
+  expect(alpha(offsetAt(560, 600))).toBe(0);
+  expect(alpha(offsetAt(792, 600))).toBe(0);
 });
 
 test("入口鋪面貼合安全區，路牌落在入口鋪面上", () => {

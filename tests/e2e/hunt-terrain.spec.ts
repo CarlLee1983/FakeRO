@@ -126,6 +126,33 @@ for (const ground of huntingGrounds) {
   });
 }
 
+test("角色走到草原北側時能看見密林前的風車", async ({ page, hasTouch }) => {
+  test.setTimeout(60_000);
+  await openTown(page, "./?e2e", hasTouch);
+  await activate(page.getByRole("button", { name: "出發前往風車草原" }), hasTouch);
+  await page.clock.runFor(150);
+
+  const north = { x: 780, y: 142 };
+  for (const to of [{ x: 468, y: 610 }, { x: 457, y: 410 }, { x: 440, y: 155 }, north]) {
+    const { player } = await readHuntProbe(page);
+    await clickWorldPoint(page, meadow, player.world, to);
+    await page.clock.runFor(2500);
+  }
+  const { player } = await readHuntProbe(page);
+  expect(Math.hypot(player.world.x - north.x, player.world.y - north.y)).toBeLessThan(2);
+
+  // The wooden wall at the center of the mill has a light tan patch.
+  const { x, y } = worldToLogicalCanvas(meadow.world, player.world, { x: 909, y: -43 });
+  const frame = await readCanvasFrame(page);
+  await test.info().attach("meadow-windmill", { body: frame, contentType: "image/png" });
+  const pixels = await sharp(frame)
+    .extract({ left: Math.round(x), top: Math.round(y), width: 3, height: 3 })
+    .removeAlpha()
+    .raw()
+    .toBuffer();
+  expect(pixels.includes(Buffer.from("cdac8c", "hex"))).toBe(true);
+});
+
 test("角色走到岩丘北側時部分被遮住，走到南側時在岩丘前方", async ({ page, hasTouch }) => {
   await openTown(page, "./?e2e", hasTouch);
   await activate(page.getByRole("button", { name: "出發前往風車草原" }), hasTouch);
