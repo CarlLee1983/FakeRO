@@ -9,6 +9,12 @@ import {
   type Stats,
   useRedPotion,
 } from "../domain/character";
+import {
+  deathExperienceLoss,
+  type ExperienceLoss,
+  type ReviveVitals,
+  reviveAtSavePoint,
+} from "../domain/death";
 import type { GroundDrop, HuntEvent, Rng } from "../domain/hunt";
 import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
 import type { EquipmentInstanceId } from "../domain/inventory";
@@ -25,6 +31,7 @@ import {
   recordPlaytestTownVisit,
   syncPlaytestLevels,
 } from "../domain/playtest";
+import { novice } from "../domain/stats";
 import {
   settleTownTransaction,
   type TownTransaction,
@@ -50,6 +57,8 @@ const noPickupNotices: readonly PickupNotice[] = [];
 export interface SessionSnapshot {
   readonly map: "town" | Id<"hunting-ground">;
   readonly character: Character;
+  readonly downed: { readonly remainingSp: number; readonly experienceLoss: ExperienceLoss } | null;
+  readonly reviveVitals: ReviveVitals | null;
   readonly saveFailed: boolean;
   readonly pickupNotices: readonly PickupNotice[];
   readonly unsavedPlay: boolean;
@@ -59,9 +68,10 @@ export interface SessionSnapshot {
 export type SessionCommand =
   | { type: "depart"; groundId: Id<"hunting-ground"> }
   | { type: "return-to-town" }
+  | { type: "return-to-save-point" }
   | { type: "allocate-stats"; stats: Stats }
   | { type: "set-equipment"; equipmentId: EquipmentInstanceId; action: EquipmentAction }
-  | { type: "hunt-events"; events: readonly HuntEvent[] }
+  | { type: "hunt-events"; events: readonly HuntEvent[]; remainingSp?: number }
   | { type: "visibility-changed"; hidden: boolean }
   | { type: "retry-load" }
   | { type: "play-without-saving" }
@@ -81,6 +91,8 @@ function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
   return {
     map: "town",
     character: loaded?.status === "loaded" ? loaded.character : createCharacter(),
+    downed: null,
+    reviveVitals: null,
     saveFailed: false,
     pickupNotices: noPickupNotices,
     unsavedPlay: false,
@@ -388,7 +400,7 @@ export class GameSession {
       return;
     }
 
-    let { map, character } = this.state;
+    let { map, character, downed, reviveVitals } = this.state;
     let forceSave = false;
     const pending: PickupNotice[] = [];
     switch (command.type) {
@@ -396,8 +408,19 @@ export class GameSession {
         if (map === "town" && findHuntGround(command.groundId)) map = command.groundId;
         break;
       case "return-to-town":
-        map = "town";
-        forceSave = true;
+        if (!downed) {
+          map = "town";
+          reviveVitals = null;
+          forceSave = true;
+        }
+        break;
+      case "return-to-save-point":
+        if (downed) {
+          reviveVitals = reviveAtSavePoint(character, novice, downed.remainingSp);
+          downed = null;
+          map = "town";
+          forceSave = true;
+        }
         break;
       case "allocate-stats":
         character = allocateStats(character, command.stats);
@@ -416,7 +439,7 @@ export class GameSession {
         forceSave = command.hidden;
         break;
       case "hunt-events":
-        if (map !== "town") {
+        if (map !== "town" && !downed) {
           for (const event of command.events) {
             if (event.type === "kill") {
               const next = gainHuntReward(character, event.reward);
@@ -441,8 +464,17 @@ export class GameSession {
               pending.push({ type: "blocked", name: event.drop.item.name, reason: event.reason });
             } else if (event.type === "potion-used") {
               character = useRedPotion(character);
-            } else if (event.type === "player-death") {
-              map = "town";
+            } else if (event.type === "player-death" && !downed) {
+              const experienceLoss = deathExperienceLoss(character, novice.id);
+              if (experienceLoss.base || experienceLoss.job) {
+                character = {
+                  ...character,
+                  baseExperience: character.baseExperience - experienceLoss.base,
+                  jobExperience: character.jobExperience - experienceLoss.job,
+                };
+              }
+              downed = { remainingSp: command.remainingSp ?? 0, experienceLoss };
+              reviveVitals = null;
               forceSave = true;
             }
           }
@@ -457,15 +489,20 @@ export class GameSession {
     }
     const { pickupNotices: previousNotices } = this.state;
     const pickupNotices =
-      map === "town"
+      map === "town" || downed
         ? noPickupNotices
         : pending.length > 0
           ? [...previousNotices, ...pending]
           : previousNotices;
     const changed =
       map !== this.state.map ||
+      downed !== this.state.downed ||
+      reviveVitals !== this.state.reviveVitals ||
       character !== this.state.character ||
       pickupNotices !== previousNotices;
-    this.commit(changed ? { ...this.state, map, character, pickupNotices } : this.state, forceSave);
+    this.commit(
+      changed ? { ...this.state, map, character, downed, reviveVitals, pickupNotices } : this.state,
+      forceSave,
+    );
   }
 }

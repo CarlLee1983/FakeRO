@@ -322,6 +322,15 @@ button:focus-visible {
   background: #111a16aa;
 }
 
+.death-menu:modal {
+  overscroll-behavior: contain;
+}
+
+.death-menu::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 .transaction-dialog:modal {
   inline-size: min(27rem, calc(100% - 2rem));
   max-block-size: calc(100% - 2rem);

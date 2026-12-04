@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { ReviveVitals } from "../domain/death";
 import type { CodexItemKey } from "../session/codex";
 import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
@@ -41,6 +42,7 @@ function downloadPlaytest(session: GameSession) {
 
 export function Town({
   details,
+  reviveVitals,
   grounds,
   shop,
   depart,
@@ -51,6 +53,7 @@ export function Town({
   characterButton,
 }: {
   details: TownDetails;
+  reviveVitals: ReviveVitals | null;
   grounds: GameSession["huntingGroundPreviews"];
   onEquipmentChange: EquipmentChange;
   session: GameSession;
@@ -166,12 +169,18 @@ export function Town({
                 <dd>{details.statPanel.derived.perfectDodge.toFixed(1)}%</dd>
               </div>
               <div>
-                <dt>HP 上限</dt>
-                <dd>{details.statPanel.derived.maxHp}</dd>
+                <dt>{reviveVitals ? "HP" : "HP 上限"}</dt>
+                <dd>
+                  {reviveVitals && `${reviveVitals.health} / `}
+                  {details.statPanel.derived.maxHp}
+                </dd>
               </div>
               <div>
-                <dt>SP 上限</dt>
-                <dd>{details.statPanel.derived.maxSp}</dd>
+                <dt>{reviveVitals ? "SP" : "SP 上限"}</dt>
+                <dd>
+                  {reviveVitals && `${reviveVitals.sp} / `}
+                  {details.statPanel.derived.maxSp}
+                </dd>
               </div>
               <div>
                 <dt>錢</dt>

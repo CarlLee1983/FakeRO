@@ -33,6 +33,7 @@ async function expectLevelTwo(page: Page, ratKills: number) {
     String(ratKills * 2 >= 20 ? ratKills * 2 - 20 : ratKills * 2),
   );
   await expect(townStat(page, "HP 上限")).toHaveText("60");
+  await expect(townStat(page, "剩餘素質點")).toHaveText("51");
   await expect(townStat(page, "素質攻擊")).toHaveText("1");
   await expect(townStat(page, "錢")).toHaveText(String(ratKills));
   await expect(townStat(page, "鼠尾")).toHaveText(String(ratKills));
@@ -66,6 +67,7 @@ async function startFromTown(page: Page, phone: boolean) {
   await page.goto("./?e2e");
   await expect(page.getByText("Base 等級 1", { exact: true })).toBeVisible();
   await expect(page.getByText("Job 等級 1", { exact: true })).toBeVisible();
+  await expect(townStat(page, "剩餘素質點")).toHaveText("48");
   await expect(townStat(page, "鼠尾")).toHaveText("0");
   await expect(townStat(page, "錢")).toHaveText("0");
   await expect(townStat(page, "紅藥")).toHaveText("3");
@@ -168,6 +170,13 @@ test.describe("桌面", () => {
       },
       () => returnFromMeadowRats(page),
     );
+
+    await page.getByRole("button", { name: "角色", exact: true }).click();
+    const stats = page.getByRole("dialog", { name: "角色素質" });
+    await expect(stats.getByText("剩餘素質點 51", { exact: true })).toBeVisible();
+    await stats.getByRole("button", { name: "增加 STR", exact: true }).click();
+    await stats.getByRole("button", { name: "確認加點" }).click();
+    await expect(stats.getByText("剩餘素質點 49", { exact: true })).toBeVisible();
   });
 });
 

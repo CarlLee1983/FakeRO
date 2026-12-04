@@ -89,9 +89,11 @@ export function totalStatPointsSpent(stats: Stats): number {
 
 /** 剩餘可分配素質點（由等級與已花點數推導）。 */
 export function remainingStatPoints(baseLevel: number, stats: Stats): number {
-  // M6 只有初始 48 點；每升等得點留待後續 ticket 實作。
-  void baseLevel;
-  return startingStatPoints - totalStatPointsSpent(stats);
+  let earned = startingStatPoints;
+  for (let previousLevel = 1; previousLevel < baseLevel; previousLevel += 1) {
+    earned += Math.floor(previousLevel / 5) + 3;
+  }
+  return earned - totalStatPointsSpent(stats);
 }
 
 // ── Pre-renewal 衍生公式 ───────────────────────────────────
