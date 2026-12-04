@@ -148,7 +148,7 @@ async function observePoses(
       Math.hypot(delta.x, delta.y) < 0.01 &&
       !states.has("idle-pixels")
     ) {
-      if (pixelMatch) await expectLiveMonster(page, monster);
+      if (!mobile) await expectLiveMonster(page, monster);
       states.add("idle-pixels");
     }
     if (
@@ -300,7 +300,7 @@ for (const { viewport, mobile } of [
           // Observe a cast from range so the hero and their damage number cannot cover the priest.
           const { player } = current.frame;
           const hold = { x: 480, y: 1000 };
-          if (controls) await controls.move(steer(player.world, hold));
+          if (controls) await controls.move(steer(player.world, hold, speed));
           else await clickWorldPoint(page, ground, player.world, hold);
           await tick(mobile ? 3200 : 1600);
           const { intervalMs, windupMs } = templePriest.attackPattern;
