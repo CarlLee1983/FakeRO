@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { remainingSkillPoints } from "../domain/character";
+import { characterAttackIntervalMs, remainingSkillPoints } from "../domain/character";
 import { advanceHunt, createHunt, type GroundDrop, type HuntState } from "../domain/hunt";
 import {
   beeStinger,
@@ -323,7 +323,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
     const { character } = session.getSnapshot();
     const result = advanceHunt(
       state,
-      1294,
+      characterAttackIntervalMs(character),
       {
         character,
         positions: { player: { x, y }, monsters: { 0: ratPosition, 8: beePosition } },

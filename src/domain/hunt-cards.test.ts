@@ -8,6 +8,7 @@ import {
 } from "./basic-combat";
 import { changeEquipment, characterCombatStats, createCharacter, gainEquipment } from "./character";
 import { hurtPlayer } from "./damage";
+import { advanceHunt, createHunt } from "./hunt";
 import {
   type CardDefinition,
   type EquipmentDefinition,
@@ -18,6 +19,7 @@ import {
   tidePriestCard,
 } from "./items";
 import { grassRat } from "./meadow";
+import { abandonedMine } from "./mine";
 import { settleTownTransaction } from "./town-transaction";
 
 function equipWithCard(kind: EquipmentDefinition, card: CardDefinition) {
@@ -65,6 +67,33 @@ test("甲蟲卡減少中型怪的傷害 15% 並保留最低 1 點", () => {
   expect(damage("small", 20)).toBe(80);
   expect(damage("large", 20)).toBe(80);
   expect(damage("medium", 1)).toBe(99);
+});
+
+test("已穿戴甲蟲卡會降低中型怪物的實際普攻傷害", () => {
+  const armored = changeEquipment(gainEquipment(createCharacter(), leatherArmor), 2, "equip");
+  const hit = (character: ReturnType<typeof createCharacter>) => {
+    const hunt = createHunt(character, abandonedMine);
+    return advanceHunt(
+      {
+        ...hunt,
+        monsters: hunt.monsters.map((monster) =>
+          monster.id === 0 ? { ...monster, provoked: true } : monster,
+        ),
+      },
+      0,
+      {
+        character,
+        positions: { player: { x: 800, y: 882 }, monsters: { 0: { x: 800, y: 850 } } },
+        intent: {},
+      },
+      { next: () => 0.5 },
+    ).events;
+  };
+  expect(hit(armored)).toContainEqual({ type: "player-hurt", damage: 9 });
+  expect(hit(equipWithCard(leatherArmor, oreBeetleCard))).toContainEqual({
+    type: "player-hurt",
+    damage: 7,
+  });
 });
 
 test("潮祭卡只對火屬性怪物增加 20% 普攻傷害", () => {
