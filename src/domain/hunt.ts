@@ -4,6 +4,7 @@ import { type Character, equippedCardEffects, gainLoot, useRedPotion } from "./c
 import type { BodyExtents, BodyMotion } from "./charge-sweep";
 import { damageFor } from "./damage";
 import { advanceDash, type Dash } from "./dash";
+import type { ReviveVitals } from "./death";
 import { advanceMonsterReturn } from "./hunt-return";
 import { type HuntGround, isInside, isWithinPursuitBounds, movementSpeed } from "./hunting-ground";
 import { countPotion } from "./inventory";
@@ -147,6 +148,7 @@ export type HuntEvent =
 export function createHunt(
   character: Pick<Character, "maxHealth" | "inventory">,
   ground: HuntGround,
+  reviveVitals?: ReviveVitals | null,
 ): HuntState {
   const monsters: HuntMonster[] = [];
   for (const zone of ground.spawnZones) {
@@ -167,7 +169,7 @@ export function createHunt(
 
   return {
     ground,
-    health: character.maxHealth,
+    health: reviveVitals?.health ?? character.maxHealth,
     sitting: false,
     healthRecoveryMs: 0,
     potions: countPotion(character.inventory),
@@ -175,7 +177,7 @@ export function createHunt(
     lastMovement: { x: 1, y: 0 },
     basicCooldownMs: 0,
     spinCooldownMs: 0,
-    energy: energyRules.maximum,
+    energy: reviveVitals?.sp ?? energyRules.maximum,
     monsters,
     groundDrops: [],
     blockedPickups: new Set(),

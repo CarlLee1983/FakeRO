@@ -188,12 +188,37 @@ export async function moveBesideRat(page: Page) {
 }
 
 export async function returnFromMeadowRats(page: Page) {
-  // Move northwest from the southwest spawn zone so the entrance comes back into view.
-  await clickCanvas(page, { x: 200, y: 180 });
-  await page.clock.runFor(1900);
-  const { entrance } = await readHuntProbe(page);
-  await clickCanvas(page, { x: 270, y: entrance.y });
-  await page.clock.runFor(1200);
+  const entranceCenter = {
+    x: meadow.entrance.x + meadow.entrance.width / 2,
+    y: meadow.entrance.y + meadow.entrance.height / 2,
+  };
+  const travelMs = (from: Point, to: Point) =>
+    Math.min(
+      6500,
+      Math.round((Math.hypot(from.x - to.x, from.y - to.y) / meadow.playerMovementSpeed) * 1000) +
+        350,
+    );
+
+  for (let leg = 0; leg < 4; leg += 1) {
+    const { player } = await readHuntProbe(page);
+    const blend = leg === 0 ? 0.45 : leg === 1 ? 0.75 : 1;
+    const target =
+      leg >= 3
+        ? entranceCenter
+        : {
+            x: player.world.x + (entranceCenter.x - player.world.x) * blend,
+            y: player.world.y + (entranceCenter.y - player.world.y) * blend,
+          };
+    await clickWorldPoint(page, meadow, player.world, target);
+    await page.clock.runFor(travelMs(player.world, target));
+    const arrived = (await readHuntProbe(page)).player.world;
+    const inEntrance =
+      arrived.x >= meadow.entrance.x &&
+      arrived.x <= meadow.entrance.x + meadow.entrance.width &&
+      arrived.y >= meadow.entrance.y &&
+      arrived.y <= meadow.entrance.y + meadow.entrance.height;
+    if (inEntrance) return;
+  }
 }
 
 export function stickMove(

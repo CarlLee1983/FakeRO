@@ -13,6 +13,7 @@ import {
   drawHeroDeath,
   type HeroDeath,
 } from "./hunt-actor";
+import { huntViewport } from "./hunt-camera";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
 import { AssetLoadingScene } from "./load-assets";
 import { assetTimeoutMs } from "./runtime-assets";
@@ -29,8 +30,7 @@ export function createGame(
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
-    width: 960,
-    height: 540,
+    ...huntViewport,
     pixelArt: true,
     backgroundColor: "#18251e",
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
@@ -49,7 +49,7 @@ export function createGame(
     const context = overlay.getContext("2d");
     if (!context) return;
 
-    // Returning to town shuts down HuntScene. Finish rendering the last hits here.
+    // The hunt stops when the hero falls. Finish rendering the last hits here.
     parent.append(overlay);
     const draw = (age: number) => {
       context.clearRect(0, 0, overlay.width, overlay.height);
@@ -101,12 +101,13 @@ export function createGame(
     game.scene.add(huntSceneKey, huntScene);
     let activeMap: SessionSnapshot["map"] | undefined;
     const syncScene = () => {
-      const { map } = session.getSnapshot();
-      if (activeMap === map) {
+      const { map, downed } = session.getSnapshot();
+      const nextMap = downed ? undefined : map;
+      if (activeMap === nextMap) {
         return;
       }
-      activeMap = map;
-      const ground = map === "town" ? undefined : findHuntGround(map);
+      activeMap = nextMap;
+      const ground = nextMap && nextMap !== "town" ? findHuntGround(nextMap) : undefined;
       if (ground) {
         clearDeathOverlay?.();
         game.scene.start(huntSceneKey, ground);

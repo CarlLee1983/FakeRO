@@ -1,9 +1,9 @@
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { grassRat, type Point } from "../../src/domain/meadow";
-import { mineBeetle } from "../../src/domain/mine";
+import { abandonedMine, mineBeetle } from "../../src/domain/mine";
 import { templeGatekeeper } from "../../src/domain/temple";
 import { hudPixel } from "./hud-sampler";
-import { clickCanvas } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import {
   approachMeadowRats,
   type Leg,
@@ -119,6 +119,7 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
 
   if (mobile) {
     const controls = await templeTouchControls(page, context);
+    await controls.move({ x: 0, y: -1, ms: 900 });
     await takeRareDropWithTouch(page, controls, mineBeetle.id, "礦刀");
     for (let step = 0; step < 16 && !(await home.isVisible()); step += 1) {
       const { entrance } = await readHuntProbe(page);
@@ -126,7 +127,10 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
       await controls.move({ x: Math.abs(dx) > 60 ? direction(dx) : 0, y: 1, ms: 150 });
     }
   } else {
-    const { player, monsters } = await readHuntProbe(page);
+    let { player, monsters } = await readHuntProbe(page);
+    await clickWorldPoint(page, abandonedMine, player.world, { x: player.world.x, y: 920 });
+    await advance(900);
+    ({ player, monsters } = await readHuntProbe(page));
     const beetles = monsters.filter(
       ({ kind, onScreen, animation }) =>
         kind === mineBeetle.id && onScreen && animation.key !== "death",

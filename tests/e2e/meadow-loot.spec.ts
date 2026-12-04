@@ -5,7 +5,7 @@ import { abandonedMine } from "../../src/domain/mine";
 import type { CharacterSaveV3 } from "../../src/domain/save-format";
 import type { HuntSceneSnapshot } from "../../src/game/hunt-probe";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
-import { pauseHuntClock } from "./hunt-clock";
+import { pauseHuntClock, returnFromMeadowRats } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
 const save = {
@@ -49,7 +49,7 @@ async function openHuntPlaytest(page: Page, character = save) {
   await page.reload();
 }
 
-test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發號", async ({ page }, info) => {
+test("狩獵拾取短刀後回到存點復活，重開保留兩把礦刀並接續發號", async ({ page }, info) => {
   test.setTimeout(120_000);
   await openHuntPlaytest(page);
 
@@ -95,16 +95,7 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
   await expect(meadow.getByText("鼠尾、草鼠卡、蜂針、短刀")).toBeVisible();
   await huntBee();
   await test.step("回城後到礦坑，讓入口外的兩隻礦甲蟲擊倒角色", async () => {
-    const { player } = await readHuntProbe(page);
-    // Head west past the drop location, then go around the southwest corner of the pillar.
-    await clickCanvas(page, { x: 90, y: player.canvas.y });
-    await page.clock.runFor(2300);
-    const midBank = await readHuntProbe(page);
-    await clickCanvas(page, { x: 150, y: midBank.player.canvas.y - 55 });
-    await page.clock.runFor(2100);
-    const { entrance } = await readHuntProbe(page);
-    await clickCanvas(page, { x: 270, y: entrance.y });
-    await page.clock.runFor(1400);
+    await returnFromMeadowRats(page);
     await page.getByRole("button", { name: "返回城鎮" }).click();
     await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
     await page.clock.runFor(100);
@@ -169,15 +160,17 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
         }
       };
     });
-    // Observe the first town frame after the last live hunt frame.
+    const revive = page.getByRole("button", { name: "回到存點" });
+    const overlay = page.locator("canvas.hero-death-overlay");
+    // Observe the last live hunt frame before the death animation takes over.
     let beforeHandoff = cast;
-    for (let elapsed = 16; elapsed < 96 && !(await town.isVisible()); elapsed += 16) {
+    for (let elapsed = 16; elapsed < 96 && !(await overlay.isVisible()); elapsed += 16) {
       beforeHandoff = await readHuntProbe(page);
       await page.clock.runFor(16);
     }
-    await expect(town).toBeVisible();
+    await expect(revive).toBeVisible();
+    await expect(town).toHaveCount(0);
     expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
-    const overlay = page.locator("canvas.hero-death-overlay");
     await expect(overlay).toBeVisible();
     await expect(overlay).toHaveAttribute("data-town-at-handoff", "false");
     const terminal = JSON.parse(
@@ -368,11 +361,13 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
     await atCastAge(1040);
     await expect(overlay).toHaveCount(0);
 
+    await expect(town).toHaveCount(0);
+    await revive.click();
     await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
     await page.clock.runFor(50);
     await expect(overlay).toHaveCount(0);
     const reentry = await readHuntProbe(page);
-    expect(reentry.healthRatio).toBe(1);
+    expect(reentry.healthRatio).toBeCloseTo(50 / 101);
     expect(reentry.player.animation.key).toBe("idle");
   });
   await page.reload();
@@ -400,11 +395,16 @@ test("狩獵拾取短刀後死亡回城，重開保留兩把礦刀並接續發�
   await expectBag(["+0 短刀 #4", "+0 短刀 #5"]);
 });
 
-test("回城時較早的受傷數字繼續播放，並可立即出發", async ({ page }) => {
+test("倒下後按回到存點才復活，保留經驗並以一半 HP 再出發", async ({ page }) => {
+  test.setTimeout(120_000);
   // Shared save is baseLevel 6 → HP ≈101; charge damage = 12 → ratio ≈0.12.
   // Near-death sampling still separates the last two staggered charges on the overlay.
-  await openHuntPlaytest(page);
+  await openHuntPlaytest(page, { ...save, baseExperience: 30, jobExperience: 10 });
   const depart = page.getByRole("button", { name: "出發前往廢棄礦坑" });
+  const baseExp = page.getByRole("progressbar", { name: "Base 經驗" });
+  const jobExp = page.getByRole("progressbar", { name: "Job 經驗" });
+  const initialBaseExp = await baseExp.getAttribute("value");
+  const initialJobExp = await jobExp.getAttribute("value");
   await depart.click();
   await page.clock.runFor(100);
   const entry = await readHuntProbe(page);
@@ -446,7 +446,11 @@ test("回城時較早的受傷數字繼續播放，並可立即出發", async ({
     }
     last = frame;
   }
-  await expect(depart).toBeVisible();
+  const town = page.getByRole("heading", { name: "風車鎮" });
+  const revive = page.getByRole("button", { name: "回到存點" });
+  await expect(revive).toBeVisible();
+  await expect(revive).toBeFocused();
+  await expect(town).toHaveCount(0);
   expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
   expect(lastPlayerHit).toMatchObject({ target: "player", value: 12 });
   const overlay = page.locator("canvas.hero-death-overlay");
@@ -471,8 +475,18 @@ test("回城時較早的受傷數字繼續播放，並可立即出發", async ({
     return count;
   });
   expect(damagePixels).toBeGreaterThan(100);
+  await page.clock.fastForward(5000);
+  await page.keyboard.press("Escape");
+  await expect(revive).toBeVisible();
+  await expect(town).toHaveCount(0);
+  await revive.click();
+  await expect(town).toBeVisible();
+  await expect(page.getByText("50 / 101", { exact: true })).toBeVisible();
+  await expect(page.locator("dd").filter({ hasText: /^[1-9]\d* \/ 23$/ })).toBeVisible();
+  expect(await baseExp.getAttribute("value")).toBe(initialBaseExp);
+  expect(await jobExp.getAttribute("value")).toBe(initialJobExp);
   await depart.click();
   await page.clock.runFor(50);
   await expect(overlay).toHaveCount(0);
-  expect((await readHuntProbe(page)).healthRatio).toBe(1);
+  expect((await readHuntProbe(page)).healthRatio).toBeCloseTo(50 / 101);
 });

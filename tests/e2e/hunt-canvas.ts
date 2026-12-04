@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { HuntGround } from "../../src/domain/hunting-ground";
 import type { Point } from "../../src/domain/meadow";
-
+import { huntCameraScroll, huntViewport } from "../../src/game/hunt-camera";
 import { hudRegion } from "./hud-sampler";
 
 export async function pointOnCanvas(page: Page, { x, y }: Point): Promise<Point> {
@@ -14,18 +14,25 @@ export async function clickCanvas(page: Page, at: Point) {
   await page.mouse.click(x, y);
 }
 
+export function worldToLogicalCanvas(
+  world: Pick<HuntGround, "world">["world"],
+  cameraAnchor: Point,
+  worldPoint: Point,
+): Point {
+  const { scrollX, scrollY } = huntCameraScroll(world, cameraAnchor);
+  return { x: worldPoint.x - scrollX, y: worldPoint.y - scrollY };
+}
+
 export function clickWorldPoint(
   page: Page,
   { world }: Pick<HuntGround, "world">,
   player: Point,
   destination: Point,
 ) {
-  // The camera follows the player until its view reaches the map bounds.
-  const left = Math.max(0, Math.min(player.x - 480, world.width - 960));
-  const top = Math.max(0, Math.min(player.y - 270, world.height - 540));
-  const point = { x: destination.x - left, y: destination.y - top };
-  if (point.x < 0 || point.x >= 960 || point.y < 0 || point.y >= 540) {
-    throw new Error(`目的地不在畫面內：${JSON.stringify({ player, destination, point })}`);
-  }
-  return clickCanvas(page, point);
+  const point = worldToLogicalCanvas(world, player, destination);
+  const clickAt = {
+    x: Math.max(0, Math.min(huntViewport.width - 1, point.x)),
+    y: Math.max(0, Math.min(huntViewport.height - 1, point.y)),
+  };
+  return clickCanvas(page, clickAt);
 }

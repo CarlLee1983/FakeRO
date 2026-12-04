@@ -1,7 +1,11 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import sharp from "sharp";
 import { huntingGrounds } from "../../src/domain/hunting-grounds";
+import { meadow } from "../../src/domain/meadow";
+import { abandonedMine } from "../../src/domain/mine";
 import { sunkenTemple } from "../../src/domain/temple";
+import { huntCameraScroll } from "../../src/game/hunt-camera";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
@@ -61,8 +65,18 @@ for (const ground of huntingGrounds) {
     await openTown(page, "./?e2e", hasTouch);
     await activate(page.getByRole("button", { name: `出發前往${ground.name}` }), hasTouch);
     await page.clock.runFor(100);
+    let { obstacles, player } = await readHuntProbe(page);
+    if (
+      (ground.id === abandonedMine.id || ground.id === sunkenTemple.id) &&
+      !obstacles.some(
+        ({ x, y, w, h }) => x - w / 2 < 920 && x + w / 2 > 40 && y - h / 2 < 430 && y + h / 2 > 55,
+      )
+    ) {
+      await clickWorldPoint(page, ground, player.world, { x: player.world.x, y: 900 });
+      await page.clock.runFor(1000);
+      ({ obstacles, player } = await readHuntProbe(page));
+    }
     const frame = await readCanvasFrame(page);
-    const { obstacles } = await readHuntProbe(page);
     const screenshot = await page.locator("canvas").screenshot({ scale: "css" });
     await test.info().attach(ground.id, { body: screenshot, contentType: "image/png" });
     const { data, info } = await sharp(frame)
@@ -74,11 +88,20 @@ for (const ground of huntingGrounds) {
       return data.subarray(start, start + info.channels).toString("hex");
     };
 
-    // Two adjacent 32 px squares in clear floor visible from each entrance.
+    const sampleWorld = {
+      x: Math.min(ground.world.width - 64, Math.max(64, player.world.x + 32)),
+      y: Math.min(ground.world.height - 64, Math.max(64, player.world.y - 32)),
+    };
+    const { scrollX, scrollY } = huntCameraScroll(ground.world, player.world);
+    const sampleX = Math.round(sampleWorld.x - scrollX);
+    const sampleY = Math.round(sampleWorld.y - scrollY);
+    // Two adjacent 32 px squares in clear floor beside the entrance.
     const colors = new Set<string>();
     let repeatedPixels = 0;
-    for (let y = 168; y < 200; y++) {
-      for (let x = 336; x < 368; x++) {
+    for (let offsetY = 0; offsetY < 32; offsetY++) {
+      for (let offsetX = 0; offsetX < 32; offsetX++) {
+        const x = sampleX + offsetX;
+        const y = sampleY + offsetY;
         const floor = pixel(x, y);
         colors.add(floor);
         if (pixel(x + 32, y) === floor) repeatedPixels += 1;
@@ -88,7 +111,7 @@ for (const ground of huntingGrounds) {
     expect(colors.size).toBeGreaterThan(1);
 
     const visible = obstacles.find(
-      ({ x, y, h }) => x > 40 && x < 920 && y + h / 2 >= 55 && y + h / 2 <= 430,
+      ({ x, y, w, h }) => x - w / 2 < 920 && x + w / 2 > 40 && y - h / 2 < 430 && y + h / 2 > 55,
     );
     if (!visible) throw new Error("入口視野沒有可抽查的障礙物");
     // The meadow obstacle's center is behind the energy panel in the touch layout.
@@ -96,6 +119,36 @@ for (const ground of huntingGrounds) {
     const bottom = visible.y + visible.h / 2;
     expect(colors.has(pixel(x, bottom - 1))).toBe(false);
     expect(colors.has(pixel(x, bottom))).toBe(true);
+  });
+}
+
+for (const { ground, at, color, edge } of [
+  { ground: meadow, at: { x: 64, y: 270 }, color: "5a7348", edge: { x: 13, y: 600 } },
+  { ground: abandonedMine, at: { x: 580, y: 460 }, color: "6b5544", edge: { x: 900, y: 1187 } },
+  { ground: sunkenTemple, at: { x: 580, y: 460 }, color: "3d5c56", edge: { x: 900, y: 1187 } },
+]) {
+  test(`${ground.name}顯示世界外邊界帶，點擊後角色停在可站立的邊緣`, async ({ page, hasTouch }) => {
+    await openTown(page, "./?e2e", hasTouch);
+    await activate(page.getByRole("button", { name: `出發前往${ground.name}` }), hasTouch);
+    await page.clock.runFor(100);
+    const { player: before } = await readHuntProbe(page);
+    const frame = await readCanvasFrame(page);
+    const pixel = await sharp(frame)
+      .extract({ left: at.x, top: at.y, width: 1, height: 1 })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    expect(pixel.toString("hex")).toBe(color);
+    expect(before.world).toEqual(ground.arrival);
+
+    // Ground clicks use the mouse input mode on hybrid devices.
+    await clickCanvas(page, at);
+    await page.clock.runFor(1500);
+    const { player: arrived } = await readHuntProbe(page);
+    expect(Math.abs(arrived.world.x - edge.x)).toBeLessThan(3);
+    expect(Math.abs(arrived.world.y - edge.y)).toBeLessThan(3);
+    expect(arrived.world.x).toBeGreaterThanOrEqual(13);
+    expect(arrived.world.y).toBeLessThanOrEqual(1187);
   });
 }
 

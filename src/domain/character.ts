@@ -50,7 +50,8 @@ export const levelCurves = {
   base: {
     id: "base" as Id<"level-curve">,
     experiencePerLevel: 30,
-    maxLevel: 15,
+    maxLevel: 50,
+    step: { level: 5, experience: 480, multiplier: 1.15 },
   },
   job: { id: "job" as Id<"level-curve">, experiencePerLevel: 20, maxLevel: 5 },
 } as const;
@@ -137,7 +138,12 @@ export function createCharacter(): Character {
 type LevelCurve = (typeof levelCurves)[keyof typeof levelCurves];
 
 export function experienceRequired(curve: LevelCurve, level: number) {
-  return level >= curve.maxLevel ? 0 : level * curve.experiencePerLevel;
+  if (level >= curve.maxLevel) return 0;
+  if ("step" in curve && level >= curve.step.level) {
+    const { step } = curve;
+    return Math.round(step.experience * step.multiplier ** (level - step.level));
+  }
+  return level * curve.experiencePerLevel;
 }
 
 function gainExperience(curve: LevelCurve, level: number, experience: number) {
