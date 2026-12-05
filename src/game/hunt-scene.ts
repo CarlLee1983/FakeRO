@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { lockedBeamPath } from "../domain/beam";
 import type { Character } from "../domain/character";
+import type { FirstAidCastOutcome } from "../domain/first-aid";
 import {
   advanceHunt,
   basicAttack,
@@ -558,6 +559,14 @@ export class HuntScene extends Phaser.Scene {
       this.lockRing.clear();
     }
     this.updateHud(this.hunt);
+  }
+
+  castFirstAid(): FirstAidCastOutcome | undefined {
+    if (!this.sys.isActive() || !this.hunt) return;
+    const result = this.session.castFirstAid(this.hunt);
+    if (!result) return;
+    this.hunt = result.state;
+    return result.outcome;
   }
 
   clearControls(): void {

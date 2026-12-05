@@ -74,6 +74,7 @@ export interface HuntState {
   readonly lastMovement: Point;
   readonly monsterSkillTimeMs: number;
   readonly basicCooldownMs: number;
+  readonly skillDelayRemainingMs: number;
   readonly sp: number;
   readonly spRecoveryMs: number;
   readonly monsters: readonly HuntMonster[];
@@ -177,6 +178,7 @@ export function createHunt(
     potionIntervalRemainingMs: 0,
     lastMovement: { x: 1, y: 0 },
     basicCooldownMs: 0,
+    skillDelayRemainingMs: 0,
     monsterSkillTimeMs: 0,
     sp: Math.min(character.maxSp, reviveVitals?.sp ?? character.maxSp),
     spRecoveryMs: 0,
@@ -411,6 +413,7 @@ export function advanceHunt(
       ...wandering,
       monsters,
       ...vitals,
+      skillDelayRemainingMs: Math.max(0, previous.skillDelayRemainingMs - dtMs),
       sitting: nextSitting,
       lockTarget: livingLock,
       moveTo:

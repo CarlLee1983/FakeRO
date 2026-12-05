@@ -17,7 +17,9 @@ import {
   jobIds,
   jobLevelCurve,
   spentJobSkillPoints,
+  windmillTownId,
 } from "../domain/character-progression";
+import { firstAid } from "../domain/first-aid";
 import { equipmentPositions, refineLevels } from "../domain/inventory";
 import {
   cardCatalog,
@@ -99,7 +101,7 @@ const stat = z.int().min(1).max(99);
 const questNotStarted = z.strictObject({ status: z.literal("not-started") });
 const questCompleted = z.strictObject({ status: z.literal("completed") });
 const hotbarEntry = z.union([
-  z.strictObject({ type: z.literal("skill"), id: z.enum(activeSkillIds) }),
+  z.strictObject({ type: z.literal("skill"), id: z.literal(activeSkillIds) }),
   z.strictObject({
     type: z.literal("consumable"),
     id: z.enum(consumableCatalog.map(({ id }) => id)),
@@ -135,7 +137,7 @@ function hasValidSavedProgression({ job, jobLevel, skills, quests, hotbar }: Cha
   return hotbar.pages.every((page) =>
     page.every((entry) => {
       if (entry?.type !== "skill") return true;
-      return entry.id === "first-aid" ? skills.firstAid : entry.id in skills.ironGuard;
+      return entry.id === firstAid.id ? skills.firstAid : entry.id in skills.ironGuard;
     }),
   );
 }
@@ -171,7 +173,7 @@ const saveSchema = z
         z.strictObject({ status: z.literal("in-progress"), step: z.literal("clear-trial") }),
       ]),
     }),
-    savePoint: z.literal("windmill-town"),
+    savePoint: z.literal(windmillTownId),
     hotbar: z.strictObject({
       page: count.max(hotbarPageCount - 1),
       pages: z.array(z.array(hotbarEntry).length(hotbarSlotsPerPage)).length(hotbarPageCount),

@@ -127,6 +127,7 @@ export function createGame(
   game.events.once(Phaser.Core.Events.READY, startAssetLoading);
 
   return {
+    castFirstAid: () => huntScene.castFirstAid(),
     setTouchMode(value: boolean) {
       huntScene.setTouchMode(value);
     },

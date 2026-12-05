@@ -11,6 +11,7 @@ export function skillDetails(character: Character) {
     maxLevel: basicSkill.maxLevel,
     sittingLevel: basicSkill.sittingLevel,
     sittingUnlocked: canSit(character),
+    firstAidLearned: character.skills.firstAid,
     nextLevel: character.job === "novice" && remainingPoints > 0 && !maxed ? level + 1 : null,
   };
 }

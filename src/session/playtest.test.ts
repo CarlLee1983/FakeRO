@@ -698,3 +698,43 @@ test("Job 10 的角色存檔成功後，即使確認失敗且普通模式學了�
   const reopened = new GameSession(saves, undefined, options);
   expect(reopened.getPlaytestExport()?.firsts.firstJob10).toBe(2300);
 });
+
+test("試玩模式明確設定存點會保存角色並輪替同一角色主檔為備份", () => {
+  vi.useFakeTimers();
+  const character = saveCharacter(createCharacter());
+  const current = JSON.stringify({ ...character, money: 100 });
+  const gameStorage = memoryStorage({
+    "fakero:save": current,
+    "fakero:save-backup": JSON.stringify({ ...character, money: 25 }),
+  });
+  const saves = createCharacterSave(() => gameStorage);
+  const storage = createPlaytestStorage(() => gameStorage);
+  const session = new GameSession(saves, undefined, { now: Date.now, storage });
+
+  expect(session.setSavePoint()).toBe("saved");
+  expect(JSON.parse(gameStorage.getItem("fakero:save-backup") ?? "null")).toMatchObject({
+    money: 100,
+    savePoint: "windmill-town",
+  });
+  expect(saves.load()).toMatchObject({ status: "loaded", character: { money: 100 } });
+});
+
+test("試玩模式設定存點寫入失敗後仍會重試輪替角色備份", () => {
+  vi.useFakeTimers();
+  const character = saveCharacter(createCharacter());
+  const current = JSON.stringify({ ...character, money: 100 });
+  const gameStorage = memoryStorage({ "fakero:save": current });
+  const saves = createCharacterSave(() => gameStorage);
+  const storage = createPlaytestStorage(() => gameStorage);
+  const session = new GameSession(
+    { ...saves, write: vi.fn(saves.write).mockReturnValueOnce(false) },
+    undefined,
+    { now: Date.now, storage },
+  );
+
+  expect(session.setSavePoint()).toBe("save-failed");
+  expect(gameStorage.getItem("fakero:save-backup")).toBeNull();
+  vi.advanceTimersByTime(2000);
+  expect(gameStorage.getItem("fakero:save-backup")).toBe(current);
+  expect(session.getSnapshot().saveFailed).toBe(false);
+});
