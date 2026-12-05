@@ -25,7 +25,7 @@ test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵�
     },
     intent: {},
   };
-  const initial = { ...createHunt(character, ground), health: 12 };
+  const initial = { ...createHunt(character, ground), health: 10 };
   const charging = {
     ...initial,
     monsters: initial.monsters.map((monster) => {
@@ -51,7 +51,7 @@ test("城鎮保留致死衝鋒的命中幀，同步撞牆的礦甲蟲只在獵�
   expect(terminal.monsterMoves.get(0)).toEqual({ x: 804, y: 830 });
   expect(terminal.monsterMoves.get(1)).toEqual({ x: 874, y: 830 });
   expect(terminal.events).toEqual([
-    { type: "player-hurt", damage: 12 },
+    { type: "player-hurt", damage: 10 },
     { type: "player-death", attacker: { id: 1, facing: { x: -1, y: 0 } } },
   ]);
   const released = charging.monsters.filter(

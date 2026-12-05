@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ConfirmationOutcome, GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
+import { InventoryIcon } from "./inventory-icon";
 import { TransactionDialog } from "./transaction-dialog";
 
 interface ShopProps {
@@ -12,6 +13,7 @@ interface ShopProps {
 type PendingShopTransaction = {
   trigger: HTMLButtonElement;
 } & (
+  | { type: "buy-equipment"; item: TownDetails["shopEquipment"][number] }
   | { type: "buy-red-potion"; item: TownDetails["redPotion"] }
   | { type: "sell-item"; item: TownDetails["materials"][number] }
 );
@@ -22,6 +24,7 @@ export function describeShopOutcome(
   quantity: number,
 ): string {
   switch (outcome.type) {
+    case "bought-equipment":
     case "bought-red-potion":
     case "sold-material":
       return success;
@@ -30,7 +33,9 @@ export function describeShopOutcome(
     case "missing-material":
       return "背包沒有這項素材。";
     case "not-for-sale":
-      return "商店只收購素材。";
+      return "這項物品無法交易。";
+    case "equipment-capacity":
+      return "裝備編號已達上限。";
     case "potion-capacity":
       return quantity === 1
         ? "紅藥數量已達上限。"
@@ -48,7 +53,7 @@ function ShopTransactionDialog({
   saveWarning,
   onClose,
 }: Pick<ShopProps, "session" | "saveWarning"> & {
-  pending: PendingShopTransaction;
+  pending: Exclude<PendingShopTransaction, { type: "buy-equipment" }>;
   onClose: () => void;
 }) {
   const [quantity, setQuantity] = useState(1);
@@ -105,11 +110,16 @@ function ShopTransactionDialog({
 }
 
 export function Shop({ session, details, saveWarning }: ShopProps) {
-  const { money, potions, redPotion, materials } = details;
+  const { money, potions, redPotion, materials, shopEquipment } = details;
   const heading = useRef<HTMLHeadingElement>(null);
   const [pending, setPending] = useState<PendingShopTransaction | null>(null);
 
   useLayoutEffect(() => heading.current?.focus(), []);
+
+  const close = () => {
+    setPending(null);
+    if (!pending?.trigger.isConnected) heading.current?.focus();
+  };
 
   return (
     <section class="town-panel" id="workbench-shop" aria-labelledby="shop-title">
@@ -169,17 +179,64 @@ export function Shop({ session, details, saveWarning }: ShopProps) {
             </li>
           ))}
       </ul>
-      {pending && (
+      <h4>裝備</h4>
+      <ul class="shop-list" aria-label="販售裝備">
+        {shopEquipment.map((item) => (
+          <li key={item.id}>
+            <div class="shop-equipment-item">
+              <InventoryIcon id={item.id} />
+              <div>
+                <strong>{item.name}</strong> · {item.purchasePrice} 金
+                <div>
+                  {item.weaponTypeName ?? item.slotName} · {item.requirements}
+                </div>
+                <div>
+                  {item.attack > 0 && `攻擊 +${item.attack}`}
+                  {item.defense > 0 && `防禦 +${item.defense}`}
+                  {item.bonuses?.agi && ` · AGI +${item.bonuses.agi}`}
+                  {item.bonuses?.vit && ` · VIT +${item.bonuses.vit}`}
+                  {item.bonuses?.flee && ` · FLEE +${item.bonuses.flee}`}
+                  {item.bonuses?.maxHealth && ` · HP 上限 +${item.bonuses.maxHealth}`}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={({ currentTarget }) =>
+                setPending({ type: "buy-equipment", item, trigger: currentTarget })
+              }
+            >
+              買{item.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {pending?.type === "buy-equipment" ? (
+        <TransactionDialog
+          title={`買${pending.item.name}`}
+          trigger={pending.trigger}
+          saveWarning={saveWarning}
+          onClose={close}
+          onConfirm={(id) =>
+            describeShopOutcome(
+              session.confirmTransaction(id, { type: pending.type, kindId: pending.item.id }),
+              `已買入${pending.item.name}，花費 ${pending.item.purchasePrice} 金。`,
+              1,
+            )
+          }
+        >
+          <p>
+            花 {pending.item.purchasePrice} 金，買入{pending.item.name}。
+          </p>
+        </TransactionDialog>
+      ) : pending ? (
         <ShopTransactionDialog
           pending={pending}
           session={session}
           saveWarning={saveWarning}
-          onClose={() => {
-            setPending(null);
-            if (!pending.trigger.isConnected) heading.current?.focus();
-          }}
+          onClose={close}
         />
-      )}
+      ) : null}
     </section>
   );
 }

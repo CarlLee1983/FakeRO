@@ -497,6 +497,372 @@ button:focus-visible {
   font-weight: 650;
 }
 
+.equipment-loadout {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid #66775c;
+  overflow-wrap: anywhere;
+}
+
+.equipment-requirements,
+.equipment-choices p {
+  margin: 0;
+  font-size: 0.85em;
+}
+
+.equipment-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.equipment-choices button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.inventory-icon {
+  display: inline-block;
+  flex: 0 0 24px;
+  inline-size: 24px;
+  block-size: 24px;
+  vertical-align: middle;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+
+.inventory-icon-fallback {
+  border: 1px dashed currentColor;
+}
+
+.equipment-source-row > button .inventory-icon {
+  margin-inline-end: 0.35rem;
+}
+
+.shop-equipment-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.inventory {
+  container: inventory / inline-size;
+  min-block-size: 0;
+}
+
+.inventory > h3 {
+  margin-block: 0 0.5rem;
+}
+
+.inventory-layout {
+  display: grid;
+  grid-template-columns: minmax(11.5rem, 0.83fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.65rem;
+  min-block-size: 0;
+}
+
+.inventory-loadout {
+  display: grid;
+  grid-template:
+    "weapon portrait head"
+    "armor portrait shield"
+    "garment portrait shoes"
+    "accessory1 portrait accessory2"
+    / minmax(3rem, 1fr) minmax(4rem, 1.55fr) minmax(3rem, 1fr);
+  gap: 0.3rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0.4rem;
+  border: 1px solid #66775c;
+  border-radius: 0.25rem;
+  background: #152219;
+}
+
+.inventory-portrait {
+  grid-area: portrait;
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  padding: 0.15rem;
+  background: radial-gradient(ellipse at 50% 42%, #465139, #273823 60%, #1b2a20);
+  border: 1px solid #46543d;
+  border-radius: 43% 43% 14% 14% / 20% 20% 7% 7%;
+}
+
+.inventory-slot[data-position="weapon"] {
+  grid-area: weapon;
+}
+.inventory-slot[data-position="head"] {
+  grid-area: head;
+}
+.inventory-slot[data-position="armor"] {
+  grid-area: armor;
+}
+.inventory-slot[data-position="shield"] {
+  grid-area: shield;
+}
+.inventory-slot[data-position="garment"] {
+  grid-area: garment;
+}
+.inventory-slot[data-position="shoes"] {
+  grid-area: shoes;
+}
+.inventory-slot[data-position="accessory1"] {
+  grid-area: accessory1;
+}
+.inventory-slot[data-position="accessory2"] {
+  grid-area: accessory2;
+}
+
+.inventory-slot,
+.inventory-item {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.1rem;
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  padding: 0.22rem 0.15rem;
+  border: 1px solid #67765a;
+  background: #2b392b;
+  color: #f7efda;
+  font-size: 0.69rem;
+  font-weight: 600;
+  line-height: 1.12;
+  text-align: center;
+}
+
+.inventory-item {
+  inline-size: 100%;
+  min-block-size: 3.2rem;
+}
+
+.inventory-slot[data-empty] {
+  border-style: dashed;
+  background: #202e23;
+  color: #d0c7a8;
+}
+
+.inventory-slot:hover,
+.inventory-item:hover {
+  background: #3a4832;
+}
+
+.inventory-slot[data-destination],
+.inventory-item[data-suitable] {
+  border-color: #a8b584;
+}
+
+.inventory-slot[aria-pressed="true"],
+.inventory-item[aria-pressed="true"] {
+  border-color: #f1d392;
+  background: #4a4930;
+  box-shadow: inset 0 0 0 1px #b19358;
+}
+
+.inventory-items {
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+  min-inline-size: 0;
+}
+
+.inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 4rem), 1fr));
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-tile {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.inventory-item-name {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inventory-item-description {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.inventory-worn-mark {
+  position: absolute;
+  inset: 0.14rem 0.23rem auto auto;
+  color: #e0d9a1;
+}
+
+.item-source {
+  padding-inline: 0.65rem;
+}
+
+.inventory-source > button,
+.inventory-card .item-source {
+  inline-size: 100%;
+  padding: 0.2rem 0.25rem;
+  border-color: #67765a;
+  background: #303c2b;
+  color: #e3d6b3;
+  font-size: 0.68rem;
+}
+
+.inventory-card {
+  display: flex;
+  align-items: center;
+  margin-block-start: 0.2rem;
+  font-size: 0.7rem;
+  overflow-wrap: anywhere;
+}
+
+.inventory-stack-group h3 {
+  margin-block: 0 0.2rem;
+  color: #d6c395;
+  font-size: 0.78rem;
+}
+
+.inventory-stack-group p {
+  margin: 0;
+  color: #b8b8a3;
+  font-size: 0.73rem;
+}
+
+.inventory-stack {
+  position: relative;
+  padding: 0.25rem;
+  border: 1px solid #566547;
+  border-radius: 0.25rem;
+  background: #253326;
+}
+
+.inventory-stack dt {
+  display: grid;
+  justify-items: center;
+  padding-block-end: 0.12rem;
+  font-size: 0.67rem;
+  text-align: center;
+}
+
+.inventory-stack dd {
+  position: absolute;
+  inset: 0.22rem 0.23rem auto auto;
+  font-size: 0.7rem;
+}
+
+.inventory-selection {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.45rem;
+  border-inline-start: 2px solid #a7b079;
+  background: #243326;
+}
+
+.inventory-selection-summary {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.inventory-status:empty {
+  block-size: 0;
+  margin-block-start: -0.55rem;
+}
+
+#inventory-window[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  inline-size: min(35.5rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 5.5rem);
+  overflow: hidden;
+}
+
+#inventory-window .inventory {
+  display: grid;
+  min-block-size: 0;
+  margin-block-start: 0.5rem;
+}
+
+#inventory-window .inventory-layout {
+  align-items: stretch;
+}
+
+#inventory-window .inventory-loadout {
+  align-self: start;
+}
+
+#inventory-window .inventory-items {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.16rem 0.22rem 0.22rem;
+}
+
+@media (any-pointer: coarse), (max-width: 760px) {
+  .inventory-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.38rem;
+  }
+
+  .inventory-loadout {
+    grid-template-areas:
+      "weapon head portrait armor shield"
+      "garment shoes portrait accessory1 accessory2";
+    grid-template-columns: repeat(2, minmax(2.75rem, 1fr)) minmax(2.75rem, 1.2fr) repeat(
+        2,
+        minmax(2.75rem, 1fr)
+      );
+    gap: 0.22rem;
+    padding: 0.24rem;
+  }
+}
+
+@media (max-width: 32rem) {
+  #inventory-window[open] {
+    inset: 3.25rem 0.5rem auto;
+    inline-size: auto;
+    max-block-size: calc(100% - 3.75rem);
+  }
+}
+
+@container inventory (max-width: 31rem) {
+  .inventory-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #inventory-window .inventory-layout {
+    overflow: auto;
+    align-content: start;
+    overscroll-behavior: contain;
+  }
+
+  #inventory-window .inventory-items {
+    overflow: visible;
+  }
+}
+
+[data-touch-mode] > #inventory-window[open] {
+  inline-size: 100%;
+  max-block-size: 44%;
+  block-size: 44%;
+}
+
+[data-touch-mode] > #inventory-window .inventory {
+  margin-block-start: 0.27rem;
+}
+
 .equipment-comparison {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -652,10 +1018,6 @@ button:focus-visible {
 .equipment-source-row > :first-child {
   flex: 1 1 7rem;
   inline-size: auto;
-}
-
-.item-source {
-  padding-inline: 0.65rem;
 }
 
 .equipment-list .item-source {

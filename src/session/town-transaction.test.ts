@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createCharacter } from "../domain/character";
 import { countPotion } from "../domain/inventory";
-import { ore, ratTail } from "../domain/items";
+import { ore, ratTail, straightSword } from "../domain/items";
 import { meadow } from "../domain/meadow";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
@@ -56,6 +56,25 @@ test("買紅藥整筆立即存檔，重新開啟有第 4 瓶和扣完的金錢",
   expect(persisted.money).toBe(50);
   expect(countPotion(persisted.inventory)).toBe(4);
   expect(session.getSnapshot().character).toEqual(persisted);
+});
+
+test("直劍購買確認重送後只扣一次錢，重整保留所購裝備", () => {
+  const { session, reload, stored } = startShop();
+  const confirmation = Symbol();
+  const transaction = { type: "buy-equipment", kindId: straightSword.id } as const;
+
+  const receipt = session.confirmTransaction(confirmation, transaction);
+  expect(receipt).toMatchObject({ type: "bought-equipment" });
+  const settled = new Map(stored);
+  expect(session.confirmTransaction(confirmation, transaction)).toBe(receipt);
+  expect(stored).toEqual(settled);
+
+  const persisted = reload();
+  expect(persisted.money).toBe(0);
+  expect(persisted.inventory.equipment.filter(({ kindId }) => kindId === straightSword.id)).toEqual(
+    [{ id: 3, kindId: straightSword.id, refine: 0, sockets: [] }],
+  );
+  expect(persisted.nextEquipmentId).toBe(4);
 });
 
 test("重送同一筆賣兩個礦石的確認後，只成交並存檔一次", () => {

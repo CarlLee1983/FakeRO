@@ -1,11 +1,18 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
-import { leatherArmor, mineBlade, oreBeetleCard, redPotion } from "../../src/domain/items";
-import type { CharacterSaveV3 } from "../../src/domain/save-format";
+import {
+  ironShieldS1,
+  leatherArmorS1,
+  mineBladeS1,
+  oreBeetleCard,
+  redPotion,
+} from "../../src/domain/items";
+import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper } from "../../src/domain/temple";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { starterSave } from "./saved-character";
 import {
   lockGatekeeper,
   templeTouchControls,
@@ -14,25 +21,26 @@ import {
 } from "./temple-playthrough";
 
 const save = {
-  schemaVersion: 3,
+  ...starterSave,
   baseLevel: 26,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
   stats: { str: 30, agi: 5, vit: 13, int: 1, dex: 22, luk: 1 },
   money: 20,
-  equipped: { weapon: 1, armor: 2 },
-  nextEquipmentId: 3,
+  equipped: { ...starterSave.equipped, weapon: 1, armor: 2, shield: 3 },
+  nextEquipmentId: 4,
   inventory: {
     materials: {},
     consumables: { [redPotion.id]: 4 },
     cards: {},
     equipment: [
-      { id: 1, kindId: mineBlade.id, refine: 3, sockets: [null] },
-      { id: 2, kindId: leatherArmor.id, refine: 3, sockets: [oreBeetleCard.id] },
+      { id: 1, kindId: mineBladeS1.id, refine: 3, sockets: [null] },
+      { id: 2, kindId: leatherArmorS1.id, refine: 3, sockets: [null] },
+      { id: 3, kindId: ironShieldS1.id, refine: 0, sockets: [oreBeetleCard.id] },
     ],
   },
-} satisfies CharacterSaveV3;
+} satisfies CharacterSaveV4;
 
 const health = [216, 87, 74, 255];
 const track = [201, 180, 138, 255];

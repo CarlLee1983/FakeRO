@@ -1,36 +1,57 @@
 import { expect, type Page, test } from "@playwright/test";
-import { leatherArmor, mineBlade, oreBeetleCard, redPotion } from "../../src/domain/items";
+import {
+  ironShieldS1,
+  leatherArmorS1,
+  mineBladeS1,
+  oreBeetleCard,
+  redPotion,
+  straightSword,
+} from "../../src/domain/items";
 import type { MonsterDefinition, Point } from "../../src/domain/meadow";
 import { abandonedMine, mineBeetle } from "../../src/domain/mine";
-import type { CharacterSaveV3 } from "../../src/domain/save-format";
+import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper, templePriest, tideGuard } from "../../src/domain/temple";
 import { huntCameraBorderPx } from "../../src/game/hunt-camera";
 import { clickCanvas, clickWorldPoint, pointOnCanvas, worldToLogicalCanvas } from "./hunt-canvas";
 import { type Leg, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
+import { starterSave } from "./saved-character";
 import { templeTouchControls } from "./temple-playthrough";
 
 const save = {
-  schemaVersion: 3,
-  baseLevel: 15,
+  ...starterSave,
+  baseLevel: 16,
   baseExperience: 0,
   jobLevel: 4,
   jobExperience: 0,
   stats: { str: 17, agi: 6, vit: 14, int: 1, dex: 10, luk: 1 },
   money: 0,
-  equipped: { weapon: 1, armor: 2 },
-  nextEquipmentId: 3,
+  equipped: { ...starterSave.equipped, weapon: 1, armor: 2, shield: 3 },
+  nextEquipmentId: 4,
   inventory: {
     materials: {},
     consumables: { [redPotion.id]: 10 },
     cards: {},
     equipment: [
-      { id: 1, kindId: mineBlade.id, refine: 3, sockets: [null] },
-      { id: 2, kindId: leatherArmor.id, refine: 3, sockets: [oreBeetleCard.id] },
+      { id: 1, kindId: mineBladeS1.id, refine: 3, sockets: [null] },
+      { id: 2, kindId: leatherArmorS1.id, refine: 3, sockets: [null] },
+      { id: 3, kindId: ironShieldS1.id, refine: 0, sockets: [oreBeetleCard.id] },
     ],
   },
-} satisfies CharacterSaveV3;
+} satisfies CharacterSaveV4;
+
+const mineSave = {
+  ...save,
+  inventory: {
+    ...save.inventory,
+    equipment: save.inventory.equipment.map((item) =>
+      item.id === save.equipped.weapon
+        ? { ...item, kindId: straightSword.id, refine: 0, sockets: [] }
+        : item,
+    ),
+  },
+} satisfies CharacterSaveV4;
 
 const scenarios = [
   { ground: abandonedMine, kind: mineBeetle, home: { x: 800, y: 850 }, approach: [] },
@@ -245,7 +266,9 @@ for (const { viewport, mobile } of [
                 baseLevel: 26,
                 stats: { ...save.stats, str: 30, agi: 5, vit: 13, dex: 22 },
               }
-            : save;
+            : kind === mineBeetle
+              ? mineSave
+              : save;
         await page.addInitScript((stored) => {
           window.localStorage.setItem("fakero:save", JSON.stringify(stored));
         }, character);

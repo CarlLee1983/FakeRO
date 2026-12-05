@@ -279,7 +279,7 @@ for (const { name, viewport, hasTouch, renderer } of [
       expect(hit.timeMs - basic.timeMs).toBeLessThan(127);
       expect(hit.player.animation).toEqual({ key: "attack", frame: 1 });
       expect(hit.damageNumbers).toEqual([
-        { target: sturdy.id, value: 8, appearedAtMs: hit.timeMs },
+        { target: sturdy.id, value: 17, appearedAtMs: hit.timeMs },
       ]);
       expect(hit.monsters[0]?.flashing).toBe(true);
       expect(hit.monsters[1]?.flashing).toBe(false);
@@ -294,7 +294,7 @@ for (const { name, viewport, hasTouch, renderer } of [
       const hurt = await nextFrameWhile(page, (frame) => frame.healthRatio === 1);
       expect(hurt.damageNumbers).toContainEqual({
         target: "player",
-        value: 3,
+        value: 2,
         appearedAtMs: hurt.timeMs,
       });
       expect(await playedSounds(page)).toEqual([240, 415]);

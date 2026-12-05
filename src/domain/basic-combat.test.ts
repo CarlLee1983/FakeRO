@@ -143,7 +143,7 @@ test("潮紋刀的水屬性對地 2、水 1、水 2 的倍率各異", () => {
 
 function gainLootAndEquipTideBlade() {
   const character = gainLoot(createCharacter(), { category: "equipment", ...tideBlade });
-  return changeEquipment(character, 2, "equip");
+  return changeEquipment(character, character.nextEquipmentId - 1, "equip");
 }
 
 test("草鼠的普攻可以擲出表定傷害上限", () => {

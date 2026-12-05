@@ -142,10 +142,20 @@ test("草鼠閒晃一百分鐘的模擬步進也不離開自己的補生區", ()
   expect(moved).toBeGreaterThan(1000);
 });
 
+function sturdierRatHunt() {
+  const hunt = createHunt(character, meadow);
+  return {
+    ...hunt,
+    monsters: hunt.monsters.map((monster) =>
+      monster.id === 0 ? { ...monster, health: 34 } : monster,
+    ),
+  };
+}
+
 test("碰撞推擠後，停頓的草鼠仍留在補生區，激怒後則能跨過邊界", () => {
   const displaced = { x: 379.3, y: 178 };
   const outsidePlayer = { x: 346, y: 178 };
-  const initial = createHunt(character, meadow);
+  const initial = sturdierRatHunt();
   const paused = advanceHunt(
     initial,
     0,
@@ -165,7 +175,7 @@ test("碰撞推擠後，停頓的草鼠仍留在補生區，激怒後則能跨�
     frameOf(outsidePlayer, { 0: confined }, { basicAttack: true }),
     noDrop,
   );
-  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 8 });
+  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 17 });
   const provokedRat = hit.state.monsters[0];
   if (!provokedRat) throw new Error("缺少草鼠");
   expect(confineWanderingMonster(provokedRat, displaced, meadow)).toEqual(displaced);
@@ -177,15 +187,15 @@ test("普攻命中一隻草鼠後牠激怒追擊並立即反擊，同群其他�
     { 0: { x: 430, y: 400 }, 1: { x: 400, y: 430 } },
     { basicAttack: true },
   );
-  const hit = advanceHunt(createHunt(character, meadow), 0, frame, noDrop);
-  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 8 });
+  const hit = advanceHunt(sturdierRatHunt(), 0, frame, noDrop);
+  expect(hit.events).toContainEqual({ type: "hit", target: 0, damage: 17 });
   expect(hit.state.monsters[0]?.provoked).toBe(true);
   expect(hit.state.monsters[1]?.provoked).toBeUndefined();
 
   expect(hit.events.filter(({ type }) => type === "monster-swing")).toEqual([
     { type: "monster-swing", target: 0, facing: { x: -30, y: 0 } },
   ]);
-  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 3 });
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 2 });
   const rat = hit.state.monsters[0];
   if (!rat) throw new Error("缺少草鼠");
   const farAway = monsterPursuit(rat, { x: 1000, y: 400 }, { x: 400, y: 400 }, meadow);
@@ -193,30 +203,10 @@ test("普攻命中一隻草鼠後牠激怒追擊並立即反擊，同群其他�
 });
 
 test("被打死的草鼠補生後回到被動怪", () => {
-  const hit1 = advanceHunt(
-    createHunt(character, meadow),
-    0,
-    frameOf({ x: 0, y: 0 }, { 0: { x: 30, y: 0 } }, { basicAttack: true }),
-    noDrop,
-  );
-  const hit2 = advanceHunt(
-    { ...hit1.state, basicCooldownMs: 0 },
-    0,
-    frameOf({ x: 0, y: 0 }, { 0: { x: 30, y: 0 } }, { basicAttack: true }),
-    noDrop,
-  );
-  const hit3 = advanceHunt(
-    { ...hit2.state, basicCooldownMs: 0 },
-    0,
-    frameOf({ x: 0, y: 0 }, { 0: { x: 30, y: 0 } }, { basicAttack: true }),
-    noDrop,
-  );
-  const lethal = advanceHunt(
-    { ...hit3.state, basicCooldownMs: 0 },
-    0,
-    frameOf({ x: 0, y: 0 }, { 0: { x: 30, y: 0 } }, { basicAttack: true }),
-    noDrop,
-  );
+  const attack = frameOf({ x: 0, y: 0 }, { 0: { x: 30, y: 0 } }, { basicAttack: true });
+  const first = advanceHunt(sturdierRatHunt(), 0, attack, noDrop);
+  expect(first.state.monsters[0]?.provoked).toBe(true);
+  const lethal = advanceHunt(first.state, 1294, attack, noDrop);
   expect(lethal.state.monsters[0]?.health).toBe(0);
   const waiting = advanceHunt(lethal.state, 0, frameOf({ x: 900, y: 1000 }, {}), noDrop);
   const respawned = advanceHunt(waiting.state, 10_000, frameOf({ x: 900, y: 1000 }, {}), noDrop);
@@ -246,7 +236,7 @@ test("刺蜂維持被動直到受傷，激怒時追擊才會使用短衝", () =>
   });
   const dashing = advanceHunt(warning.state, 600, frame, noDrop);
   expect(dashing.state.monsters[bee.id]?.dash?.phase).toBe("dashing");
-  expect(dashing.events).toContainEqual({ type: "player-hurt", damage: 7 });
+  expect(dashing.events).toContainEqual({ type: "player-hurt", damage: 5 });
   const strike = advanceHunt(
     dashing.state,
     180,

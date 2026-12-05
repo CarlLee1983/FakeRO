@@ -347,7 +347,7 @@ test.describe("手動推進衝鋒場景", () => {
     const attack = await readHuntProbe(page);
     expect(attack.damageNumbers).toContainEqual({
       target: "player",
-      value: 12,
+      value: 10,
       appearedAtMs: attack.timeMs,
     });
     const hold = page.getByRole("button", { name: "停留" });

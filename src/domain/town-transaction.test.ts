@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "./character";
-import { beeStinger, grassRatCard, materialCatalog, ore, ratTail, redPotion } from "./items";
+import {
+  beeStinger,
+  grassRatCard,
+  ironShieldS1,
+  materialCatalog,
+  ore,
+  ratTail,
+  redPotion,
+  straightSword,
+} from "./items";
 import {
   materialBuybackPrice,
   settleTownTransaction,
@@ -18,6 +27,31 @@ function settleShopTransaction(
     },
   });
 }
+
+test("商店販售直劍，只有成功發放裝備實例才扣款", () => {
+  const funded = { ...createCharacter(), money: 100 };
+  const transaction = { type: "buy-equipment", kindId: straightSword.id } as const;
+  const { character, outcome } = settleShopTransaction(funded, transaction);
+  expect(outcome).toEqual({ type: "bought-equipment" });
+  expect(character.money).toBe(0);
+  expect(character.inventory.equipment.at(-1)).toEqual({
+    id: 3,
+    kindId: straightSword.id,
+    refine: 0,
+    sockets: [],
+  });
+  expect(character.equipped.weapon).toBe(1);
+
+  const exhausted = { ...funded, nextEquipmentId: Number.MAX_SAFE_INTEGER };
+  expect(settleShopTransaction(exhausted, transaction)).toEqual({
+    character: exhausted,
+    outcome: { type: "equipment-capacity" },
+  });
+  expect(settleShopTransaction(funded, { ...transaction, kindId: ironShieldS1.id })).toEqual({
+    character: funded,
+    outcome: { type: "not-for-sale" },
+  });
+});
 
 test("花 50 金買第 4 瓶紅藥，原角色保持原狀", () => {
   const previous = { ...createCharacter(), money: 50 };

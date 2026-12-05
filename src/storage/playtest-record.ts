@@ -61,10 +61,7 @@ const storageSchema = z.strictObject({
 });
 
 export function getPlaytestCharacterKey(character: Character): string {
-  const { skills, ...progress } = saveCharacter(character);
-  // Zero learned levels have the same identity as pre-skill v3 checkpoints.
-  const save = skills.basic === 0 ? progress : { ...progress, skills };
-  return JSON.stringify(save, (_key, value: unknown) =>
+  return JSON.stringify(saveCharacter(character), (_key, value: unknown) =>
     value !== null && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(
           Object.entries(value).sort(([left], [right]) => left.localeCompare(right)),
@@ -73,7 +70,7 @@ export function getPlaytestCharacterKey(character: Character): string {
   );
 }
 
-const checkpointSkillsSchema = z.object({ skills: z.object({ basic: count }).optional() });
+const checkpointSkillsSchema = z.object({ skills: z.object({ basic: count }) });
 
 function matchesPendingCharacter(character: Character, characterKey: string): boolean {
   if (characterKey === getPlaytestCharacterKey(character)) return true;
@@ -84,10 +81,11 @@ function matchesPendingCharacter(character: Character, characterKey: string): bo
   try {
     const parsed = checkpointSkillsSchema.safeParse(JSON.parse(characterKey));
     if (!parsed.success) return false;
-    const basic = parsed.data.skills?.basic ?? 0;
+    const { basic } = parsed.data.skills;
     return (
       basic < character.skills.basic &&
-      characterKey === getPlaytestCharacterKey({ ...character, skills: { basic } })
+      characterKey ===
+        getPlaytestCharacterKey({ ...character, skills: { ...character.skills, basic } })
     );
   } catch {
     return false;

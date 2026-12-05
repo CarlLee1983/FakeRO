@@ -50,7 +50,7 @@ test("兩隻刺蜂在草原停頓滿 600ms 後，才沿前搖鎖定的方向短�
 });
 
 test.each([
-  { release: { x: 1368, y: 400 }, afterward: { x: 1350, y: 430 }, health: 43 },
+  { release: { x: 1368, y: 400 }, afterward: { x: 1350, y: 430 }, health: 45 },
   { release: { x: 1350, y: 430 }, afterward: { x: 1368, y: 400 }, health: 50 },
 ])("刺蜂短衝以前搖結束時的位置 $release 判定一次", ({ release, afterward, health }) => {
   const initial = createHunt(character, meadow);
@@ -71,61 +71,50 @@ test.each([
   expect(before.events).toEqual([]);
   const dash = advanceHunt(before.state, 1, frame(release), rng);
   expect(dash.state.health).toBe(health);
-  expect(dash.events).toEqual(health === 43 ? [{ type: "player-hurt", damage: 7 }] : []);
+  expect(dash.events).toEqual(health === 45 ? [{ type: "player-hurt", damage: 5 }] : []);
   const end = advanceHunt(dash.state, 180, frame(afterward, 1372), rng);
   expect(end.events).toEqual([]);
   expect(end.state.health).toBe(health);
 });
 
 test.each([
-  { rolls: [0.6499, 0.0199], drops: ["bee-stinger", "short-blade"] },
-  { rolls: [0.6499, 0.02], drops: ["bee-stinger"] },
-  { rolls: [0.65, 0.0199], drops: ["short-blade"] },
-  { rolls: [0.65, 0.02], drops: [] },
-])(
-  "刺蜂承受四次普攻後結算 Base 和 Job 經驗，蜂針 65%、短刀 2% 各自掉落（亂數 $rolls）",
-  ({ rolls, drops }) => {
-    const initial = createHunt(character, meadow);
-    const bee = initial.monsters.find(({ kind }) => kind.id === thornBee.id);
-    if (!bee) {
-      throw new Error("風車草原缺少刺蜂");
-    }
-    const landed = { x: 1300, y: 400 };
-    const strike = {
-      character,
-      positions: { player: { x: 1268, y: 400 }, monsters: { [bee.id]: landed } },
-      intent: { basicAttack: true },
-    };
-    const sequence = rolls.values();
-    const loot = { roll: () => sequence.next().value ?? 1 };
-    // The deterministic attacks deal 7 damage each: 24 → 17 → 10 → 3 → 0.
-    const first = advanceHunt(initial, 0, strike, rng, loot);
-    expect(first.state.monsters[bee.id]?.health).toBe(17);
-    expect(first.events).toContainEqual({ type: "hit", target: bee.id, damage: 7 });
-    const second = advanceHunt(first.state, 1294, strike, rng, loot);
-    expect(second.state.monsters[bee.id]?.health).toBe(10);
-    const third = advanceHunt(second.state, 1294, strike, rng, loot);
-    expect(third.state.monsters[bee.id]?.health).toBe(3);
-    const fourth = advanceHunt(third.state, 1294, strike, rng, loot);
-    expect(fourth.events).toContainEqual({
-      type: "kill",
-      target: bee.id,
-      kind: "thorn-bee",
-      position: landed,
-      reward: { baseExperience: 8, jobExperience: 8 },
-      drops: drops.map((id) => expect.objectContaining({ id })),
-    });
-    expect(fourth.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
-    const next = advanceHunt(fourth.state, 1294, strike, rng, loot);
-    expect(next.events.filter(({ type }) => type === "pickup")).toEqual(
-      drops.map((id) => ({
-        type: "pickup",
-        drop: { item: expect.objectContaining({ id }), position: landed },
-      })),
-    );
-    expect(next.events.filter(({ type }) => type === "kill")).toEqual([]);
-  },
-);
+  { roll: 0.6499, drops: ["bee-stinger"] },
+  { roll: 0.65, drops: [] },
+])("刺蜂承受兩次普攻後結算 Base 和 Job 經驗，蜂針掉率 65%（亂數 $roll）", ({ roll, drops }) => {
+  const initial = createHunt(character, meadow);
+  const bee = initial.monsters.find(({ kind }) => kind.id === thornBee.id);
+  if (!bee) {
+    throw new Error("風車草原缺少刺蜂");
+  }
+  const landed = { x: 1300, y: 400 };
+  const strike = {
+    character,
+    positions: { player: { x: 1268, y: 400 }, monsters: { [bee.id]: landed } },
+    intent: { basicAttack: true },
+  };
+  const loot = { roll: () => roll };
+  const first = advanceHunt(initial, 0, strike, rng, loot);
+  expect(first.state.monsters[bee.id]?.health).toBe(8);
+  expect(first.events).toContainEqual({ type: "hit", target: bee.id, damage: 16 });
+  const second = advanceHunt(first.state, 1294, strike, rng, loot);
+  expect(second.events).toContainEqual({
+    type: "kill",
+    target: bee.id,
+    kind: "thorn-bee",
+    position: landed,
+    reward: { baseExperience: 8, jobExperience: 8 },
+    drops: drops.map((id) => expect.objectContaining({ id })),
+  });
+  expect(second.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
+  const next = advanceHunt(second.state, 1294, strike, rng, loot);
+  expect(next.events.filter(({ type }) => type === "pickup")).toEqual(
+    drops.map((id) => ({
+      type: "pickup",
+      drop: { item: expect.objectContaining({ id }), position: landed },
+    })),
+  );
+  expect(next.events.filter(({ type }) => type === "kill")).toEqual([]);
+});
 
 test("草原的岩山截斷刺蜂短衝，前搖結束時另一側的角色不扣血", () => {
   const initial = createHunt(character, meadow);

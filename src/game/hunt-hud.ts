@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import { type Character, experienceRequired, levelCurves } from "../domain/character";
+import { jobLevelCurve } from "../domain/character-progression";
 import type { HuntMonster, HuntState } from "../domain/hunt";
 import { gatekeeperHallSouthEdge } from "../domain/temple";
 
@@ -124,7 +125,7 @@ export class HuntHud {
     seated: boolean,
   ): void {
     const baseRequired = experienceRequired(levelCurves.base, character.baseLevel);
-    const jobRequired = experienceRequired(levelCurves.job, character.jobLevel);
+    const jobRequired = experienceRequired(jobLevelCurve(character.job), character.jobLevel);
     this.health.setText(`生命 ${health} / ${character.maxHealth}`);
     this.base.setText(
       `Base ${character.baseLevel}　${baseRequired ? `${character.baseExperience} / ${baseRequired}` : "MAX"}`,

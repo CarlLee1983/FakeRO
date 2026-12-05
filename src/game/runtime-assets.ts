@@ -1,5 +1,12 @@
 import { z } from "zod";
 import { huntingGrounds } from "../domain/hunting-grounds";
+import {
+  equipmentViewFrames,
+  headAppearances,
+  shieldAppearances,
+  weaponAppearanceFrames,
+  weaponAppearances,
+} from "./paper-doll";
 
 export const assetManifestMeta = "fakero-runtime-assets";
 export const assetTimeoutMs = 30_000;
@@ -10,7 +17,10 @@ const actorKeys = new Set<string>([
   "hero",
   ...huntingGrounds.flatMap(({ spawnZones }) => spawnZones.map(({ kind }) => kind.id)),
 ]);
-const appearanceKeys = new Set<string>(["one-hand-sword"]);
+const appearanceFrames = new Map<string, readonly string[]>([
+  ...weaponAppearances.map((key) => [key, weaponAppearanceFrames] as const),
+  ...[...headAppearances, ...shieldAppearances].map((key) => [key, equipmentViewFrames] as const),
+]);
 
 export const runtimeAssetsManifest = z.object({
   atlases: z.array(z.object({ key: assetKey, frames: z.array(z.string().min(1)).min(1) })).refine(
@@ -24,13 +34,19 @@ export const runtimeAssetsManifest = z.object({
     .array(z.object({ key: assetKey, frames: z.array(z.string().min(1)).min(1) }))
     .refine(
       (appearances) => {
-        const keys = new Set(appearances.map(({ key }) => key));
+        const sheets = new Map(appearances.map(({ key, frames }) => [key, frames]));
         return (
-          appearances.length === appearanceKeys.size &&
-          [...appearanceKeys].every((key) => keys.has(key))
+          appearances.length === appearanceFrames.size &&
+          [...appearanceFrames].every(([key, frames]) => {
+            const available = sheets.get(key);
+            return (
+              available?.length === frames.length &&
+              frames.every((frame) => available.includes(frame))
+            );
+          })
         );
       },
-      `需要每一種外觀各一份圖集：${[...appearanceKeys].join(", ")}`,
+      `需要每一種外觀的完整圖集：${[...appearanceFrames.keys()].join(", ")}`,
     ),
   images: z.array(terrainKey),
   sounds: z.array(assetKey).min(1),

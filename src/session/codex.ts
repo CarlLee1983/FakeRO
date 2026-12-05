@@ -1,5 +1,4 @@
 import { attackTypesFor } from "../domain/attack-pattern";
-import { startingEquipment } from "../domain/character";
 import type { AttackType } from "../domain/damage";
 import { type HuntGround, huntGroundMonsters } from "../domain/hunting-ground";
 import { huntingGrounds } from "../domain/hunting-grounds";
@@ -9,7 +8,9 @@ import {
   consumableCatalog,
   type DropItem,
   equipmentCatalog,
+  equipmentShopCatalog,
   materialCatalog,
+  startingEquipmentCatalog,
 } from "../domain/items";
 import type { Id, MonsterDefinition } from "../domain/meadow";
 import { dropRateScale } from "../domain/monster-loot";
@@ -139,9 +140,14 @@ export function codexDetails(inventory: Inventory) {
         owned: ownsItem(inventory, item),
         card: item.category === "card" ? item.card : undefined,
         drops: sources.get(key) ?? [],
-        soldInShop: item.category === "consumable" && item.purchasePrice !== undefined,
+        soldInShop:
+          item.category === "consumable"
+            ? item.purchasePrice !== undefined
+            : equipmentShopCatalog.some(({ id }) => id === item.id),
         starting:
-          item.category === "consumable" ? item.initialCount > 0 : item.id === startingEquipment.id,
+          item.category === "consumable"
+            ? item.initialCount > 0
+            : startingEquipmentCatalog.some(({ id }) => id === item.id),
       };
     }),
   };

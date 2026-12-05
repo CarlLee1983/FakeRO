@@ -20,10 +20,10 @@ function weaponLayer(layers: { part: string; flipX: boolean }[]) {
   return layers.find((layer) => layer.part === "weapon");
 }
 
-test("穿上單手劍進獵場時，探針的武器外觀是單手劍且武器層顯示", async ({ page }) => {
+test("穿上短劍進獵場時，探針的武器外觀是短劍且武器層顯示", async ({ page }) => {
   await enterMeadow(page);
   const { player } = await readHuntProbe(page);
-  expect(player.appearances).toEqual({ weapon: "one-hand-sword", head: null, shield: null });
+  expect(player.appearances).toEqual({ weapon: "dagger", head: null, shield: null });
   expect(weaponLayer(player.layers)?.part).toBe("weapon");
 });
 
@@ -43,14 +43,18 @@ test("坐下時武器層隱藏，起身後恢復", async ({ page }) => {
     (save) => {
       localStorage.setItem("fakero:save", JSON.stringify(save));
     },
-    saveCharacter({ ...createCharacter(), jobLevel: 4, skills: { basic: 3 } }),
+    saveCharacter({
+      ...createCharacter(),
+      jobLevel: 4,
+      skills: { ...createCharacter().skills, basic: 3 },
+    }),
   );
   await enterMeadow(page);
   await page.keyboard.press("Insert");
   await page.clock.runFor(50);
   const seated = await readHuntProbe(page);
   expect(seated.player.animation).toEqual({ key: "sit", frame: 0 });
-  expect(seated.player.appearances.weapon).toBe("one-hand-sword");
+  expect(seated.player.appearances.weapon).toBe("dagger");
   expect(weaponLayer(seated.player.layers)).toBeUndefined();
 
   await page.keyboard.press("Insert");
@@ -74,24 +78,24 @@ test("往西時身體與武器層都翻轉", async ({ page }) => {
   expect(moving.player.layers.every((layer) => layer.flipX)).toBe(true);
 });
 
-test("重新整理後，已穿的單手劍仍在", async ({ page }) => {
+test("重新整理後，已穿的短劍仍在", async ({ page }) => {
   const save = saveCharacter(createCharacter());
   await page.addInitScript((stored) => {
     localStorage.setItem("fakero:save", stored);
   }, JSON.stringify(save));
   await enterMeadow(page);
-  expect((await readHuntProbe(page)).player.appearances.weapon).toBe("one-hand-sword");
+  expect((await readHuntProbe(page)).player.appearances.weapon).toBe("dagger");
 
   await page.reload();
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
   const { player } = await readHuntProbe(page);
-  expect(player.appearances.weapon).toBe("one-hand-sword");
+  expect(player.appearances.weapon).toBe("dagger");
   expect(weaponLayer(player.layers)?.part).toBe("weapon");
 });
 
-test("重新整理後，卸下的武器不會回到預設的單手劍", async ({ page }) => {
+test("重新整理後，卸下的武器不會回到預設的短劍", async ({ page }) => {
   const save = saveCharacter(changeEquipment(createCharacter(), 1, "unequip"));
   await page.addInitScript((stored) => {
     localStorage.setItem("fakero:save", stored);

@@ -1,19 +1,20 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import {
   grassRatCard,
-  leatherArmor,
-  mineBlade,
+  leatherArmorS1,
+  mineBladeS1,
   oldBlade,
   oreBeetleCard,
   redPotion,
   tideBlade,
   tidePriestCard,
 } from "../../src/domain/items";
-import type { CharacterSaveV3 } from "../../src/domain/save-format";
+import type { CharacterSaveV4 } from "../../src/domain/save-format";
+import { starterSave } from "./saved-character";
 
 const socketSave = {
-  schemaVersion: 3,
-  baseLevel: 1,
+  ...starterSave,
+  baseLevel: 14,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
@@ -25,27 +26,27 @@ const socketSave = {
     cards: { [tidePriestCard.id]: 1 },
     equipment: [
       { id: 1, kindId: oldBlade.id, refine: 0, sockets: [] },
-      { id: 2, kindId: mineBlade.id, refine: 0, sockets: [null] },
-      { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] },
+      { id: 2, kindId: mineBladeS1.id, refine: 0, sockets: [null] },
+      { id: 3, kindId: mineBladeS1.id, refine: 0, sockets: [null] },
     ],
   },
-  equipped: { weapon: 2, armor: null },
+  equipped: { ...starterSave.equipped, weapon: 2, armor: null },
   nextEquipmentId: 4,
-} satisfies CharacterSaveV3;
+} satisfies CharacterSaveV4;
 
-async function openSocketSave(page: Page, save: CharacterSaveV3 = socketSave) {
+async function openSocketSave(page: Page, save: CharacterSaveV4 = socketSave) {
   await page.addInitScript((stored) => {
     if (!localStorage.getItem("fakero:save")) localStorage.setItem("fakero:save", stored);
   }, JSON.stringify(save));
   await page.goto("./");
 }
 
-test("鍵盤可取消或免費插入指定同款礦刀，重開仍保留裝備身分和洞內卡片", async ({ page }) => {
+test("鍵盤可取消或免費插入指定同款礦刀［1］，重開仍保留裝備身分和洞內卡片", async ({ page }) => {
   await openSocketSave(page);
 
   const equipment = page.getByRole("region", { name: "裝備清單" });
-  const worn = equipment.getByRole("button", { name: /礦刀 #2/ });
-  const spare = equipment.getByRole("button", { name: /礦刀 #3/ });
+  const worn = equipment.getByRole("button", { name: /礦刀［1］ #2/ });
+  const spare = equipment.getByRole("button", { name: /礦刀［1］ #3/ });
   const insert = page.getByRole("button", { name: "插入潮祭卡", exact: true });
   const dialog = page.getByRole("dialog", { name: "插入潮祭卡" });
   await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeVisible();
@@ -57,7 +58,7 @@ test("鍵盤可取消或免費插入指定同款礦刀，重開仍保留裝備�
   await expect(insert).toBeVisible({ timeout: 3000 });
   await insert.focus();
   await page.keyboard.press("Enter");
-  await expect(dialog).toContainText("+0 礦刀 #3");
+  await expect(dialog).toContainText("+0 礦刀［1］ #3");
   await expect(dialog).toContainText("潮祭卡");
   await expect(dialog).toContainText("免費");
   await expect(dialog.getByRole("button", { name: "取消", exact: true })).toBeFocused();
@@ -90,7 +91,7 @@ test("鍵盤可取消或免費插入指定同款礦刀，重開仍保留裝備�
   await expect(page.getByRole("region", { name: "未插卡片" })).toContainText("無");
 });
 
-test("選擇空洞礦刀時，背包已有的甲蟲卡會顯示適用部位", async ({ page }) => {
+test("選擇空洞礦刀［1］時，背包已有的甲蟲卡會顯示適用部位", async ({ page }) => {
   await openSocketSave(page, {
     ...socketSave,
     inventory: { ...socketSave.inventory, cards: { [oreBeetleCard.id]: 1 } },
@@ -99,22 +100,25 @@ test("選擇空洞礦刀時，背包已有的甲蟲卡會顯示適用部位", as
 
   const incompatible = page.getByRole("button", { name: "插入甲蟲卡" });
   await expect(incompatible).toBeDisabled({ timeout: 3000 });
-  await expect(incompatible).toHaveAccessibleDescription("甲蟲卡只能插在防具上。");
+  await expect(incompatible).toHaveAccessibleDescription("甲蟲卡只能插在盾上。");
   await incompatible.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "插入甲蟲卡" })).toBeHidden();
 });
 
-test("兩把武器各自顯示所插卡片效果，插卡確認與圖鑑也顯示適用情境", async ({ page }) => {
+test("身體與武器各自顯示所插卡片效果，插卡確認與圖鑑也顯示適用情境", async ({ page }) => {
   await openSocketSave(page, {
     ...socketSave,
+    equipped: { ...socketSave.equipped, armor: 4 },
+    nextEquipmentId: 5,
     inventory: {
       ...socketSave.inventory,
       cards: { [tidePriestCard.id]: 1 },
       equipment: [
         { id: 1, kindId: oldBlade.id, refine: 0, sockets: [] },
-        { id: 2, kindId: mineBlade.id, refine: 0, sockets: [grassRatCard.id] },
+        { id: 2, kindId: mineBladeS1.id, refine: 0, sockets: [null] },
         { id: 3, kindId: tideBlade.id, refine: 0, sockets: [null] },
+        { id: 4, kindId: leatherArmorS1.id, refine: 0, sockets: [grassRatCard.id] },
       ],
     },
   });
@@ -133,8 +137,6 @@ test("兩把武器各自顯示所插卡片效果，插卡確認與圖鑑也顯�
 
   const current = page.getByRole("region", { name: "目前穿戴" });
   const candidate = page.getByRole("region", { name: "換穿後" });
-  await expect(current.getByText("VIT +1、HP 上限 +100", { exact: true })).toBeVisible();
-  await expect(current.getByText("提高生存能力", { exact: true })).toBeVisible();
   await expect(candidate.getByText(effect, { exact: true })).toBeVisible();
   await expect(candidate.getByText(scenario, { exact: true })).toBeVisible();
 
@@ -142,6 +144,11 @@ test("兩把武器各自顯示所插卡片效果，插卡確認與圖鑑也顯�
   const card = page.getByRole("region", { name: "潮祭卡", exact: true });
   await expect(card.getByText(effect, { exact: true })).toBeVisible();
   await expect(card.getByText(scenario, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "關閉圖鑑" }).click();
+
+  await page.getByRole("button", { name: /皮甲［1］ #4/ }).click();
+  await expect(current.getByText("VIT +1、HP 上限 +100", { exact: true })).toBeVisible();
+  await expect(current.getByText("提高生存能力", { exact: true })).toBeVisible();
 });
 
 test.describe("手機橫向", () => {
@@ -153,13 +160,13 @@ test.describe("手機橫向", () => {
     const workbench = page.getByRole("button", { name: "裝備工作桌" });
     await workbench.tap();
     const equipment = page.getByRole("region", { name: "裝備清單" });
-    const worn = equipment.getByRole("button", { name: /礦刀 #2/ });
+    const worn = equipment.getByRole("button", { name: /礦刀［1］ #2/ });
     const insert = page.getByRole("button", { name: "插入潮祭卡", exact: true });
     const dialog = page.getByRole("dialog", { name: "插入潮祭卡" });
     const current = page.getByRole("region", { name: "目前穿戴" });
 
     await insert.tap();
-    await expect(dialog).toContainText("+0 礦刀 #2");
+    await expect(dialog).toContainText("+0 礦刀［1］ #2");
     await dialog.getByRole("button", { name: "取消", exact: true }).tap();
     await expect(insert).toBeFocused();
     await expect(current).toContainText("空洞");
@@ -176,12 +183,12 @@ test.describe("手機橫向", () => {
     await expect(worn).toHaveAttribute("aria-pressed", "true");
     await expect(worn).toContainText("穿戴中");
     await expect(current).toContainText("潮祭卡");
-    await equipment.getByRole("button", { name: /礦刀 #3/ }).tap();
+    await equipment.getByRole("button", { name: /礦刀［1］ #3/ }).tap();
     await expect(page.getByRole("region", { name: "換穿後" })).toContainText("空洞");
   });
 });
 
-test("穿戴中的皮甲插入草鼠卡後，角色視窗顯示 VIT 與 HP 上限加成", async ({ page }) => {
+test("穿戴中的皮甲［1］插入草鼠卡後，角色視窗顯示 VIT 與 HP 上限加成", async ({ page }) => {
   await openSocketSave(page, {
     ...socketSave,
     inventory: {
@@ -189,19 +196,19 @@ test("穿戴中的皮甲插入草鼠卡後，角色視窗顯示 VIT 與 HP 上�
       cards: { [grassRatCard.id]: 1 },
       equipment: [
         ...socketSave.inventory.equipment.slice(0, 2),
-        { id: 3, kindId: leatherArmor.id, refine: 0, sockets: [null] },
+        { id: 3, kindId: leatherArmorS1.id, refine: 0, sockets: [null] },
       ],
     },
-    equipped: { weapon: 2, armor: 3 },
+    equipped: { ...starterSave.equipped, weapon: 2, armor: 3 },
   });
   const character = page.getByRole("dialog", { name: "角色素質" });
   await page.getByRole("button", { name: "角色", exact: true }).click();
   await expect(character.getByRole("row", { name: /^VIT/ })).toContainText("1 + 0");
-  await expect(character.getByText("HP 上限 50", { exact: true })).toBeVisible();
+  await expect(character.getByText("HP 上限 181", { exact: true })).toBeVisible();
   await character.getByRole("button", { name: "關閉角色視窗" }).click();
 
   await page.getByRole("button", { name: "裝備工作桌" }).click();
-  await page.getByRole("button", { name: /皮甲 #3/ }).click();
+  await page.getByRole("button", { name: /皮甲［1］ #3/ }).click();
   await page.getByRole("button", { name: "插入草鼠卡" }).click();
   const dialog = page.getByRole("dialog", { name: "插入草鼠卡" });
   await dialog.getByRole("button", { name: "確認", exact: true }).click();
@@ -210,5 +217,5 @@ test("穿戴中的皮甲插入草鼠卡後，角色視窗顯示 VIT 與 HP 上�
   await page.getByRole("button", { name: "返回風車鎮" }).click();
   await page.getByRole("button", { name: "角色", exact: true }).click();
   await expect(character.getByRole("row", { name: /^VIT/ })).toContainText("1 + 1");
-  await expect(character.getByText("HP 上限 151", { exact: true })).toBeVisible();
+  await expect(character.getByText("HP 上限 283", { exact: true })).toBeVisible();
 });

@@ -1,5 +1,5 @@
 import { type HuntGround, type SpawnZone, standardHuntRules } from "./hunting-ground";
-import { leatherArmor, mineBlade, ore, oreBeetleCard } from "./items";
+import { ironShieldS1, leatherArmorS1, mineBladeS1, ore, oreBeetleCard } from "./items";
 import type { Id, MonsterDefinition } from "./meadow";
 
 export const mineBeetle = {
@@ -22,8 +22,9 @@ export const mineBeetle = {
     id: "mine-beetle-drops" as Id<"drop-table">,
     entries: [
       { item: { category: "material", ...ore }, chancePerTenThousand: 6500 },
-      { item: { category: "equipment", ...mineBlade }, chancePerTenThousand: 150 },
+      { item: { category: "equipment", ...mineBladeS1 }, chancePerTenThousand: 150 },
       { item: { category: "card", ...oreBeetleCard }, chancePerTenThousand: 40 },
+      { item: { category: "equipment", ...ironShieldS1 }, chancePerTenThousand: 100 },
     ],
   },
   temperament: "passive",
@@ -65,7 +66,7 @@ export const caveBat = {
     id: "cave-bat-drops" as Id<"drop-table">,
     entries: [
       { item: { category: "material", ...ore }, chancePerTenThousand: 5500 },
-      { item: { category: "equipment", ...leatherArmor }, chancePerTenThousand: 150 },
+      { item: { category: "equipment", ...leatherArmorS1 }, chancePerTenThousand: 150 },
     ],
   },
   temperament: "aggressive",

@@ -1,0 +1,87 @@
+{
+  "frames": {
+    "front": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 23,
+        "h": 23
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 23,
+        "h": 23
+      },
+      "sourceSize": {
+        "w": 23,
+        "h": 23
+      },
+      "pivot": {
+        "x": 0.4782608695652174,
+        "y": 0.5652173913043478
+      }
+    },
+    "side": {
+      "frame": {
+        "x": 23,
+        "y": 0,
+        "w": 23,
+        "h": 23
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 23,
+        "h": 23
+      },
+      "sourceSize": {
+        "w": 23,
+        "h": 23
+      },
+      "pivot": {
+        "x": 0.4782608695652174,
+        "y": 0.5652173913043478
+      }
+    },
+    "back": {
+      "frame": {
+        "x": 46,
+        "y": 0,
+        "w": 23,
+        "h": 23
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 23,
+        "h": 23
+      },
+      "sourceSize": {
+        "w": 23,
+        "h": 23
+      },
+      "pivot": {
+        "x": 0.4782608695652174,
+        "y": 0.5652173913043478
+      }
+    }
+  },
+  "meta": {
+    "app": "fakero-art",
+    "image": "wooden-shield.png",
+    "kind": "shield",
+    "format": "RGBA8888",
+    "size": {
+      "w": 69,
+      "h": 23
+    },
+    "scale": "1"
+  }
+}

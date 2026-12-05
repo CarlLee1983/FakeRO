@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { createCharacter, withCharacterStats } from "../domain/character";
-import { grassRatCard, mineBlade, ore } from "../domain/items";
+import { mineBladeS1, ore, tidePriestCard } from "../domain/items";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
 import { townDetails } from "./town-details";
@@ -40,30 +40,33 @@ test("精煉未升階也立即存檔，另一筆升階後重送仍回傳原結�
   const setItem = vi.fn((key: string, value: string) => stored.set(key, value));
   const saves = createCharacterSave(() => ({ getItem: (key) => stored.get(key) ?? null, setItem }));
   const fresh = createCharacter();
-  saves.write(
-    withCharacterStats({
-      ...fresh,
-      money: 250,
-      equipped: { weapon: 2, armor: null },
-      nextEquipmentId: 3,
-      inventory: {
-        ...fresh.inventory,
-        materials: { [ore.id]: 4 },
-        equipment: [
-          ...fresh.inventory.equipment,
-          {
-            id: 2,
-            kindId: mineBlade.id,
-            refine: 1,
-            sockets: [grassRatCard.id],
-          },
-        ],
-      },
-    }),
-  );
+  expect(
+    saves.write(
+      withCharacterStats({
+        ...fresh,
+        money: 250,
+        baseLevel: 14,
+        equipped: { ...fresh.equipped, weapon: 3 },
+        nextEquipmentId: 4,
+        inventory: {
+          ...fresh.inventory,
+          materials: { [ore.id]: 4 },
+          equipment: [
+            ...fresh.inventory.equipment,
+            {
+              id: 3,
+              kindId: mineBladeS1.id,
+              refine: 1,
+              sockets: [tidePriestCard.id],
+            },
+          ],
+        },
+      }),
+    ),
+  ).toBe(true);
   const next = vi.fn().mockReturnValueOnce(0.8).mockReturnValueOnce(0.79);
   const session = new GameSession(saves, { next });
-  const transaction = { type: "refine", equipmentId: 2, from: 1 } as const;
+  const transaction = { type: "refine", equipmentId: 3, from: 1 } as const;
   const a = Symbol();
 
   const first = session.confirmTransaction(a, transaction);
@@ -72,11 +75,11 @@ test("精煉未升階也立即存檔，另一筆升階後重送仍回傳原結�
   const afterFirst = new GameSession(saves).getSnapshot().character;
   expect(afterFirst.money).toBe(150);
   expect(afterFirst.inventory.materials).toEqual({ [ore.id]: 2 });
-  expect(afterFirst.inventory.equipment[1]).toEqual({
-    id: 2,
-    kindId: mineBlade.id,
+  expect(afterFirst.inventory.equipment[2]).toEqual({
+    id: 3,
+    kindId: mineBladeS1.id,
     refine: 1,
-    sockets: [grassRatCard.id],
+    sockets: [tidePriestCard.id],
   });
   setItem.mockClear();
   expect(session.confirmTransaction(a, transaction)).toBe(first);
@@ -87,13 +90,13 @@ test("精煉未升階也立即存檔，另一筆升階後重送仍回傳原結�
   const afterSecond = new GameSession(saves).getSnapshot().character;
   expect(afterSecond.money).toBe(50);
   expect(afterSecond.inventory.materials).toEqual({});
-  expect(afterSecond.inventory.equipment[1]).toEqual({
-    id: 2,
-    kindId: mineBlade.id,
+  expect(afterSecond.inventory.equipment[2]).toEqual({
+    id: 3,
+    kindId: mineBladeS1.id,
     refine: 2,
-    sockets: [grassRatCard.id],
+    sockets: [tidePriestCard.id],
   });
-  expect(afterSecond.attack).toBe(41);
+  expect(afterSecond.attack).toBe(88);
   setItem.mockClear();
   expect(session.confirmTransaction(a, transaction)).toBe(first);
   expect(next).toHaveBeenCalledTimes(2);

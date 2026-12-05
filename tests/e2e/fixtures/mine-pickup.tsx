@@ -6,7 +6,7 @@ import {
   withCharacterStats,
 } from "../../../src/domain/character";
 import type { LootRng } from "../../../src/domain/hunt";
-import { mineBlade, oreBeetleCard } from "../../../src/domain/items";
+import { mineBladeS1, oreBeetleCard } from "../../../src/domain/items";
 import type { Id } from "../../../src/domain/meadow";
 import { abandonedMine, mineBeetle } from "../../../src/domain/mine";
 import { HuntScene } from "../../../src/game/hunt-scene";
@@ -29,11 +29,11 @@ const character = withCharacterStats({
     ...fresh.inventory,
     cards: full ? { [oreBeetleCard.id]: Number.MAX_SAFE_INTEGER } : {},
     equipment: [
-      ...fresh.inventory.equipment,
-      { id: 2, kindId: mineBlade.id, refine: 3, sockets: [null] },
+      ...fresh.inventory.equipment.filter(({ id }) => id === fresh.equipped.weapon),
+      { id: 2, kindId: mineBladeS1.id, refine: 3, sockets: [null] },
     ],
   },
-  equipped: { weapon: 2, armor: null },
+  equipped: { ...fresh.equipped, weapon: 2, armor: null },
   nextEquipmentId: equipmentIdsExhausted ? Number.MAX_SAFE_INTEGER : 3,
 });
 const session = new GameSession(
@@ -63,7 +63,7 @@ const ground = {
   })),
 };
 const loot: LootRng = {
-  roll: ({ id }, { id: item }) => (item === (id === 0 ? oreBeetleCard.id : mineBlade.id) ? 0 : 1),
+  roll: ({ id }, { id: item }) => (item === (id === 0 ? oreBeetleCard.id : mineBladeS1.id) ? 0 : 1),
 };
 const touch = new TouchInput();
 

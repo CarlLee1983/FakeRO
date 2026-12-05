@@ -63,7 +63,7 @@ test.describe("礦甲蟲的物理接觸", () => {
 
   test("直衝以前搖結束時的路徑判定傷害，礦柱擋下傷害及移動", async ({ page }) => {
     for (const example of [
-      { suffix: "", healthRatio: 0.76, x: 555, y: 592.142857 },
+      { suffix: "", healthRatio: 0.8, x: 555, y: 592.142857 },
       { suffix: "&pillar", healthRatio: 1, x: 541.666667, y: 595 },
     ]) {
       await page.goto(`./mine-fixture.html?e2e${example.suffix}`);
@@ -106,8 +106,8 @@ test.describe("礦甲蟲的物理接觸", () => {
 
   test("貼柱滑行時，直衝以放招位置判定傷害，並依實際滑行路徑決定是否停下", async ({ page }) => {
     for (const example of [
-      { crossing: "slide-miss", healthRatio: 0.76, x: 786.666667 },
-      { crossing: "slide-hit", healthRatio: 0.76, x: 782.879959 },
+      { crossing: "slide-miss", healthRatio: 0.8, x: 786.666667 },
+      { crossing: "slide-hit", healthRatio: 0.8, x: 782.879959 },
     ]) {
       await page.goto(`./mine-fixture.html?e2e&crossing=${example.crossing}`);
       await expect(async () => {

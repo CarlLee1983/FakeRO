@@ -77,7 +77,7 @@ test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並立即近戰普攻
   });
 
   const hit = advanceHunt(pursuing.state, 0, close, rng);
-  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 13 });
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 12 });
   const guardAfterHit = firstTideGuard(hit.state);
   expect(monsterPursuit(guardAfterHit, position, reach.positions.player, sunkenTemple)).toEqual({
     x: 100,
@@ -86,16 +86,16 @@ test("潮衛主動以 100 px/s 追擊，在 40 px 內停步並立即近戰普攻
   const beforeReady = advanceHunt(hit.state, 1499, close, rng);
   expect(beforeReady.events).toEqual([]);
   const ready = advanceHunt(beforeReady.state, 1, close, rng);
-  expect(ready.events).toContainEqual({ type: "player-hurt", damage: 13 });
+  expect(ready.events).toContainEqual({ type: "player-hurt", damage: 12 });
 });
 
 test.each([
-  { armor: 0.0199, blade: 0.0099, drops: ["leather-armor", "tide-blade"] },
-  { armor: 0.0199, blade: 0.01, drops: ["leather-armor"] },
+  { armor: 0.0199, blade: 0.0099, drops: ["leather-armor-s1", "tide-blade"] },
+  { armor: 0.0199, blade: 0.01, drops: ["leather-armor-s1"] },
   { armor: 0.02, blade: 0.0099, drops: ["tide-blade"] },
   { armor: 0.02, blade: 0.01, drops: [] },
 ])(
-  "潮衛獎勵 Base 18／Job 12 經驗，皮甲與潮紋刀各自擲骰（$armor／$blade）",
+  "潮衛獎勵 Base 18／Job 12 經驗，皮甲［1］與潮紋刀各自擲骰（$armor／$blade）",
   ({ armor, blade, drops }) => {
     const initial = createHunt(beginner, sunkenTemple);
     const guard = initial.monsters.find(({ kind }) => kind.id === tideGuard.id);
@@ -109,7 +109,7 @@ test.each([
     const lootRng: LootRng = {
       roll: (_, item) => {
         if (item.id === "tide-guard-scale") return 0.65;
-        if (item.id === "leather-armor") return armor;
+        if (item.id === "leather-armor-s1") return armor;
         if (item.id === "tide-blade") return blade;
         throw new Error(`非預期的掉落 ${item.id}`);
       },

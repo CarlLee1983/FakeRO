@@ -1,4 +1,4 @@
-import { type Character, withCharacterStats } from "./character";
+import { type Character, gainEquipment, withCharacterStats } from "./character";
 import type { Rng } from "./hunt";
 import {
   changeStackCount,
@@ -12,6 +12,7 @@ import {
   cardCatalog,
   cardFitsEquipment,
   equipmentCatalog,
+  equipmentShopCatalog,
   type MaterialDefinition,
   materialCatalog,
   ore,
@@ -80,6 +81,7 @@ export type TownTransaction =
   | InsertCard
   | UnsocketCard
   | { readonly type: "buy-red-potion"; readonly quantity: number }
+  | { readonly type: "buy-equipment"; readonly kindId: Id<"equipment"> }
   | { readonly type: "sell-item"; readonly itemId: string | number; readonly quantity: number }
   | RefineTransaction;
 
@@ -96,8 +98,10 @@ export type TownTransactionOutcome =
   | { readonly type: "occupied-socket" }
   | { readonly type: "invalid-quantity" }
   | { readonly type: "bought-red-potion" }
+  | { readonly type: "bought-equipment" }
   | { readonly type: "insufficient-money"; readonly missing: number | bigint }
   | { readonly type: "potion-capacity"; readonly maximum: number }
+  | { readonly type: "equipment-capacity" }
   | { readonly type: "sold-material" }
   | { readonly type: "not-for-sale" }
   | { readonly type: "missing-material" }
@@ -147,6 +151,19 @@ export function settleTownTransaction(
       return insertCard(character, transaction);
     case "unsocket-card":
       return unsocketCard(character, transaction);
+    case "buy-equipment": {
+      const kind = equipmentShopCatalog.find(({ id }) => id === transaction.kindId);
+      if (!kind) return { character, outcome: { type: "not-for-sale" } };
+      const missing = kind.purchasePrice - character.money;
+      if (missing > 0) return { character, outcome: { type: "insufficient-money", missing } };
+      const equipped = gainEquipment(character, kind);
+      return equipped === character
+        ? { character, outcome: { type: "equipment-capacity" } }
+        : {
+            character: { ...equipped, money: character.money - kind.purchasePrice },
+            outcome: { type: "bought-equipment" },
+          };
+    }
     case "buy-red-potion": {
       const { money, inventory } = character;
       const { quantity } = transaction;

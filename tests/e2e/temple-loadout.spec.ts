@@ -81,27 +81,44 @@ for (const { name, viewport, mobile } of [
       await expect(loose.getByText("潮祭卡", { exact: true })).toBeVisible();
       await expect(loose.getByRole("definition")).toHaveText("1");
       const codex = page.getByRole("dialog", { name: "圖鑑" });
-      await activate(button("查來源 潮祭卡", loose));
+      const cardSource = button("查來源 潮祭卡", loose);
+      await activate(cardSource);
       const cardEntry = codex.getByRole("region", { name: "潮祭卡", exact: true });
       await expect(cardEntry).toContainText("已擁有");
       await activate(button("祭司 + 沉沒神殿 + 0.5%", cardEntry));
       const priest = codex.getByRole("region", { name: "祭司", exact: true });
       await expect(priest.getByText("沉沒神殿 · 建議 Base Lv.5", { exact: true })).toBeVisible();
       await expect(priest.getByText("主動 · 非近戰", { exact: true })).toBeVisible();
-      await activate(button("關閉圖鑑", codex));
+      async function closeCodex(source: Locator, entry: Locator) {
+        const close = button("關閉圖鑑", codex);
+        if (mobile) {
+          await close.tap();
+        } else {
+          await expect(entry.getByRole("heading", { level: 2 })).toBeFocused();
+          for (const target of [button("物品", codex), button("怪物", codex), close]) {
+            await page.keyboard.press("Shift+Tab");
+            await expect(target).toBeFocused();
+          }
+          await page.keyboard.press("Enter");
+          await expect(source).toBeFocused();
+        }
+        await expect(codex).toBeHidden();
+      }
+      await closeCodex(cardSource, priest);
       await activate(button("背包"));
 
       const equipment = page.getByRole("region", { name: "裝備清單" });
-      await activate(button("查來源 潮紋刀", equipment));
+      const bladeSource = button("查來源 潮紋刀", equipment);
+      await activate(bladeSource);
       const bladeEntry = codex.getByRole("region", { name: "潮紋刀", exact: true });
       await expect(button("潮衛 + 沉沒神殿 + 1%", bladeEntry)).toBeVisible();
       await expect(button("守門者 + 沉沒神殿 + 25%", bladeEntry)).toBeVisible();
-      await activate(button("關閉圖鑑", codex));
+      await closeCodex(bladeSource, bladeEntry);
 
       await expect(button("+0 舊刀 #1", equipment)).toBeVisible();
-      await expect(button("+3 礦刀 #2 穿戴中", equipment)).toBeVisible();
-      await expect(button("+3 皮甲 #3 穿戴中", equipment)).toBeVisible();
-      await activate(button("+0 潮紋刀 #4", equipment));
+      await expect(button("+3 礦刀［1］ #2 穿戴中", equipment)).toBeVisible();
+      await expect(button("+3 皮甲［1］ #3 穿戴中", equipment)).toBeVisible();
+      await activate(button("+0 潮紋刀 #5", equipment));
 
       const complete = async (dialog: Locator, result: string) => {
         await activate(button("確認", dialog));
@@ -111,14 +128,14 @@ for (const { name, viewport, mobile } of [
 
       await activate(button("插入潮祭卡"));
       const insert = page.getByRole("dialog", { name: "插入潮祭卡" });
-      await expect(insert).toContainText("+0 潮紋刀 #4 · 第 1 洞");
+      await expect(insert).toContainText("+0 潮紋刀 #5 · 第 1 洞");
       await expect(insert).toContainText("費用 免費");
       await complete(insert, "已插入潮祭卡。");
 
       await activate(button("背包"));
       await expect(loose.getByText("無", { exact: true })).toBeVisible();
       await activate(button("背包"));
-      await activate(button("+0 潮紋刀 #4", equipment));
+      await activate(button("+0 潮紋刀 #5", equipment));
 
       const current = page.getByRole("region", { name: "目前穿戴", exact: true });
       const candidate = page.getByRole("region", { name: "換穿後", exact: true });
@@ -134,10 +151,8 @@ for (const { name, viewport, mobile } of [
         await expect(value(column, "精煉")).toHaveText(refine);
         await expect(value(column, "洞內卡片")).toHaveText(card);
       }
-      await checkGear(current, "+3 礦刀 #2", "+41", "+3", "草鼠卡");
-      await checkGear(candidate, "+0 潮紋刀 #4", "+55", "+0", "潮祭卡");
-      await expect(value(current, "效果")).toContainText("VIT +1、HP 上限 +100");
-      await expect(value(current, "效果")).toContainText("提高生存能力");
+      await checkGear(current, "+3 礦刀［1］ #2", "+88", "+3", "空洞");
+      await checkGear(candidate, "+0 潮紋刀 #5", "+55", "+0", "潮祭卡");
       await expect(value(candidate, "效果")).toContainText("對火屬性怪物的傷害 +20%");
       await expect(value(candidate, "效果")).toContainText("攻擊火屬性怪物時");
       const comparison = page.getByRole("region", { name: "武器比較" });
@@ -150,12 +165,12 @@ for (const { name, viewport, mobile } of [
         path: info.outputPath("04-weapon-comparison.png"),
         scale: "css",
       });
-      await activate(button("穿戴 +0 潮紋刀 #4"));
-      const equip = page.getByRole("dialog", { name: "穿戴 +0 潮紋刀 #4" });
-      await expect(value(equip, "總攻擊")).toHaveText("84 → 98");
-      await expect(value(equip, "總防禦")).toHaveText("21 → 21");
-      await complete(equip, "已穿戴 +0 潮紋刀 #4");
-      await expect(button("+0 潮紋刀 #4 穿戴中", equipment)).toBeVisible();
+      await activate(button("穿戴 +0 潮紋刀 #5"));
+      const equip = page.getByRole("dialog", { name: "穿戴 +0 潮紋刀 #5" });
+      await expect(value(equip, "總攻擊")).toHaveText("131 → 98");
+      await expect(value(equip, "總防禦")).toHaveText("24 → 24");
+      await complete(equip, "已穿戴 +0 潮紋刀 #5");
+      await expect(button("+0 潮紋刀 #5 穿戴中", equipment)).toBeVisible();
 
       await activate(button("返回風車鎮"));
       expect(await checkRewards()).toEqual(rewards);
@@ -163,14 +178,16 @@ for (const { name, viewport, mobile } of [
       await page.clock.runFor(100);
       expect(await checkRewards()).toEqual(rewards);
       await activate(button("裝備工作桌"));
-      await expect(button("+0 潮紋刀 #4 穿戴中", equipment)).toBeVisible();
-      await expect(button("+3 皮甲 #3 穿戴中", equipment)).toBeVisible();
-      await activate(button("+3 礦刀 #2", equipment));
-      await checkGear(current, "+0 潮紋刀 #4", "+55", "+0", "潮祭卡");
-      await checkGear(candidate, "+3 礦刀 #2", "+41", "+3", "草鼠卡");
-      await activate(button("+3 皮甲 #3 穿戴中", equipment));
-      await expect(value(current, "洞內卡片")).toHaveText("甲蟲卡");
+      await expect(button("+0 潮紋刀 #5 穿戴中", equipment)).toBeVisible();
+      await expect(button("+3 皮甲［1］ #3 穿戴中", equipment)).toBeVisible();
+      await activate(button("+3 礦刀［1］ #2", equipment));
+      await checkGear(current, "+0 潮紋刀 #5", "+55", "+0", "潮祭卡");
+      await checkGear(candidate, "+3 礦刀［1］ #2", "+88", "+3", "空洞");
+      await activate(button("+3 皮甲［1］ #3 穿戴中", equipment));
+      await expect(value(current, "洞內卡片")).toHaveText("草鼠卡");
       await expect(value(current, "精煉")).toHaveText("+3");
+      await activate(button("+0 鐵盾［1］ #4 穿戴中", equipment));
+      await expect(value(current, "洞內卡片")).toHaveText("甲蟲卡");
       await info.attach("神殿路線觀察", {
         contentType: "application/json",
         body: JSON.stringify({

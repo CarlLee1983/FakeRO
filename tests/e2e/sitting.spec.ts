@@ -9,7 +9,10 @@ import {
   moveBesideRat,
   nearestMeadowRat,
   pauseHuntClock,
+  returnFromMeadowRats,
   stickMove,
+  visibleProbe,
+  walkHomeUntil,
 } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
@@ -32,7 +35,11 @@ async function enableSitting(page: Page) {
     (save) => {
       localStorage.setItem("fakero:save", JSON.stringify(save));
     },
-    saveCharacter({ ...createCharacter(), jobLevel: 4, skills: { basic: 3 } }),
+    saveCharacter({
+      ...createCharacter(),
+      jobLevel: 4,
+      skills: { ...createCharacter().skills, basic: 3 },
+    }),
   );
 }
 
@@ -177,7 +184,7 @@ test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ 
   const save = saveCharacter({
     ...createCharacter(),
     jobLevel: 4,
-    skills: { basic: 3 },
+    skills: { ...createCharacter().skills, basic: 3 },
     stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   });
   await page.addInitScript((stored) => {
@@ -203,6 +210,8 @@ test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ 
     (await readHuntProbe(page)).monsters.some(({ animation }) => animation.key === "death"),
   ).toBe(true);
 
+  await returnFromMeadowRats(page);
+  await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
   await page.keyboard.press("Insert");
   await recoverAndStand(page, () => page.keyboard.press("Insert"));
 });
@@ -211,7 +220,11 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1200, height: 800 });
   // Bare-handed basic attacks leave the rat alive after two hits.
-  const save = saveCharacter({ ...createCharacter(), jobLevel: 4, skills: { basic: 3 } });
+  const save = saveCharacter({
+    ...createCharacter(),
+    jobLevel: 4,
+    skills: { ...createCharacter().skills, basic: 3 },
+  });
   const unarmed = { ...save, equipped: { ...save.equipped, weapon: null } };
   await page.addInitScript((stored) => {
     localStorage.setItem("fakero:save", stored);
@@ -324,7 +337,7 @@ test.describe("手機橫向", () => {
     const save = saveCharacter({
       ...createCharacter(),
       jobLevel: 4,
-      skills: { basic: 3 },
+      skills: { ...createCharacter().skills, basic: 3 },
       stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
     });
     await page.addInitScript((stored) => {
@@ -364,6 +377,14 @@ test.describe("手機橫向", () => {
     const wounded = await readHuntProbe(page);
     expect(wounded.monsters.some(({ animation }) => animation.key === "death")).toBe(true);
     expect(wounded.healthRatio).toBeLessThan(1);
+
+    const home = page.getByRole("button", { name: "返回城鎮" });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [thumb] });
+    try {
+      await walkHomeUntil(moveStick, visibleProbe(home));
+    } finally {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
 
     const actionButtons = page.locator(".touch-actions").getByRole("button");
     await expect(actionButtons.nth(2)).toHaveAccessibleName("坐下");

@@ -1,9 +1,10 @@
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { actorSchema, buildActor, checkActor } from "./actors";
-import { writeOneHandSwordReview } from "./appearance-review";
+import { writeAppearanceReviews } from "./appearance-review";
 import { processAppearances } from "./appearances";
 import { assetId, basePaletteSize, color, paletteSchema } from "./images";
+import { checkInventoryIcons } from "./inventory-icons";
 import { processTerrain } from "./terrain";
 
 const root = resolve("assets/art");
@@ -19,6 +20,7 @@ async function json(path: string): Promise<unknown> {
 async function main() {
   const mode = process.argv[2];
   if (mode !== "build" && mode !== "check") throw new Error("Usage: art pipeline build|check");
+  if (mode === "check") await checkInventoryIcons(root);
 
   const palettePath = join(root, "palette.json");
   const colors = paletteSchema.safeParse(await json(palettePath));
@@ -56,7 +58,7 @@ async function main() {
     }
   }
   const appearanceCount = await processAppearances(root, palette, mode);
-  if (mode === "build") await writeOneHandSwordReview(root);
+  if (mode === "build") await writeAppearanceReviews(root);
   console.log(
     `Art ${mode}: ${files.length} actor atlases, ${terrainManifests.length} terrain sets, ${appearanceCount} appearances`,
   );

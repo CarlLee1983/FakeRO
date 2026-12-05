@@ -14,47 +14,75 @@ import {
   readImage,
 } from "./images";
 
-const sourceSchema = z.object({
-  colors: z.record(z.string().regex(/^[A-Z]$/), z.string().regex(/^#[0-9A-F]{6}$/)),
-  angles: z.array(z.array(z.string()).min(1)).min(1),
-});
+const legendSchema = z.record(z.string().regex(/^[A-Z]$/), z.string().regex(/^#[0-9A-F]{6}$/));
+const rowsSchema = z.array(z.string()).min(1);
+const sourceSchema = z.union([
+  z.strictObject({ colors: legendSchema, angles: z.array(rowsSchema).min(1) }),
+  z.strictObject({
+    kind: z.enum(["head", "shield"]),
+    colors: legendSchema,
+    anchor: z.object({ x: z.int().nonnegative(), y: z.int().nonnegative() }),
+    views: z.record(z.string(), rowsSchema),
+  }),
+]);
 
-interface WeaponGrid {
+const viewKeys = ["front", "side", "back"] as const;
+
+interface AppearanceGrid {
+  readonly kind: "weapon" | "head" | "shield";
   readonly width: number;
   readonly height: number;
-  readonly angles: readonly (readonly string[])[];
+  readonly frames: readonly { key: string; rows: readonly string[] }[];
   readonly colors: Readonly<Record<string, RGB>>;
+  readonly anchor: { readonly x: number; readonly y: number };
 }
 
 function paletteKeys(palette: readonly RGB[]) {
   return new Set(palette.map((rgb) => rgb.join(",")));
 }
 
-function loadGrid(path: string, raw: unknown, palette: readonly RGB[]): WeaponGrid {
+function loadGrid(path: string, raw: unknown, palette: readonly RGB[]): AppearanceGrid {
   const parsed = sourceSchema.safeParse(raw);
   if (!parsed.success) throw new Error(`${path}: ${parsed.error.message}`);
-  const { colors: legend, angles } = parsed.data;
-  if (angles.length !== 8) {
-    throw new Error(`${path}: expected 8 weapon angles, found ${angles.length}`);
+  const source = parsed.data;
+  const frames =
+    "angles" in source
+      ? source.angles.map((rows, index) => ({ key: String(index), rows }))
+      : viewKeys.map((key) => {
+          const rows = source.views[key];
+          if (!rows) throw new Error(`${path}: missing ${source.kind} view ${key}`);
+          return { key, rows };
+        });
+  if ("angles" in source && frames.length !== 8) {
+    throw new Error(`${path}: expected 8 weapon angles, found ${frames.length}`);
   }
-  const height = angles[0]?.length ?? 0;
-  const width = angles[0]?.[0]?.length ?? 0;
-  if (width === 0 || height === 0) throw new Error(`${path}: weapon angles are empty`);
+  if ("views" in source && Object.keys(source.views).length !== viewKeys.length) {
+    throw new Error(`${path}: expected front, side and back ${source.kind} views`);
+  }
+  const height = frames[0]?.rows.length ?? 0;
+  const width = frames[0]?.rows[0]?.length ?? 0;
+  if (width === 0 || height === 0) throw new Error(`${path}: appearance frames are empty`);
+  const anchor =
+    "anchor" in source
+      ? source.anchor
+      : { x: Math.floor((width - 1) / 2), y: Math.floor((height - 1) / 2) };
+  if (anchor.x >= width || anchor.y >= height) {
+    throw new Error(`${path}: anchor is outside the appearance cell`);
+  }
 
   const allowed = paletteKeys(palette);
   const colors: Record<string, RGB> = {};
-  for (const [letter, hex] of Object.entries(legend)) colors[letter] = color(hex);
+  for (const [letter, hex] of Object.entries(source.colors)) colors[letter] = color(hex);
 
-  for (const [index, rows] of angles.entries()) {
+  for (const { key, rows } of frames) {
+    const label = "angles" in source ? `angle ${key}` : `${source.kind} view ${key}`;
     if (rows.length !== height) {
-      throw new Error(`${path}: angle ${index} has ${rows.length} rows, expected ${height}`);
+      throw new Error(`${path}: ${label} has ${rows.length} rows, expected ${height}`);
     }
     let ink = false;
     for (const [y, row] of rows.entries()) {
       if (row.length !== width) {
-        throw new Error(
-          `${path}: angle ${index} row ${y} has width ${row.length}, expected ${width}`,
-        );
+        throw new Error(`${path}: ${label} row ${y} has width ${row.length}, expected ${width}`);
       }
       for (let x = 0; x < row.length; x++) {
         const glyph = row[x];
@@ -62,19 +90,18 @@ function loadGrid(path: string, raw: unknown, palette: readonly RGB[]): WeaponGr
         ink = true;
         const rgb = glyph ? colors[glyph] : undefined;
         if (!rgb || !allowed.has(rgb.join(","))) {
-          throw new Error(`${path}: angle ${index} color outside the frozen palette at ${x},${y}`);
+          throw new Error(`${path}: ${label} color outside the frozen palette at ${x},${y}`);
         }
       }
     }
-    if (!ink) throw new Error(`${path}: angle ${index} is blank`);
+    if (!ink) throw new Error(`${path}: ${label} is blank`);
   }
 
-  return { width, height, angles, colors };
+  return { kind: "kind" in source ? source.kind : "weapon", width, height, frames, colors, anchor };
 }
 
-function paintAngle(grid: WeaponGrid, index: number): Image {
+function paintFrame(grid: AppearanceGrid, rows: readonly string[]): Image {
   const source = canvas(grid.width, grid.height);
-  const rows = grid.angles[index] ?? [];
   for (let y = 0; y < rows.length; y++) {
     const row = rows[y] ?? "";
     for (let x = 0; x < row.length; x++) {
@@ -88,22 +115,18 @@ function paintAngle(grid: WeaponGrid, index: number): Image {
   return outline(source);
 }
 
-function pack(grid: WeaponGrid) {
-  const cels = grid.angles.map((_, index) => paintAngle(grid, index));
+function pack(grid: AppearanceGrid) {
+  const cels = grid.frames.map(({ rows }) => paintFrame(grid, rows));
   const cell = cels[0];
-  if (!cell) throw new Error("weapon appearance has no angles");
+  if (!cell) throw new Error("appearance has no frames");
   const image = canvas(cell.width * cels.length, cell.height);
   for (const [index, cel] of cels.entries()) blit(cel, image, index * cell.width, 0);
-  const grip = {
-    x: Math.floor((grid.width - 1) / 2) + 1,
-    y: Math.floor((grid.height - 1) / 2) + 1,
-  };
-  const pivot = { x: grip.x / cell.width, y: grip.y / cell.height };
+  const pivot = { x: (grid.anchor.x + 1) / cell.width, y: (grid.anchor.y + 1) / cell.height };
   const frames = Object.fromEntries(
-    cels.map((_, index) => {
+    grid.frames.map(({ key }, index) => {
       const frame = { x: index * cell.width, y: 0, w: cell.width, h: cell.height };
       return [
-        String(index),
+        key,
         {
           frame,
           rotated: false,
@@ -115,7 +138,7 @@ function pack(grid: WeaponGrid) {
       ];
     }),
   );
-  return { image, frames, grip, cell };
+  return { image, frames };
 }
 
 async function readSource(root: string, id: string, palette: readonly RGB[]) {
@@ -132,7 +155,11 @@ const atlasMetadata = z.object({
       pivot: z.object({ x: z.number(), y: z.number() }),
     }),
   ),
-  meta: z.object({ image: z.string(), size: z.object({ w: z.number(), h: z.number() }) }),
+  meta: z.object({
+    image: z.string(),
+    kind: z.enum(["head", "shield"]).optional(),
+    size: z.object({ w: z.number(), h: z.number() }),
+  }),
 });
 
 export async function processAppearance(
@@ -151,6 +178,7 @@ export async function processAppearance(
     meta: {
       app: "fakero-art",
       image: `${id}.png`,
+      ...(grid.kind === "weapon" ? {} : { kind: grid.kind }),
       format: "RGBA8888",
       size: { w: packed.image.width, h: packed.image.height },
       scale: "1",
@@ -171,12 +199,12 @@ export async function processAppearance(
     image.height !== packed.image.height ||
     !image.data.equals(packed.image.data)
   ) {
-    throw new Error(`${pngPath}: pixels do not match the weapon appearance`);
+    throw new Error(`${pngPath}: pixels do not match the appearance`);
   }
   const atlas = atlasMetadata.parse(JSON.parse(await readFile(jsonPath, "utf8")));
   const frames = Object.entries(packed.frames);
   if (Object.keys(atlas.frames).length !== frames.length) {
-    throw new Error(`${jsonPath}: expected 8 weapon angles`);
+    throw new Error(`${jsonPath}: expected ${frames.length} appearance frames`);
   }
   for (const [key, expected] of frames) {
     const actual = atlas.frames[key];
@@ -189,11 +217,12 @@ export async function processAppearance(
       actual.pivot.x !== expected.pivot.x ||
       actual.pivot.y !== expected.pivot.y
     ) {
-      throw new Error(`${jsonPath}: ${key} does not match the weapon appearance`);
+      throw new Error(`${jsonPath}: ${key} does not match the appearance`);
     }
   }
   if (
     atlas.meta.image !== document.meta.image ||
+    atlas.meta.kind !== document.meta.kind ||
     atlas.meta.size.w !== packed.image.width ||
     atlas.meta.size.h !== packed.image.height
   ) {

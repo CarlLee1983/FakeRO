@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { createCharacter, gainEquipment } from "../domain/character";
+import { createCharacter, gainEquipment, withCharacterStats } from "../domain/character";
 import { advanceHunt, createHunt } from "../domain/hunt";
-import { grassRatCard, leatherArmor, redPotion } from "../domain/items";
+import { grassRatCard, leatherArmorS1, redPotion } from "../domain/items";
 import { grassRat, meadow } from "../domain/meadow";
 import { GameSession } from "./game-session";
 
@@ -20,17 +20,22 @@ test("初心者倒下後必須按回到存點，復活保留狩獵進度與剩�
   };
   const first = advanceHunt({ ...hunt, health: 45 }, 0, frame, noDrop);
   expect(first.state.sp).toBe(character.maxSp);
-  const second = advanceHunt(first.state, 1294, frame, noDrop);
-  session.dispatch({ type: "hunt-events", events: [...first.events, ...second.events] });
-  expect(second.state.monsters[0]?.health).toBe(0);
+  session.dispatch({ type: "hunt-events", events: first.events });
+  expect(first.state.monsters[0]?.health).toBe(0);
 
   const threatened = {
     character: session.getSnapshot().character,
     positions: { player: { x: 368, y: 400 }, monsters: { 1: position } },
     intent: {},
   };
-  const provoke = { ...threatened, intent: { basicAttack: true } };
-  const fatal = advanceHunt({ ...second.state, health: 3, basicCooldownMs: 0 }, 0, provoke, noDrop);
+  const inDanger = {
+    ...first.state,
+    health: 2,
+    monsters: first.state.monsters.map((monster) =>
+      monster.id === 1 ? { ...monster, provoked: true } : monster,
+    ),
+  };
+  const fatal = advanceHunt(inDanger, 0, threatened, noDrop);
   session.dispatch({ type: "hunt-events", events: fatal.events, remainingSp: 0 });
 
   session.dispatch({ type: "return-to-town" });
@@ -62,7 +67,8 @@ test("初心者倒下後必須按回到存點，復活保留狩獵進度與剩�
 test.each(["換穿", "插拔卡"])(
   "復活後透過%s改變 HP 上限，城鎮和下次狩獵都使用有效現值",
   (method) => {
-    const fresh = gainEquipment(createCharacter(), leatherArmor);
+    const starter = withCharacterStats({ ...createCharacter(), baseLevel: 2 });
+    const fresh = gainEquipment(starter, leatherArmorS1);
     const session = new GameSession({
       load: () => ({
         status: "loaded",
@@ -74,7 +80,7 @@ test.each(["換穿", "插拔卡"])(
       }),
       write: () => true,
     });
-    const equipmentId = 2;
+    const equipmentId = starter.nextEquipmentId;
     const slot = { equipmentId, socketIndex: 0, cardId: grassRatCard.id };
     session.dispatch({ type: "set-equipment", equipmentId, action: "equip" });
     expect(session.confirmTransaction(Symbol(), { type: "insert-card", ...slot })).toEqual({
@@ -90,8 +96,8 @@ test.each(["換穿", "插拔卡"])(
 
     expect(session.getSnapshot()).toMatchObject({
       map: "town",
-      character: { maxHealth: 151 },
-      reviveVitals: { health: 75, sp: 1 },
+      character: { maxHealth: 161 },
+      reviveVitals: { health: 80, sp: 1 },
     });
 
     function setBonus(enabled: boolean) {
@@ -114,20 +120,20 @@ test.each(["換穿", "插拔卡"])(
     setBonus(false);
     expect(session.getSnapshot()).toMatchObject({
       map: "town",
-      character: { maxHealth: 50 },
-      reviveVitals: { health: 50, sp: 1 },
+      character: { maxHealth: 60 },
+      reviveVitals: { health: 60, sp: 1 },
     });
     const { reviveVitals } = session.getSnapshot();
 
     setBonus(true);
-    expect(session.getSnapshot().character.maxHealth).toBe(151);
+    expect(session.getSnapshot().character.maxHealth).toBe(161);
     expect(session.getSnapshot().reviveVitals).toBe(reviveVitals);
 
     setBonus(false);
     session.dispatch({ type: "depart", groundId: meadow.id });
     const departure = session.getSnapshot();
     expect(createHunt(departure.character, meadow, departure.reviveVitals)).toMatchObject({
-      health: 50,
+      health: 60,
       sp: 1,
     });
   },

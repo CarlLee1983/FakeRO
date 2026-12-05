@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import type { AssetLoadStatus } from "../asset-load-status";
 import { atlasJsonForPhaser } from "./atlas-json";
-import { installHeroCels } from "./hero-cels";
+import { installPaperDollAtlas } from "./hero-cels";
 import {
   assetManifestFingerprint,
   assetManifestMeta,
@@ -74,7 +74,7 @@ export class AssetLoadingScene extends Phaser.Scene {
         if (failed || signal.aborted) return;
 
         try {
-          for (const { key, frames } of sheets) {
+          for (const { key, frames, directory } of sheets) {
             // Load the JSON as text so a malformed response takes the same path as a failed request.
             const data = JSON.parse(this.cache.text.get(key));
             const atlas = atlasJsonForPhaser(key, data);
@@ -91,7 +91,9 @@ export class AssetLoadingScene extends Phaser.Scene {
             ) {
               throw new Error("無法讀取角色素材");
             }
-            if (key === "hero") installHeroCels(data.frames);
+            if (key === "hero" || directory === "appearances") {
+              installPaperDollAtlas(key, data, url(`assets/art/${directory}/${key}.png`));
+            }
             this.cache.text.remove(key);
           }
           if (

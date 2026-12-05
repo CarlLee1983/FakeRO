@@ -4,7 +4,7 @@ import { composePaperDoll } from "./paper-doll";
 const bare = { appearances: {}, anchor: {}, cel: { width: 61, height: 56 } };
 
 const southSword = {
-  appearances: { weapon: "one-hand-sword", head: "cap", shield: "buckler" },
+  appearances: { weapon: "one-hand-sword", head: "leather-cap", shield: "wooden-shield" },
   cel: { width: 61, height: 56 },
   anchor: {
     hand: { x: 20, y: 39 },
@@ -40,7 +40,7 @@ test.each([
   },
 );
 
-test("單手劍依錨點疊在手上，頭與盾這一張還不輸出", () => {
+test("正面武器、盾和頭飾按錨點疊上身體", () => {
   expect(composePaperDoll({ ...southSword, facing: "south", action: "idle", frame: 0 })).toEqual([
     {
       part: "body",
@@ -56,6 +56,22 @@ test("單手劍依錨點疊在手上，頭與盾這一張還不輸出", () => {
       frame: "2",
       offset: { x: -10.5, y: -16 },
       order: 1,
+      flipX: false,
+    },
+    {
+      part: "shield",
+      texture: "wooden-shield",
+      frame: "front",
+      offset: { x: 10.5, y: -16 },
+      order: 2,
+      flipX: false,
+    },
+    {
+      part: "head",
+      texture: "leather-cap",
+      frame: "front",
+      offset: { x: 4.5, y: -55 },
+      order: 3,
       flipX: false,
     },
   ]);
@@ -113,11 +129,35 @@ test("往西時身體與武器的位移左右對調並一起翻轉", () => {
       order: 1,
       flipX: true,
     },
+    {
+      part: "shield",
+      texture: "wooden-shield",
+      frame: "side",
+      offset: { x: -10.5, y: -16 },
+      order: 2,
+      flipX: true,
+    },
+    {
+      part: "head",
+      texture: "leather-cap",
+      frame: "side",
+      offset: { x: -4.5, y: -55 },
+      order: 3,
+      flipX: true,
+    },
   ]);
 });
 
-test("坐下時不輸出武器層", () => {
-  expect(composePaperDoll({ ...southSword, facing: "south", action: "sit", frame: 0 })).toEqual([
+test("坐姿只有頭部錨點，只輸出頭飾疊加層", () => {
+  expect(
+    composePaperDoll({
+      ...southSword,
+      anchor: { head: { x: 35, y: 8 } },
+      facing: "south",
+      action: "sit",
+      frame: 0,
+    }),
+  ).toEqual([
     {
       part: "body",
       texture: "hero",
@@ -126,5 +166,30 @@ test("坐下時不輸出武器層", () => {
       order: 0,
       flipX: false,
     },
+    {
+      part: "head",
+      texture: "leather-cap",
+      frame: "front",
+      offset: { x: 4.5, y: -47 },
+      order: 3,
+      flipX: false,
+    },
+  ]);
+});
+
+test("北向死亡格用背面視圖，盾和武器都排在身體後", () => {
+  expect(
+    composePaperDoll({
+      ...southSword,
+      anchor: { ...southSword.anchor, weaponAngle: 4, weaponInFront: false, shieldInFront: false },
+      facing: "north",
+      action: "death",
+      frame: 2,
+    }),
+  ).toMatchObject([
+    { part: "shield", frame: "back", offset: { x: 10.5, y: -16 }, order: -2 },
+    { part: "weapon", frame: "4", order: -1 },
+    { part: "body", frame: "north/death/2", order: 0 },
+    { part: "head", frame: "back", order: 3 },
   ]);
 });

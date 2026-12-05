@@ -1,6 +1,6 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { oldBlade, redPotion } from "../../src/domain/items";
-import type { CharacterSaveV3 } from "../../src/domain/save-format";
+import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { hudPixel } from "./hud-sampler";
 import { clickCanvas } from "./hunt-canvas";
 import {
@@ -15,6 +15,7 @@ import {
   walkToRats,
 } from "./hunt-clock";
 import { waitForRatKill } from "./meadow-hunt";
+import { starterSave } from "./saved-character";
 
 const hasBaseExperience = async (page: Page, touchMode = false) => {
   const sample = (await hudPixel(page, 26, touchMode ? 344 : 457)).join();
@@ -156,10 +157,10 @@ test.describe("手機橫向", () => {
   });
 });
 
-test("主存檔毀損時可從備份還原，寫入失敗後可以重試", async ({ page }) => {
+test("主存檔穿戴引用無效時可從備份還原，寫入失敗後可以重試", async ({ page }) => {
   await page.goto("./");
   const backup = {
-    schemaVersion: 3,
+    ...starterSave,
     baseLevel: 1,
     baseExperience: 5,
     jobLevel: 1,
@@ -172,13 +173,14 @@ test("主存檔毀損時可從備份還原，寫入失敗後可以重試", async
       cards: {},
       equipment: [{ id: 1, kindId: oldBlade.id, refine: 0, sockets: [] }],
     },
-    equipped: { weapon: 1, armor: null },
+    equipped: { ...starterSave.equipped, weapon: 1, armor: null },
     nextEquipmentId: 2,
-  } satisfies CharacterSaveV3;
+  } satisfies CharacterSaveV4;
   await page.evaluate((stored) => {
-    localStorage.setItem("fakero:save", "{");
-    localStorage.setItem("fakero:save-backup", stored);
-  }, JSON.stringify(backup));
+    const invalid = { ...stored, equipped: { ...stored.equipped, head: stored.equipped.weapon } };
+    localStorage.setItem("fakero:save", JSON.stringify(invalid));
+    localStorage.setItem("fakero:save-backup", JSON.stringify(stored));
+  }, backup);
   await page.addInitScript(() => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -225,7 +227,7 @@ test("舊版主備檔進入復原，開新角色後可從工作桌確認初始�
   await page.getByRole("button", { name: "背包", exact: true }).click();
   const bag = page.getByRole("region", { name: "背包" });
   const equipment = bag.getByRole("list", { name: "裝備" }).getByRole("listitem");
-  await expect(equipment).toHaveCount(1);
-  await expect(equipment).toContainText("+0 舊刀 #1 穿戴中");
+  await expect(equipment).toHaveCount(2);
+  await expect(equipment).toContainText(["+0 舊刀 #1 穿戴中", "+0 麻衣 #2 穿戴中"]);
   await expect(bag.getByRole("region", { name: "消耗品" }).getByRole("definition")).toHaveText("3");
 });

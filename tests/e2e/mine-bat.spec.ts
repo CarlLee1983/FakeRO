@@ -3,20 +3,21 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { oldBlade, redPotion } from "../../src/domain/items";
 import { abandonedMine, caveBat } from "../../src/domain/mine";
-import type { CharacterSaveV3 } from "../../src/domain/save-format";
+import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { starterSave } from "./saved-character";
 
 const save = {
-  schemaVersion: 3,
+  ...starterSave,
   baseLevel: 3,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
   stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 0,
-  equipped: { weapon: 1, armor: null },
+  equipped: { ...starterSave.equipped, weapon: 1, armor: null },
   nextEquipmentId: 2,
   inventory: {
     materials: {},
@@ -24,7 +25,7 @@ const save = {
     cards: {},
     equipment: [{ id: 1, kindId: oldBlade.id, refine: 0, sockets: [] }],
   },
-} satisfies CharacterSaveV3;
+} satisfies CharacterSaveV4;
 
 let fixtureBundle: Buffer | undefined;
 
@@ -32,7 +33,7 @@ for (const route of [
   { name: "左", direction: -1 },
   { name: "右", direction: 1 },
 ] as const) {
-  test(`由礦柱${route.name}側通道深入，舊刀普攻擊倒穴蝠並拾取皮甲，再走回城鎮`, async ({
+  test(`由礦柱${route.name}側通道深入，舊刀普攻擊倒穴蝠並拾取皮甲［1］，再走回城鎮`, async ({
     page,
   }) => {
     test.setTimeout(60_000);
@@ -62,7 +63,7 @@ for (const route of [
 
     const mine = page.getByRole("region", { name: "廢棄礦坑" });
     await expect(mine.getByText("礦甲蟲、穴蝠")).toBeVisible();
-    await expect(mine.getByText(/礦石.*皮甲/)).toBeVisible();
+    await expect(mine.getByText(/礦石.*皮甲［1］/)).toBeVisible();
     await mine.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
     await page.clock.runFor(100);
     const returnButton = page.getByRole("button", { name: "返回城鎮" });
@@ -105,12 +106,12 @@ for (const route of [
 
     const notice = page.getByRole("status");
     await page.clock.runFor(600);
-    await expect(notice).not.toHaveText("拾取稀有物品 皮甲");
+    await expect(notice).not.toHaveText("拾取稀有物品 皮甲［1］");
     for (let strike = 0; strike < 8; strike += 1) {
       await page.clock.runFor(500);
-      if ((await notice.allTextContents())[0] === "拾取稀有物品 皮甲") break;
+      if ((await notice.allTextContents())[0] === "拾取稀有物品 皮甲［1］") break;
     }
-    await expect(notice).toHaveText("拾取稀有物品 皮甲");
+    await expect(notice).toHaveText("拾取稀有物品 皮甲［1］");
 
     for (let step = 0; step < 5 && !(await returnButton.isVisible()); step += 1) {
       const { entrance } = await readHuntProbe(page);
@@ -122,11 +123,11 @@ for (const route of [
     await returnButton.click();
     await page.reload();
     await page.getByRole("button", { name: "裝備工作桌" }).click();
-    await page.getByRole("button", { name: "+0 皮甲 #2", exact: true }).click();
-    const armor = page.getByRole("region", { name: "+0 皮甲 #2" });
+    await page.getByRole("button", { name: "+0 皮甲［1］ #2", exact: true }).click();
+    const armor = page.getByRole("region", { name: "+0 皮甲［1］ #2" });
     const candidate = armor.getByRole("region", { name: "換穿後" });
     await expect(candidate.getByText("空洞")).toBeVisible();
-    await expect(candidate.getByText("+5", { exact: true })).toBeVisible();
-    await expect(armor.getByText("1 → 6")).toBeVisible();
+    await expect(candidate.getByText("+3", { exact: true })).toBeVisible();
+    await expect(armor.getByText("1 → 4")).toBeVisible();
   });
 }

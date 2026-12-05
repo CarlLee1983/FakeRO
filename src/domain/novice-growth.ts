@@ -10,7 +10,6 @@ import {
   allocateStats,
   type Character,
   canSit,
-  changeEquipment,
   characterAttackIntervalMs,
   createCharacter,
   gainHuntReward,
@@ -23,7 +22,7 @@ import { damageFor } from "./damage";
 import { reviveAtSavePoint } from "./death";
 import { quantiles } from "./growth-sim";
 import type { SpawnZone } from "./hunting-ground";
-import { materialCatalog, redPotion, shortBlade } from "./items";
+import { materialCatalog, redPotion } from "./items";
 import {
   eastBees,
   type MonsterDefinition,
@@ -166,8 +165,6 @@ function fight(
 
 function visitTown(character: Character, rng: Rng): Character {
   let next = character;
-  const upgrade = next.inventory.equipment.find(({ kindId }) => kindId === shortBlade.id);
-  if (upgrade) next = changeEquipment(next, upgrade.id, "equip");
   for (const material of materialCatalog) {
     const quantity = next.inventory.materials[material.id];
     if (quantity) {

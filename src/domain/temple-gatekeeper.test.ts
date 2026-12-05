@@ -8,7 +8,7 @@ import {
   withCharacterStats,
 } from "./character";
 import { advanceHunt, createHunt, type HuntState, monsterPursuit } from "./hunt";
-import { leatherArmor, oreBeetleCard } from "./items";
+import { ironShieldS1, oreBeetleCard } from "./items";
 import type { Point } from "./meadow";
 import { sunkenTemple } from "./temple";
 import { settleTownTransaction } from "./town-transaction";
@@ -222,13 +222,13 @@ test.each([
   expect(struck.events.some(({ type }) => type === "player-hurt")).toBe(hits);
 });
 
-test("Base 5 穿 +0 皮甲時，甲蟲卡降低中型祭司直射傷害，對大型守門者無效", () => {
-  const baseFive = withCharacterStats({ ...character, baseLevel: 5 });
-  const empty = changeEquipment(gainEquipment(baseFive, leatherArmor), 2, "equip");
+test("穿 +0 鐵盾［1］時，甲蟲卡降低中型祭司直射傷害，對大型守門者無效", () => {
+  const shieldReady = withCharacterStats({ ...character, baseLevel: 16 });
+  const empty = changeEquipment(gainEquipment(shieldReady, ironShieldS1), 3, "equip");
   const ready = gainLoot(empty, { category: "card", ...oreBeetleCard });
   const carded = settleTownTransaction(
     ready,
-    { type: "insert-card", equipmentId: 2, socketIndex: 0, cardId: oreBeetleCard.id },
+    { type: "insert-card", equipmentId: 3, socketIndex: 0, cardId: oreBeetleCard.id },
     rng,
   ).character;
 
@@ -256,8 +256,8 @@ test("Base 5 穿 +0 皮甲時，甲蟲卡降低中型祭司直射傷害，對大
     return [damage(sweepHit), damage(beamHit), damage(priestHit)];
   }
 
-  expect(damageTaken(empty)).toEqual([[16], [16], [12]]);
-  expect(damageTaken(carded)).toEqual([[16], [16], [10]]);
+  expect(damageTaken(empty)).toEqual([[15], [15], [11]]);
+  expect(damageTaken(carded)).toEqual([[15], [15], [9]]);
 });
 
 test("守門者補生 600 秒後仍等待距角色超過 200 px，補生後回滿血並可重新直射", () => {
