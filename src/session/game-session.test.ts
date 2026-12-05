@@ -22,6 +22,7 @@ test("角色從城鎮出發與回城後保有起始狀態", () => {
     reviveVitals: null,
     saveFailed: false,
     pickupNotices: [],
+    questProgressNotices: [],
     unsavedPlay: false,
     loadProblem: null,
     character: createCharacter(),

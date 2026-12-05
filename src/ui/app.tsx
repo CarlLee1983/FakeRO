@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { AssetLoadStatus } from "../asset-load-status";
+import type { FirstAidCastOutcome } from "../domain/first-aid";
 import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession, PickupNotice } from "../session/game-session";
 import { skillDetails } from "../session/skill-details";
@@ -11,6 +12,7 @@ import { CharacterWindow, characterWindowId } from "./character-window";
 import type { EquipmentChange } from "./equipment-ui";
 import { InventoryWindow, inventoryWindowId } from "./inventory";
 import { PlaytestClock } from "./playtest-clock";
+import { QuestJournal, questJournalId } from "./quest-journal";
 import { SaveRecovery } from "./save-recovery";
 import { Shop } from "./shop";
 import { SkillWindow, skillWindowId } from "./skill-window";
@@ -20,11 +22,12 @@ import { Town } from "./town";
 
 const primaryTouch = "(pointer: coarse)";
 const portraitOrientation = "(orientation: portrait)";
-const pickupNoticeMs = 3000;
+const huntNoticeMs = 3000;
 const progressWindows = [
   { id: characterWindowId, label: "角色", shortcut: "A" },
   { id: skillWindowId, label: "技能", shortcut: "S" },
   { id: inventoryWindowId, label: "背包", shortcut: "E" },
+  { id: questJournalId, label: "任務日誌", shortcut: null },
 ] as const;
 type ProgressWindowId = (typeof progressWindows)[number]["id"];
 
@@ -40,7 +43,12 @@ interface AppProps {
     host: HTMLDivElement,
     setAtEntrance: (value: boolean) => void,
     reportAssets: (status: AssetLoadStatus) => void,
-  ) => { setPaused(value: boolean): void; setTouchMode?(value: boolean): void; destroy(): void };
+  ) => {
+    setPaused(value: boolean): void;
+    setTouchMode?(value: boolean): void;
+    castFirstAid?(): FirstAidCastOutcome | undefined;
+    destroy(): void;
+  };
 }
 
 export function App({ session, touch, mountGame }: AppProps) {
@@ -53,10 +61,12 @@ export function App({ session, touch, mountGame }: AppProps) {
     loadProblem,
     unsavedPlay,
     pickupNotices,
+    questProgressNotices,
   } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [atEntrance, setAtEntrance] = useState(false);
   const [assets, reportAssets] = useState<AssetLoadStatus>({ type: "loading" });
   const [displayedPickups, setDisplayedPickups] = useState<readonly DisplayedPickup[]>([]);
+  const [questNotice, setQuestNotice] = useState<string>();
   const deliveredPickups = useRef(new WeakSet<PickupNotice>());
   const canvasHost = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
@@ -71,6 +81,7 @@ export function App({ session, touch, mountGame }: AppProps) {
   };
   const [paused, setPaused] = useState(false);
   const syncPause = useRef(() => {});
+  const castFirstAid = useRef<() => FirstAidCastOutcome | undefined>(() => undefined);
 
   useEffect(() => {
     if (!canvasHost.current) return;
@@ -82,6 +93,7 @@ export function App({ session, touch, mountGame }: AppProps) {
       }
       reportAssets(status);
     });
+    castFirstAid.current = () => game.castFirstAid?.();
     const orientation = matchMedia(portraitOrientation);
     const primary = matchMedia(primaryTouch);
     const anyFine = matchMedia("(any-pointer: fine)");
@@ -148,7 +160,9 @@ export function App({ session, touch, mountGame }: AppProps) {
   useLayoutEffect(() => {
     if (!progressShortcutsAvailable) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      const progress = progressWindows.find(({ shortcut }) => event.code === `Key${shortcut}`);
+      const progress = progressWindows.find(
+        ({ shortcut }) => shortcut && event.code === `Key${shortcut}`,
+      );
       if (
         !progress ||
         !event.altKey ||
@@ -185,7 +199,7 @@ export function App({ session, touch, mountGame }: AppProps) {
       // A newer snapshot can still include notices already shown on the previous paint.
       if (deliveredPickups.current.has(notice)) continue;
       deliveredPickups.current.add(notice);
-      arrivals.push({ notice, expiresAt: now + pickupNoticeMs });
+      arrivals.push({ notice, expiresAt: now + huntNoticeMs });
     }
     if (arrivals.length > 0) {
       setDisplayedPickups((current) => [
@@ -195,6 +209,23 @@ export function App({ session, touch, mountGame }: AppProps) {
     }
     session.acknowledgePickupNotices(pickupNotices);
   }, [map, downed, pickupNotices, session]);
+
+  useLayoutEffect(() => {
+    if (map === "town" || downed) {
+      setQuestNotice(undefined);
+      return;
+    }
+    const latest = questProgressNotices.at(-1);
+    if (latest === undefined) return;
+    setQuestNotice(latest);
+    session.clearQuestProgressNotices(questProgressNotices);
+  }, [map, downed, questProgressNotices, session]);
+
+  useEffect(() => {
+    if (questNotice === undefined) return;
+    const timeout = setTimeout(() => setQuestNotice(undefined), huntNoticeMs);
+    return () => clearTimeout(timeout);
+  }, [questNotice]);
 
   const nextExpiry = displayedPickups[0]?.expiresAt;
   useEffect(() => {
@@ -251,7 +282,7 @@ export function App({ session, touch, mountGame }: AppProps) {
         <button
           key={id}
           type="button"
-          aria-keyshortcuts={touchMode ? undefined : `Alt+${shortcut}`}
+          aria-keyshortcuts={!touchMode && shortcut ? `Alt+${shortcut}` : undefined}
           aria-expanded={progressWindow === id}
           aria-controls={progressWindow === id ? id : undefined}
           onTouchEnd={handleTouchRelease(() => toggleProgressWindow(id))}
@@ -348,7 +379,11 @@ export function App({ session, touch, mountGame }: AppProps) {
           )
         ) : (
           <>
-            <div class="hunt-controls" data-touch-mode={touchMode ? "" : undefined}>
+            <div
+              class="hunt-controls"
+              data-ground={map}
+              data-touch-mode={touchMode ? "" : undefined}
+            >
               <div class="hunt-label">
                 <div class="hunt-label-title">
                   <strong>{groundName}</strong>
@@ -381,10 +416,12 @@ export function App({ session, touch, mountGame }: AppProps) {
         )}
         {progressWindowsAvailable && progressWindow === skillWindowId && (
           <SkillWindow
+            key={map}
             details={skills}
             onClose={() => setProgressWindow(null)}
             headerActions={windowHuntActions}
             learn={(level) => session.dispatch({ type: "learn-basic-skill", level })}
+            castFirstAid={map !== "town" && !paused ? () => castFirstAid.current() : undefined}
           />
         )}
         {progressWindowsAvailable && progressWindow === inventoryWindowId && (
@@ -396,10 +433,23 @@ export function App({ session, touch, mountGame }: AppProps) {
             headerActions={windowHuntActions}
           />
         )}
+        {progressWindowsAvailable && progressWindow === questJournalId && (
+          <QuestJournal
+            quests={character.quests}
+            headerActions={windowHuntActions}
+            onClose={() => {
+              document
+                .querySelector<HTMLButtonElement>(`button[aria-controls="${questJournalId}"]`)
+                ?.focus();
+              setProgressWindow(null);
+            }}
+          />
+        )}
         {town && showPlaytest && <PlaytestClock session={session} paused={paused} town />}
         <div role="status" class="hunt-pickup">
           {map !== "town" && (
             <>
+              {questNotice && <p class="quest-progress-notice">{questNotice}</p>}
               {collected.length > 0 && <p>拾取稀有物品 {collected.join("、")}</p>}
               {[...blocked].map((reason) => (
                 <p key={reason}>{reason}</p>

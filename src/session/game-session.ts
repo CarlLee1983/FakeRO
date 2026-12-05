@@ -10,6 +10,7 @@ import {
   type Stats,
   useRedPotion,
 } from "../domain/character";
+import { windmillTownId } from "../domain/character-progression";
 import {
   capReviveVitals,
   deathExperienceLoss,
@@ -17,7 +18,8 @@ import {
   type ReviveVitals,
   reviveAtSavePoint,
 } from "../domain/death";
-import type { GroundDrop, HuntEvent } from "../domain/hunt";
+import { castFirstAid, type FirstAidCastResult } from "../domain/first-aid";
+import type { GroundDrop, HuntEvent, HuntState } from "../domain/hunt";
 import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
 import type { EquipmentInstanceId, EquipmentPosition } from "../domain/inventory";
 import { isRareDrop } from "../domain/items";
@@ -33,6 +35,12 @@ import {
   recordPlaytestTownVisit,
   syncPlaytestLevels,
 } from "../domain/playtest";
+import {
+  advanceFirstAid,
+  type FirstAidOutcome,
+  firstAidKillNotice,
+  type QuestAction,
+} from "../domain/quests";
 import type { Rng } from "../domain/rng";
 import { novice } from "../domain/stats";
 import {
@@ -58,6 +66,7 @@ export type PickupNotice =
     };
 
 const noPickupNotices: readonly PickupNotice[] = [];
+const noQuestProgressNotices: readonly string[] = [];
 
 export interface SessionSnapshot {
   readonly map: "town" | Id<"hunting-ground">;
@@ -66,6 +75,7 @@ export interface SessionSnapshot {
   readonly reviveVitals: ReviveVitals | null;
   readonly saveFailed: boolean;
   readonly pickupNotices: readonly PickupNotice[];
+  readonly questProgressNotices: readonly string[];
   readonly unsavedPlay: boolean;
   readonly loadProblem: Exclude<SaveLoadResult, { status: "loaded" | "empty" }> | null;
 }
@@ -106,6 +116,7 @@ function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
     reviveVitals: null,
     saveFailed: false,
     pickupNotices: noPickupNotices,
+    questProgressNotices: noQuestProgressNotices,
     unsavedPlay: false,
     loadProblem:
       loaded?.status === "recovery" ||
@@ -122,6 +133,7 @@ export class GameSession {
   private readonly receipts = new Map<symbol, ConfirmationOutcome>();
   private readonly pickedUpDrops = new WeakSet<GroundDrop>();
   private dirty = false;
+  private savePointWritePending = false;
   private writing = false;
   private pendingFlush = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -205,6 +217,13 @@ export class GameSession {
     return map === "town" ? undefined : findHuntGround(map)?.name;
   }
 
+  castFirstAid(hunt: HuntState): FirstAidCastResult | undefined {
+    const { map, downed, character } = this.state;
+    if (map !== hunt.ground.id) return;
+    if (downed) return { state: hunt, outcome: { type: "downed" } };
+    return castFirstAid(hunt, character);
+  }
+
   readonly getSnapshot = (): SessionSnapshot => this.state;
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -216,6 +235,12 @@ export class GameSession {
     // A paint can acknowledge only the snapshot it read. Later arrivals still need delivery.
     if (notices.length > 0 && this.state.pickupNotices === notices) {
       this.commit({ ...this.state, pickupNotices: noPickupNotices }, false);
+    }
+  }
+
+  clearQuestProgressNotices(notices = this.state.questProgressNotices): void {
+    if (notices.length > 0 && this.state.questProgressNotices === notices) {
+      this.commit({ ...this.state, questProgressNotices: noQuestProgressNotices }, false);
     }
   }
 
@@ -251,10 +276,14 @@ export class GameSession {
         this.pendingFlush = false;
         const character = this.saves && this.dirty ? this.state.character : null;
         const record = this.playtestDirty || character ? this.playtestRecord : null;
+        const forceCharacterWrite = this.savePointWritePending;
         this.dirty = false;
         this.playtestDirty = false;
-        const failure = this.writeCheckpoint(character, record);
-        this.dirty ||= failure === "both" || failure === "character";
+        this.savePointWritePending = false;
+        const failure = this.writeCheckpoint(character, record, forceCharacterWrite);
+        const characterWriteFailed = failure === "both" || failure === "character";
+        this.dirty ||= characterWriteFailed;
+        this.savePointWritePending ||= characterWriteFailed && forceCharacterWrite;
         this.playtestDirty ||= failure === "both" || failure === "playtest";
         const saveFailed = failure !== null;
         if (saveFailed !== this.state.saveFailed) {
@@ -269,6 +298,7 @@ export class GameSession {
   private writeCheckpoint(
     character: Character | null,
     record: PlaytestExport | null,
+    forceCharacterWrite: boolean,
   ): "character" | "playtest" | "both" | null {
     if (!record || !this.playtest) {
       return character && this.saves && !this.saves.write(character) ? "character" : null;
@@ -291,6 +321,8 @@ export class GameSession {
         this.durablePlaytestCharacter = characterKey;
         // Even if promotion fails, reloading this v2 can recover its matching pending record.
         this.recoverablePlaytest = checkpoint;
+      } else if (forceCharacterWrite && !this.saves.write(character)) {
+        return "both";
       }
     }
     if (!storage.write(checkpoint)) return "playtest";
@@ -382,6 +414,38 @@ export class GameSession {
     }
   }
 
+  acceptFirstAid(npc: string): FirstAidOutcome | "unavailable" {
+    return this.interactWithFirstAid({ type: "talk", npc });
+  }
+
+  turnInFirstAid(npc: string, itemId: string): FirstAidOutcome | "unavailable" {
+    return this.interactWithFirstAid({ type: "turn-in-item", npc, itemId });
+  }
+
+  private interactWithFirstAid(action: QuestAction): FirstAidOutcome | "unavailable" {
+    const previous = this.state;
+    if (previous.map !== "town" || previous.loadProblem) return "unavailable";
+
+    this.samplePlaytestTime();
+    const { character, outcome } = advanceFirstAid(previous.character, action);
+    if (character !== previous.character) this.commit({ ...previous, character }, true);
+    return outcome;
+  }
+
+  setSavePoint(): "saved" | "unavailable" | "save-failed" {
+    const previous = this.state;
+    if (previous.map !== "town" || previous.loadProblem || this.writing) return "unavailable";
+    if (previous.unsavedPlay) return "save-failed";
+
+    this.samplePlaytestTime();
+    this.savePointWritePending = true;
+    this.commit(
+      { ...previous, character: { ...previous.character, savePoint: windmillTownId } },
+      true,
+    );
+    return this.state.saveFailed ? "save-failed" : "saved";
+  }
+
   confirmTransaction(confirmationId: symbol, transaction: TownTransaction): ConfirmationOutcome {
     const receipt = this.receipts.get(confirmationId);
     if (receipt) return receipt;
@@ -420,6 +484,7 @@ export class GameSession {
     let { map, character, downed, reviveVitals } = this.state;
     let forceSave = false;
     const pending: PickupNotice[] = [];
+    let questProgressNotices = this.state.questProgressNotices;
     switch (command.type) {
       case "depart":
         if (map === "town" && findHuntGround(command.groundId)) map = command.groundId;
@@ -477,6 +542,15 @@ export class GameSession {
                 );
               }
               character = next;
+              if (!downed) {
+                const quest = advanceFirstAid(character, { type: "defeat", monsterId: event.kind });
+                character = quest.character;
+                if (quest.outcome === "progressed") {
+                  const notice = firstAidKillNotice(character.quests.firstAid);
+                  if (notice) questProgressNotices = [...questProgressNotices, notice];
+                  forceSave = true;
+                }
+              }
             } else if (event.type === "pickup" && !this.pickedUpDrops.has(event.drop)) {
               const { item } = event.drop;
               const next = gainLoot(character, item);
@@ -522,14 +596,26 @@ export class GameSession {
         : pending.length > 0
           ? [...previousNotices, ...pending]
           : previousNotices;
+    if (map === "town" || downed) questProgressNotices = noQuestProgressNotices;
     const changed =
       map !== this.state.map ||
       downed !== this.state.downed ||
       reviveVitals !== this.state.reviveVitals ||
       character !== this.state.character ||
-      pickupNotices !== previousNotices;
+      pickupNotices !== previousNotices ||
+      questProgressNotices !== this.state.questProgressNotices;
     this.commit(
-      changed ? { ...this.state, map, character, downed, reviveVitals, pickupNotices } : this.state,
+      changed
+        ? {
+            ...this.state,
+            map,
+            character,
+            downed,
+            reviveVitals,
+            pickupNotices,
+            questProgressNotices,
+          }
+        : this.state,
       forceSave,
     );
   }

@@ -110,6 +110,7 @@ function EquipmentTotals({ attack, defense }: EquipmentPreview) {
 
 export function Workbench({
   character,
+  initialPanel = "equipment",
   details,
   onBack,
   onLookup,
@@ -119,6 +120,7 @@ export function Workbench({
   saveWarning,
 }: {
   character: Character;
+  initialPanel?: "equipment" | "shop";
   details: WorkbenchDetails;
   onBack: () => void;
   onLookup: ShowItemSource;
@@ -131,7 +133,7 @@ export function Workbench({
   const [selectedId, select] = useState(
     () => equipped.weapon ?? equipped.armor ?? equipment[0]?.id,
   );
-  const [panel, setPanel] = useState<"equipment" | "inventory" | "shop">("equipment");
+  const [panel, setPanel] = useState<"equipment" | "inventory" | "shop">(initialPanel);
   const [confirmation, setConfirmation] = useState<{
     title: string;
     equipmentId: EquipmentInstanceId;
@@ -147,7 +149,9 @@ export function Workbench({
     selected?.wornPosition ?? selected?.equipOptions.find(({ reason }) => !reason)?.position;
   const values = selected && position && details.previewEquipment(selected.id, action, position);
 
-  useLayoutEffect(() => title.current?.focus(), []);
+  useLayoutEffect(() => {
+    if (initialPanel === "equipment") title.current?.focus();
+  }, [initialPanel]);
 
   return (
     <section class="workbench" aria-labelledby="workbench-title">

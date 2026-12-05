@@ -7,6 +7,7 @@ import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
 import { Codex } from "./codex";
 import type { EquipmentChange } from "./equipment-ui";
+import { TownDialogue, type TownNpc, townNpcs } from "./town-dialogue";
 import { Workbench } from "./workbench";
 
 function Experience({
@@ -69,16 +70,23 @@ export function Town({
   shop: ComponentChildren;
   depart: (groundId: GameSession["huntingGroundPreviews"][number]["id"]) => void;
 }) {
-  const [showWorkbench, setShowWorkbench] = useState(false);
+  const [workbenchPanel, setWorkbenchPanel] = useState<"equipment" | "shop" | null>(null);
+  const [dialogue, setDialogue] = useState<{ npc: TownNpc; trigger: HTMLButtonElement }>();
   const [codex, setCodex] = useState<{ itemKey?: CodexItemKey; trigger: HTMLButtonElement }>();
-  const workbenchEntry = useRef<HTMLButtonElement>(null);
+  const workbenchInvoker = useRef<string | null>(null);
   const restoreEntryFocus = useRef(false);
   useLayoutEffect(() => {
-    if (!showWorkbench && restoreEntryFocus.current) {
+    if (!workbenchPanel && restoreEntryFocus.current) {
       restoreEntryFocus.current = false;
-      workbenchEntry.current?.focus();
+      const id = workbenchInvoker.current;
+      if (id) document.getElementById(id)?.focus();
     }
-  }, [showWorkbench]);
+  }, [workbenchPanel]);
+
+  function openWorkbench(panel: "equipment" | "shop", trigger: HTMLButtonElement) {
+    workbenchInvoker.current = trigger.id;
+    setWorkbenchPanel(panel);
+  }
 
   return (
     <section class="town" aria-labelledby="town-title">
@@ -88,7 +96,7 @@ export function Town({
           <h1 id="town-title">風車鎮</h1>
         </div>
         <div class="town-header-actions">
-          {showWorkbench && workbenchProgressButtons}
+          {workbenchPanel && workbenchProgressButtons}
           {playtest && (
             <button type="button" onClick={() => downloadPlaytest(session)}>
               匯出試玩紀錄
@@ -96,9 +104,10 @@ export function Town({
           )}
         </div>
       </header>
-      {showWorkbench ? (
+      {workbenchPanel ? (
         <Workbench
           character={character}
+          initialPanel={workbenchPanel}
           details={details.workbench}
           onLookup={(itemKey, trigger) => setCodex({ itemKey, trigger })}
           onEquipmentChange={onEquipmentChange}
@@ -107,7 +116,7 @@ export function Town({
           shop={shop}
           onBack={() => {
             restoreEntryFocus.current = true;
-            setShowWorkbench(false);
+            setWorkbenchPanel(null);
           }}
         />
       ) : (
@@ -205,7 +214,11 @@ export function Town({
               ))}
             </dl>
             <div class="workbench-actions">
-              <button ref={workbenchEntry} type="button" onClick={() => setShowWorkbench(true)}>
+              <button
+                id="town-workbench-entry"
+                type="button"
+                onClick={({ currentTarget }) => openWorkbench("equipment", currentTarget)}
+              >
                 裝備工作桌
               </button>
               <button
@@ -215,6 +228,22 @@ export function Town({
                 圖鑑
               </button>
               {progressButtons}
+            </div>
+          </section>
+          <section class="town-panel" aria-labelledby="town-npcs-title">
+            <h2 id="town-npcs-title">城鎮 NPC</h2>
+            <div class="workbench-actions">
+              {(Object.keys(townNpcs) as TownNpc[]).map((npc) => (
+                <button
+                  id={`town-npc-${npc}`}
+                  key={npc}
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={({ currentTarget }) => setDialogue({ npc, trigger: currentTarget })}
+                >
+                  {townNpcs[npc]}
+                </button>
+              ))}
             </div>
           </section>
           {grounds.map(({ id, name, monsters, drops, recommendedLevel }) => (
@@ -237,6 +266,19 @@ export function Town({
             </section>
           ))}
         </div>
+      )}
+      {dialogue && (
+        <TownDialogue
+          {...dialogue}
+          character={character}
+          session={session}
+          onClose={() => setDialogue(undefined)}
+          onService={(service) => {
+            openWorkbench(service === "shop" ? "shop" : "equipment", dialogue.trigger);
+            setDialogue(undefined);
+          }}
+          saveWarning={saveWarning}
+        />
       )}
       {codex && <Codex details={details.codex} {...codex} onClose={() => setCodex(undefined)} />}
     </section>

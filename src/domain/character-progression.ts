@@ -1,3 +1,4 @@
+import { firstAid } from "./first-aid";
 import { redPotion } from "./items";
 import type { Id } from "./meadow";
 
@@ -19,6 +20,7 @@ export const ironGuardSkillIds = Object.keys(ironGuardSkills) as IronGuardSkillI
 export const ironGuardSkillMax = 10;
 export const ironGuardPrerequisiteLevel = 3;
 export const firstAidRequiredKills = 5;
+export const windmillTownId = "windmill-town";
 
 export interface Skills {
   readonly basic: number;
@@ -41,12 +43,12 @@ export interface QuestLog {
 export const hotbarPageCount = 2;
 export const hotbarSlotsPerPage = 9;
 export const activeSkillIds = [
-  "first-aid",
+  firstAid.id,
   "guard-break",
   "whirlwind-slash",
   "ground-shock",
   "iron-wall",
-] as const satisfies readonly ("first-aid" | IronGuardSkillId)[];
+] as const satisfies readonly (typeof firstAid.id | IronGuardSkillId)[];
 export type ActiveSkillId = (typeof activeSkillIds)[number];
 
 export type HotbarEntry =
@@ -58,7 +60,7 @@ export interface CharacterProgression {
   readonly job: JobId;
   readonly skills: Skills;
   readonly quests: QuestLog;
-  readonly savePoint: "windmill-town";
+  readonly savePoint: typeof windmillTownId;
   readonly hotbar: {
     readonly page: number;
     readonly pages: readonly (readonly HotbarEntry[])[];
@@ -77,7 +79,7 @@ export function createDefaultProgression(): CharacterProgression {
     job: "novice",
     skills: { basic: 0, firstAid: false, ironGuard: {} },
     quests: { firstAid: { status: "not-started" }, ironGuardTrial: { status: "not-started" } },
-    savePoint: "windmill-town",
+    savePoint: windmillTownId,
     hotbar: { page: 0, pages },
   };
 }

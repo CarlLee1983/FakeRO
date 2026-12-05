@@ -280,6 +280,11 @@ button:focus-visible {
   text-align: center;
 }
 
+.quest-progress-notice {
+  position: relative;
+  z-index: 3;
+}
+
 .save-alert {
   position: absolute;
   inset: auto 0 0;
@@ -308,6 +313,19 @@ button:focus-visible {
 .touch-actions {
   display: flex;
   gap: 0.5rem;
+}
+
+/* Leave the centered Gatekeeper HUD clear as the desktop menu grows. */
+.hunt-controls:where([data-ground="sunken-temple"]:not([data-touch-mode])) > .hunt-menu-buttons {
+  max-inline-size: 40%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+:where(.hunt-controls[data-ground="sunken-temple"]:not([data-touch-mode]))
+  > .hunt-menu-buttons
+  button {
+  padding-inline: 0.625rem;
 }
 
 .pause-menu {
@@ -1035,7 +1053,7 @@ button:focus-visible {
   }
 }
 
-[hidden] .codex:modal {
+[hidden] :is(.codex, .town-dialogue):modal {
   display: none;
 }
 
@@ -1316,4 +1334,40 @@ button:focus-visible {
 [data-touch-mode] > #character-window footer button {
   min-block-size: 36px;
   padding-inline: 0.15rem;
+}
+
+.quest-journal-entries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-block-start: 0.5rem;
+}
+
+.quest-journal-entries h3,
+.quest-journal-entries ul,
+.quest-journal-entries p {
+  margin: 0.25rem 0;
+}
+
+.quest-journal-entries ul {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.quest-journal-entries li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+
+[data-touch-mode] > #quest-journal[open] ~ .hunt-pickup {
+  inset-block-start: 41%;
+}
+
+@media (any-pointer: coarse) {
+  .town-dialogue button {
+    min-block-size: 44px;
+  }
 }

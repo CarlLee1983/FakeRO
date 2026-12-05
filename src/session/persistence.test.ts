@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { characterAttackIntervalMs, remainingSkillPoints } from "../domain/character";
 import { createDefaultProgression } from "../domain/character-progression";
+import { firstAid } from "../domain/first-aid";
 import { advanceHunt, createHunt, type GroundDrop, type HuntState } from "../domain/hunt";
 import { emptyEquipped } from "../domain/inventory";
 import {
@@ -453,7 +454,7 @@ const ironGuardSave: CharacterSaveV4 = {
     pages: progression.hotbar.pages.map((page, pageNumber) =>
       page.map((entry, position) => {
         if (pageNumber !== 1) return entry;
-        if (position === 0) return { type: "skill", id: "first-aid" };
+        if (position === 0) return { type: "skill", id: firstAid.id };
         if (position === 1) return { type: "skill", id: "guard-break" };
         return null;
       }),
@@ -541,6 +542,23 @@ const invalidSaves = [
         ...activeTrialSave.quests,
         firstAid: { status: "in-progress", step: "defeat-grass-rats", kills: 5 },
       },
+    }),
+  ],
+  [
+    "繳交步驟包含擊殺計數",
+    JSON.stringify({
+      ...activeTrialSave,
+      quests: {
+        ...activeTrialSave.quests,
+        firstAid: { status: "in-progress", step: "turn-in", kills: 5 },
+      },
+    }),
+  ],
+  [
+    "急救完成卻未習得技能",
+    JSON.stringify({
+      ...activeTrialSave,
+      quests: { ...activeTrialSave.quests, firstAid: { status: "completed" } },
     }),
   ],
   [
@@ -1144,5 +1162,122 @@ test("v4 存檔可載入已穿戴的潮紋刀，精煉後保留原編號與洞",
         equipment: [startingEquipment, { ...blade, refine: 1 }],
       },
     },
+  });
+});
+
+test("急救跨獵場保留草鼠計數，錯誤繳交不扣物，完成與存點可重載", () => {
+  const storage = memoryStorage();
+  const saves = createCharacterSave(() => storage);
+  let session = new GameSession(saves);
+
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  killRat(session);
+  expect(session.acceptFirstAid("medic")).toBe("unavailable");
+  expect(session.setSavePoint()).toBe("unavailable");
+  session.dispatch({ type: "return-to-town" });
+  expect(session.acceptFirstAid("medic")).toBe("accepted");
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  killRat(session);
+  expect(session.getSnapshot().questProgressNotices).toEqual(["急救：擊倒草鼠 1/5"]);
+  const firstNotice = session.getSnapshot().questProgressNotices;
+  killRat(session);
+  session.clearQuestProgressNotices(firstNotice);
+  expect(session.getSnapshot().questProgressNotices).toHaveLength(2);
+  session.clearQuestProgressNotices();
+  expect(session.getSnapshot().questProgressNotices).toEqual([]);
+
+  session = new GameSession(saves);
+  expect(session.getSnapshot().character.quests.firstAid).toEqual({
+    status: "in-progress",
+    step: "defeat-grass-rats",
+    kills: 2,
+  });
+  session.dispatch({ type: "depart", groundId: abandonedMine.id });
+  killRat(session);
+  killRat(session);
+  killRat(session);
+  expect(session.getSnapshot().questProgressNotices).toContain("急救：擊倒草鼠 5/5");
+  expect(session.turnInFirstAid("medic", redPotion.id)).toBe("unavailable");
+
+  session = new GameSession(saves);
+  expect(session.getSnapshot().character.quests.firstAid).toEqual({
+    status: "in-progress",
+    step: "turn-in",
+  });
+  expect(session.turnInFirstAid("instructor", redPotion.id)).toBe("wrong-npc");
+  expect(session.turnInFirstAid("medic", ratTail.id)).toBe("wrong-item");
+  expect(session.getSnapshot().character.inventory.consumables).toEqual({ [redPotion.id]: 3 });
+  expect(session.turnInFirstAid("medic", redPotion.id)).toBe("completed");
+  expect(session.turnInFirstAid("medic", redPotion.id)).toBe("not-ready");
+  expect(session.setSavePoint()).toBe("saved");
+  expect(new GameSession(saves).getSnapshot().character).toMatchObject({
+    savePoint: "windmill-town",
+    quests: { firstAid: { status: "completed" } },
+    skills: { firstAid: true, basic: 0 },
+    inventory: { consumables: { [redPotion.id]: 2 } },
+  });
+});
+
+test("新角色設定預設存點時也能建立存檔", () => {
+  const storage = memoryStorage();
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+  expect(saves.load()).toEqual({ status: "empty" });
+  expect(session.setSavePoint()).toBe("saved");
+  expect(saves.load()).toMatchObject({
+    status: "loaded",
+    character: { savePoint: "windmill-town" },
+  });
+});
+
+test("和角色倒下同一幀的第五次擊倒仍保存為待繳交", () => {
+  const storage = memoryStorage();
+  const saves = createCharacterSave(() => storage);
+  const session = new GameSession(saves);
+  session.acceptFirstAid("medic");
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  for (let index = 0; index < 4; index += 1) killRat(session);
+  session.dispatch({
+    type: "hunt-events",
+    events: [
+      {
+        type: "kill",
+        target: 0,
+        kind: grassRat.id,
+        position: { x: 0, y: 0 },
+        reward: grassRat.reward,
+        drops: [],
+      },
+      { type: "player-death", attacker: { id: 1, facing: { x: 1, y: 0 } } },
+    ],
+  });
+
+  expect(session.getSnapshot().downed).not.toBeNull();
+  expect(saves.load()).toMatchObject({
+    status: "loaded",
+    character: { quests: { firstAid: { status: "in-progress", step: "turn-in" } } },
+  });
+});
+
+test("存點寫入期間再次設定會回報無法設定且不排入另一筆寫入", () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  const saves = createCharacterSave(() => storage);
+  let nestedResult: ReturnType<GameSession["setSavePoint"]> | undefined;
+  const write = vi.fn(saves.write).mockImplementationOnce((character) => {
+    nestedResult = session.setSavePoint();
+    return saves.write(character);
+  });
+  write.mockReturnValue(false);
+  const session = new GameSession({ ...saves, write });
+
+  const result = session.setSavePoint();
+  expect(nestedResult).toBe("unavailable");
+  expect(result).toBe("saved");
+  vi.advanceTimersByTime(2000);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(saves.load()).toMatchObject({
+    status: "loaded",
+    character: { savePoint: "windmill-town" },
   });
 });

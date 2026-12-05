@@ -79,16 +79,22 @@ async function startFromTown(page: Page, phone: boolean) {
     if (phone) {
       await depart.tap();
     } else {
-      await page.keyboard.press("Tab");
-      await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(page.getByRole("button", { name: "圖鑑", exact: true })).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(page.getByRole("button", { name: "角色", exact: true })).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(page.getByRole("button", { name: "技能", exact: true })).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(page.getByRole("button", { name: "背包", exact: true })).toBeFocused();
+      for (const name of [
+        "裝備工作桌",
+        "圖鑑",
+        "角色",
+        "技能",
+        "背包",
+        "任務日誌",
+        "商店",
+        "鐵匠",
+        "醫護",
+        "鐵衛教官",
+        "存點 NPC",
+      ]) {
+        await page.keyboard.press("Tab");
+        await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
+      }
       await page.keyboard.press("Tab");
       await expect(depart).toBeFocused();
       await page.keyboard.press("Enter");
