@@ -40,7 +40,8 @@ jobs:
   e2e:
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Shard 5 contains both M7 playthroughs and needs time for their retries.
+    timeout-minutes: ${{ matrix.shard == 5 && 45 || 15 }}
     strategy:
       fail-fast: false
       matrix:

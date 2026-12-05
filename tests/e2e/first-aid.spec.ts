@@ -1,7 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { pauseHuntClock, returnFromMeadowRats, visibleProbe, walkHomeUntil } from "./hunt-clock";
+import { grassRat } from "../../src/domain/meadow";
+import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { approachRats, attackNearbyRat, nearbyRats } from "./meadow-rat-playthrough";
+import {
+  approachRats,
+  attackNearbyRat,
+  nearbyRats,
+  returnFromRats,
+} from "./meadow-rat-playthrough";
 import { installCharacterSave, starterSave } from "./saved-character";
 
 type TouchControls = Awaited<ReturnType<typeof approachRats>>;
@@ -30,8 +36,9 @@ async function checkCasting(
 
   await attackNearbyRat(page, touch, true);
   let injured = await readHuntProbe(page);
-  for (let frame = 0; frame < 140 && injured.healthRatio > 0.79; frame += 1) {
-    await page.clock.runFor(120);
+  // Let the rat counterattack while probing at half its attack interval.
+  for (let sample = 0; sample < 22 && injured.healthRatio > 0.79; sample += 1) {
+    await page.clock.runFor(grassRat.attackIntervalMs / 2);
     injured = await readHuntProbe(page);
   }
   expect(injured.healthRatio).toBeGreaterThan(0);
@@ -62,7 +69,8 @@ for (const mobile of [false, true]) {
     });
 
     test("接急救、擊倒五隻草鼠、繳交紅藥、設定存點後重載並施放", async ({ page, context }) => {
-      test.setTimeout(90_000);
+      // Budget for three hunt trips and the post-reload casting check on CI runners.
+      test.setTimeout(150_000);
       // An empty potion stack lets the player attempt turn-in before buying two bottles.
       await installCharacterSave(page, {
         ...starterSave,
@@ -103,8 +111,7 @@ for (const mobile of [false, true]) {
         await depart();
         const touch = await approachRats(page, context, mobile);
         for (let kill = 0; kill < kills; kill += 1) await attackNearbyRat(page, touch);
-        if (touch) await walkHomeUntil(touch.move, visibleProbe(home));
-        else await returnFromMeadowRats(page);
+        await returnFromRats(page, home, touch);
         await activate(home);
         await expect(page.getByRole("heading", { name: "風車鎮", exact: true })).toBeVisible();
       };

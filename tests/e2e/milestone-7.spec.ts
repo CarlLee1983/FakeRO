@@ -30,7 +30,8 @@ for (const mobile of [false, true]) {
       isMobile: mobile,
     });
     test("急救、試煉重試、轉職後出獵與復活共用同一個角色", async ({ page, context }, info) => {
-      test.setTimeout(240_000);
+      // The full playthrough renders over two minutes of game time on headless CI.
+      test.setTimeout(480_000);
       const fixture = {
         ...starterSave,
         baseLevel: 7,
