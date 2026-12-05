@@ -3,7 +3,7 @@ import { createCharacter, withCharacterStats } from "../domain/character";
 import type { HuntEvent } from "../domain/hunt";
 import { ironGuardTrialGround } from "../domain/iron-guard-trial";
 import { straightSword } from "../domain/items";
-import { grassRat, ratTail, thornBee } from "../domain/meadow";
+import { grassRat, meadow, ratTail, thornBee } from "../domain/meadow";
 import { ironGuardTrainerId } from "../domain/quests";
 import { createCharacterSave } from "../storage/character-save";
 import { createPlaytestStorage } from "../storage/playtest-record";
@@ -294,4 +294,18 @@ test("試煉耗時納入遊玩時間，路障怪不計入校準擊殺數", () =>
     groundPlayTimeMs: { "windmill-meadow": 0, "abandoned-mine": 0, "sunken-temple": 0 },
   });
   expect(reloaded.getSnapshot().saveFailed).toBe(false);
+});
+
+test("試煉倒下復活後再出獵，普通死亡不沿用試煉原因", () => {
+  const session = new GameSession(trialSave());
+  const death = { type: "player-death", attacker: { id: 0, facing: { x: 1, y: 0 } } } as const;
+  session.startIronGuardTrial(ironGuardTrainerId);
+  session.dispatch({ type: "hunt-events", events: [death] });
+  expect(session.getSnapshot().downed?.cause).toBe("iron-guard-trial");
+  session.dispatch({ type: "return-to-save-point" });
+  session.dispatch({ type: "depart", groundId: meadow.id });
+  session.dispatch({ type: "hunt-events", events: [death] });
+  expect(session.getSnapshot().downed).toBeTruthy();
+  expect(session.getSnapshot().downed?.cause).toBeUndefined();
+  expect(session.getSnapshot().trialOutcome).toBeNull();
 });

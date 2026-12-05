@@ -162,7 +162,13 @@ test("鐵壁期間降低怪物的普攻傷害", () => {
   const positions = { player: { x: 380, y: 250 }, monsters: { [rat.id]: { x: 365, y: 250 } } };
   const cast = session.castIronGuardSkill(state, "iron-wall", positions);
   if (!cast) throw new Error("應能在獵場施放鐵壁");
-  const damages = [state, cast.state].map((hunt) =>
+  const expired = advanceHunt(
+    cast.state,
+    5000,
+    { character, positions: { player: positions.player, monsters: {} }, intent: {} },
+    { next: () => 0.5 },
+  ).state;
+  const damages = [state, cast.state, expired].map((hunt) =>
     advanceHunt(hunt, 16, { character, positions, intent: {} }, { next: () => 0.5 }).events.find(
       ({ type }) => type === "player-hurt",
     ),
@@ -170,5 +176,6 @@ test("鐵壁期間降低怪物的普攻傷害", () => {
   expect(damages).toEqual([
     { type: "player-hurt", damage: 43 },
     { type: "player-hurt", damage: 41 },
+    { type: "player-hurt", damage: 43 },
   ]);
 });

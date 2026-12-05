@@ -728,7 +728,7 @@ export class GameSession {
       }
     }
 
-    let { map, character, downed, reviveVitals } = this.state;
+    let { map, character, downed, reviveVitals, trialOutcome } = this.state;
     let forceSave = false;
     const pending: PickupNotice[] = [];
     let questProgressNotices = this.state.questProgressNotices;
@@ -741,6 +741,7 @@ export class GameSession {
           findHuntGround(command.groundId)
         ) {
           map = command.groundId;
+          trialOutcome = null;
         }
         break;
       case "return-to-town":
@@ -881,6 +882,7 @@ export class GameSession {
             character,
             downed,
             reviveVitals,
+            trialOutcome,
             pickupNotices,
             questProgressNotices,
           }
