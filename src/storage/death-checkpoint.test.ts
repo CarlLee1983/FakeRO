@@ -33,6 +33,7 @@ test.each([
   ["扣除前的進度已超過本級", { ...ironGuard, baseExperience: 95 }, downed],
   ["不足最大扣除量但剩餘經驗未歸零", ironGuard, { ...downed, experienceLoss: { base: 3, job: 2 } }],
   ["剩餘 SP 大於上限", ironGuard, { ...downed, remainingSp: 500 }],
+  ["沒有試煉任務卻記錄為試煉死亡", ironGuard, { ...downed, cause: "iron-guard-trial" }],
 ] as const)("拒絕不可能的死亡主檔與備份：%s", (_case, character, checkpoint) => {
   const raw = JSON.stringify(saveCharacter(character, checkpoint));
   expect(memorySave({ "fakero:save": raw, "fakero:save-backup": raw }).load()).toEqual({
@@ -40,6 +41,14 @@ test.each([
     backup: null,
   });
   expect(memorySave().write(character, checkpoint)).toBe(false);
+});
+
+test("沒有死亡紀錄的 v4 存檔仍可讀取", () => {
+  const raw = JSON.stringify(saveCharacter(novice));
+  expect(memorySave({ "fakero:save": raw }).load()).toEqual({
+    status: "loaded",
+    character: novice,
+  });
 });
 
 test("可讀出合理的死亡紀錄，也可從備份復原", () => {
