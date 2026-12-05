@@ -59,12 +59,15 @@ for (const source of ["按鍵", "點格子"] as const) {
     const activate = (key: "F1" | "F2") =>
       source === "按鍵"
         ? page.keyboard.press(key)
-        : clickCanvas(page, { x: key === "F1" ? 264 : 318, y: 497 });
+        : page
+            .getByRole("button", { name: key === "F1" ? "F1 紅藥" : "F2 空格", exact: true })
+            .click();
 
     const fullHealth = (await readHuntProbe(page)).healthRatio;
     expect(await sp(page)).toEqual(fullSp);
-    expect(await hudPixel(page, 243, 516)).toEqual([226, 181, 160, 255]);
-    expect(await hudPixel(page, 297, 516)).toEqual([205, 187, 146, 255]);
+    const hotbar = page.getByRole("group", { name: "快捷列" });
+    await expect(hotbar.getByRole("button", { name: "F1 紅藥", exact: true })).toBeVisible();
+    await expect(hotbar.getByRole("button", { name: "F2 空格", exact: true })).toBeVisible();
 
     await clickCanvas(page, await moveBesideRat(page));
     let injured = await readHuntProbe(page);
@@ -439,7 +442,7 @@ test("入口安全區下緣的角色仍完整可見，快捷列也能點選", as
   expect(player.canvas.y).toBeCloseTo(335, 0);
   expect(await footPatch(303)).not.toEqual(background);
 
-  await clickCanvas(page, { x: 264, y: 497 });
+  await page.getByRole("button", { name: "F1 紅藥", exact: true }).click();
   await page.clock.runFor(100);
   expect(await sp(page)).toEqual(fullSp);
 });

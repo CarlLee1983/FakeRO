@@ -1,5 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { clickCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
+import { pickupButton } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
 import {
   defeatBeetlesForPickup,
@@ -11,9 +13,21 @@ test.beforeEach(async ({ page }) => {
   await routeMinePickupFixture(page);
 });
 
+async function pickDrop(page: Page, hasTouch: boolean, index: number) {
+  if (hasTouch) {
+    await pickupButton(page).tap();
+  } else {
+    const drop = (await readHuntProbe(page)).drops[index];
+    if (!drop) throw new Error("找不到即將拾取的掉落物");
+    await clickCanvas(page, drop);
+  }
+  const step = page.getByRole("button", { name: "一個物理步" });
+  for (let frame = 0; frame < 7; frame += 1) await step.press("Enter");
+}
+
 for (const full of [false, true]) {
   test(
-    full ? "背包滿時同一畫面可看到兩個拾取失敗原因" : "同一畫面的兩個物理步都會顯示稀有拾取",
+    full ? "背包滿時同一畫面可看到兩個拾取失敗原因" : "依序拾取兩件物品後同時顯示稀有拾取",
     async ({ page, context, hasTouch }) => {
       await page.goto(`./pickup-fixture.html?e2e${full ? "&full" : ""}`);
       await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
@@ -24,9 +38,19 @@ for (const full of [false, true]) {
       await expect(notices).toBeEmpty();
 
       await whileMovingEast(context, page, hasTouch, async () => {
-        await step.press("Enter"); // The player starts moving on the following physics step.
-        await page.getByRole("button", { name: "兩個物理步" }).press("Enter");
+        await step.press("Enter");
+        await step.press("Enter");
+        await step.press("Enter");
       });
+      expect((await readHuntProbe(page)).drops).toHaveLength(2);
+      await expect(notices).toBeEmpty();
+      await pickDrop(page, hasTouch, 0);
+      if (full && hasTouch) {
+        await whileMovingEast(context, page, true, async () => {
+          for (let frame = 0; frame < 12; frame += 1) await step.press("Enter");
+        });
+      }
+      await pickDrop(page, hasTouch, full ? 1 : 0);
 
       if (full) {
         await expect(notices).toContainText("無法拾取 甲蟲卡（堆疊已滿）");
@@ -51,7 +75,7 @@ for (const full of [false, true]) {
   );
 }
 
-test("先拾取甲蟲卡再遇到裝備上限，提示各自到期且回城清空", async ({ page, context, hasTouch }) => {
+test("先拾取甲蟲卡再遇到裝備上限，提示各自到期且回城清空", async ({ page, hasTouch }) => {
   await pauseHuntClock(page);
 
   const notices = page.locator(".hunt-pickup");
@@ -62,23 +86,19 @@ test("先拾取甲蟲卡再遇到裝備上限，提示各自到期且回城清�
     await page.goto("./pickup-fixture.html?e2e&mixed");
     await page.clock.runFor(500);
     await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
-    const step = page.getByRole("button", { name: "一個物理步" });
     await defeatBeetlesForPickup(page, hasTouch);
     await expect(notices).toBeEmpty();
 
-    await whileMovingEast(context, page, hasTouch, async () => {
-      await step.press("Enter"); // Apply the movement input.
-      await step.press("Enter"); // Reach the card. The blade is still out of range.
-      await page.clock.runFor(100);
-      await expect(notices).toHaveText(cardNotice);
-      await page.clock.runFor(1000);
+    await pickDrop(page, hasTouch, 0);
+    await page.clock.runFor(100);
+    await expect(notices).toHaveText(cardNotice);
+    await page.clock.runFor(1000);
 
-      await step.press("Enter"); // Reach the blade on a separate render.
-      await page.clock.runFor(100);
-      await expect(notices.getByText(cardNotice, { exact: true })).toBeVisible({ timeout: 1000 });
-      await expect(notices.getByText(bladeNotice, { exact: true })).toBeVisible();
-      await expect(notices.locator("p")).toHaveCount(2);
-    });
+    await pickDrop(page, hasTouch, 0);
+    await page.clock.runFor(100);
+    await expect(notices.getByText(cardNotice, { exact: true })).toBeVisible({ timeout: 1000 });
+    await expect(notices.getByText(bladeNotice, { exact: true })).toBeVisible();
+    await expect(notices.locator("p")).toHaveCount(2);
   }
 
   await collectInSeparateFrames();

@@ -5,7 +5,7 @@ import { handleTouchRelease } from "./touch-release";
 
 const actions: { label: string; action: TouchAction }[] = [
   { label: "普攻", action: "basicAttack" },
-  { label: "紅藥", action: "potion" },
+  { label: "拾取", action: "pickup" },
 ];
 
 export function TouchControls({

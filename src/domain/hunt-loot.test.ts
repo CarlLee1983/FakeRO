@@ -48,7 +48,7 @@ test.each([
   expect(killed.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 5, jobExperience: 5 },
+      reward: { baseExperience: 5, jobExperience: 6 },
     }),
   );
   const kill = killed.events.find((event) => event.type === "kill");

@@ -15,10 +15,10 @@ import {
   ironGuardSkillMax,
   ironGuardSkills,
   jobIds,
-  jobLevelCurve,
   spentJobSkillPoints,
   windmillTownId,
 } from "../domain/character-progression";
+import type { DownedCharacter } from "../domain/death";
 import { firstAid } from "../domain/first-aid";
 import { equipmentPositions, refineLevels } from "../domain/inventory";
 import {
@@ -28,6 +28,7 @@ import {
   equipmentCatalog,
   materialCatalog,
 } from "../domain/items";
+import { isEligibleForIronGuardTrial } from "../domain/quests";
 import {
   type CharacterSaveV4,
   hasValidSavedExperience,
@@ -116,10 +117,9 @@ function hasValidSavedProgression({ job, jobLevel, skills, quests, hotbar }: Cha
     skills.firstAid !== (quests.firstAid.status === "completed") ||
     isIronGuard !== (quests.ironGuardTrial.status === "completed") ||
     (!isIronGuard && Object.keys(skills.ironGuard).length > 0) ||
-    ((isIronGuard || quests.ironGuardTrial.status === "in-progress") &&
-      skills.basic !== basicSkill.maxLevel) ||
+    (isIronGuard && skills.basic !== basicSkill.maxLevel) ||
     (quests.ironGuardTrial.status === "in-progress" &&
-      jobLevel !== jobLevelCurve("novice").maxLevel)
+      !isEligibleForIronGuardTrial({ job, jobLevel, skills }))
   ) {
     return false;
   }
@@ -174,6 +174,12 @@ const saveSchema = z
       ]),
     }),
     savePoint: z.literal(windmillTownId),
+    downed: z
+      .strictObject({
+        remainingSp: count,
+        experienceLoss: z.strictObject({ base: count, job: count }),
+      })
+      .optional(),
     hotbar: z.strictObject({
       page: count.max(hotbarPageCount - 1),
       pages: z.array(z.array(hotbarEntry).length(hotbarSlotsPerPage)).length(hotbarPageCount),
@@ -239,14 +245,14 @@ function effectiveGeneration({ current, pending }: Generation, primary: string |
 
 export type SaveLoadResult =
   | { status: "empty" }
-  | { status: "loaded"; character: Character }
+  | { status: "loaded"; character: Character; downed?: DownedCharacter }
   | { status: "legacy-save" }
-  | { status: "recovery"; backup: Character | null }
+  | { status: "recovery"; backup: Character | null; downed?: DownedCharacter }
   | { status: "read-failed" };
 
 export interface CharacterSave {
   load(): SaveLoadResult;
-  write(character: Character): boolean;
+  write(character: Character, downed?: DownedCharacter | null): boolean;
   writeNewCharacter?(character: Character): boolean;
   generation?(): number | null;
 }
@@ -254,9 +260,9 @@ export interface CharacterSave {
 export function createCharacterSave(
   getStorage: () => Pick<Storage, "getItem" | "setItem">,
 ): CharacterSave {
-  function write(character: Character, reset: boolean): boolean {
+  function write(character: Character, reset: boolean, downed?: DownedCharacter | null): boolean {
     try {
-      const next = saveCharacter(character);
+      const next = saveCharacter(character, downed);
       if (!saveSchema.safeParse(next).success) return false;
       const raw = JSON.stringify(next);
       const storage = getStorage();
@@ -290,7 +296,11 @@ export function createCharacterSave(
         const raw = storage.getItem(primaryKey);
         const primary = readSave(raw);
         if (primary) {
-          return { status: "loaded", character: restoreCharacter(primary) };
+          return {
+            status: "loaded",
+            character: restoreCharacter(primary),
+            ...(primary.downed ? { downed: primary.downed } : {}),
+          };
         }
         const rawBackup = storage.getItem(backupKey);
         if (raw === null && rawBackup === null) {
@@ -298,7 +308,11 @@ export function createCharacterSave(
         }
         const backup = readSave(rawBackup);
         if (backup) {
-          return { status: "recovery", backup: restoreCharacter(backup) };
+          return {
+            status: "recovery",
+            backup: restoreCharacter(backup),
+            ...(backup.downed ? { downed: backup.downed } : {}),
+          };
         }
         if (isLegacySave(raw) || (raw === null && isLegacySave(rawBackup))) {
           return { status: "legacy-save" };
@@ -308,7 +322,7 @@ export function createCharacterSave(
         return { status: "read-failed" };
       }
     },
-    write: (character) => write(character, false),
+    write: (character, downed) => write(character, false, downed),
     writeNewCharacter: (character) => write(character, true),
     generation() {
       try {

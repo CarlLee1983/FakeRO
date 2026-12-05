@@ -1,4 +1,4 @@
-export type TouchAction = "basicAttack" | "potion" | "toggleSitting";
+export type TouchAction = "basicAttack" | "pickup" | "toggleSitting";
 
 export interface TouchControlInput {
   movement: { readonly x: number; readonly y: number };

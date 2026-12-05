@@ -1,9 +1,14 @@
 import { type Character, experienceRequired, levelCurves } from "./character";
-import { type JobData, maxSp, novice } from "./stats";
+import { jobLevelCurve } from "./character-progression";
 
 export interface ExperienceLoss {
   readonly base: number;
   readonly job: number;
+}
+
+export interface DownedCharacter {
+  readonly remainingSp: number;
+  readonly experienceLoss: ExperienceLoss;
 }
 
 export interface ReviveVitals {
@@ -11,32 +16,33 @@ export interface ReviveVitals {
   readonly sp: number;
 }
 
-// Provisional until first-job progression is calibrated in M7.
-const deathExperienceRate = 0.05;
+// The M7 mine route takes about two minutes to recover both losses at Base 9.
+const deathExperiencePercent = 30;
 
-export function deathExperienceLoss(character: Character, jobId: string): ExperienceLoss {
-  if (jobId === novice.id) return { base: 0, job: 0 };
+export function deathExperienceLoss(character: Character): ExperienceLoss {
+  if (character.job === "novice") return { base: 0, job: 0 };
 
+  const baseRequired = experienceRequired(levelCurves.base, character.baseLevel);
+  const jobRequired = experienceRequired(jobLevelCurve(character.job), character.jobLevel);
   return {
     base: Math.min(
       character.baseExperience,
-      Math.floor(experienceRequired(levelCurves.base, character.baseLevel) * deathExperienceRate),
+      Math.floor((baseRequired * deathExperiencePercent) / 100),
     ),
     job: Math.min(
       character.jobExperience,
-      Math.floor(experienceRequired(levelCurves.job, character.jobLevel) * deathExperienceRate),
+      Math.floor((jobRequired * deathExperiencePercent) / 100),
     ),
   };
 }
 
 export function reviveAtSavePoint(
-  { maxHealth, baseLevel, stats }: Character,
-  job: JobData,
+  { job, maxHealth, maxSp }: Character,
   remainingSp: number,
 ): ReviveVitals {
   return {
-    health: job.id === novice.id ? Math.max(1, Math.floor(maxHealth / 2)) : 1,
-    sp: Math.min(maxSp(job, baseLevel, stats.int), Math.max(1, Math.floor(remainingSp))),
+    health: job === "novice" ? Math.max(1, Math.floor(maxHealth / 2)) : 1,
+    sp: Math.min(maxSp, Math.max(1, Math.floor(remainingSp))),
   };
 }
 

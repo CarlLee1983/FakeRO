@@ -31,7 +31,7 @@ export async function routeMinePickupFixture(page: Page) {
         </style>
         <div class="fixture-steps">
           <button id="ready-attack">等待普攻</button>
-          <button id="step">一個物理步</button><button id="double-step">兩個物理步</button>
+          <button id="step">一個物理步</button>
         </div>
         <div id="game-shell"></div><script type="module" src="./pickup-fixture.js"></script>`,
     }),

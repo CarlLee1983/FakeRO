@@ -32,6 +32,7 @@ export interface JobData {
   readonly hpPerLevel: number;
   /** 等級 0 時的基礎 HP（lv=0 外插值，使公式在 lv=1 時給出期望值）。 */
   readonly baseHp: number;
+  readonly baseHpByLevel?: readonly number[];
   /** 每 Base 級的基礎 SP 增量 */
   readonly spPerLevel: number;
   /** 等級 0 時的基礎 SP */
@@ -64,16 +65,43 @@ export const novice: JobData = {
   attackMotionMs: { none: 500, dagger: 650, "one-hand-sword": 700 },
 };
 
-// rAthena Pre-renewal Swordman. The merged spear and axe use their two-hand motion.
-export const ironGuardAttackMotionMs: JobAttackMotion = {
-  none: 400,
-  dagger: 500,
-  "one-hand-sword": 550,
-  "two-hand-sword": 600,
-  spear: 700,
-  axe: 750,
-  mace: 650,
+// rAthena Pre-renewal Swordman, with an early HP floor relative to FakeRO's Novice.
+export const ironGuard: JobData = {
+  id: "iron-guard",
+  name: "鐵衛",
+  baseHp: novice.baseHp + 10,
+  hpPerLevel: novice.hpPerLevel,
+  baseHpByLevel: [
+    40, 46, 53, 61, 70, 79, 89, 100, 111, 123, 136, 149, 163, 178, 194, 210, 227, 245, 263, 282,
+    302, 322, 343, 365, 388, 411, 435, 460, 485, 511, 538, 565, 593, 622, 652, 682, 713, 745, 777,
+    810, 844, 878, 913, 949, 986, 1023, 1061, 1100, 1139, 1179,
+  ],
+  baseSp: 12,
+  spPerLevel: 2,
+  // The merged spear and axe use the two-hand motion.
+  attackMotionMs: {
+    none: 400,
+    dagger: 500,
+    "one-hand-sword": 550,
+    "two-hand-sword": 600,
+    spear: 700,
+    axe: 750,
+    mace: 650,
+  },
 };
+
+const ironGuardBonusLevels = {
+  str: [2, 14, 33, 40, 47, 49, 50],
+  agi: [30, 46],
+  vit: [6, 18, 38, 42],
+  int: [],
+  dex: [10, 22, 36],
+  luk: [26, 44],
+} as const satisfies Record<keyof Stats, readonly number[]>;
+
+export function ironGuardStatBonus(stat: keyof Stats, level: number): number {
+  return ironGuardBonusLevels[stat].filter((threshold) => threshold <= level).length;
+}
 
 // ── 加點成本 ──────────────────────────────────────────────
 
@@ -194,7 +222,7 @@ export function attackIntervalMs(
 
 /** 在套 VIT 乘數前的 HP 基礎值（整數）。 */
 export function baseHpAtLevel(job: JobData, baseLevel: number): number {
-  return job.baseHp + job.hpPerLevel * baseLevel;
+  return Math.max(job.baseHp + job.hpPerLevel * baseLevel, job.baseHpByLevel?.[baseLevel - 1] ?? 0);
 }
 
 /** 最大 HP = floor(baseHpAtLevel × (1 + VIT/100)) */

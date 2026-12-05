@@ -8,6 +8,7 @@ import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import type { HuntSceneSnapshot } from "../../src/game/hunt-probe";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock, returnFromMeadowRats } from "./hunt-clock";
+import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
 import { installCharacterSave, starterSave } from "./saved-character";
 
@@ -164,6 +165,7 @@ test("狩獵拾取蜂針後回到存點復活，重開保留素材堆疊", async
     if (!bee) throw new Error("找不到刺蜂");
     await clickCanvas(page, bee);
     await page.clock.runFor(6000);
+    await collectNearbyDrops(page, false);
     await returnFromMeadowRats(page);
     await page.getByRole("button", { name: "返回城鎮" }).click();
   }

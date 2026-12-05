@@ -10,6 +10,7 @@ import {
   allocateStats,
   type Character,
   canSit,
+  changeEquipment,
   characterAttackIntervalMs,
   createCharacter,
   gainHuntReward,
@@ -22,7 +23,8 @@ import { damageFor } from "./damage";
 import { reviveAtSavePoint } from "./death";
 import { quantiles } from "./growth-sim";
 import type { SpawnZone } from "./hunting-ground";
-import { materialCatalog, redPotion } from "./items";
+import { ironGuardTrialDurationMs, ironGuardTrialGround } from "./iron-guard-trial";
+import { materialCatalog, redPotion, straightSword } from "./items";
 import {
   eastBees,
   type MonsterDefinition,
@@ -37,8 +39,15 @@ import {
 import { dropRateScale, rollMonsterLoot } from "./monster-loot";
 import { monsterThinkIntervalMs } from "./monster-skills";
 import { naturalHealthRecovery } from "./natural-recovery";
+import {
+  advanceFirstAid,
+  advanceIronGuardTrial,
+  ironGuardTrainerId,
+  ironGuardTrialId,
+  medicId,
+} from "./quests";
 import { type Rng, seededRng } from "./rng";
-import { novice, statCap } from "./stats";
+import { statCap } from "./stats";
 import { settleTownTransaction } from "./town-transaction";
 
 const minuteMs = 60_000;
@@ -51,6 +60,7 @@ type AttackPacing = ReturnType<typeof expectedBasicAttackPacing>;
 interface NoviceGrowthParameters {
   readonly durationMs?: number;
   readonly runs?: number;
+  readonly promotion?: boolean;
 }
 
 function spendNovicePoints(character: Character): Character {
@@ -213,7 +223,47 @@ function countProjectedCards(
   return cards;
 }
 
-function noviceTrial(durationMs: number, rng: Rng, rounds: Map<string, AttackPacing>) {
+// A first-time route includes reading the instructor, supplies and one practice attempt.
+// Time spent learning the controls is a scenario assumption, reported separately from combat.
+function simulatePromotionTrial(
+  character: Character,
+  rng: Rng,
+  kitingRate: number,
+  rounds: Map<string, AttackPacing>,
+) {
+  const preparationMs = (140 + rng.next() * 100) * 1000;
+  const practiceMs = (185 + rng.next() * 100) * 1000;
+  let arenaMs = 0;
+  let health = character.maxHealth;
+  let supplies = character;
+  for (const opponent of ironGuardTrialGround.spawnZones.flatMap((zone) =>
+    Array.from({ length: zone.count }, () => zone.kind),
+  )) {
+    const encounter = fight(supplies, opponent, kitingRate, rounds);
+    arenaMs += encounter.durationMs + (12 + 18 * rng.next()) * 1000;
+    health -= encounter.incomingDamage;
+    if (health <= 0) break;
+    if (health < character.maxHealth / 2) {
+      const used = useRedPotion(supplies);
+      if (used !== supplies) {
+        supplies = used;
+        health = Math.min(character.maxHealth, health + redPotion.healing);
+        arenaMs += redPotion.useIntervalMs;
+      }
+    }
+  }
+  return {
+    durationMs: preparationMs + practiceMs + arenaMs,
+    cleared: health > 0 && arenaMs < ironGuardTrialDurationMs,
+  };
+}
+
+function noviceTrial(
+  durationMs: number,
+  rng: Rng,
+  rounds: Map<string, AttackPacing>,
+  promotion: boolean,
+) {
   const attention = rng.next();
   const pace = 0.75 + attention * 0.5;
   const travelFactor = 1 + attention * 0.175;
@@ -223,6 +273,14 @@ function noviceTrial(durationMs: number, rng: Rng, rounds: Map<string, AttackPac
   const restockKills = 30 + Math.floor(rng.next() * 16);
   let time = (20 + rng.next() * 30) * 1000;
   let character = spendNovicePoints(createCharacter());
+  let firstAid: number | null = null;
+  let promotedAt: number | null = null;
+  let trialStart: number | null = null;
+  if (promotion) {
+    character = advanceFirstAid(character, { type: "talk", npc: medicId }).character;
+    // First visit to the medic includes reading the quest and finding the journal.
+    time += (35 + rng.next() * 40) * 1000;
+  }
   let health = character.maxHealth;
   let deaths = 0;
   let killsSinceTown = 0;
@@ -243,7 +301,20 @@ function noviceTrial(durationMs: number, rng: Rng, rounds: Map<string, AttackPac
   const returnToTown = (reviving: boolean) => {
     time += returnTravelMs(reviving ? null : from) * travelFactor + (25 + rng.next() * 30) * 1000;
     character = visitTown(character, rng);
-    health = reviving ? reviveAtSavePoint(character, novice, 0).health : character.maxHealth;
+    if (
+      promotion &&
+      character.baseLevel >= straightSword.requiredBaseLevel &&
+      !character.inventory.equipment.some((item) => item.kindId === straightSword.id)
+    ) {
+      const id = character.nextEquipmentId;
+      const purchase = settleTownTransaction(
+        character,
+        { type: "buy-equipment", kindId: straightSword.id },
+        rng,
+      );
+      character = changeEquipment(purchase.character, id, "equip");
+    }
+    health = reviving ? reviveAtSavePoint(character, 0).health : character.maxHealth;
     killsSinceTown = 0;
     from = null;
     zoneIndex = 0;
@@ -301,6 +372,24 @@ function noviceTrial(durationMs: number, rng: Rng, rounds: Map<string, AttackPac
     if (character.baseLevel > previousBaseLevel) firstBaseLevelUp ??= time;
     if (character.jobLevel === levelCurves.job.maxLevel) {
       job10 = time;
+      if (promotion) {
+        returnToTown(false);
+        character = learnBasicSkill(character, 9);
+        character = advanceIronGuardTrial(character, {
+          type: "talk",
+          npc: ironGuardTrainerId,
+        }).character;
+        trialStart = time;
+        const attempt = simulatePromotionTrial(character, rng, kitingRate, rounds);
+        time += attempt.durationMs;
+        if (attempt.cleared && time <= durationMs) {
+          character = advanceIronGuardTrial(character, {
+            type: "clear",
+            trialId: ironGuardTrialId,
+          }).character;
+          if (character.job === "iron-guard") promotedAt = time;
+        }
+      }
       break;
     }
 
@@ -319,6 +408,23 @@ function noviceTrial(durationMs: number, rng: Rng, rounds: Map<string, AttackPac
       character = skilled;
     }
 
+    if (promotion && firstAid === null) {
+      character = advanceFirstAid(character, { type: "defeat", monsterId: monster.id }).character;
+      if (
+        character.quests.firstAid.status === "in-progress" &&
+        character.quests.firstAid.step === "turn-in"
+      ) {
+        returnToTown(false);
+        const handIn = advanceFirstAid(character, {
+          type: "turn-in-item",
+          npc: medicId,
+          itemId: redPotion.id,
+        });
+        character = handIn.character;
+        if (handIn.outcome === "completed") firstAid = time;
+        continue;
+      }
+    }
     arrivals[spawnIndex] = defeatedAt + (zone.respawnDelayMs ?? meadow.respawn.delayMs);
     readyAt.set(zone, arrivals);
     spawnIndex += 1;
@@ -334,6 +440,9 @@ function noviceTrial(durationMs: number, rng: Rng, rounds: Map<string, AttackPac
   return {
     job10,
     firstBaseLevelUp,
+    firstAid,
+    promotedAt,
+    trialMs: promotedAt !== null && trialStart !== null ? promotedAt - trialStart : null,
     baseLevel: character.baseLevel,
     deaths,
     killCount,
@@ -347,7 +456,7 @@ function distribution(samples: readonly (number | null)[]) {
 }
 
 export function simulateNoviceGrowth(
-  { durationMs = defaultDurationMs, runs = defaultRuns }: NoviceGrowthParameters,
+  { durationMs = defaultDurationMs, runs = defaultRuns, promotion = false }: NoviceGrowthParameters,
   seed: number,
 ) {
   if (
@@ -364,11 +473,11 @@ export function simulateNoviceGrowth(
   const rng = seededRng(seed);
   const rounds = new Map<string, AttackPacing>();
   const trials = Array.from({ length: runs }, () =>
-    noviceTrial(durationMs, seededRng(rng.next() * 2 ** 32), rounds),
+    noviceTrial(durationMs, seededRng(rng.next() * 2 ** 32), rounds, promotion),
   );
   const job10 = distribution(trials.map((trial) => trial.job10));
-  const { p10, p50, p90 } = job10;
-  const withinTarget =
+  const promoted = distribution(trials.map((trial) => trial.promotedAt));
+  const withinTimeTarget = ({ p10, p50, p90 }: typeof job10) =>
     p10 !== null &&
     p50 !== null &&
     p90 !== null &&
@@ -379,7 +488,10 @@ export function simulateNoviceGrowth(
   return {
     runs,
     durationMs,
-    job10: { ...job10, withinTarget },
+    job10: { ...job10, withinTarget: withinTimeTarget(job10) },
+    promotion: { ...promoted, withinTarget: withinTimeTarget(promoted) },
+    firstAid: distribution(trials.map((trial) => trial.firstAid)),
+    trialMs: distribution(trials.map((trial) => trial.trialMs)),
     firstBaseLevelUp: distribution(trials.map((trial) => trial.firstBaseLevelUp)),
     baseLevel: distribution(trials.map((trial) => trial.baseLevel)),
     deaths: distribution(trials.map((trial) => trial.deaths)),

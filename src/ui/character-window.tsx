@@ -4,7 +4,7 @@ import {
   allocateStats,
   type Character,
   characterCombatStats,
-  characterEquipmentBonuses,
+  effectiveCharacterStats,
 } from "../domain/character";
 import { remainingStatPoints, type Stats, statCap, statKeys, statPointCost } from "../domain/stats";
 
@@ -13,7 +13,7 @@ import { ProgressWindow } from "./progress-window";
 
 export const characterWindowId = "character-window";
 
-function combatValues(character: Character, touchMode: boolean) {
+function combatValues(character: Character, touchMode: boolean, ironWallHardDef: number) {
   const values = characterCombatStats(character);
   const dodge = values.perfectDodge.toFixed(1);
   return {
@@ -21,7 +21,7 @@ function combatValues(character: Character, touchMode: boolean) {
     MATK: String(values.matk),
     HIT: String(values.hit),
     FLEE: touchMode ? `${values.flee} + ${dodge}%` : `${values.flee}（完全迴避 ${dodge}%）`,
-    DEF: `${values.hardDef} + ${values.softDef}`,
+    DEF: `${values.hardDef + ironWallHardDef} + ${values.softDef}`,
     MDEF: `0 + ${values.softMdef}`,
     爆擊: `${Number(values.critRate.toFixed(2))}%`,
     ASPD: String(values.aspd),
@@ -42,12 +42,14 @@ function PreviewValue({ before, after }: { before: string | number; after: strin
 export function CharacterWindow({
   character,
   touchMode,
+  ironWallHardDef = 0,
   onClose,
   headerActions,
   confirm,
 }: {
   character: Character;
   touchMode: boolean;
+  ironWallHardDef?: number;
   onClose: () => void;
   headerActions?: ComponentChildren;
   confirm: (stats: Stats) => void;
@@ -56,9 +58,9 @@ export function CharacterWindow({
   const preview = draft ? allocateStats(character, draft) : character;
   const remaining = remainingStatPoints(character.baseLevel, character.stats);
   const previewRemaining = remainingStatPoints(character.baseLevel, preview.stats);
-  const bonuses = characterEquipmentBonuses(character);
-  const originalValues = combatValues(character, touchMode);
-  const previewValues = combatValues(preview, touchMode);
+  const effective = effectiveCharacterStats(character);
+  const originalValues = combatValues(character, touchMode, ironWallHardDef);
+  const previewValues = combatValues(preview, touchMode, ironWallHardDef);
 
   const adjust = (key: keyof Stats, delta: -1 | 1) => {
     setDraft({ ...preview.stats, [key]: preview.stats[key] + delta });
@@ -72,9 +74,14 @@ export function CharacterWindow({
       onClose={onClose}
       headerActions={
         <>
-          <span>{jobNames[character.job]}</span>
+          <span>
+            {jobNames[character.job]} Job {character.jobLevel}
+          </span>
           <span>
             HP 上限 <PreviewValue before={character.maxHealth} after={preview.maxHealth} />
+          </span>
+          <span>
+            SP 上限 <PreviewValue before={character.maxSp} after={preview.maxSp} />
           </span>
           {headerActions}
         </>
@@ -108,8 +115,7 @@ export function CharacterWindow({
                       {label}
                     </th>
                     <td role={touchMode ? "cell" : undefined}>
-                      <PreviewValue before={before} after={after} /> +{" "}
-                      {key === "vit" || key === "agi" ? bonuses[key] : 0}
+                      <PreviewValue before={before} after={after} /> + {effective[key] - before}
                     </td>
                     <td class="stat-cost" role={touchMode ? "cell" : undefined}>
                       <span class="touch-stat-cost-label">需 </span>

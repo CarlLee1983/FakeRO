@@ -1,32 +1,33 @@
 import { expect, test } from "vitest";
 import { createCharacter, levelCurves } from "./character";
 import { capReviveVitals, deathExperienceLoss, reviveAtSavePoint } from "./death";
-import { novice } from "./stats";
 
 const character = {
   ...createCharacter(),
   baseLevel: 4,
-  baseExperience: 35,
+  baseExperience: 60,
   jobLevel: 3,
   jobExperience: 12,
 };
 
 test("初心者免除死亡經驗懲罰", () => {
-  expect(deathExperienceLoss(character, novice.id)).toEqual({ base: 0, job: 0 });
+  expect(deathExperienceLoss(character)).toEqual({ base: 0, job: 0 });
 });
 
-test("非初心者的死亡懲罰依升級所需經驗分別扣除 Base 與 Job 經驗", () => {
-  // Base 需要 120，Job 需要 60，暫用 5% 得 6 與 3。
-  expect(deathExperienceLoss(character, "swordsman")).toEqual({ base: 6, job: 3 });
+test("鐵衛在初心者 Job 上限仍依鐵衛曲線扣除 Job 經驗", () => {
+  const ironGuard = { ...character, job: "iron-guard", jobLevel: 10, jobExperience: 100 } as const;
+  expect(deathExperienceLoss(ironGuard)).toEqual({ base: 36, job: 62 });
 });
 
 test("已滿級的經驗免扣，另一條最多扣到零", () => {
-  const capped = { ...character, baseLevel: levelCurves.base.maxLevel, jobExperience: 2 };
-  expect(deathExperienceLoss(capped, "swordsman")).toEqual({ base: 0, job: 2 });
+  const ironGuard = { ...character, job: "iron-guard" } as const;
+  const maxBase = { ...ironGuard, baseLevel: levelCurves.base.maxLevel, jobExperience: 2 };
+  expect(deathExperienceLoss(maxBase)).toEqual({ base: 0, job: 2 });
+  expect(deathExperienceLoss({ ...ironGuard, jobLevel: 50 })).toEqual({ base: 36, job: 0 });
 });
 
 test("初心者復活保留原有 SP，半血遇奇數時向下取整", () => {
-  expect(reviveAtSavePoint({ ...character, maxHealth: 101 }, novice, 8)).toEqual({
+  expect(reviveAtSavePoint({ ...character, maxHealth: 101 }, 8)).toEqual({
     health: 50,
     sp: 8,
   });

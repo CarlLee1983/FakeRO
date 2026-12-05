@@ -1,4 +1,4 @@
-import { type Character, effectiveVitality } from "./character";
+import { type Character, effectiveCharacterStats, effectiveVitality } from "./character";
 import type { HuntState } from "./hunt";
 
 function recover(value: number, cap: number, elapsed: number, interval: number, perTick: number) {
@@ -8,10 +8,16 @@ function recover(value: number, cap: number, elapsed: number, interval: number, 
 
 export function naturalHealthRecovery(character: Character, sitting: boolean) {
   const { maxHealth } = character;
+  const restingBonus =
+    sitting && character.job === "iron-guard"
+      ? (character.skills.ironGuard["rest-recovery"] ?? 0)
+      : 0;
   return {
     intervalMs: sitting ? 3000 : 6000,
     perTick:
-      Math.floor(effectiveVitality(character) / 5) + Math.max(1, Math.floor(maxHealth / 200)),
+      Math.floor(effectiveVitality(character) / 5) +
+      Math.max(1, Math.floor(maxHealth / 200)) +
+      restingBonus,
   };
 }
 
@@ -23,7 +29,7 @@ export function recoverVitals(
   dtMs: number,
   nextSitting: boolean,
 ) {
-  const { maxHealth, maxSp, stats } = character;
+  const { maxHealth, maxSp } = character;
   if (current.health === 0) {
     return { health: 0, sp: current.sp, healthRecoveryMs: 0, spRecoveryMs: 0 };
   }
@@ -43,7 +49,7 @@ export function recoverVitals(
     maxSp,
     previous.sp < maxSp ? previous.spRecoveryMs + dtMs : 0,
     8000 / speed,
-    1 + Math.floor(stats.int / 6) + Math.floor(maxSp / 100),
+    1 + Math.floor(effectiveCharacterStats(character).int / 6) + Math.floor(maxSp / 100),
   );
   const samePosture = previous.sitting === nextSitting;
 

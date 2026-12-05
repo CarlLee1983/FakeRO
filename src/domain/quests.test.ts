@@ -1,9 +1,137 @@
 import { expect, test } from "vitest";
-import { createCharacter, remainingSkillPoints } from "./character";
+import {
+  characterAttackIntervalMs,
+  createCharacter,
+  derivedStats,
+  remainingSkillPoints,
+  withCharacterStats,
+} from "./character";
 import { countPotion } from "./inventory";
 import { ratTail, redPotion } from "./items";
 import { grassRat, thornBee } from "./meadow";
-import { advanceFirstAid, questJournal, settleQuestStep } from "./quests";
+import {
+  abandonIronGuardTrial,
+  advanceFirstAid,
+  advanceIronGuardTrial,
+  ironGuardTrainerId,
+  ironGuardTrialId,
+  isEligibleForIronGuardTrial,
+  questJournal,
+  settleQuestStep,
+} from "./quests";
+
+const askTrainer = { type: "talk", npc: ironGuardTrainerId } as const;
+const clearTrial = { type: "clear", trialId: ironGuardTrialId } as const;
+
+test("教官只接受學滿基本技能的 Job 10 初心者，急救可並行且放棄後可重接", () => {
+  const fresh = createCharacter();
+  const beforeJobCap = { ...fresh, jobLevel: 9, skills: { ...fresh.skills, basic: 8 } };
+  const beforeSkillCap = { ...beforeJobCap, jobLevel: 10 };
+  for (const novice of [beforeJobCap, beforeSkillCap]) {
+    expect(isEligibleForIronGuardTrial(novice)).toBe(false);
+    expect(advanceIronGuardTrial(novice, askTrainer)).toEqual({
+      character: novice,
+      outcome: "ineligible",
+    });
+  }
+
+  const ready = { ...beforeSkillCap, skills: { ...fresh.skills, basic: 9 } };
+  expect(isEligibleForIronGuardTrial(ready)).toBe(true);
+  const withFirstAid = advanceFirstAid(ready, { type: "talk", npc: "medic" }).character;
+  expect(advanceIronGuardTrial(withFirstAid, { type: "talk", npc: "medic" }).outcome).toBe(
+    "wrong-npc",
+  );
+  const accepted = advanceIronGuardTrial(withFirstAid, askTrainer);
+  expect(accepted.outcome).toBe("accepted");
+  expect(questJournal(accepted.character.quests)).toMatchObject([
+    { id: "firstAid", status: "in-progress" },
+    { id: "ironGuardTrial", status: "in-progress", objective: "通過鐵衛試煉" },
+  ]);
+  expect(advanceIronGuardTrial(accepted.character, askTrainer).character).toBe(accepted.character);
+
+  const abandoned = abandonIronGuardTrial(accepted.character);
+  expect(abandoned).toEqual(withFirstAid);
+  expect(abandonIronGuardTrial(abandoned)).toBe(abandoned);
+  expect(advanceIronGuardTrial(abandoned, askTrainer)).toEqual(accepted);
+});
+
+test("正確的試煉過關一次完成任務、轉職與直劍獎勵，保留既有成長及裝備", () => {
+  const fresh = createCharacter();
+  const ready = withCharacterStats({
+    ...fresh,
+    baseLevel: 5,
+    baseExperience: 21,
+    jobLevel: 10,
+    stats: { ...fresh.stats, str: 4, dex: 3 },
+    skills: { ...fresh.skills, basic: 9, firstAid: true },
+    quests: { ...fresh.quests, firstAid: { status: "completed" } },
+    money: 20,
+  });
+  expect(advanceIronGuardTrial(ready, clearTrial).character).toBe(ready);
+  const accepted = advanceIronGuardTrial(ready, askTrainer).character;
+  expect(advanceIronGuardTrial(accepted, { ...clearTrial, trialId: "other" }).character).toBe(
+    accepted,
+  );
+
+  const completed = advanceIronGuardTrial(accepted, clearTrial);
+  expect(completed.outcome).toBe("completed");
+  const promoted = completed.character;
+  expect(promoted).toMatchObject({
+    job: "iron-guard",
+    jobLevel: 1,
+    jobExperience: 0,
+    baseLevel: 5,
+    baseExperience: 21,
+    stats: ready.stats,
+    skills: ready.skills,
+    quests: { firstAid: ready.quests.firstAid, ironGuardTrial: { status: "completed" } },
+    money: 20,
+    equipped: ready.equipped,
+    hotbar: ready.hotbar,
+    savePoint: ready.savePoint,
+  });
+  expect(derivedStats(promoted)).toBe(derivedStats(ready));
+  expect(remainingSkillPoints(promoted.jobLevel, promoted.skills, promoted.job)).toBe(0);
+  expect(promoted.inventory).toEqual({
+    ...ready.inventory,
+    equipment: [
+      ...ready.inventory.equipment,
+      { id: 3, kindId: "straight-sword", refine: 0, sockets: [] },
+    ],
+  });
+  expect(promoted.nextEquipmentId).toBe(4);
+  expect(promoted.maxHealth).toBeGreaterThan(ready.maxHealth);
+  expect(promoted.maxSp).toBeGreaterThan(ready.maxSp);
+  expect(characterAttackIntervalMs(promoted)).toBeLessThan(characterAttackIntervalMs(ready));
+  expect(questJournal(promoted.quests)).toContainEqual({
+    id: "ironGuardTrial",
+    name: "鐵衛試煉",
+    status: "completed",
+    objective: null,
+    count: null,
+  });
+  expect(advanceIronGuardTrial(promoted, clearTrial).character).toBe(promoted);
+  expect(advanceIronGuardTrial(promoted, askTrainer).character).toBe(promoted);
+  expect(abandonIronGuardTrial(promoted)).toBe(promoted);
+});
+
+test("無法新增直劍實例時保留原本職業及可重試步驟", () => {
+  const fresh = createCharacter();
+  const accepted = advanceIronGuardTrial(
+    {
+      ...fresh,
+      jobLevel: 10,
+      skills: { ...fresh.skills, basic: 9 },
+      nextEquipmentId: Number.MAX_SAFE_INTEGER,
+    },
+    askTrainer,
+  ).character;
+
+  expect(advanceIronGuardTrial(accepted, clearTrial)).toEqual({
+    character: accepted,
+    outcome: "reward-unavailable",
+  });
+});
 
 test("急救依序對話、親手擊殺草鼠及繳交，完成只扣一瓶紅藥並習得技能", () => {
   const fresh = createCharacter();

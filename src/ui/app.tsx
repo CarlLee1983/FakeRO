@@ -2,14 +2,15 @@ import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { AssetLoadStatus } from "../asset-load-status";
 import type { FirstAidCastOutcome } from "../domain/first-aid";
+import { ironGuardTrialFinishStage } from "../domain/iron-guard-trial";
 import { isSittingKey } from "../hunt-shortcuts";
-import type { GameSession, PickupNotice } from "../session/game-session";
+import type { GameSession, PickupNotice, SessionSnapshot } from "../session/game-session";
 import { skillDetails } from "../session/skill-details";
 import type { TouchControlInput } from "../session/touch-controls";
 import { equipmentDetails, townDetails } from "../session/town-details";
-
 import { CharacterWindow, characterWindowId } from "./character-window";
 import type { EquipmentChange } from "./equipment-ui";
+import { HuntHotbar, useHotbarConfiguration } from "./hunt-hotbar";
 import { InventoryWindow, inventoryWindowId } from "./inventory";
 import { PlaytestClock } from "./playtest-clock";
 import { QuestJournal, questJournalId } from "./quest-journal";
@@ -23,6 +24,14 @@ import { Town } from "./town";
 const primaryTouch = "(pointer: coarse)";
 const portraitOrientation = "(orientation: portrait)";
 const huntNoticeMs = 3000;
+const trialNotices = {
+  death: "你在鐵衛試煉中倒下了。可向教官免費重試。",
+  timeout: "鐵衛試煉時間到了。可向教官免費重試。",
+  left: "你已離開鐵衛試煉。可向教官免費重試。",
+  reload: "重新載入後，尚未完成的鐵衛試煉可向教官免費重試。",
+  completed: "你已通過試煉，成為鐵衛。直劍已放入背包。",
+  "reward-unavailable": "背包已無法新增裝備。本次未完成轉職。",
+} satisfies Record<NonNullable<SessionSnapshot["trialOutcome"]>, string>;
 const progressWindows = [
   { id: characterWindowId, label: "角色", shortcut: "A" },
   { id: skillWindowId, label: "技能", shortcut: "S" },
@@ -36,6 +45,27 @@ interface DisplayedPickup {
   readonly expiresAt: number;
 }
 
+function TrialStatus({
+  remainingMs,
+  stage,
+  remainingMonsters,
+}: NonNullable<SessionSnapshot["trial"]>) {
+  const seconds = Math.ceil(remainingMs / 1000);
+  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  return (
+    <>
+      <span role="timer" aria-label="試煉剩餘時間">
+        剩餘 {clock}
+      </span>
+      <span role="status">
+        {stage < ironGuardTrialFinishStage
+          ? `第 ${stage} 段 · 剩餘 ${remainingMonsters} 隻怪物`
+          : "道路已打通，請前往終點"}
+      </span>
+    </>
+  );
+}
+
 interface AppProps {
   session: GameSession;
   touch: TouchControlInput;
@@ -47,6 +77,10 @@ interface AppProps {
     setPaused(value: boolean): void;
     setTouchMode?(value: boolean): void;
     castFirstAid?(): FirstAidCastOutcome | undefined;
+    activateHotbar?(slot: number): void;
+    setHotbarLift?(report: (pixels: number) => void): void;
+    setIronWallDefenseReporter?(report: (hardDef: number) => void): void;
+    setControlFeedback?(report: (message: string, pending: boolean) => void): void;
     destroy(): void;
   };
 }
@@ -62,11 +96,30 @@ export function App({ session, touch, mountGame }: AppProps) {
     unsavedPlay,
     pickupNotices,
     questProgressNotices,
+    trial,
+    trialOutcome,
   } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [atEntrance, setAtEntrance] = useState(false);
+  const [hotbarLift, setHotbarLift] = useState(0);
   const [assets, reportAssets] = useState<AssetLoadStatus>({ type: "loading" });
   const [displayedPickups, setDisplayedPickups] = useState<readonly DisplayedPickup[]>([]);
   const [questNotice, setQuestNotice] = useState<string>();
+  const [ironWallHardDef, setIronWallHardDef] = useState(0);
+  const [controlFeedback, setControlFeedback] = useState<{ message: string; pending: boolean }>();
+  const activateHotbar = useRef<(slot: number) => void>(() => {});
+  const hotbarEnabled = map !== "town" && !downed;
+  const hotbarConfiguration = useHotbarConfiguration(hotbarEnabled);
+  const hotbarSources = hotbarEnabled ? hotbarConfiguration.sourceProps : undefined;
+
+  useEffect(() => {
+    if (!hotbarEnabled) setControlFeedback(undefined);
+  }, [hotbarEnabled, map]);
+
+  useEffect(() => {
+    if (!controlFeedback || controlFeedback.pending) return;
+    const timeout = setTimeout(() => setControlFeedback(undefined), huntNoticeMs);
+    return () => clearTimeout(timeout);
+  }, [controlFeedback]);
   const deliveredPickups = useRef(new WeakSet<PickupNotice>());
   const canvasHost = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
@@ -94,6 +147,12 @@ export function App({ session, touch, mountGame }: AppProps) {
       reportAssets(status);
     });
     castFirstAid.current = () => game.castFirstAid?.();
+    activateHotbar.current = (slot) => game.activateHotbar?.(slot);
+    game.setHotbarLift?.(setHotbarLift);
+    game.setIronWallDefenseReporter?.(setIronWallHardDef);
+    game.setControlFeedback?.((message, pending) => {
+      setControlFeedback(message ? { message, pending } : undefined);
+    });
     const orientation = matchMedia(portraitOrientation);
     const primary = matchMedia(primaryTouch);
     const anyFine = matchMedia("(any-pointer: fine)");
@@ -123,7 +182,7 @@ export function App({ session, touch, mountGame }: AppProps) {
       const { key, repeat, altKey, ctrlKey, metaKey, shiftKey } = event;
       if (!usingTouch || !anyFine.matches || repeat || altKey || ctrlKey || metaKey || shiftKey)
         return;
-      if (!isSittingKey(event) && !/^F[1-9]$/.test(key)) return;
+      if (!isSittingKey(event) && !/^F(?:[1-9]|12)$/.test(key)) return;
       usingTouch = false;
       sync();
     };
@@ -256,7 +315,7 @@ export function App({ session, touch, mountGame }: AppProps) {
     session.dispatch({ type: "return-to-town" });
     if (touchMode) setProgressWindow(null);
   };
-  const town = map === "town" ? townDetails(character) : undefined;
+  const town = map === "town" && !downed ? townDetails(character) : undefined;
   const skills = skillDetails(character);
   const setEquipment: EquipmentChange = (equipmentId, action, position) => {
     const previous = session.getSnapshot().character;
@@ -294,9 +353,9 @@ export function App({ session, touch, mountGame }: AppProps) {
   const progressButtons = renderProgressButtons(true);
   const huntActions = (
     <>
-      {atEntrance && (
+      {(trial || atEntrance) && (
         <button type="button" onTouchEnd={handleTouchRelease(returnToTown)} onClick={returnToTown}>
-          返回城鎮
+          {trial ? "離開試煉" : "返回城鎮"}
         </button>
       )}
       <button type="button" onTouchEnd={handleTouchRelease(openPauseMenu)} onClick={openPauseMenu}>
@@ -334,7 +393,14 @@ export function App({ session, touch, mountGame }: AppProps) {
   return (
     <>
       {canvas}
-      <div hidden={portrait} data-touch-mode={touchMode ? "" : undefined}>
+      <div
+        hidden={portrait}
+        data-touch-mode={touchMode ? "" : undefined}
+        data-live-hunt={hotbarEnabled || undefined}
+        style={{
+          "--hotbar-lift": `min(${(hotbarLift / 540) * 100}dvh, ${(hotbarLift / 960) * 100}vw)`,
+        }}
+      >
         {loadProblem ? (
           <SaveRecovery problem={loadProblem} session={session} />
         ) : town ? (
@@ -349,6 +415,7 @@ export function App({ session, touch, mountGame }: AppProps) {
             playtest={showPlaytest}
             progressButtons={progressButtons}
             workbenchProgressButtons={renderProgressButtons(false)}
+            trialNotice={trialOutcome ? trialNotices[trialOutcome] : undefined}
             shop={<Shop details={town} session={session} saveWarning={saveWarning} />}
             depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />
@@ -363,11 +430,9 @@ export function App({ session, touch, mountGame }: AppProps) {
               onCancel={(event) => event.preventDefault()}
             >
               <h1 id="death-title">角色已倒下</h1>
-              {(downed.experienceLoss.base > 0 || downed.experienceLoss.job > 0) && (
-                <p>
-                  損失 Base {downed.experienceLoss.base}、Job {downed.experienceLoss.job} 經驗
-                </p>
-              )}
+              <p>
+                損失 Base {downed.experienceLoss.base}、Job {downed.experienceLoss.job} 經驗
+              </p>
               {saveWarning && <p role="alert">{saveWarning}</p>}
               <button
                 type="button"
@@ -389,13 +454,26 @@ export function App({ session, touch, mountGame }: AppProps) {
                   <strong>{groundName}</strong>
                   {showPlaytest && <PlaytestClock session={session} paused={paused} />}
                 </div>
-                {!touchMode && <span>點地移動／按住跟隨　點怪物鎖定　Insert 坐下</span>}
+                {trial ? (
+                  <TrialStatus {...trial} />
+                ) : (
+                  !touchMode && <span>點地移動／按住跟隨　點怪物鎖定　Insert 坐下</span>
+                )}
               </div>
               <div class="hunt-menu-buttons">
                 {!moveHuntActions && huntActions}
                 {!touchMode && progressButtons}
               </div>
             </div>
+            {!paused && (
+              <HuntHotbar
+                character={character}
+                touchMode={touchMode}
+                configuration={hotbarConfiguration}
+                change={(change) => session.dispatch({ type: "configure-hotbar", change })}
+                activate={(slot) => activateHotbar.current(slot)}
+              />
+            )}
             {touchMode && !paused && (
               <TouchControls
                 input={touch}
@@ -408,6 +486,7 @@ export function App({ session, touch, mountGame }: AppProps) {
         {progressWindowsAvailable && progressWindow === characterWindowId && (
           <CharacterWindow
             character={character}
+            ironWallHardDef={ironWallHardDef}
             touchMode={touchMode}
             onClose={() => setProgressWindow(null)}
             headerActions={windowHuntActions}
@@ -421,6 +500,8 @@ export function App({ session, touch, mountGame }: AppProps) {
             onClose={() => setProgressWindow(null)}
             headerActions={windowHuntActions}
             learn={(level) => session.dispatch({ type: "learn-basic-skill", level })}
+            learnIronGuard={(skill) => session.dispatch({ type: "learn-iron-guard-skill", skill })}
+            hotbarSources={hotbarSources}
             castFirstAid={map !== "town" && !paused ? () => castFirstAid.current() : undefined}
           />
         )}
@@ -428,6 +509,7 @@ export function App({ session, touch, mountGame }: AppProps) {
           <InventoryWindow
             character={character}
             details={town?.workbench ?? equipmentDetails(character)}
+            hotbarSources={hotbarSources}
             onEquipmentChange={setEquipment}
             onClose={() => setProgressWindow(null)}
             headerActions={windowHuntActions}
@@ -437,6 +519,7 @@ export function App({ session, touch, mountGame }: AppProps) {
           <QuestJournal
             quests={character.quests}
             headerActions={windowHuntActions}
+            onAbandonTrial={town ? () => session.abandonIronGuardTrial() : undefined}
             onClose={() => {
               document
                 .querySelector<HTMLButtonElement>(`button[aria-controls="${questJournalId}"]`)
@@ -449,6 +532,7 @@ export function App({ session, touch, mountGame }: AppProps) {
         <div role="status" class="hunt-pickup">
           {map !== "town" && (
             <>
+              {controlFeedback && <p>{controlFeedback.message}</p>}
               {questNotice && <p class="quest-progress-notice">{questNotice}</p>}
               {collected.length > 0 && <p>拾取稀有物品 {collected.join("、")}</p>}
               {[...blocked].map((reason) => (

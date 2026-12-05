@@ -9,10 +9,12 @@ export function QuestJournal({
   quests,
   onClose,
   headerActions,
+  onAbandonTrial,
 }: {
   quests: Character["quests"];
   onClose: () => void;
   headerActions?: ComponentChildren;
+  onAbandonTrial?: () => void;
 }) {
   const entries = questJournal(quests);
   return (
@@ -43,6 +45,11 @@ export function QuestJournal({
                         <span>
                           {count.current} / {count.target}
                         </span>
+                      )}
+                      {id === "ironGuardTrial" && status === "in-progress" && onAbandonTrial && (
+                        <button type="button" onClick={onAbandonTrial}>
+                          放棄試煉
+                        </button>
                       )}
                     </li>
                   ))}

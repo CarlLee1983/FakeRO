@@ -12,6 +12,7 @@ import {
   visibleProbe,
   walkHomeUntil,
 } from "./hunt-clock";
+import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
 import {
   lockGatekeeper,
@@ -82,7 +83,8 @@ async function takeRareDropWithTouch(
     const target = nearest(at, injured) ?? nearest(at, visible);
     const drop = drops.find(({ rare }) => rare);
     if (drop) {
-      await move(stepToward(at, drop));
+      if (Math.hypot(drop.x - at.x, drop.y - at.y) > 96) await move(stepToward(at, drop));
+      else await collectNearbyDrops(page, true);
     } else if (target && Math.hypot(target.x - at.x, target.y - at.y) > 43) {
       await move(stepToward(at, target));
     } else {
@@ -106,6 +108,7 @@ export async function returnWithMeadowCard(page: Page, context: BrowserContext, 
     await approachMeadowRats(page);
     await clickCanvas(page, (await nearestMeadowRat(page)).rat);
     await page.clock.runFor(2200);
+    await collectNearbyDrops(page, false);
     await expect(rarePickup(page, "草鼠卡")).toBeVisible();
     await returnFromMeadowRats(page);
   }
@@ -147,6 +150,7 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
       if (drop) await clickCanvas(page, drop);
     }
     await expect(pickedUp).toBeVisible();
+    await collectNearbyDrops(page, false);
     const { entrance } = await readHuntProbe(page);
     // The entrance center can sit under the bottom hotbar when approaching from the north.
     await clickCanvas(page, { x: entrance.x, y: entrance.y - entrance.h / 4 });
@@ -203,6 +207,7 @@ export async function returnAfterGatekeeper(page: Page, context: BrowserContext,
     // The center aisle enters the hall between the two partitions.
     await controls.move({ x: 0, y: -1, ms: 3540 });
     await defeatGatekeeper(page, controls);
+    await collectNearbyDrops(page, true);
     // Stop inside the entrance instead of passing through it to the south wall.
     for (let leg = 0; leg < 14 && !(await home.isVisible()); leg += 1) {
       await controls.move({ x: 0, y: 1, ms: 350 });
@@ -213,6 +218,7 @@ export async function returnAfterGatekeeper(page: Page, context: BrowserContext,
     for (const y of [935, 745, 555, 330]) await walk({ x: 800, y });
     await lockGatekeeper(page);
     await defeatGatekeeper(page);
+    await collectNearbyDrops(page, false);
     await walkInsideTempleHall(page, { x: 800, y: 384 });
     const walkHome = walkTempleFrom(page, { x: 800, y: 384 });
     for (const y of [555, 745, 935, 1060]) await walkHome({ x: 800, y });

@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import type { HuntGround } from "../domain/hunting-ground";
+import { ironGuardTrialGround } from "../domain/iron-guard-trial";
 import { meadow } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
 import { sunkenTemple } from "../domain/temple";
@@ -39,6 +40,7 @@ const flatSceneryDepth = floorDepth + 1;
 
 const borderPlaceholderByField: Readonly<Record<string, number>> = {
   [meadow.id]: 0x5a7348,
+  [ironGuardTrialGround.id]: 0x5a7348,
   [abandonedMine.id]: 0x6b5544,
   [sunkenTemple.id]: 0x3d5c56,
 };
@@ -90,9 +92,11 @@ export function drawHuntTerrain(scene: TerrainScene, ground: HuntGround) {
   const { id, world } = ground;
   const borderColor = borderPlaceholderByField[id];
   if (borderColor !== undefined) drawBorderStrip(add, world, borderColor);
-  const floorKey = `${id}/tile-0`;
+  const floorField = id === ironGuardTrialGround.id ? meadow.id : id;
+  const floorKey = `${floorField}/tile-0`;
   // The frozen asset palette has warm greens. Shift them as the texture enters the scene.
-  const floorColor = id === meadow.id ? "#eaffec" : id === sunkenTemple.id ? "#96d0ff" : undefined;
+  const floorColor =
+    floorField === meadow.id ? "#eaffec" : id === sunkenTemple.id ? "#96d0ff" : undefined;
   const floor = floorColor ? colorTexture(textures, floorKey, floorColor) : floorKey;
   addFloor(scene, world, floor);
 

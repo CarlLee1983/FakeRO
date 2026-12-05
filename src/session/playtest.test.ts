@@ -60,6 +60,10 @@ test("城鎮與獵場只計前景未暫停時間，無擊殺也會儲存並接�
     events: [{ type: "player-death", attacker: { id: 0, facing: { x: 1, y: 0 } } }],
   });
   expect(session.getPlaytestExport()?.townVisits).toBe(0);
+  expect(saves.load()).toMatchObject({
+    status: "loaded",
+    downed: { remainingSp: 0, experienceLoss: { base: 0, job: 0 } },
+  });
   session.dispatch({ type: "return-to-save-point" });
   session.dispatch({ type: "return-to-save-point" });
 

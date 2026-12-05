@@ -6,6 +6,7 @@ import { abandonedMine, caveBat } from "../../src/domain/mine";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
+import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
 import { starterSave } from "./saved-character";
 
@@ -109,6 +110,7 @@ for (const route of [
     await expect(notice).not.toHaveText("拾取稀有物品 皮甲［1］");
     for (let strike = 0; strike < 8; strike += 1) {
       await page.clock.runFor(500);
+      await collectNearbyDrops(page, false);
       if ((await notice.allTextContents())[0] === "拾取稀有物品 皮甲［1］") break;
     }
     await expect(notice).toHaveText("拾取稀有物品 皮甲［1］");

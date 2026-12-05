@@ -75,6 +75,7 @@ export interface HuntState {
   readonly monsterSkillTimeMs: number;
   readonly basicCooldownMs: number;
   readonly skillDelayRemainingMs: number;
+  readonly ironWall?: { readonly expiresAt: number; readonly hardDef: number };
   readonly sp: number;
   readonly spRecoveryMs: number;
   readonly monsters: readonly HuntMonster[];
@@ -288,7 +289,7 @@ function advanceNotice(
   return tracking === monster.tracking ? monster : { ...monster, tracking };
 }
 
-function basicTargetInRange(
+export function basicTargetInRange(
   monsters: readonly HuntMonster[],
   positions: HuntPositions,
   lockTarget?: number,
@@ -310,6 +311,12 @@ function basicTargetInRange(
     }
   }
   return nearest;
+}
+
+export function ironWallDefense(state: HuntState): number {
+  return state.ironWall && state.monsterSkillTimeMs < state.ironWall.expiresAt
+    ? state.ironWall.hardDef
+    : 0;
 }
 
 export function advanceHunt(
@@ -385,8 +392,18 @@ export function advanceHunt(
     previous.sitting || sitting ? undefined : nextLockTarget,
   );
   const monsterSkills = advanceMonsterSkills(attacks.state, dtMs, frame.positions, rng);
-  const skills = resolveMonsterSkills(monsterSkills, dtMs, frame);
-  const monsterBasics = advanceMonsterBasicAttacks(skills.state, dtMs, frame, rng, skills.busy);
+  const hardDef = ironWallDefense(monsterSkills);
+  const defendedFrame = hardDef
+    ? { ...frame, character: { ...frame.character, defense: frame.character.defense + hardDef } }
+    : frame;
+  const skills = resolveMonsterSkills(monsterSkills, dtMs, defendedFrame);
+  const monsterBasics = advanceMonsterBasicAttacks(
+    skills.state,
+    dtMs,
+    defendedFrame,
+    rng,
+    skills.busy,
+  );
   const wandering = advanceWander(monsterBasics.state, dtMs, frame, rng);
   const events = [...potion.events, ...attacks.events, ...skills.events, ...monsterBasics.events];
   // A respawn can reuse the same monster ID, so check the lock before respawning.
@@ -424,6 +441,35 @@ export function advanceHunt(
     monsterMoves: skills.monsterMoves,
     skillReleases: skills.skillReleases,
   };
+}
+
+export function damageHuntMonster(
+  monster: HuntMonster,
+  position: Point,
+  damage: number,
+  lootRng: LootRng,
+  groundDrops: GroundDrop[],
+  events: HuntEvent[],
+  critical?: true,
+): HuntMonster {
+  const health = Math.max(0, monster.health - damage);
+  events.push({ type: "hit", target: monster.id, damage, ...(critical && { critical }) });
+  if (health === 0) {
+    const drops = rollMonsterLoot(monster.kind, (item) => lootRng.roll(monster, item));
+    for (const item of drops) {
+      groundDrops.push({ item, position });
+    }
+    events.push({
+      type: "kill",
+      target: monster.id,
+      kind: monster.kind.id,
+      position,
+      reward: monster.kind.reward,
+      drops,
+    });
+  }
+  const provoked = health > 0 && !monster.returnTarget && monster.kind.temperament === "passive";
+  return provoked ? { ...monster, health, provoked, wander: undefined } : { ...monster, health };
 }
 
 function advancePlayerAttacks(
@@ -474,32 +520,6 @@ function advancePlayerAttacks(
     blockedPickups,
   };
 
-  function hit(
-    monster: HuntMonster,
-    position: Point,
-    damage: number,
-    critical?: true,
-  ): HuntMonster {
-    const health = Math.max(0, monster.health - damage);
-    events.push({ type: "hit", target: monster.id, damage, ...(critical && { critical }) });
-    if (health === 0) {
-      const drops = rollMonsterLoot(monster.kind, (item) => lootRng.roll(monster, item));
-      for (const item of drops) {
-        groundDrops.push({ item, position });
-      }
-      events.push({
-        type: "kill",
-        target: monster.id,
-        kind: monster.kind.id,
-        position,
-        reward: monster.kind.reward,
-        drops,
-      });
-    }
-    const provoked = health > 0 && !monster.returnTarget && monster.kind.temperament === "passive";
-    return provoked ? { ...monster, health, provoked, wander: undefined } : { ...monster, health };
-  }
-
   const lockedInRange =
     basicCooldownMs === 0 && lockTarget !== undefined
       ? basicTargetInRange(state.monsters, positions, lockTarget)
@@ -522,10 +542,13 @@ function advancePlayerAttacks(
       if (outcome.type === "miss") {
         events.push({ type: "miss", target: target.monster.id });
       } else if ("damage" in outcome) {
-        const damaged = hit(
+        const damaged = damageHuntMonster(
           target.monster,
           target.position,
           outcome.damage,
+          lootRng,
+          groundDrops,
+          events,
           outcome.type === "critical" ? true : undefined,
         );
         state.monsters = state.monsters.map((monster) =>
@@ -567,7 +590,7 @@ function advanceRespawn(
   ground: HuntGround,
   events: HuntEvent[],
 ): HuntMonster {
-  if (monster.health > 0) {
+  if (monster.health > 0 || ground.respawnMonsters === false) {
     return monster;
   }
 

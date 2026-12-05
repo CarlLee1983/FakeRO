@@ -107,6 +107,7 @@ export function createGame(
         return;
       }
       activeMap = nextMap;
+      huntScene.updateIronWallDefense(0);
       const ground = nextMap && nextMap !== "town" ? findHuntGround(nextMap) : undefined;
       if (ground) {
         clearDeathOverlay?.();
@@ -128,6 +129,16 @@ export function createGame(
 
   return {
     castFirstAid: () => huntScene.castFirstAid(),
+    activateHotbar: (slot: number) => huntScene.activateHotbar(slot),
+    setHotbarLift(report: (pixels: number) => void) {
+      huntScene.reportHotbarLift = report;
+    },
+    setIronWallDefenseReporter(report: (hardDef: number) => void) {
+      huntScene.reportIronWallDefense = report;
+    },
+    setControlFeedback(report: (message: string, pending: boolean) => void) {
+      huntScene.reportControlFeedback = report;
+    },
     setTouchMode(value: boolean) {
       huntScene.setTouchMode(value);
     },

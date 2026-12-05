@@ -7,23 +7,42 @@ import {
   gainHuntReward,
   gainLoot,
   learnBasicSkill,
+  learnIronGuardSkill,
   type Stats,
   useRedPotion,
 } from "../domain/character";
-import { windmillTownId } from "../domain/character-progression";
+import {
+  type IronGuardActiveSkillId,
+  type IronGuardSkillId,
+  windmillTownId,
+} from "../domain/character-progression";
 import {
   capReviveVitals,
+  type DownedCharacter,
   deathExperienceLoss,
-  type ExperienceLoss,
   type ReviveVitals,
   reviveAtSavePoint,
 } from "../domain/death";
 import { castFirstAid, type FirstAidCastResult } from "../domain/first-aid";
-import type { GroundDrop, HuntEvent, HuntState } from "../domain/hunt";
+import { changeHotbar, type HotbarChange } from "../domain/hotbar";
+import type { GroundDrop, HuntEvent, HuntPositions, HuntState, LootRng } from "../domain/hunt";
+import { isInside } from "../domain/hunting-ground";
 import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
 import type { EquipmentInstanceId, EquipmentPosition } from "../domain/inventory";
+import {
+  castIronGuardSkill,
+  type IronGuardCastResult,
+  type IronGuardSkillTarget,
+} from "../domain/iron-guard-skills";
+import {
+  ironGuardTrialDurationMs,
+  ironGuardTrialFinish,
+  ironGuardTrialFinishStage,
+  ironGuardTrialGround,
+  ironGuardTrialMonsters,
+} from "../domain/iron-guard-trial";
 import { isRareDrop } from "../domain/items";
-import type { Id } from "../domain/meadow";
+import type { Id, Point } from "../domain/meadow";
 import {
   advancePlaytestTime,
   createPlaytestRecord,
@@ -36,13 +55,17 @@ import {
   syncPlaytestLevels,
 } from "../domain/playtest";
 import {
+  abandonIronGuardTrial,
   advanceFirstAid,
+  advanceIronGuardTrial,
   type FirstAidOutcome,
   firstAidKillNotice,
+  ironGuardTrainerId,
+  ironGuardTrialId,
+  isEligibleForIronGuardTrial,
   type QuestAction,
 } from "../domain/quests";
 import type { Rng } from "../domain/rng";
-import { novice } from "../domain/stats";
 import {
   settleTownTransaction,
   type TownTransaction,
@@ -68,24 +91,40 @@ export type PickupNotice =
 const noPickupNotices: readonly PickupNotice[] = [];
 const noQuestProgressNotices: readonly string[] = [];
 
+type TrialOutcome = "death" | "timeout" | "left" | "reload" | "completed" | "reward-unavailable";
+
+interface IronGuardTrialProgress {
+  readonly remainingMs: number;
+  readonly stage: number;
+  readonly remainingMonsters: number;
+}
+
+function trialMonsterCount(stage: number): number {
+  return ironGuardTrialMonsters.filter((monster) => monster.stage === stage).length;
+}
+
 export interface SessionSnapshot {
   readonly map: "town" | Id<"hunting-ground">;
   readonly character: Character;
-  readonly downed: { readonly remainingSp: number; readonly experienceLoss: ExperienceLoss } | null;
+  readonly downed: DownedCharacter | null;
   readonly reviveVitals: ReviveVitals | null;
   readonly saveFailed: boolean;
   readonly pickupNotices: readonly PickupNotice[];
   readonly questProgressNotices: readonly string[];
+  readonly trial: IronGuardTrialProgress | null;
+  readonly trialOutcome: TrialOutcome | null;
   readonly unsavedPlay: boolean;
   readonly loadProblem: Exclude<SaveLoadResult, { status: "loaded" | "empty" }> | null;
 }
 
 export type SessionCommand =
+  | { type: "configure-hotbar"; change: HotbarChange }
   | { type: "depart"; groundId: Id<"hunting-ground"> }
   | { type: "return-to-town" }
   | { type: "return-to-save-point" }
   | { type: "allocate-stats"; stats: Stats }
   | { type: "learn-basic-skill"; level: number }
+  | { type: "learn-iron-guard-skill"; skill: IronGuardSkillId }
   | {
       type: "set-equipment";
       equipmentId: EquipmentInstanceId;
@@ -112,11 +151,16 @@ function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
   return {
     map: "town",
     character: loaded?.status === "loaded" ? loaded.character : createCharacter(),
-    downed: null,
+    downed: loaded?.status === "loaded" ? (loaded.downed ?? null) : null,
     reviveVitals: null,
     saveFailed: false,
     pickupNotices: noPickupNotices,
     questProgressNotices: noQuestProgressNotices,
+    trial: null,
+    trialOutcome:
+      loaded?.status === "loaded" && loaded.character.quests.ironGuardTrial.status === "in-progress"
+        ? "reload"
+        : null,
     unsavedPlay: false,
     loadProblem:
       loaded?.status === "recovery" ||
@@ -133,10 +177,13 @@ export class GameSession {
   private readonly receipts = new Map<symbol, ConfirmationOutcome>();
   private readonly pickedUpDrops = new WeakSet<GroundDrop>();
   private dirty = false;
-  private savePointWritePending = false;
+  private forceCharacterWritePending = false;
   private writing = false;
   private pendingFlush = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private trialTimer: ReturnType<typeof setTimeout> | undefined;
+  private trialDeadline = 0;
+  private readonly trialDefeated = new Set<number>();
   private hidden = false;
   private playtestPaused = false;
   private playtestRecord: PlaytestExport | null = null;
@@ -224,6 +271,19 @@ export class GameSession {
     return castFirstAid(hunt, character);
   }
 
+  castIronGuardSkill(
+    hunt: HuntState,
+    skill: IronGuardActiveSkillId,
+    positions: HuntPositions,
+    target?: IronGuardSkillTarget,
+    lootRng?: LootRng,
+  ): IronGuardCastResult | undefined {
+    const { map, downed, character } = this.state;
+    if (map !== hunt.ground.id) return;
+    if (downed) return { state: hunt, outcome: { type: "downed" }, events: [] };
+    return castIronGuardSkill(hunt, character, skill, positions, this.rng, target, lootRng);
+  }
+
   readonly getSnapshot = (): SessionSnapshot => this.state;
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -276,14 +336,19 @@ export class GameSession {
         this.pendingFlush = false;
         const character = this.saves && this.dirty ? this.state.character : null;
         const record = this.playtestDirty || character ? this.playtestRecord : null;
-        const forceCharacterWrite = this.savePointWritePending;
+        const forceCharacterWrite = this.forceCharacterWritePending;
         this.dirty = false;
         this.playtestDirty = false;
-        this.savePointWritePending = false;
-        const failure = this.writeCheckpoint(character, record, forceCharacterWrite);
+        this.forceCharacterWritePending = false;
+        const failure = this.writeCheckpoint(
+          character,
+          this.state.downed,
+          record,
+          forceCharacterWrite,
+        );
         const characterWriteFailed = failure === "both" || failure === "character";
         this.dirty ||= characterWriteFailed;
-        this.savePointWritePending ||= characterWriteFailed && forceCharacterWrite;
+        this.forceCharacterWritePending ||= characterWriteFailed && forceCharacterWrite;
         this.playtestDirty ||= failure === "both" || failure === "playtest";
         const saveFailed = failure !== null;
         if (saveFailed !== this.state.saveFailed) {
@@ -297,11 +362,12 @@ export class GameSession {
 
   private writeCheckpoint(
     character: Character | null,
+    downed: DownedCharacter | null,
     record: PlaytestExport | null,
     forceCharacterWrite: boolean,
   ): "character" | "playtest" | "both" | null {
     if (!record || !this.playtest) {
-      return character && this.saves && !this.saves.write(character) ? "character" : null;
+      return character && this.saves && !this.saves.write(character, downed) ? "character" : null;
     }
 
     const generation = this.playtestGeneration;
@@ -315,13 +381,16 @@ export class GameSession {
       const characterKey = getPlaytestCharacterKey(character);
       if (characterKey !== this.durablePlaytestCharacter) {
         // The pending record is visible on reload only if its matching v2 becomes durable.
-        if (!storage.write(this.recoverablePlaytest, checkpoint) || !this.saves.write(character)) {
+        if (
+          !storage.write(this.recoverablePlaytest, checkpoint) ||
+          !this.saves.write(character, downed)
+        ) {
           return "both";
         }
         this.durablePlaytestCharacter = characterKey;
         // Even if promotion fails, reloading this v2 can recover its matching pending record.
         this.recoverablePlaytest = checkpoint;
-      } else if (forceCharacterWrite && !this.saves.write(character)) {
+      } else if (forceCharacterWrite && !this.saves.write(character, downed)) {
         return "both";
       }
     }
@@ -339,7 +408,11 @@ export class GameSession {
       const capped = capReviveVitals(reviveVitals, character);
       if (capped !== reviveVitals) this.state = { ...next, reviveVitals: capped };
     }
-    if (!next.unsavedPlay && characterChanged) this.dirty = true;
+    if (!next.unsavedPlay) {
+      const downedChanged = next.downed !== previous.downed;
+      this.dirty ||= characterChanged || downedChanged;
+      this.forceCharacterWritePending ||= downedChanged;
+    }
     if (forceSave) this.flushSave();
     if (this.writing) return;
     this.scheduleSave();
@@ -402,12 +475,13 @@ export class GameSession {
           : null;
     if (character) {
       const fresh = command.type === "start-new-character";
+      const downed = fresh ? undefined : loadProblem.downed;
       const saved =
         fresh && this.saves.writeNewCharacter
           ? this.saves.writeNewCharacter(character)
-          : this.saves.write(character);
+          : this.saves.write(character, downed);
       if (saved) {
-        this.resumeAfterLoad({ status: "loaded", character }, fresh);
+        this.resumeAfterLoad({ status: "loaded", character, ...(downed ? { downed } : {}) }, fresh);
       } else if (!this.state.saveFailed) {
         this.publish({ ...this.state, saveFailed: true });
       }
@@ -424,7 +498,7 @@ export class GameSession {
 
   private interactWithFirstAid(action: QuestAction): FirstAidOutcome | "unavailable" {
     const previous = this.state;
-    if (previous.map !== "town" || previous.loadProblem) return "unavailable";
+    if (previous.map !== "town" || previous.downed || previous.loadProblem) return "unavailable";
 
     this.samplePlaytestTime();
     const { character, outcome } = advanceFirstAid(previous.character, action);
@@ -432,13 +506,171 @@ export class GameSession {
     return outcome;
   }
 
+  acceptIronGuardTrial(
+    npc: string,
+  ): ReturnType<typeof advanceIronGuardTrial>["outcome"] | "unavailable" {
+    const previous = this.state;
+    if (previous.map !== "town" || previous.downed || previous.loadProblem || this.writing) {
+      return "unavailable";
+    }
+    this.samplePlaytestTime();
+    const { character, outcome } = advanceIronGuardTrial(previous.character, { type: "talk", npc });
+    if (character !== previous.character) {
+      this.commit({ ...previous, character, trialOutcome: null }, true);
+    }
+    return outcome;
+  }
+
+  startIronGuardTrial(
+    npc: string,
+  ): "entered" | "ineligible" | "not-ready" | "wrong-npc" | "unavailable" {
+    const previous = this.state;
+    if (previous.map !== "town" || previous.downed || previous.loadProblem || this.writing) {
+      return "unavailable";
+    }
+    if (npc !== ironGuardTrainerId) return "wrong-npc";
+    if (previous.character.quests.ironGuardTrial.status === "completed") return "not-ready";
+    if (!isEligibleForIronGuardTrial(previous.character)) return "ineligible";
+
+    this.samplePlaytestTime();
+    const { character } = advanceIronGuardTrial(previous.character, { type: "talk", npc });
+    this.trialDeadline = Date.now() + ironGuardTrialDurationMs;
+    this.trialTimer = setTimeout(this.tickIronGuardTrial, 1000);
+    this.commit(
+      {
+        ...previous,
+        character,
+        map: ironGuardTrialGround.id,
+        trial: {
+          remainingMs: ironGuardTrialDurationMs,
+          stage: 1,
+          remainingMonsters: trialMonsterCount(1),
+        },
+        trialOutcome: null,
+      },
+      true,
+    );
+    return "entered";
+  }
+
+  abandonIronGuardTrial(): boolean {
+    const previous = this.state;
+    if (previous.map !== "town" || previous.downed || previous.loadProblem || this.writing) {
+      return false;
+    }
+    const character = abandonIronGuardTrial(previous.character);
+    if (character === previous.character) return false;
+
+    this.samplePlaytestTime();
+    this.commit({ ...previous, character, trialOutcome: null }, true);
+    return true;
+  }
+
+  updateIronGuardTrial(playerPosition: Point): void {
+    const { trial, character } = this.state;
+    if (!trial || this.expireIronGuardTrial()) return;
+    if (
+      trial.stage !== ironGuardTrialFinishStage ||
+      !isInside(playerPosition, ironGuardTrialFinish)
+    ) {
+      return;
+    }
+
+    const result = advanceIronGuardTrial(character, { type: "clear", trialId: ironGuardTrialId });
+    if (result.outcome === "completed" || result.outcome === "reward-unavailable") {
+      this.endIronGuardTrial(result.outcome, result.character);
+    }
+  }
+
+  private expireIronGuardTrial(remainingMs = this.trialDeadline - Date.now()): boolean {
+    if (remainingMs > 0) return false;
+    this.endIronGuardTrial("timeout");
+    return true;
+  }
+
+  private readonly tickIronGuardTrial = (): void => {
+    const previous = this.state;
+    if (!previous.trial) return;
+    const remainingMs = Math.min(previous.trial.remainingMs, this.trialDeadline - Date.now());
+    if (this.expireIronGuardTrial(remainingMs)) return;
+    this.trialTimer = setTimeout(this.tickIronGuardTrial, Math.min(remainingMs, 1000));
+    this.commit({ ...previous, trial: { ...previous.trial, remainingMs } }, false);
+  };
+
+  private endIronGuardTrial(
+    trialOutcome: TrialOutcome,
+    character = this.state.character,
+    reviveVitals: ReviveVitals | null = null,
+  ): void {
+    clearTimeout(this.trialTimer);
+    this.trialTimer = undefined;
+    this.trialDefeated.clear();
+    this.samplePlaytestTime();
+    if (this.playtestRecord) {
+      this.updatePlaytest(
+        recordPlaytestTownVisit(syncPlaytestLevels(this.playtestRecord, character)),
+      );
+    }
+    this.commit(
+      {
+        ...this.state,
+        character,
+        map: "town",
+        reviveVitals,
+        trial: null,
+        trialOutcome,
+      },
+      true,
+    );
+  }
+
+  private applyIronGuardTrialEvents(events: readonly HuntEvent[], remainingSp: number): void {
+    const previous = this.state;
+    if (!previous.trial) return;
+    let { character } = previous;
+    let trial: IronGuardTrialProgress = previous.trial;
+
+    for (const event of events) {
+      if (event.type === "potion-used") {
+        character = useRedPotion(character);
+      } else if (event.type === "player-death") {
+        this.endIronGuardTrial("death", character, reviveAtSavePoint(character, remainingSp));
+        return;
+      } else if (event.type === "kill") {
+        const monster = ironGuardTrialMonsters[event.target];
+        if (
+          monster?.stage !== trial.stage ||
+          monster.kind !== event.kind ||
+          this.trialDefeated.has(event.target)
+        ) {
+          continue;
+        }
+
+        this.trialDefeated.add(event.target);
+        const remainingMonsters = trial.remainingMonsters - 1;
+        if (remainingMonsters === 0) {
+          const stage = trial.stage + 1;
+          trial = { ...trial, stage, remainingMonsters: trialMonsterCount(stage) };
+        } else {
+          trial = { ...trial, remainingMonsters };
+        }
+      }
+    }
+
+    if (character !== previous.character || trial !== previous.trial) {
+      this.commit({ ...previous, character, trial }, false);
+    }
+  }
+
   setSavePoint(): "saved" | "unavailable" | "save-failed" {
     const previous = this.state;
-    if (previous.map !== "town" || previous.loadProblem || this.writing) return "unavailable";
+    if (previous.map !== "town" || previous.downed || previous.loadProblem || this.writing) {
+      return "unavailable";
+    }
     if (previous.unsavedPlay) return "save-failed";
 
     this.samplePlaytestTime();
-    this.savePointWritePending = true;
+    this.forceCharacterWritePending = true;
     this.commit(
       { ...previous, character: { ...previous.character, savePoint: windmillTownId } },
       true,
@@ -453,7 +685,7 @@ export class GameSession {
     this.samplePlaytestTime();
     const previous = this.state;
     const { character, outcome } =
-      previous.map === "town" && !previous.loadProblem
+      previous.map === "town" && !previous.downed && !previous.loadProblem
         ? settleTownTransaction(previous.character, transaction, this.rng)
         : { character: previous.character, outcome: { type: "town-unavailable" } as const };
 
@@ -481,13 +713,32 @@ export class GameSession {
       return;
     }
 
+    if (this.state.trial) {
+      if (this.expireIronGuardTrial()) return;
+      if (command.type === "hunt-events") {
+        this.applyIronGuardTrialEvents(command.events, command.remainingSp ?? 0);
+        return;
+      }
+      if (command.type === "return-to-town") {
+        this.endIronGuardTrial("left");
+        return;
+      }
+    }
+
     let { map, character, downed, reviveVitals } = this.state;
     let forceSave = false;
     const pending: PickupNotice[] = [];
     let questProgressNotices = this.state.questProgressNotices;
     switch (command.type) {
       case "depart":
-        if (map === "town" && findHuntGround(command.groundId)) map = command.groundId;
+        if (
+          map === "town" &&
+          !downed &&
+          command.groundId !== ironGuardTrialGround.id &&
+          findHuntGround(command.groundId)
+        ) {
+          map = command.groundId;
+        }
         break;
       case "return-to-town":
         if (!downed) {
@@ -498,7 +749,7 @@ export class GameSession {
         break;
       case "return-to-save-point":
         if (downed) {
-          reviveVitals = reviveAtSavePoint(character, novice, downed.remainingSp);
+          reviveVitals = reviveAtSavePoint(character, downed.remainingSp);
           downed = null;
           map = "town";
           forceSave = true;
@@ -511,12 +762,27 @@ export class GameSession {
           this.updatePlaytest(recordPlaytestStatAllocation(this.playtestRecord));
         }
         break;
+      case "learn-iron-guard-skill":
+        if (!downed) {
+          character = learnIronGuardSkill(character, command.skill);
+          forceSave = character !== this.state.character;
+        }
+        break;
       case "learn-basic-skill":
         if (!downed) {
           character = learnBasicSkill(character, command.level);
           forceSave = character !== this.state.character;
         }
         break;
+      case "configure-hotbar": {
+        if (map === "town" || downed) break;
+        const hotbar = changeHotbar(character, command.change);
+        if (hotbar !== character.hotbar) {
+          character = { ...character, hotbar };
+          forceSave = true;
+        }
+        break;
+      }
       case "set-equipment":
         if (!downed) {
           character = changeEquipment(
@@ -567,7 +833,7 @@ export class GameSession {
             } else if (event.type === "potion-used") {
               character = useRedPotion(character);
             } else if (event.type === "player-death" && !downed) {
-              const experienceLoss = deathExperienceLoss(character, novice.id);
+              const experienceLoss = deathExperienceLoss(character);
               if (experienceLoss.base || experienceLoss.job) {
                 character = {
                   ...character,

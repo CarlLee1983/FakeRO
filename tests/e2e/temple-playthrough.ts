@@ -9,6 +9,7 @@ import type { Point } from "../../src/domain/meadow";
 import { sunkenTemple, templeGatekeeper, templePriest } from "../../src/domain/temple";
 import { clickCanvas, clickWorldPoint, pointOnCanvas, worldToLogicalCanvas } from "./hunt-canvas";
 import { type Move, stickMove, stickRadius } from "./hunt-clock";
+import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
 
 async function center(button: Locator, id: number) {
@@ -38,7 +39,7 @@ export async function templeTouchControls(page: Page, context: BrowserContext) {
   return {
     move: (leg: Parameters<Move>[0]) => hold(thumb, () => steer(leg)),
     attack: (ms: number) => hold(sword, () => advance(ms)),
-    potion: () => button("紅藥").tap(),
+    potion: () => button("F1 紅藥").tap(),
   };
 }
 
@@ -116,6 +117,8 @@ async function huntTempleWithTouch(page: Page, controls: TouchControls, info: Te
 
   const card = pickup("潮祭卡");
   for (let step = 0; step < 22 && !(await card.isVisible()); step += 1) {
+    await collectNearbyDrops(page, true);
+    if (await card.isVisible()) break;
     const frame = await readHuntProbe(page);
     const priest = southwestPriest(frame);
     const { world: player } = frame.player;
@@ -161,6 +164,7 @@ async function huntTempleWithTouch(page: Page, controls: TouchControls, info: Te
   const blade = pickup("潮紋刀");
   for (let round = 0; round < 14 && !(await blade.isVisible()); round += 1) {
     await attack(1550);
+    await collectNearbyDrops(page, true);
     if (await blade.isVisible()) break;
     if ((await readHuntProbe(page)).healthRatio < 0.75) await potion();
     await attack(450);
@@ -205,6 +209,7 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
   if (!priest) throw new Error("找不到西南祭司");
   await clickCanvas(page, priest.canvas);
   await advance(2500);
+  await collectNearbyDrops(page, false);
   await expect(card).toBeVisible({ timeout: 1500 });
   await capture("01-priest-pickup");
 
@@ -249,6 +254,7 @@ async function huntTempleWithMouse(page: Page, info: TestInfo) {
   const blade = pickup("潮紋刀");
   for (let round = 0; round < 14 && !(await blade.isVisible()); round += 1) {
     await advance(1550);
+    await collectNearbyDrops(page, false);
     if (await blade.isVisible()) break;
     if ((await readHuntProbe(page)).healthRatio < 0.75) await page.keyboard.press("F1");
     await advance(450);

@@ -98,7 +98,7 @@ test("按住普攻每隔 1294ms 命中，草鼠死亡只結算一次", () => {
     target: 0,
     kind: "grass-rat",
     position: { x: 44, y: 0 },
-    reward: { baseExperience: 5, jobExperience: 5 },
+    reward: { baseExperience: 5, jobExperience: 6 },
     drops: [],
   });
 
@@ -128,7 +128,7 @@ test.each([1, 12])("Base %i 擊倒草鼠，獲得相同的 Base／Job 經驗", (
   expect(gainHuntReward(character, kill.reward)).toMatchObject({
     baseLevel,
     baseExperience: 5,
-    jobExperience: 5,
+    jobExperience: 6,
   });
 });
 

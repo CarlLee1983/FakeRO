@@ -87,6 +87,14 @@ body {
   color: #d6c395;
 }
 
+.town-trial-notice {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-inline-start: 3px solid #d6c395;
+  background: #192b21;
+  color: #fff1cf;
+}
+
 h1,
 h2,
 dl,
@@ -231,7 +239,8 @@ button:focus-visible {
   font-size: 0.8rem;
 }
 
-.playtest-clock {
+.playtest-clock,
+.hunt-label [role="timer"] {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1063,6 +1072,109 @@ button:focus-visible {
   gap: 0.5rem;
 }
 
+.hunt-hotbar {
+  position: absolute;
+  z-index: 1;
+  min-inline-size: 0;
+  margin: 0;
+  inset: auto auto calc((100dvh - min(100dvh, 56.25vw)) / 2 + 12px + var(--hotbar-lift)) 50%;
+  translate: calc(-50% + 1rem) 0;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 2px solid #6b4a2b;
+  border-radius: 4px;
+  background: #eedfb8;
+  color: #4a3020;
+}
+
+.hotbar-slots,
+.hotbar-tools {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.hotbar-slots {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(1.8rem, min(5.2vw, 3.15rem));
+}
+
+.hotbar-tools {
+  grid-auto-flow: row;
+}
+
+.hunt-hotbar button {
+  border: 1px solid #6b4a2b;
+  border-radius: 3px;
+  background: #cdbb92;
+  color: #4a3020;
+  padding: 0.1rem 0.2rem;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.hotbar-slots button {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.18rem;
+  min-block-size: 3.15rem;
+}
+
+.hotbar-slots button[data-filled] {
+  background: #e2b5a0;
+}
+
+.hotbar-slots button[aria-disabled="true"] {
+  background: #cdbb92;
+  color: #655339;
+}
+
+.hotbar-tools button[aria-pressed="true"] {
+  background: #49341f;
+  color: #fff6dc;
+}
+
+.hotbar-config-notice {
+  position: absolute;
+  inset: auto 0 calc(100% + 0.25rem) auto;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #eedfb8;
+  padding: 0.25rem;
+  white-space: nowrap;
+  font-size: 0.75rem;
+}
+
+.hunt-hotbar[data-touch] {
+  inset: auto 0.65rem 5.8rem auto;
+  translate: none;
+}
+
+.hunt-hotbar[data-touch] .hotbar-slots {
+  grid-template-columns: repeat(6, 44px);
+}
+
+.hunt-hotbar:where([data-touch]) button {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+.hunt-hotbar[data-touch] .hotbar-tools {
+  grid-auto-flow: column;
+}
+
+@media (max-height: 300px) {
+  .hunt-hotbar[data-touch] {
+    inset-block-end: 5.1rem;
+  }
+
+  .touch-progress-buttons {
+    inset-block: 3.8rem auto;
+  }
+}
+
 .progress-window {
   position: absolute;
   inset: 4.5rem 1rem auto auto;
@@ -1182,10 +1294,20 @@ button:focus-visible {
   inline-size: min(20rem, calc(100% - 2rem));
 }
 
+.skill-tree {
+  padding: 0;
+  list-style: none;
+}
+
 .skill-summary {
   display: grid;
   gap: 0.25rem;
   margin-block: 0.6rem;
+}
+
+.skill-tree .skill-summary {
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid #66775c;
 }
 
 .touch-stat-cost-label {
@@ -1370,4 +1492,8 @@ button:focus-visible {
   .town-dialogue button {
     min-block-size: 44px;
   }
+}
+
+[data-live-hunt]:not([data-touch-mode]) > .progress-window {
+  max-block-size: max(5rem, calc(100% - 9.5rem - var(--hotbar-lift)));
 }

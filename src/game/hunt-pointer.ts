@@ -69,12 +69,20 @@ function monsterAtPoint(
   return target;
 }
 
-function isOverDrop(point: Point, drops: Iterable<GroundDrop>): boolean {
-  for (const { item, position } of drops) {
-    const distance = Math.hypot(point.x - position.x, point.y - position.y);
-    if (distance <= groundDropRadius(item) + groundDropStrokeWidth / 2) return true;
+export function groundDropAtPoint(
+  point: Point,
+  drops: Iterable<GroundDrop>,
+): GroundDrop | undefined {
+  let nearest: GroundDrop | undefined;
+  let distance = Infinity;
+  for (const drop of drops) {
+    const next = Math.hypot(point.x - drop.position.x, point.y - drop.position.y);
+    if (next > groundDropRadius(drop.item) + groundDropStrokeWidth / 2 || next >= distance)
+      continue;
+    nearest = drop;
+    distance = next;
   }
-  return false;
+  return nearest;
 }
 
 export function resolveHuntPointer(
@@ -92,7 +100,7 @@ export function resolveHuntPointer(
     const target = monsterAtPoint(
       point,
       monsterBodies,
-      isOverDrop(point, groundDrops),
+      groundDropAtPoint(point, groundDrops) !== undefined,
       isCurled,
       visualBounds,
     );
