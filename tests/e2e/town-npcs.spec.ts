@@ -66,12 +66,11 @@ test("窄幅桌機的任務日誌不會蓋住擊殺進度提示", async ({ page 
   const journal = page.getByRole("dialog", { name: "任務日誌" });
   await expect(journal).toBeVisible();
   const notice = page.getByRole("status").getByText("急救：擊倒草鼠 1/5", { exact: true });
-  await expect
-    .poll(async () => {
-      await page.clock.runFor(300);
-      return notice.count();
-    })
-    .toBe(1);
+  // Advance the paused game clock without real-time polling delays between combat steps.
+  for (let elapsed = 0; elapsed < 15_000 && (await notice.count()) === 0; elapsed += 300) {
+    await page.clock.runFor(300);
+  }
+  await expect(notice).toHaveCount(1);
 
   await expect(notice).toHaveCSS("pointer-events", "none");
   const panel = await journal.boundingBox();
