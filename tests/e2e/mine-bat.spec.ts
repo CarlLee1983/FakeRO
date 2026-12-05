@@ -70,14 +70,7 @@ for (const route of [
     const returnButton = page.getByRole("button", { name: "返回城鎮" });
     await expect(returnButton).toBeVisible();
 
-    const passageX = 800 + route.direction * 190;
-    for (const waypoint of [
-      { x: passageX, y: 860 },
-      { x: passageX, y: 760 },
-      { x: passageX, y: 560 },
-      { x: passageX, y: 376 },
-      { x: passageX + route.direction * 160, y: 376 },
-    ]) {
+    const walk = async (waypoint: { x: number; y: number }) => {
       const { player } = await readHuntProbe(page);
       await clickWorldPoint(page, abandonedMine, player.world, waypoint);
       const distance = Math.hypot(waypoint.x - player.world.x, waypoint.y - player.world.y);
@@ -89,6 +82,16 @@ for (const route of [
         Math.hypot(waypoint.x - arrived.world.x, waypoint.y - arrived.world.y),
         JSON.stringify({ waypoint, arrived: arrived.world }),
       ).toBeLessThan(12);
+    };
+    const passageX = 800 + route.direction * 190;
+    for (const waypoint of [
+      { x: passageX, y: 860 },
+      { x: passageX, y: 760 },
+      { x: passageX, y: 560 },
+      { x: passageX, y: 376 },
+      { x: passageX + route.direction * 160, y: 376 },
+    ]) {
+      await walk(waypoint);
     }
     await expect(returnButton).toBeHidden();
 
@@ -115,11 +118,12 @@ for (const route of [
     }
     await expect(notice).toHaveText("拾取稀有物品 皮甲［1］");
 
-    for (let step = 0; step < 5 && !(await returnButton.isVisible()); step += 1) {
-      const { entrance } = await readHuntProbe(page);
-      await clickCanvas(page, { x: entrance.x, y: Math.min(entrance.y, 390) });
-      await page.clock.runFor(1300);
+    // Return through the same side of the pillar, keeping each click above the shortcut bar.
+    for (const y of [376, 496, 616, 736, 856]) {
+      await walk({ x: passageX, y });
     }
+    await walk({ x: 800, y: 976 });
+    await walk(abandonedMine.arrival);
     await expect(returnButton).toBeVisible();
     await returnButton.click();
     await page.reload();

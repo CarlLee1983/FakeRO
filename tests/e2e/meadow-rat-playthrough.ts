@@ -1,6 +1,6 @@
 import { type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
 import { grassRat, meadow, type Point } from "../../src/domain/meadow";
-import { clickCanvas } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import {
   approachMeadowRats,
   returnFromMeadowRats,
@@ -16,17 +16,58 @@ function distance(from: Point, to: Point) {
   return Math.hypot(from.x - to.x, from.y - to.y);
 }
 
-export async function nearbyRats(page: Page) {
+type RatPack = "southwest" | "northwest";
+
+export async function nearbyRats(page: Page, pack: RatPack = "southwest") {
   const { player, monsters } = await readHuntProbe(page);
   const rats = monsters
     .filter(
       ({ kind, world, onScreen, animation }) =>
-        kind === grassRat.id && world.y > 740 && onScreen && animation.key !== "death",
+        kind === grassRat.id &&
+        (pack === "northwest" ? world.x < 700 && world.y < 440 : world.y > 740) &&
+        onScreen &&
+        animation.key !== "death",
     )
     .sort(
       (left, right) => distance(player.world, left.world) - distance(player.world, right.world),
     );
   return { player, rats };
+}
+
+export async function moveBetweenWestRatPacks(
+  page: Page,
+  destination: Point,
+  touch?: TouchControls,
+) {
+  const direction = (delta: number) => (delta < -12 ? -1 : delta > 12 ? 1 : 0);
+  for (let step = 0; step < 12; step += 1) {
+    const {
+      player: { world },
+    } = await readHuntProbe(page);
+    const dx = destination.x - world.x;
+    const dy = destination.y - world.y;
+    const gap = Math.hypot(dx, dy);
+    if (gap < 22) return;
+
+    if (touch) {
+      const x = direction(dx);
+      const y = direction(dy);
+      const travel =
+        x && y
+          ? Math.min(Math.abs(dx), Math.abs(dy)) * Math.SQRT2
+          : Math.max(Math.abs(dx), Math.abs(dy));
+      await touch.move({ x, y, ms: Math.round((travel / meadow.playerMovementSpeed) * 1000) });
+    } else {
+      // Keep the ground click below the HUD and inside the active viewport.
+      const distance = Math.min(170, gap);
+      await clickWorldPoint(page, meadow, world, {
+        x: world.x + (dx / gap) * distance,
+        y: world.y + (dy / gap) * distance,
+      });
+      await page.clock.runFor(Math.ceil((distance / meadow.playerMovementSpeed) * 1000) + 55);
+    }
+  }
+  throw new Error(`未抵達草原西側路線目標 ${destination.x}, ${destination.y}`);
 }
 
 export async function approachRats(
@@ -73,12 +114,15 @@ export async function attackNearbyRat(
   page: Page,
   touch: TouchControls | undefined,
   stopOnHit = false,
+  pack: RatPack = "southwest",
 ) {
   const advance = (ms: number) => page.clock.runFor(ms);
   for (let step = 0; step < 90; step += 1) {
-    const { player, rats } = await nearbyRats(page);
+    const { player, rats } = await nearbyRats(page, pack);
     const rat = rats[0];
-    if (!rat) throw new Error("風車草原西南補生區沒有可攻擊的草鼠");
+    if (!rat) {
+      throw new Error(`風車草原西${pack === "northwest" ? "北" : "南"}補生區沒有可攻擊的草鼠`);
+    }
 
     const moving = touch && distance(player.world, rat.world) > 39;
     if (moving) {

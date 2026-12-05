@@ -1,6 +1,6 @@
 import { startApp } from "../../../src/bootstrap";
 import { beeStinger } from "../../../src/domain/items";
-import { thornBee } from "../../../src/domain/meadow";
+import { meadow, thornBee } from "../../../src/domain/meadow";
 import { abandonedMine } from "../../../src/domain/mine";
 import { GameSession } from "../../../src/session/game-session";
 import { rngForSeed } from "../../../src/session/session-rng";
@@ -11,10 +11,12 @@ if (!root) throw new Error("找不到遊戲容器");
 const query = new URLSearchParams(window.location.search);
 const rng = rngForSeed(query.get("seed"));
 const lastSwingRolls: number[] = [];
-const session = new GameSession(
+const session: GameSession = new GameSession(
   createCharacterSave(() => window.localStorage),
   {
     next() {
+      // Keep the loot encounter predictable and independent of the seeded Mine charge.
+      if (session.getSnapshot().map === meadow.id) return 0.5;
       const seeded = rng.next();
       return lastSwingRolls.shift() ?? seeded;
     },

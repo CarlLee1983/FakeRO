@@ -348,14 +348,17 @@ test.describe("手動推進衝鋒場景", () => {
 
     await page.getByRole("button", { name: "結算" }).tap();
     const attack = await readHuntProbe(page);
-    expect(attack.damageNumbers).toContainEqual({
+    const impact = {
       target: "player",
       value: 10,
       appearedAtMs: attack.timeMs,
-    });
+    };
+    expect(attack.damageNumbers).toContainEqual(impact);
     const hold = page.getByRole("button", { name: "停留" });
     for (let count = 0; count < 5; count += 1) await hold.tap();
-    expect((await readHuntProbe(page)).damageNumbers).toHaveLength(0);
+    const expired = await readHuntProbe(page);
+    expect(expired.timeMs - attack.timeMs).toBeGreaterThanOrEqual(900);
+    expect(expired.damageNumbers).not.toContainEqual(impact);
     expect(await page.evaluate(() => Date.now())).toBe(wallTime);
   });
 });

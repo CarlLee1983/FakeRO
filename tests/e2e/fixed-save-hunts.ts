@@ -1,9 +1,9 @@
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { grassRat, type Point } from "../../src/domain/meadow";
 import { abandonedMine, mineBeetle } from "../../src/domain/mine";
-import { templeGatekeeper } from "../../src/domain/temple";
+import { sunkenTemple, templeGatekeeper } from "../../src/domain/temple";
 import { hudPixel } from "./hud-sampler";
-import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint, pointOnCanvas, worldToLogicalCanvas } from "./hunt-canvas";
 import {
   approachMeadowRats,
   type Leg,
@@ -222,8 +222,27 @@ export async function returnAfterGatekeeper(page: Page, context: BrowserContext,
     await defeatGatekeeper(page);
     await collectNearbyDrops(page, false);
     await walkInsideTempleHall(page, { x: 800, y: 384 });
-    const walkHome = walkTempleFrom(page, { x: 800, y: 384 });
-    for (const y of [555, 745, 935, 1060]) await walkHome({ x: 800, y });
+    // Ground drags avoid targeting tide guards, and short steps stay above the shortcut bar.
+    for (let step = 0; step < 12 && !(await home.isVisible()); step += 1) {
+      const { player } = await readHuntProbe(page);
+      const from = await pointOnCanvas(page, player.canvas);
+      const destination = {
+        x: sunkenTemple.arrival.x,
+        y: Math.min(sunkenTemple.arrival.y, player.world.y + 100),
+      };
+      const to = await pointOnCanvas(
+        page,
+        worldToLogicalCanvas(sunkenTemple.world, player.world, destination),
+      );
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      try {
+        await page.mouse.move(to.x, to.y);
+      } finally {
+        await page.mouse.up();
+      }
+      await page.clock.runFor(650);
+    }
   }
 
   await expect(home).toBeVisible();

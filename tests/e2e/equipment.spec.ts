@@ -109,7 +109,8 @@ test("礦甲蟲掉落有洞鐵盾和甲蟲卡，可向鐵匠插卡並穿戴", as
   await clickCanvas(page, target.canvas);
 
   const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品" });
-  for (let step = 0; step < 16 && !(await pickup.isVisible()); step += 1) {
+  const shieldPickup = pickup.filter({ hasText: "鐵盾［1］" });
+  for (let step = 0; step < 20 && !(await shieldPickup.isVisible()); step += 1) {
     await page.clock.runFor(200);
     const drop = (await readHuntProbe(page)).drops.find(({ rare }) => rare);
     if (drop) await clickCanvas(page, drop);

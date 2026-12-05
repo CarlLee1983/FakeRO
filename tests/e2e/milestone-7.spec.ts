@@ -9,7 +9,13 @@ import { pauseHuntClock } from "./hunt-clock";
 import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
 import { enterIronGuardTrial, finishIronGuardTrial } from "./iron-guard-playthrough";
-import { approachRats, attackNearbyRat, returnFromRats } from "./meadow-rat-playthrough";
+import {
+  approachRats,
+  attackNearbyRat,
+  moveBetweenWestRatPacks,
+  nearbyRats,
+  returnFromRats,
+} from "./meadow-rat-playthrough";
 import { installCharacterSave, starterSave } from "./saved-character";
 import { templeTouchControls } from "./temple-playthrough";
 
@@ -90,6 +96,24 @@ for (const mobile of [false, true]) {
         await returnFromRats(page, home, ratTouch);
         await act(home);
       };
+      const huntWestRatPacks = async (collect: boolean) => {
+        await press("出發前往風車草原");
+        await page.clock.runFor(120);
+        ratTouch = await approachRats(page, context, mobile, ratTouch);
+        for (let kill = 0; kill < 2; kill += 1) {
+          await attackNearbyRat(page, ratTouch);
+          if (collect) await collectNearbyDrops(page, mobile);
+        }
+
+        await moveBetweenWestRatPacks(page, { x: 420, y: 252 }, ratTouch);
+        // A desktop click along the approach can lock and defeat a rat on the path.
+        while ((await nearbyRats(page, "northwest")).rats.length > 0) {
+          await attackNearbyRat(page, ratTouch, false, "northwest");
+          if (collect) await collectNearbyDrops(page, mobile);
+        }
+        await moveBetweenWestRatPacks(page, { x: 288, y: 560 }, ratTouch);
+        await press("返回城鎮");
+      };
       await test.step("接急救、達到 Job 10、完成急救與設定存點", async () => {
         await talk("醫護");
         await press("接受任務");
@@ -137,17 +161,16 @@ for (const mobile of [false, true]) {
         );
         await press(/^穿戴 \+0 直劍/);
         await press("關閉背包視窗");
-        await huntRats(2, true);
-        await huntRats(2, true);
+        await huntWestRatPacks(true);
         expect((await readSavedCharacter(page)).inventory.materials[ratTail.id]).toBeGreaterThan(0);
         await record("回城確認主動拾取入袋");
 
         let { jobLevel, jobExperience } = await readSavedCharacter(page);
         let grassRatsKilled = 4;
-        // 第一招主動技能需要四個技能點。每次巡狩擊倒西南兩隻草鼠。
-        for (let outing = 0; outing < 23 && (jobLevel < 5 || jobExperience === 0); outing += 1) {
-          await huntRats(2, false);
-          grassRatsKilled += 2;
+        // 每趟巡狩走草原西側，擊倒西南與西北各兩隻草鼠。
+        for (let outing = 0; outing < 11 && (jobLevel < 5 || jobExperience === 0); outing += 1) {
+          await huntWestRatPacks(false);
+          grassRatsKilled += 4;
           ({ jobLevel, jobExperience } = await readSavedCharacter(page));
         }
         expect(jobLevel).toBe(5);

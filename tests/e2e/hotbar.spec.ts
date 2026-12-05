@@ -206,21 +206,52 @@ test.describe("手機橫向快捷列", () => {
     expect(distance(player.world, near.world)).toBeGreaterThan(48);
     expect(distance(player.world, near.world)).toBeLessThan(64);
     expect(distance(player.world, far.world)).toBeGreaterThan(64);
-    const lock = async (canvas: typeof player.canvas) => {
-      const point = await pointOnCanvas(page, canvas);
-      await page.touchscreen.tap(point.x, point.y);
+    const visibleTargetAt = (canvas: typeof player.canvas) =>
+      page.locator("canvas").evaluate((surface, marker) => {
+        const bounds = surface.getBoundingClientRect();
+        // Each monster's canvas position is its feet, with most of the sprite above.
+        return [-18, -28, 0, 6]
+          .map((offset) => ({
+            x: Math.round(bounds.left + (marker.x / 960) * bounds.width),
+            y: Math.round(bounds.top + ((marker.y + offset) / 540) * bounds.height),
+          }))
+          .find(({ x, y }) => document.elementFromPoint(x, y) === surface);
+      }, canvas);
+    const lock = async ({ x, y }: { x: number; y: number }) => {
+      await page.touchscreen.tap(x, y);
       await page.clock.runFor(20);
     };
-    await lock(far.canvas);
+    const farTarget = await visibleTargetAt(far.canvas);
+    if (!farTarget) throw new Error("遠處草鼠被快捷列或視窗按鈕擋住");
+    await lock(farTarget);
     const nearSp = await currentSp(page);
     await bar.getByRole("button", { name: "F2 破勢擊" }).tap();
     await expect(report).toContainText("超出距離");
     expect(await currentSp(page)).toBe(nearSp);
 
-    await lock(near.canvas);
+    let nearTarget: Awaited<ReturnType<typeof visibleTargetAt>>;
+    for (let step = 0; step < 20; step += 1) {
+      const { player, near } = await ratPositions();
+      const gap = distance(player.world, near.world);
+      nearTarget = gap > 48 && gap < 64 ? await visibleTargetAt(near.canvas) : undefined;
+      if (nearTarget) break;
+
+      // Approach from north when the overlay covers the first viewing angle.
+      const direction = (delta: number) => (delta < -4 ? -1 : delta > 4 ? 1 : 0);
+      const dx = near.world.x - player.world.x;
+      const dy = near.world.y - 55 - player.world.y;
+      await touch.move({
+        x: direction(dx),
+        y: direction(dy),
+        ms: Math.hypot(dx, dy) > 20 ? 85 : 28,
+      });
+    }
+    if (!nearTarget) throw new Error("找不到距離足夠且未被介面遮住的草鼠");
+    const beforeSwitch = await currentSp(page);
+    await lock(nearTarget);
     await bar.getByRole("button", { name: "F2 破勢擊" }).tap();
     await page.clock.runFor(20);
     await expect(report).toContainText("施放 破勢擊");
-    expect(await currentSp(page)).toBe(nearSp - 5);
+    expect(await currentSp(page)).toBe(beforeSwitch - 5);
   });
 });

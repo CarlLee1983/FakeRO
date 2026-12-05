@@ -29,6 +29,9 @@ body {
     (100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) *
     16 / 9
   );
+  --touch-hotbar-width: calc(4 * 44px + 3 * 0.25rem + 8px);
+  --touch-config-hotbar-width: calc(var(--touch-hotbar-width) + 44px + 0.25rem);
+  --touch-hotbar-height: calc(2 * 44px + 0.25rem + 8px);
   aspect-ratio: 16 / 9;
   overflow: hidden;
   background: #24372a;
@@ -337,6 +340,20 @@ button:focus-visible {
   padding-inline: 0.625rem;
 }
 
+@media (max-width: 40rem) {
+  .hunt-controls:where(:not([data-touch-mode])) > .hunt-menu-buttons {
+    min-inline-size: 0;
+    max-inline-size: 60%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  :where(.hunt-controls:not([data-touch-mode])) > .hunt-menu-buttons button {
+    padding-inline: 0.45rem;
+    white-space: nowrap;
+  }
+}
+
 .pause-menu {
   max-inline-size: calc(100% - 2rem);
   padding: 1.5rem;
@@ -464,8 +481,14 @@ button:focus-visible {
 
 .touch-progress-buttons {
   position: absolute;
-  /* Keep the combat HUD below the toggles and above the bottom action row. */
-  inset: auto 0.65rem 40% auto;
+  /* The compact hotbar leaves space above its six slots and beside its tools. */
+  z-index: 1;
+  inset: auto calc(0.5rem + 44px + 0.25rem) calc(6.05rem + var(--touch-hotbar-height)) auto;
+}
+
+:where([data-touch-mode]:has(> .progress-window[open])) .touch-progress-buttons {
+  /* Keep window toggles accessible beside the hotbar and below open panels. */
+  inset: auto calc(var(--touch-config-hotbar-width) + 0.75rem) 40% auto;
 }
 
 .touch-progress-buttons button {
@@ -1077,7 +1100,7 @@ button:focus-visible {
   z-index: 1;
   min-inline-size: 0;
   margin: 0;
-  inset: auto auto calc((100dvh - min(100dvh, 56.25vw)) / 2 + 12px + var(--hotbar-lift)) 50%;
+  inset: auto auto calc(12px + var(--hotbar-lift)) 50%;
   translate: calc(-50% + 1rem) 0;
   display: flex;
   gap: 0.25rem;
@@ -1096,11 +1119,11 @@ button:focus-visible {
 
 .hotbar-slots {
   grid-auto-flow: column;
-  grid-auto-columns: minmax(1.8rem, min(5.2vw, 3.15rem));
+  grid-auto-columns: minmax(1.8rem, min(5vw, 3rem));
 }
 
 .hotbar-tools {
-  grid-auto-flow: row;
+  grid-auto-flow: column;
 }
 
 .hunt-hotbar button {
@@ -1148,12 +1171,16 @@ button:focus-visible {
 }
 
 .hunt-hotbar[data-touch] {
-  inset: auto 0.65rem 5.8rem auto;
+  inset: auto 0.25rem 5.8rem auto;
+  inline-size: var(--touch-hotbar-width);
+  padding: 2px;
   translate: none;
+  align-items: end;
 }
 
 .hunt-hotbar[data-touch] .hotbar-slots {
-  grid-template-columns: repeat(6, 44px);
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, 44px);
 }
 
 .hunt-hotbar:where([data-touch]) button {
@@ -1162,16 +1189,41 @@ button:focus-visible {
 }
 
 .hunt-hotbar[data-touch] .hotbar-tools {
-  grid-auto-flow: column;
+  grid-auto-flow: row;
+  grid-template-columns: 44px;
 }
 
-@media (max-height: 300px) {
+:where([data-touch-mode]:has(> .progress-window[open])) .hunt-hotbar[data-touch] {
+  inline-size: var(--touch-config-hotbar-width);
+}
+
+:where([data-touch-mode]:has(> .progress-window[open])) .hunt-hotbar[data-touch] .hotbar-tools {
+  grid-template-columns: repeat(2, 44px);
+}
+
+@media (max-height: 310px) or (max-width: 34rem) {
   .hunt-hotbar[data-touch] {
     inset-block-end: 5.1rem;
+    inset-inline-end: 2px;
+    inline-size: auto;
+    gap: 2px;
+    padding: 2px;
+  }
+
+  .hunt-hotbar[data-touch] .hotbar-slots {
+    grid-template-columns: repeat(6, 44px);
+    gap: 2px;
+  }
+
+  .hunt-hotbar[data-touch] .hotbar-tools {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    gap: 2px;
   }
 
   .touch-progress-buttons {
     inset-block: 3.8rem auto;
+    inset-inline-end: 0.65rem;
   }
 }
 

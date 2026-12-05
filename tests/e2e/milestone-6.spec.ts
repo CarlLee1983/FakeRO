@@ -9,7 +9,7 @@ import { installCharacterSave } from "./saved-character";
 
 const novice = createCharacter();
 const unarmed = { ...novice.equipped, weapon: null };
-// A legal v3 save with three unspent skill points. Fighting unarmed gives the beetle
+// A legal v4 save with three unspent skill points. Fighting unarmed gives the beetle
 // time to retaliate while this novice's LUK makes both criticals and Lucky possible.
 const miningNovice = saveCharacter({
   ...novice,
@@ -85,7 +85,8 @@ for (const { label, viewport, touch } of layouts) {
     test("預覽與確認加點、看見普攻擲骰、學到基本技能 3 並坐下", async ({ page, context }) => {
       // Keep the fight's fixed clock budget when browser rendering is slower on CI.
       test.setTimeout(60_000);
-      await openSavedGame(page, miningNovice, 155170);
+      // The joystick approach and desktop click use different rolls before contact.
+      await openSavedGame(page, miningNovice, touch ? 384 : 155170);
       const touchSession = touch ? await context.newCDPSession(page) : undefined;
       const activate = (button: Locator) => (touch ? button.tap() : button.click());
       const character = page.getByRole("dialog", { name: "角色素質" });

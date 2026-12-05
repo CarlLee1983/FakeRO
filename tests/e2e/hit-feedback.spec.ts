@@ -29,7 +29,7 @@ async function startMeadow(page: Page) {
       return (seed >>> 0) / 2 ** 32;
     };
   });
-  await page.goto("./?e2e");
+  await page.goto("./?e2e&seed=1");
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
   await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
@@ -311,7 +311,8 @@ for (const { name, viewport, hasTouch, renderer } of [
       if (!flashingRat) throw new Error("找不到閃白的草鼠");
       const flashPixels = await whitePixels(page, flashingRat.canvas);
       expect(flashPixels).toBeGreaterThan(15);
-      expect(await playedSounds(page)).toContain(290);
+      expect(contact.drops.some(({ rare }) => rare)).toBe(true);
+      expect(await playedSounds(page)).toEqual([240, 415, 240]);
 
       const respawned = await nextFrameWhile(page, (frame) => frame.monsters[1]?.injured === true);
       expect(respawned.timeMs - contact.timeMs).toBeLessThan(120);

@@ -402,14 +402,24 @@ for (const { viewport, mobile } of [
           ) {
             sidestepped = true;
             locked = false;
-            if (controls) await controls.move({ x: 1, y: 0, ms: 325 });
-            else if (monster.windup?.kind === "charge") {
+            if (monster.windup?.kind === "charge") {
               const { x, y } = monster.windup.facing;
               const side = player.world.y + x * 72 < abandonedMine.entrance.y - 20 ? 1 : -1;
-              await dragTo(player, {
-                x: player.world.x - y * 72 * side,
-                y: player.world.y + x * 72 * side,
-              });
+              if (controls) {
+                // Side-step the locked charge so auto-attacks cannot end it at close range.
+                const dodge: Pick<Leg, "x" | "y"> =
+                  Math.abs(x) >= Math.abs(y)
+                    ? { x: 0, y: x * side >= 0 ? 1 : -1 }
+                    : { x: y * side >= 0 ? -1 : 1, y: 0 };
+                await controls.move({ ...dodge, ms: 325 });
+              } else {
+                await dragTo(player, {
+                  x: player.world.x - y * 72 * side,
+                  y: player.world.y + x * 72 * side,
+                });
+              }
+            } else if (controls) {
+              await controls.move({ x: 1, y: 0, ms: 325 });
             } else {
               await clickWorldPoint(page, ground, player.world, {
                 x: player.world.x + 72,

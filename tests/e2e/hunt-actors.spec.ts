@@ -247,21 +247,14 @@ for (const { name, viewport, hasTouch } of [
 
       let defeated = ratIn(contact);
       if (defeated?.animation.key !== "death") {
-        // Sample inside the player's contact cel, then observe successive attacks.
+        // Sample the contact cel, then follow the continuous lock one render at a time.
         await page.clock.runFor(125);
-        expect((await readHuntProbe(page)).player.animation).toEqual({ key: "attack", frame: 1 });
-        if (hasTouch) {
-          for (let strike = 0; strike < 6 && defeated?.animation.key !== "death"; strike += 1) {
-            await page.clock.runFor(1300);
-            await blade.tap();
-            await page.clock.runFor(32);
-            defeated = ratIn(await readHuntProbe(page));
-          }
-        } else {
-          for (let tick = 0; tick < 215 && defeated?.animation.key !== "death"; tick += 1) {
-            await page.clock.runFor(32);
-            defeated = ratIn(await readHuntProbe(page));
-          }
+        const hit = await readHuntProbe(page);
+        expect(hit.player.animation).toEqual({ key: "attack", frame: 1 });
+        defeated = ratIn(hit);
+        for (let tick = 0; tick < 430 && defeated?.animation.key !== "death"; tick += 1) {
+          await page.clock.runFor(16);
+          defeated = ratIn(await readHuntProbe(page));
         }
       }
       if (!defeated) throw new Error("找不到倒地草鼠");

@@ -126,6 +126,9 @@ test("狹窄桌機視窗的背包不重疊，滿背包時可立即用鍵盤穿�
   await bag.getByRole("button", { name: "關閉背包視窗" }).click();
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
+  for (const name of ["返回城鎮", "暫停", "角色", "技能", "背包", "任務日誌"]) {
+    await page.getByRole("button", { name, exact: true }).click({ trial: true });
+  }
   await openBag.click();
   await checkLayout();
 });
