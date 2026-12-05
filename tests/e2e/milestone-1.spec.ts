@@ -11,6 +11,7 @@ import {
   stickMove,
   stickRadius,
 } from "./hunt-clock";
+import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
 import { waitForRatKill } from "./meadow-hunt";
 
@@ -28,7 +29,7 @@ async function expectLevelTwo(page: Page, tails: number) {
   const base = page.getByRole("progressbar", { name: "Base 經驗" });
   const job = page.getByRole("progressbar", { name: "Job 經驗" });
   await expect(base).toHaveAttribute("value", "0");
-  await expect(job).toHaveAttribute("value", "10");
+  await expect(job).toHaveAttribute("value", "16");
   await expect(townStat(page, "HP 上限")).toHaveText("60");
   await expect(townStat(page, "剩餘素質點")).toHaveText("51");
   await expect(townStat(page, "素質攻擊")).toHaveText("1");
@@ -142,6 +143,7 @@ async function earnLevelTwo(
       await hunt.departFromTown();
       await expect(hunt.returnButton).toBeVisible();
       await fight();
+      await collectNearbyDrops(page, hunt.phone);
       await walkHome();
       if (await hunt.returnButton.isVisible()) await hunt.returnToTown();
       await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();

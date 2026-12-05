@@ -144,7 +144,9 @@ test("狩獵拾取蜂針後回到存點復活，重開保留素材堆疊", async
     await meadow.getByRole("button", { name: "出發前往風車草原" }).click();
     await page.clock.runFor(100);
     await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
-    await walkMeadow(meadowGround.arrival, southBank, 1200);
+    const westBank = { x: 225, y: 700 };
+    await walkMeadow(meadowGround.arrival, westBank, 600);
+    await walkMeadow((await readHuntProbe(page)).player.world, southBank, 700);
     await walkMeadow(southBank, eastBank, 3200);
     await walkMeadow(eastBank, farBank, 1000);
     const {
@@ -156,20 +158,36 @@ test("狩獵拾取蜂針後回到存點復活，重開保留素材堆疊", async
         ({ kind, onScreen, animation }) =>
           kind === thornBee.id && onScreen && animation.key !== "death",
       )
-      .map(({ canvas }) => canvas)
       .sort(
         (a, b) =>
-          Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y),
+          Math.hypot(a.canvas.x - player.x, a.canvas.y - player.y) -
+          Math.hypot(b.canvas.x - player.x, b.canvas.y - player.y),
       );
     if (!bee) throw new Error("找不到刺蜂");
-    await clickCanvas(page, bee);
-    await page.clock.runFor(6000);
+    await clickCanvas(page, { x: bee.canvas.x, y: bee.canvas.y - 12 });
+    let hunt = await readHuntProbe(page);
+    for (let tick = 0; tick < 60 && hunt.drops.length === 0; tick += 1) {
+      await page.clock.runFor(200);
+      hunt = await readHuntProbe(page);
+    }
+    const [drop] = hunt.drops;
+    if (!drop) {
+      const target = hunt.monsters.find(({ id }) => id === bee.id);
+      throw new Error(`未找到蜂針掉落 ${JSON.stringify({ player: hunt.player, bee: target })}`);
+    }
+    expect(hunt.drops).toHaveLength(1);
+    await clickCanvas(page, drop);
+    await page.clock.runFor(600);
+    expect((await readHuntProbe(page)).drops).toHaveLength(0);
     await returnFromMeadowRats(page);
     await page.getByRole("button", { name: "返回城鎮" }).click();
   }
 
   await expect(meadow.getByText("鼠尾、草鼠卡、蜂針")).toBeVisible();
   await huntBee();
+  // Reload the saved loot before starting the independent, seeded Mine encounter.
+  await page.reload();
+  await page.clock.runFor(100);
   await test.step("回城後到礦坑，讓礦甲蟲的衝撞擊倒角色", async () => {
     const frame = await prepareLethalCharge(page);
     // Read the existing probe synchronously when the real overlay is attached.

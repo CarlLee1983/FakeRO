@@ -4,6 +4,7 @@ import {
   characterCombatStats,
   characterEquipmentBonuses,
   type EquipmentAction,
+  effectiveCharacterStats,
   equipmentChange,
   experienceRequired,
   levelCurves,
@@ -202,6 +203,7 @@ export function townDetails(character: Character) {
   const potions = countPotion(character.inventory);
   const { baseLevel, stats } = character;
   const combat = characterCombatStats(character);
+  const effective = effectiveCharacterStats(character);
   const bonus = characterEquipmentBonuses(character);
   return {
     base: {
@@ -230,7 +232,7 @@ export function townDetails(character: Character) {
       derived: {
         hit: combat.hit,
         flee: combat.flee,
-        statusAtk: statusAtk(stats.str, stats.dex, stats.luk),
+        statusAtk: statusAtk(effective.str, effective.dex, effective.luk),
         matk: combat.matk,
         softDef: combat.softDef,
         critRate: combat.critRate,

@@ -29,6 +29,9 @@ body {
     (100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) *
     16 / 9
   );
+  --touch-hotbar-width: calc(4 * 44px + 3 * 0.25rem + 8px);
+  --touch-config-hotbar-width: calc(var(--touch-hotbar-width) + 44px + 0.25rem);
+  --touch-hotbar-height: calc(2 * 44px + 0.25rem + 8px);
   aspect-ratio: 16 / 9;
   overflow: hidden;
   background: #24372a;
@@ -85,6 +88,14 @@ body {
 .town-header p {
   margin: 0;
   color: #d6c395;
+}
+
+.town-trial-notice {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-inline-start: 3px solid #d6c395;
+  background: #192b21;
+  color: #fff1cf;
 }
 
 h1,
@@ -231,7 +242,8 @@ button:focus-visible {
   font-size: 0.8rem;
 }
 
-.playtest-clock {
+.playtest-clock,
+.hunt-label [role="timer"] {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -326,6 +338,20 @@ button:focus-visible {
   > .hunt-menu-buttons
   button {
   padding-inline: 0.625rem;
+}
+
+@media (max-width: 40rem) {
+  .hunt-controls:where(:not([data-touch-mode])) > .hunt-menu-buttons {
+    min-inline-size: 0;
+    max-inline-size: 60%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  :where(.hunt-controls:not([data-touch-mode])) > .hunt-menu-buttons button {
+    padding-inline: 0.45rem;
+    white-space: nowrap;
+  }
 }
 
 .pause-menu {
@@ -455,8 +481,14 @@ button:focus-visible {
 
 .touch-progress-buttons {
   position: absolute;
-  /* Keep the combat HUD below the toggles and above the bottom action row. */
-  inset: auto 0.65rem 40% auto;
+  /* The compact hotbar leaves space above its six slots and beside its tools. */
+  z-index: 1;
+  inset: auto calc(0.5rem + 44px + 0.25rem) calc(6.05rem + var(--touch-hotbar-height)) auto;
+}
+
+:where([data-touch-mode]:has(> .progress-window[open])) .touch-progress-buttons {
+  /* Keep window toggles accessible beside the hotbar and below open panels. */
+  inset: auto calc(var(--touch-config-hotbar-width) + 0.75rem) 40% auto;
 }
 
 .touch-progress-buttons button {
@@ -1063,6 +1095,153 @@ button:focus-visible {
   gap: 0.5rem;
 }
 
+.hunt-hotbar {
+  position: absolute;
+  z-index: 1;
+  min-inline-size: 0;
+  margin: 0;
+  inset: auto auto calc(12px + var(--hotbar-lift)) 50%;
+  translate: calc(-50% + 1rem) 0;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 2px solid #6b4a2b;
+  border-radius: 4px;
+  background: #eedfb8;
+  color: #4a3020;
+}
+
+.hotbar-slots,
+.hotbar-tools {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.hotbar-slots {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(1.8rem, min(5vw, 3rem));
+}
+
+.hotbar-tools {
+  grid-auto-flow: column;
+}
+
+.hunt-hotbar button {
+  border: 1px solid #6b4a2b;
+  border-radius: 3px;
+  background: #cdbb92;
+  color: #4a3020;
+  padding: 0.1rem 0.2rem;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.hotbar-slots button {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.18rem;
+  min-block-size: 3.15rem;
+}
+
+.hotbar-slots button[data-filled] {
+  background: #e2b5a0;
+}
+
+.hotbar-slots button[aria-disabled="true"] {
+  background: #cdbb92;
+  color: #655339;
+}
+
+.hotbar-tools button[aria-pressed="true"] {
+  background: #49341f;
+  color: #fff6dc;
+}
+
+.hotbar-config-notice {
+  position: absolute;
+  inset: auto 0 calc(100% + 0.25rem) auto;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #eedfb8;
+  padding: 0.25rem;
+  white-space: nowrap;
+  font-size: 0.75rem;
+}
+
+.hunt-hotbar[data-touch] {
+  inset: auto 0.25rem 5.8rem auto;
+  inline-size: var(--touch-hotbar-width);
+  padding: 2px;
+  translate: none;
+  align-items: end;
+}
+
+.hunt-hotbar[data-touch] .hotbar-slots {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, 44px);
+}
+
+.hunt-hotbar:where([data-touch]) button {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+.hunt-hotbar[data-touch] .hotbar-tools {
+  grid-auto-flow: row;
+  grid-template-columns: 44px;
+}
+
+:where([data-touch-mode]:has(> .progress-window[open])) .hunt-hotbar[data-touch] {
+  inline-size: var(--touch-config-hotbar-width);
+}
+
+:where([data-touch-mode]:has(> .progress-window[open])) .hunt-hotbar[data-touch] .hotbar-tools {
+  grid-template-columns: repeat(2, 44px);
+}
+
+@media (max-height: 330px) or (max-width: 34rem) {
+  .hunt-hotbar[data-touch] {
+    inset-block-end: 5.1rem;
+    inset-inline-end: 2px;
+    inline-size: auto;
+    gap: 2px;
+    padding: 2px;
+  }
+
+  .hunt-hotbar[data-touch] .hotbar-slots {
+    grid-template-columns: repeat(6, 44px);
+    gap: 2px;
+  }
+
+  .hunt-hotbar[data-touch] .hotbar-tools {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    gap: 2px;
+  }
+
+  .touch-progress-buttons {
+    inset-block: 3.8rem auto;
+    inset-inline-end: 0.65rem;
+  }
+}
+
+@media (min-height: 290px) and (max-height: 330px) {
+  [data-touch-mode] > #inventory-window[open] {
+    max-block-size: min(44%, calc(100% - 5.1rem - 52px - 44px - 0.5rem));
+  }
+
+  :where([data-touch-mode]:has(> .progress-window[open])) .touch-progress-buttons {
+    inset-block: auto calc(5.1rem + 52px + 0.25rem);
+  }
+
+  .hunt-hotbar[data-touch] .hotbar-config-notice {
+    inset-inline: -3rem auto;
+    padding-block: 0;
+  }
+}
+
 .progress-window {
   position: absolute;
   inset: 4.5rem 1rem auto auto;
@@ -1182,10 +1361,20 @@ button:focus-visible {
   inline-size: min(20rem, calc(100% - 2rem));
 }
 
+.skill-tree {
+  padding: 0;
+  list-style: none;
+}
+
 .skill-summary {
   display: grid;
   gap: 0.25rem;
   margin-block: 0.6rem;
+}
+
+.skill-tree .skill-summary {
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid #66775c;
 }
 
 .touch-stat-cost-label {
@@ -1370,4 +1559,8 @@ button:focus-visible {
   .town-dialogue button {
     min-block-size: 44px;
   }
+}
+
+[data-live-hunt]:not([data-touch-mode]) > .progress-window {
+  max-block-size: max(5rem, calc(100% - 9.5rem - var(--hotbar-lift)));
 }

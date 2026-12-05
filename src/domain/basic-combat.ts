@@ -1,8 +1,10 @@
 import {
   type Character,
   characterCombatStats,
+  effectiveCharacterStats,
   equippedCardEffects,
   equippedWeapon,
+  weaponTrainingAttack,
 } from "./character";
 import type { WeaponElement } from "./items";
 import { type MonsterDefinition, monsterCombatStats } from "./meadow";
@@ -56,7 +58,7 @@ type BasicAttackResult =
 
 export function playerBasicAttacker(character: Character): BasicAttacker {
   const weapon = equippedWeapon(character);
-  const { dex, luk, str } = character.stats;
+  const { dex, luk, str } = effectiveCharacterStats(character);
   const { hit, critRate } = characterCombatStats(character);
   const max = weapon?.kind.attack ?? 0;
   const min = weapon
@@ -67,7 +69,8 @@ export function playerBasicAttacker(character: Character): BasicAttacker {
     hit,
     critRate,
     attackRange: { min, max },
-    statusAttack: statusAtk(str, dex, luk) + (weapon?.item.refine ?? 0),
+    statusAttack:
+      statusAtk(str, dex, luk) + (weapon?.item.refine ?? 0) + weaponTrainingAttack(character),
     weaponType: weapon?.kind.weaponType ?? "none",
     element: weapon?.kind.element ?? "neutral",
     fireDamageBonus: equippedCardEffects(character, "weapon").reduce(
@@ -168,13 +171,16 @@ function basicDamage(
   defense: Defense,
   weaponAttack: number,
   critical: boolean,
+  multiplier = 100,
 ): number {
   const size =
     attacker.actor === "player" && defender.actor === "monster"
       ? sizePercent[attacker.weaponType][defender.size]
       : 100;
   const status = attacker.actor === "player" ? attacker.statusAttack : 0;
-  const attack = Math.floor((weaponAttack * size) / 100) + status;
+  const attack = Math.floor(
+    ((Math.floor((weaponAttack * size) / 100) + status) * multiplier) / 100,
+  );
   const defended = critical
     ? attack
     : Math.floor((attack * Math.max(0, 100 - defense.hardDef)) / 100) - defense.softDef;
@@ -210,6 +216,23 @@ export function rollBasicAttack(
   return {
     type: critical ? "critical" : "hit",
     damage: basicDamage(attacker, defender, defense, weaponAttack, critical),
+  };
+}
+
+export function rollPhysicalSkill(
+  character: Character,
+  monster: MonsterDefinition,
+  multiplier: number,
+  rng: Rng,
+): BasicAttackResult {
+  const attacker = playerBasicAttacker(character);
+  const defender = monsterBasicDefender(monster);
+  if (rng.next() * 100 >= hitRate(attacker.hit, defender.flee)) return { type: "miss" };
+  const { min, max } = attacker.attackRange;
+  const weaponAttack = min === max ? max : min + Math.floor(rng.next() * (max - min + 1));
+  return {
+    type: "hit",
+    damage: basicDamage(attacker, defender, defender, weaponAttack, false, multiplier),
   };
 }
 

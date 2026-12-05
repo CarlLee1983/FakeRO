@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
-import { meadow, type Point } from "../../src/domain/meadow";
+import type { Point } from "../../src/domain/meadow";
 import { sunkenTemple } from "../../src/domain/temple";
 import { hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
-import { pauseHuntClock } from "./hunt-clock";
+import { approachMeadowRats, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
 type HuntFrame = Awaited<ReturnType<typeof readHuntProbe>>;
@@ -29,7 +29,7 @@ async function startMeadow(page: Page) {
       return (seed >>> 0) / 2 ** 32;
     };
   });
-  await page.goto("./?e2e");
+  await page.goto("./?e2e&seed=1");
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
   await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
@@ -40,8 +40,7 @@ test.describe("桌面打擊回饋", () => {
 
   test("普攻先結算，命中幀顯示整隻閃白和傷害數字", async ({ page }) => {
     await startMeadow(page);
-    await clickWorldPoint(page, meadow, meadow.arrival, { x: 415, y: 750 });
-    await page.clock.runFor(1300);
+    await approachMeadowRats(page);
     const before = await readHuntProbe(page);
     const distance = ({ canvas }: HuntFrame["monsters"][number]) =>
       Math.hypot(canvas.x - before.player.canvas.x, canvas.y - before.player.canvas.y);
@@ -312,7 +311,8 @@ for (const { name, viewport, hasTouch, renderer } of [
       if (!flashingRat) throw new Error("找不到閃白的草鼠");
       const flashPixels = await whitePixels(page, flashingRat.canvas);
       expect(flashPixels).toBeGreaterThan(15);
-      expect(await playedSounds(page)).toContain(290);
+      expect(contact.drops.some(({ rare }) => rare)).toBe(true);
+      expect(await playedSounds(page)).toEqual([240, 415, 240]);
 
       const respawned = await nextFrameWhile(page, (frame) => frame.monsters[1]?.injured === true);
       expect(respawned.timeMs - contact.timeMs).toBeLessThan(120);

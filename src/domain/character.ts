@@ -1,6 +1,10 @@
 import {
   type CharacterProgression,
   createDefaultProgression,
+  type IronGuardSkillId,
+  ironGuardPrerequisiteLevel,
+  ironGuardSkillMax,
+  ironGuardSkills,
   type JobId,
   jobLevelCurve,
   type LevelCurve,
@@ -36,7 +40,8 @@ import {
   critRate,
   flee,
   hit,
-  ironGuardAttackMotionMs,
+  ironGuard,
+  ironGuardStatBonus,
   matk,
   maxHp,
   maxSp,
@@ -98,6 +103,31 @@ export function learnBasicSkill(character: Character, level: number): Character 
   return { ...character, skills: { ...character.skills, basic: level } };
 }
 
+export function canLearnIronGuardSkill(character: Character, skill: IronGuardSkillId): boolean {
+  const prerequisite = ironGuardSkills[skill];
+  const { ironGuard } = character.skills;
+  return (
+    character.job === "iron-guard" &&
+    (ironGuard[skill] ?? 0) < ironGuardSkillMax &&
+    remainingSkillPoints(character.jobLevel, character.skills, character.job) > 0 &&
+    (prerequisite === null || (ironGuard[prerequisite] ?? 0) >= ironGuardPrerequisiteLevel)
+  );
+}
+
+export function learnIronGuardSkill(character: Character, skill: IronGuardSkillId): Character {
+  if (!canLearnIronGuardSkill(character, skill)) return character;
+  return withCharacterStats({
+    ...character,
+    skills: {
+      ...character.skills,
+      ironGuard: {
+        ...character.skills.ironGuard,
+        [skill]: (character.skills.ironGuard[skill] ?? 0) + 1,
+      },
+    },
+  });
+}
+
 export function canSit({ skills }: Character): boolean {
   return skills.basic >= basicSkill.sittingLevel;
 }
@@ -123,10 +153,10 @@ export const levelCurves = {
 } as const;
 
 /** 由等級與素質計算衍生的基礎值（裝備加成前）。 */
-export function characterStatsAt(baseLevel: number, stats: Stats) {
+export function characterStatsAt(baseLevel: number, stats: Stats, job = novice) {
   return {
-    maxHealth: maxHp(novice, baseLevel, stats.vit),
-    maxSp: maxSp(novice, baseLevel, stats.int),
+    maxHealth: maxHp(job, baseLevel, stats.vit),
+    maxSp: maxSp(job, baseLevel, stats.int),
     attack: statusAtk(stats.str, stats.dex, stats.luk),
     defense: softDef(stats.vit),
   };
@@ -136,9 +166,10 @@ type CharacterProgress = Omit<Character, "maxHealth" | "maxSp" | "attack" | "def
 
 export function withCharacterStats(character: CharacterProgress): Character {
   const bonus = characterEquipmentBonuses(character);
-  const stats = { ...character.stats, vit: character.stats.vit + bonus.vit };
-  const derived = characterStatsAt(character.baseLevel, stats);
-  let { attack, defense } = derived;
+  const stats = effectiveCharacterStats(character);
+  const derived = characterStatsAt(character.baseLevel, stats, jobData(character.job));
+  let attack = derived.attack + weaponTrainingAttack(character);
+  let defense = derived.defense + guardTrainingDefense(character);
   for (const { item, kind } of wornEquipment(character)) {
     const bonus = equipmentStats(item, kind);
     attack += bonus.attack;
@@ -190,39 +221,70 @@ export function equippedWeapon(character: Loadout) {
   return entry?.kind.slot === "weapon" ? { item: entry.item, kind: entry.kind } : undefined;
 }
 
-function weaponMotion(job: JobId) {
-  return job === "iron-guard" ? ironGuardAttackMotionMs : novice.attackMotionMs;
+export function weaponTrainingAttack(
+  character: Pick<Character, "job" | "skills" | "inventory" | "equipped">,
+): number {
+  const weapon = equippedWeapon(character);
+  return character.job === "iron-guard" &&
+    weapon &&
+    canUseEquipmentForJob(character.job, weapon.kind)
+    ? (character.skills.ironGuard["weapon-training"] ?? 0)
+    : 0;
+}
+
+function guardTrainingDefense(character: Pick<Character, "job" | "skills">): number {
+  return character.job === "iron-guard" ? (character.skills.ironGuard["guard-training"] ?? 0) : 0;
+}
+
+function jobData(job: JobId) {
+  return job === "iron-guard" ? ironGuard : novice;
+}
+
+export function effectiveCharacterStats(
+  character: Pick<Character, "job" | "jobLevel" | "stats" | "inventory" | "equipped">,
+): Stats {
+  const { job, jobLevel } = character;
+  const equipment = characterEquipmentBonuses(character);
+  const bonus = (key: keyof Stats) =>
+    job === "iron-guard" ? ironGuardStatBonus(key, jobLevel) : 0;
+  return {
+    str: character.stats.str + bonus("str"),
+    agi: character.stats.agi + bonus("agi") + equipment.agi,
+    vit: character.stats.vit + bonus("vit") + equipment.vit,
+    int: character.stats.int + bonus("int"),
+    dex: character.stats.dex + bonus("dex"),
+    luk: character.stats.luk + bonus("luk"),
+  };
 }
 
 export function characterAttackIntervalMs(character: Character): number {
-  const { agi, dex } = character.stats;
+  const { agi, dex } = effectiveCharacterStats(character);
   return attackIntervalMs(
-    { attackMotionMs: weaponMotion(character.job) },
+    jobData(character.job),
     equippedWeapon(character)?.kind.weaponType ?? "none",
-    agi + characterEquipmentBonuses(character).agi,
+    agi,
     dex,
   );
 }
 
 /** 角色視窗顯示的衍生值，把裝備加成和素質一併納入。 */
 export function characterCombatStats(character: Character) {
-  const { baseLevel, stats, attack, defense } = character;
-  const { dex, int, luk } = stats;
+  const { baseLevel, attack, defense } = character;
+  const { dex, int, luk, vit, agi } = effectiveCharacterStats(character);
   const bonus = characterEquipmentBonuses(character);
-  const vit = stats.vit + bonus.vit;
-  const agi = stats.agi + bonus.agi;
   const weaponType = equippedWeapon(character)?.kind.weaponType ?? "none";
+  const trainedSoftDef = softDef(vit) + guardTrainingDefense(character);
   return {
     attack,
     matk: matk(int),
     hit: hit(baseLevel, dex),
     flee: flee(baseLevel, agi) + bonus.flee,
     perfectDodge: perfectDodge(luk),
-    hardDef: defense - softDef(vit),
-    softDef: softDef(vit),
+    hardDef: defense - trainedSoftDef,
+    softDef: trainedSoftDef,
     softMdef: softMdef(int, vit),
     critRate: critRate(luk),
-    aspd: aspd({ attackMotionMs: weaponMotion(character.job) }, weaponType, agi, dex),
+    aspd: aspd(jobData(character.job), weaponType, agi, dex),
   };
 }
 
@@ -258,21 +320,24 @@ export function characterEquipmentBonuses(character: Loadout) {
 }
 
 export function effectiveVitality(
-  character: Pick<Character, "stats" | "inventory" | "equipped">,
+  character: Pick<Character, "job" | "jobLevel" | "stats" | "inventory" | "equipped">,
 ): number {
-  return character.stats.vit + characterEquipmentBonuses(character).vit;
+  return effectiveCharacterStats(character).vit;
 }
 
 export type EquipmentAction = "equip" | "unequip";
 
 const twoHandedWeapons: readonly WeaponType[] = ["two-hand-sword", "spear", "axe", "bow"];
 
+function canUseEquipmentForJob(job: JobId, kind: EquipmentDefinition): boolean {
+  return (
+    kind.allowedJobs.includes(job) &&
+    (kind.slot !== "weapon" || jobData(job).attackMotionMs[kind.weaponType] !== undefined)
+  );
+}
+
 function equipmentRestriction(character: EquipmentWearer, kind: EquipmentDefinition) {
-  if (
-    !kind.allowedJobs.includes(character.job) ||
-    (kind.slot === "weapon" && weaponMotion(character.job)[kind.weaponType] === undefined)
-  )
-    return "job-restricted";
+  if (!canUseEquipmentForJob(character.job, kind)) return "job-restricted";
   if (character.baseLevel < kind.requiredBaseLevel) return "base-restricted";
   if (
     kind.slot === "weapon" &&
@@ -302,6 +367,17 @@ export function validateEquipmentLoadout(character: EquipmentWearer): boolean {
     worn.add(id);
   }
   return true;
+}
+
+export function refreshJobEquipment(character: Character): Character {
+  let equipped = character.equipped;
+  for (const position of equipmentPositions) {
+    const entry = ownedEquipment(character.inventory, equipped[position]);
+    if (entry && !canUseEquipmentForJob(character.job, entry.kind)) {
+      equipped = { ...equipped, [position]: null };
+    }
+  }
+  return withCharacterStats({ ...character, equipped });
 }
 
 export function equipmentChange(

@@ -9,7 +9,7 @@ import { installCharacterSave } from "./saved-character";
 
 const novice = createCharacter();
 const unarmed = { ...novice.equipped, weapon: null };
-// A legal v3 save with three unspent skill points. Fighting unarmed gives the beetle
+// A legal v4 save with three unspent skill points. Fighting unarmed gives the beetle
 // time to retaliate while this novice's LUK makes both criticals and Lucky possible.
 const miningNovice = saveCharacter({
   ...novice,
@@ -85,7 +85,8 @@ for (const { label, viewport, touch } of layouts) {
     test("預覽與確認加點、看見普攻擲骰、學到基本技能 3 並坐下", async ({ page, context }) => {
       // Keep the fight's fixed clock budget when browser rendering is slower on CI.
       test.setTimeout(60_000);
-      await openSavedGame(page, miningNovice, 155170);
+      // The joystick approach and desktop click use different rolls before contact.
+      await openSavedGame(page, miningNovice, touch ? 384 : 155170);
       const touchSession = touch ? await context.newCDPSession(page) : undefined;
       const activate = (button: Locator) => (touch ? button.tap() : button.click());
       const character = page.getByRole("dialog", { name: "角色素質" });
@@ -204,7 +205,8 @@ for (const { label, viewport, touch } of layouts) {
   });
 }
 
-test.describe("里程碑 6 死亡與復活", () => {
+test.describe("死亡與復活", () => {
+  test.describe.configure({ timeout: 60_000 });
   test.use({
     locale: "zh-TW",
     viewport: { width: 960, height: 540 },
@@ -235,6 +237,7 @@ test.describe("里程碑 6 死亡與復活", () => {
       await page.clock.runFor(1000);
     }
     await expect(revive).toBeVisible();
+    await expect(page.getByText("損失 Base 0、Job 0 經驗")).toBeVisible();
     await expect(town).toHaveCount(0);
     await page.clock.runFor(3000);
     await expect(revive).toBeVisible();
@@ -248,5 +251,83 @@ test.describe("里程碑 6 死亡與復活", () => {
     await depart.click();
     await page.clock.runFor(100);
     expect((await readHuntProbe(page)).healthRatio).toBe(0.5);
+  });
+
+  test("鐵衛死亡扣除的經驗在重整後仍可核對，按回到存點才復活", async ({ page }) => {
+    await openSavedGame(
+      page,
+      saveCharacter({
+        ...novice,
+        job: "iron-guard",
+        skills: { ...novice.skills, basic: 9 },
+        quests: { ...novice.quests, ironGuardTrial: { status: "completed" } },
+        equipped: unarmed,
+        baseExperience: 12,
+        jobExperience: 8,
+      }),
+      42,
+    );
+    const town = page.getByRole("heading", { name: "風車鎮", exact: true });
+    await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
+    await page.clock.runFor(100);
+    await approachMine(page);
+    await clickCanvas(page, (await nearerBeetle(page)).canvas);
+
+    const death = page.getByRole("dialog", { name: "角色已倒下" });
+    const revive = death.getByRole("button", { name: "回到存點" });
+    for (let tick = 0; tick < 25 && !(await revive.isVisible()); tick += 1) {
+      await page.clock.runFor(1000);
+    }
+    await expect(death).toContainText("損失 Base 9、Job 6 經驗");
+
+    await page.reload();
+    await expect(death).toContainText("損失 Base 9、Job 6 經驗");
+    await expect(town).toHaveCount(0);
+    await revive.click();
+    await expect(town).toBeVisible();
+    await expect(page.getByText(/^1 \/ \d+$/)).toBeVisible();
+    const baseExp = page.getByRole("progressbar", { name: "Base 經驗" });
+    const jobExp = page.getByRole("progressbar", { name: "Job 經驗" });
+    await expect(baseExp).toHaveAttribute("value", "3");
+    await expect(jobExp).toHaveAttribute("value", "2");
+    await page.reload();
+    await expect(town).toBeVisible();
+    await expect(baseExp).toHaveAttribute("value", "3");
+    await expect(jobExp).toHaveAttribute("value", "2");
+  });
+
+  test("Base 與 Job 皆滿級的鐵衛在實戰倒下時顯示兩條零損失", async ({ page }) => {
+    await pauseHuntClock(page);
+    await installCharacterSave(
+      page,
+      saveCharacter(
+        {
+          ...novice,
+          job: "iron-guard",
+          skills: { ...novice.skills, basic: 9 },
+          quests: { ...novice.quests, ironGuardTrial: { status: "completed" } },
+          equipped: unarmed,
+          baseLevel: 50,
+          jobLevel: 50,
+        },
+        { experienceLoss: { base: 0, job: 0 }, remainingSp: 0 },
+      ),
+    );
+    await page.goto("./?e2e&seed=42");
+    const death = page.getByRole("dialog", { name: "角色已倒下" });
+    const revive = death.getByRole("button", { name: "回到存點" });
+    await revive.click();
+    await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
+    await page.clock.runFor(100);
+    await approachMine(page);
+    await clickCanvas(page, (await nearerBeetle(page)).canvas);
+    for (let tick = 0; tick < 25 && !(await revive.isVisible()); tick += 1) {
+      await page.clock.runFor(250);
+    }
+    await expect(death).toContainText("損失 Base 0、Job 0 經驗");
+    await revive.click();
+    await expect(page.getByText("Base 等級 50")).toBeVisible();
+    await expect(page.getByText("Job 等級 50")).toBeVisible();
+    await expect(page.getByText("MAX", { exact: true })).toHaveCount(2);
   });
 });

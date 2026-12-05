@@ -29,7 +29,7 @@ test("手機橫向可同時推搖桿移動並普攻", async ({ page, context }) 
   await expect(attack).toBeVisible();
   await expect(page.getByRole("button", { name: "迴旋斬" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "普攻" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "紅藥" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "F1 紅藥", exact: true })).toBeVisible();
   expect(await spPixel(page)).toEqual([79, 143, 216, 255]);
   const stickBox = await stick.boundingBox();
   if (!stickBox) throw new Error("找不到觸控搖桿");

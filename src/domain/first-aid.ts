@@ -4,6 +4,7 @@ import type { Id } from "./meadow";
 
 export const firstAid = {
   id: "first-aid" as "first-aid" & Id<"skill">,
+  name: "急救",
   healing: 10,
   spCost: 3,
   delayMs: 1000,

@@ -48,7 +48,7 @@ test.each([
   expect(killed.events).toContainEqual(
     expect.objectContaining({
       type: "kill",
-      reward: { baseExperience: 5, jobExperience: 5 },
+      reward: { baseExperience: 5, jobExperience: 6 },
     }),
   );
   const kill = killed.events.find((event) => event.type === "kill");
@@ -60,7 +60,7 @@ test.each([
   expect(sequence.next().done).toBe(true);
 });
 
-test("角色在 64px 內自動拾取，且同一件掉落只拾取一次", () => {
+test("角色指定拾取時需在 64px 內，且同一件掉落只拾取一次", () => {
   const rng = { roll: () => 0 };
   const killed = killRat(createHunt(character, meadow), 0, rng);
   const advanceWalking = (state: HuntState, x: number) =>
@@ -70,6 +70,7 @@ test("角色在 64px 內自動拾取，且同一件掉落只拾取一次", () =>
       {
         character,
         positions: { player: { x, y: fallen.y }, monsters: {} },
+        pickupCandidates: new Set(state.groundDrops),
         intent: {},
       },
       noDrop,
@@ -91,6 +92,26 @@ test("角色在 64px 內自動拾取，且同一件掉落只拾取一次", () =>
   ]);
   expect(inside.state.groundDrops).toEqual([]);
   expect(advanceWalking(inside.state, 503).events).toEqual([]);
+});
+
+test("經過掉落物不會拾取，指定的掉落物也不能隔牆拾取", () => {
+  const killed = killRat(createHunt(character, meadow), 0, { roll: () => 0 }).state;
+  const selected = killed.groundDrops[0];
+  if (!selected) throw new Error("預期有鼠尾掉落");
+  const frame = { character, positions: { player, monsters: {} }, intent: {} };
+  const walking = advanceHunt(killed, 16, frame, noDrop);
+  expect(walking.events).toEqual([]);
+  expect(walking.state.groundDrops).toEqual(killed.groundDrops);
+
+  const blockedGround = { ...meadow, obstacles: [{ x: 422, y: 348, width: 7, height: 50 }] };
+  const pickup = { ...frame, pickupCandidates: new Set([selected]) };
+  const blocked = advanceHunt({ ...killed, ground: blockedGround }, 16, pickup, noDrop);
+  expect(blocked.events).toEqual([]);
+  expect(blocked.state.groundDrops).toEqual(killed.groundDrops);
+
+  const reachable = advanceHunt(killed, 16, pickup, noDrop);
+  expect(reachable.events).toEqual([{ type: "pickup", drop: selected }]);
+  expect(reachable.state.groundDrops).toEqual(killed.groundDrops.slice(1));
 });
 
 test("草鼠死後滿 10 秒才補生，角色距原位置過近時改在同一區的安全位置補生", () => {

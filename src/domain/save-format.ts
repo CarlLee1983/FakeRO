@@ -6,6 +6,7 @@ import {
   withCharacterStats,
 } from "./character";
 import { jobLevelCurve } from "./character-progression";
+import type { DownedCharacter } from "./death";
 import type { Stats } from "./stats";
 
 export { remainingStatPoints };
@@ -33,9 +34,10 @@ export interface CharacterSaveV4
     | "nextEquipmentId"
   > {
   readonly schemaVersion: typeof saveVersion;
+  readonly downed?: DownedCharacter;
 }
 
-export function saveCharacter(character: Character) {
+export function saveCharacter(character: Character, downed?: DownedCharacter | null) {
   const {
     baseLevel,
     baseExperience,
@@ -68,11 +70,12 @@ export function saveCharacter(character: Character) {
     inventory,
     equipped,
     nextEquipmentId,
+    ...(downed ? { downed } : {}),
   } satisfies CharacterSaveV4;
 }
 
 export function restoreCharacter(save: CharacterSaveV4): Character {
-  const { schemaVersion: _, ...progress } = save;
+  const { schemaVersion: _, downed: _downed, ...progress } = save;
   return withCharacterStats(progress);
 }
 

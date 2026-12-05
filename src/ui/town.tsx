@@ -56,6 +56,7 @@ export function Town({
   playtest,
   progressButtons,
   workbenchProgressButtons,
+  trialNotice,
 }: {
   character: Character;
   details: TownDetails;
@@ -67,6 +68,7 @@ export function Town({
   playtest: boolean;
   progressButtons: ComponentChildren;
   workbenchProgressButtons: ComponentChildren;
+  trialNotice: string | undefined;
   shop: ComponentChildren;
   depart: (groundId: GameSession["huntingGroundPreviews"][number]["id"]) => void;
 }) {
@@ -104,6 +106,11 @@ export function Town({
           )}
         </div>
       </header>
+      {trialNotice && (
+        <p role="status" class="town-trial-notice">
+          {trialNotice}
+        </p>
+      )}
       {workbenchPanel ? (
         <Workbench
           character={character}

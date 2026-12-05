@@ -5,7 +5,7 @@ import { handleTouchRelease } from "./touch-release";
 
 const actions: { label: string; action: TouchAction }[] = [
   { label: "普攻", action: "basicAttack" },
-  { label: "紅藥", action: "potion" },
+  { label: "拾取", action: "pickup" },
 ];
 
 export function TouchControls({
@@ -75,6 +75,7 @@ export function TouchControls({
           <button
             key={action}
             type="button"
+            title={action === "pickup" ? "拾取三格內最近的一件" : undefined}
             onPointerDown={(event) => {
               if (event.button !== 0) return;
               event.preventDefault();

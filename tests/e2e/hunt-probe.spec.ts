@@ -61,14 +61,17 @@ test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async
 
   const start = await readHuntProbe(page);
   expect(start.player.animation.key).toBe("idle");
-  await clickWorldPoint(page, meadow, meadow.arrival, { x: 415, y: 750 });
+  const westBank = { x: 365, y: 680 };
+  await clickWorldPoint(page, meadow, meadow.arrival, westBank);
   await page.clock.runFor(200);
   const moving = await readHuntProbe(page);
   expect(moving.player.animation.key).toBe("move");
   expect(moving.player.facing).toBe("southeast");
   // The snapshot time is quantized to the last rendered frame.
   expect(Math.abs(moving.timeMs - start.timeMs - 200)).toBeLessThan(17);
-  await page.clock.runFor(1100);
+  await page.clock.runFor(700);
+  await clickWorldPoint(page, meadow, (await readHuntProbe(page)).player.world, { x: 415, y: 750 });
+  await page.clock.runFor(450);
 
   const before = await readHuntProbe(page);
   expect(before.player.world.x).toBeCloseTo(415, 0);
@@ -345,14 +348,17 @@ test.describe("手動推進衝鋒場景", () => {
 
     await page.getByRole("button", { name: "結算" }).tap();
     const attack = await readHuntProbe(page);
-    expect(attack.damageNumbers).toContainEqual({
+    const impact = {
       target: "player",
       value: 10,
       appearedAtMs: attack.timeMs,
-    });
+    };
+    expect(attack.damageNumbers).toContainEqual(impact);
     const hold = page.getByRole("button", { name: "停留" });
     for (let count = 0; count < 5; count += 1) await hold.tap();
-    expect((await readHuntProbe(page)).damageNumbers).toHaveLength(0);
+    const expired = await readHuntProbe(page);
+    expect(expired.timeMs - attack.timeMs).toBeGreaterThanOrEqual(900);
+    expect(expired.damageNumbers).not.toContainEqual(impact);
     expect(await page.evaluate(() => Date.now())).toBe(wallTime);
   });
 });

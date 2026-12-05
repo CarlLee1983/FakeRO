@@ -77,7 +77,7 @@ export function advancePlaytestTime(
     ...record,
     playTimeMs: record.playTimeMs + elapsedMs,
     groundPlayTimeMs:
-      map === "town"
+      map === "town" || !playtestGroundIds.includes(map)
         ? record.groundPlayTimeMs
         : {
             ...record.groundPlayTimeMs,

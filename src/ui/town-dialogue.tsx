@@ -2,7 +2,12 @@ import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Character } from "../domain/character";
 import { firstAidRequiredKills } from "../domain/character-progression";
 import { redPotion } from "../domain/items";
-import { firstAidRequiredPotions, medicId } from "../domain/quests";
+import {
+  firstAidRequiredPotions,
+  ironGuardTrainerId,
+  isEligibleForIronGuardTrial,
+  medicId,
+} from "../domain/quests";
 import type { GameSession } from "../session/game-session";
 
 export const townNpcs = {
@@ -65,6 +70,48 @@ function medicDialogue(character: Character, session: GameSession): DialogueLine
   };
 }
 
+function instructorDialogue(character: Character, session: GameSession): DialogueLine {
+  const progress = character.quests.ironGuardTrial;
+  if (progress.status === "completed") {
+    return {
+      greeting: "歡迎回來，鐵衛。",
+      explanation: "你已通過鐵衛試煉。",
+    };
+  }
+  const greeting = "想成為鐵衛，就得先證明你已做好準備。";
+  if (!isEligibleForIronGuardTrial(character)) {
+    return {
+      greeting,
+      explanation: "初心者需要達到 Job 10，並將基本技能學到 9 級，才能接受轉職試煉。",
+    };
+  }
+  const explanation = "入場後限時 5 分鐘。擊倒兩段擋路的怪物，再走到終點。失敗後可回來免費重試。";
+  if (progress.status === "in-progress") {
+    return {
+      greeting: "準備好進入鐵衛試煉了嗎？",
+      explanation,
+      action: {
+        label: "進入試煉",
+        run: () =>
+          session.startIronGuardTrial(ironGuardTrainerId) === "entered"
+            ? undefined
+            : "目前無法進入鐵衛試煉。",
+      },
+    };
+  }
+  return {
+    greeting,
+    explanation,
+    action: {
+      label: "接受試煉",
+      run: () =>
+        session.acceptIronGuardTrial(ironGuardTrainerId) === "accepted"
+          ? "已接受鐵衛試煉。準備好後再來找我入場。"
+          : "目前無法接受鐵衛試煉。",
+    },
+  };
+}
+
 function conversation(
   npc: TownNpc,
   character: Character,
@@ -87,10 +134,7 @@ function conversation(
         action: { label: "開啟裝備工作桌", run: () => onService("smith") },
       };
     case "instructor":
-      return {
-        greeting: "想成為鐵衛，就得先證明你已做好準備。",
-        explanation: "初心者需要達到 Job 10，並將基本技能學到 9 級，才能接受轉職試煉。",
-      };
+      return instructorDialogue(character, session);
     case "savePoint":
       return {
         greeting: "倒下後，你可以回到登記的存點復活。",

@@ -79,7 +79,12 @@ test("礦石和甲蟲卡走進 64 px 才拾取，兩者各自疊入背包", () =
     advanceHunt(
       state,
       16,
-      { character, positions: { player: { x, y: fallen.y }, monsters: {} }, intent: {} },
+      {
+        character,
+        positions: { player: { x, y: fallen.y }, monsters: {} },
+        pickupCandidates: new Set(state.groundDrops),
+        intent: {},
+      },
       worldRng,
     );
   const outside = walk(killed.state, 824.01);
@@ -125,7 +130,12 @@ test("拾取礦甲蟲的鐵盾［1］與甲蟲卡後，可在鐵匠處插卡", (
   const pickedUp = advanceHunt(
     killed.state,
     16,
-    { character, positions: { player: fallen, monsters: {} }, intent: {} },
+    {
+      character,
+      positions: { player: fallen, monsters: {} },
+      pickupCandidates: new Set(killed.state.groundDrops),
+      intent: {},
+    },
     worldRng,
   );
   const loot = pickedUp.events.flatMap((event) =>

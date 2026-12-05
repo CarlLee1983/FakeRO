@@ -42,7 +42,7 @@ test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗�
 
   await page.reload();
   const progress = await readTownProgress(page);
-  expect(progress).toEqual({ base: 5, job: 5, money: 0 });
+  expect(progress).toEqual({ base: 5, job: 6, money: 0 });
 });
 
 test("瀏覽器拒絕讀取存檔時，可選擇不存檔遊玩", async ({ page }) => {

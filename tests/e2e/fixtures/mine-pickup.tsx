@@ -108,7 +108,6 @@ render(
           // Settle scene startup, then let each fixture control advance one rendered frame.
           frame(17);
           document.querySelector("#step")?.addEventListener("click", () => frame(17));
-          document.querySelector("#double-step")?.addEventListener("click", () => frame(34));
           document.querySelector("#ready-attack")?.addEventListener("click", () => {
             const attackMs = characterAttackIntervalMs(character);
             for (let elapsed = 0; elapsed <= attackMs; elapsed += 1000 / 60) frame(17);

@@ -32,7 +32,7 @@ test("手機橫向開著角色或技能視窗，仍可操作戰鬥", async ({ pa
 
   const stick = page.getByRole("button", { name: "移動搖桿" });
   const attack = page.getByRole("button", { name: "普攻" });
-  const potion = page.getByRole("button", { name: "紅藥" });
+  const potion = page.getByRole("button", { name: "F1 紅藥", exact: true });
   const sit = page.getByRole("button", { name: "坐下", exact: true });
   const touch = await context.newCDPSession(page);
 

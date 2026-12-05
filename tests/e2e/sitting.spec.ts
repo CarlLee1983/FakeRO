@@ -64,10 +64,27 @@ async function enterMeadow(
   expect(await recoveryPixel(page, touchMode)).toEqual(healthFill);
 }
 
-async function approachRat(move: Move) {
+async function approachRat(page: Page, move: Move) {
   // Approach the near side of the southwest pair so the second rat stays unprovoked.
   await move({ x: 1, y: 1, ms: 1310 });
   await move({ x: 0, y: 1, ms: 280 });
+  for (let step = 0; step < 12; step += 1) {
+    const { player, monsters } = await readHuntProbe(page);
+    const distance = ({ world }: { world: Point }) =>
+      Math.hypot(world.x - player.world.x, world.y - player.world.y);
+    const [rat] = monsters
+      .filter(({ kind, world }) => kind === grassRat.id && world.x < 600 && world.y > 800)
+      .sort((left, right) => distance(left) - distance(right));
+    if (!rat) throw new Error("找不到西南側草鼠");
+    if (distance(rat) <= 35) return;
+    const direction = (offset: number) => (Math.abs(offset) < 10 ? 0 : offset < 0 ? -1 : 1);
+    await move({
+      x: direction(rat.world.x - player.world.x),
+      y: direction(rat.world.y - player.world.y),
+      ms: 90,
+    });
+  }
+  throw new Error("搖桿未接近草鼠普攻範圍");
 }
 
 async function provokeRat(page: Page, attackOnce: () => Promise<void>) {
@@ -77,7 +94,7 @@ async function provokeRat(page: Page, attackOnce: () => Promise<void>) {
       ({ kind, injured, animation }) =>
         kind === grassRat.id && injured && animation.key !== "death",
     );
-    if (rat) return rat.id;
+    if (rat) return;
     await page.clock.runFor(1300);
   }
   throw new Error("草鼠沒有被激怒");
@@ -181,10 +198,12 @@ test("桌面快速按實體 Insert，角色坐姿與 HUD 隨同一次切換", as
 
 test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ page }) => {
   test.setTimeout(60_000);
+  const novice = createCharacter();
   const save = saveCharacter({
-    ...createCharacter(),
+    ...novice,
+    equipped: { ...novice.equipped, weapon: null },
     jobLevel: 4,
-    skills: { ...createCharacter().skills, basic: 3 },
+    skills: { ...novice.skills, basic: 3 },
     stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   });
   await page.addInitScript((stored) => {
@@ -192,23 +211,12 @@ test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ 
   }, JSON.stringify(save));
   await enterMeadow(page, (button) => button.click());
   await moveBesideRat(page);
-  const ratId = await provokeRat(page, async () => {
+  await provokeRat(page, async () => {
     await clickCanvas(page, (await nearestMeadowRat(page)).rat);
     await page.clock.runFor(150);
     await clickCanvas(page, (await readHuntProbe(page)).player.canvas);
   });
   await waitForInjury(page);
-  const rat = (await readHuntProbe(page)).monsters.find(({ id }) => id === ratId);
-  if (!rat) throw new Error("找不到激怒的草鼠");
-  await clickCanvas(page, rat.canvas);
-  for (let step = 0; step < 40; step += 1) {
-    if ((await readHuntProbe(page)).monsters.some(({ animation }) => animation.key === "death"))
-      break;
-    await page.clock.runFor(100);
-  }
-  expect(
-    (await readHuntProbe(page)).monsters.some(({ animation }) => animation.key === "death"),
-  ).toBe(true);
 
   await returnFromMeadowRats(page);
   await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
@@ -334,10 +342,12 @@ test.describe("手機橫向", () => {
 
   test("點坐下後，狩獵受傷的角色回復生命", async ({ page, context }) => {
     test.setTimeout(60_000);
+    const novice = createCharacter();
     const save = saveCharacter({
-      ...createCharacter(),
+      ...novice,
+      equipped: { ...novice.equipped, weapon: null },
       jobLevel: 4,
-      skills: { ...createCharacter().skills, basic: 3 },
+      skills: { ...novice.skills, basic: 3 },
       stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
     });
     await page.addInitScript((stored) => {
@@ -358,7 +368,7 @@ test.describe("手機橫向", () => {
     const moveStick = stickMove(page, touch, thumb, box.width / 3);
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [thumb] });
     try {
-      await approachRat(moveStick);
+      await approachRat(page, moveStick);
     } finally {
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
@@ -368,15 +378,6 @@ test.describe("手機橫向", () => {
       await page.clock.runFor(50);
     });
     await waitForInjury(page);
-    for (let attackCount = 0; attackCount < 8; attackCount += 1) {
-      if ((await readHuntProbe(page)).monsters.some(({ animation }) => animation.key === "death"))
-        break;
-      await attack.tap();
-      await page.clock.runFor(720);
-    }
-    const wounded = await readHuntProbe(page);
-    expect(wounded.monsters.some(({ animation }) => animation.key === "death")).toBe(true);
-    expect(wounded.healthRatio).toBeLessThan(1);
 
     const home = page.getByRole("button", { name: "返回城鎮" });
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [thumb] });

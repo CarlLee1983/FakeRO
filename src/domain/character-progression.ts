@@ -50,6 +50,7 @@ export const activeSkillIds = [
   "iron-wall",
 ] as const satisfies readonly (typeof firstAid.id | IronGuardSkillId)[];
 export type ActiveSkillId = (typeof activeSkillIds)[number];
+export type IronGuardActiveSkillId = Exclude<ActiveSkillId, typeof firstAid.id>;
 
 export type HotbarEntry =
   | { readonly type: "skill"; readonly id: ActiveSkillId }
@@ -103,7 +104,7 @@ export const noviceJobCurve = {
   step: { level: 4, experience: 90, multiplier: 1.5 },
 } as const satisfies LevelCurve;
 
-// The existing curve shape and M7 cap give v4 a shared range before the Iron Guard growth tuning.
+// Keep the local experience curve with a fourfold step from Job 40.
 const ironGuardJobCurve = {
   ...noviceJobCurve,
   id: "iron-guard-job" as Id<"level-curve">,

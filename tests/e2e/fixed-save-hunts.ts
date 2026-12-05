@@ -1,9 +1,9 @@
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { grassRat, type Point } from "../../src/domain/meadow";
 import { abandonedMine, mineBeetle } from "../../src/domain/mine";
-import { templeGatekeeper } from "../../src/domain/temple";
+import { sunkenTemple, templeGatekeeper } from "../../src/domain/temple";
 import { hudPixel } from "./hud-sampler";
-import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint, pointOnCanvas, worldToLogicalCanvas } from "./hunt-canvas";
 import {
   approachMeadowRats,
   type Leg,
@@ -12,6 +12,7 @@ import {
   visibleProbe,
   walkHomeUntil,
 } from "./hunt-clock";
+import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
 import {
   lockGatekeeper,
@@ -82,7 +83,8 @@ async function takeRareDropWithTouch(
     const target = nearest(at, injured) ?? nearest(at, visible);
     const drop = drops.find(({ rare }) => rare);
     if (drop) {
-      await move(stepToward(at, drop));
+      if (Math.hypot(drop.x - at.x, drop.y - at.y) > 96) await move(stepToward(at, drop));
+      else await collectNearbyDrops(page, true);
     } else if (target && Math.hypot(target.x - at.x, target.y - at.y) > 43) {
       await move(stepToward(at, target));
     } else {
@@ -106,6 +108,7 @@ export async function returnWithMeadowCard(page: Page, context: BrowserContext, 
     await approachMeadowRats(page);
     await clickCanvas(page, (await nearestMeadowRat(page)).rat);
     await page.clock.runFor(2200);
+    await collectNearbyDrops(page, false);
     await expect(rarePickup(page, "草鼠卡")).toBeVisible();
     await returnFromMeadowRats(page);
   }
@@ -147,10 +150,13 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
       if (drop) await clickCanvas(page, drop);
     }
     await expect(pickedUp).toBeVisible();
-    const { entrance } = await readHuntProbe(page);
-    // The entrance center can sit under the bottom hotbar when approaching from the north.
-    await clickCanvas(page, { x: entrance.x, y: entrance.y - entrance.h / 4 });
-    await advance(1700);
+    await collectNearbyDrops(page, false);
+    for (let step = 0; step < 4 && !(await home.isVisible()); step += 1) {
+      const { entrance } = await readHuntProbe(page);
+      // Keep each click above the shortcut bar until the entrance is reachable.
+      await clickCanvas(page, { x: entrance.x, y: Math.min(entrance.y, 390) });
+      await advance(950);
+    }
   }
   await expect(home).toBeVisible();
 }
@@ -203,6 +209,7 @@ export async function returnAfterGatekeeper(page: Page, context: BrowserContext,
     // The center aisle enters the hall between the two partitions.
     await controls.move({ x: 0, y: -1, ms: 3540 });
     await defeatGatekeeper(page, controls);
+    await collectNearbyDrops(page, true);
     // Stop inside the entrance instead of passing through it to the south wall.
     for (let leg = 0; leg < 14 && !(await home.isVisible()); leg += 1) {
       await controls.move({ x: 0, y: 1, ms: 350 });
@@ -213,9 +220,29 @@ export async function returnAfterGatekeeper(page: Page, context: BrowserContext,
     for (const y of [935, 745, 555, 330]) await walk({ x: 800, y });
     await lockGatekeeper(page);
     await defeatGatekeeper(page);
+    await collectNearbyDrops(page, false);
     await walkInsideTempleHall(page, { x: 800, y: 384 });
-    const walkHome = walkTempleFrom(page, { x: 800, y: 384 });
-    for (const y of [555, 745, 935, 1060]) await walkHome({ x: 800, y });
+    // Ground drags avoid targeting tide guards, and short steps stay above the shortcut bar.
+    for (let step = 0; step < 12 && !(await home.isVisible()); step += 1) {
+      const { player } = await readHuntProbe(page);
+      const from = await pointOnCanvas(page, player.canvas);
+      const destination = {
+        x: sunkenTemple.arrival.x,
+        y: Math.min(sunkenTemple.arrival.y, player.world.y + 100),
+      };
+      const to = await pointOnCanvas(
+        page,
+        worldToLogicalCanvas(sunkenTemple.world, player.world, destination),
+      );
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      try {
+        await page.mouse.move(to.x, to.y);
+      } finally {
+        await page.mouse.up();
+      }
+      await page.clock.runFor(650);
+    }
   }
 
   await expect(home).toBeVisible();

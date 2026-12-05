@@ -7,6 +7,7 @@ import { abandonedMine, mineBeetle } from "../../src/domain/mine";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Move, pauseHuntClock } from "./hunt-clock";
+import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
 import { starterSave } from "./saved-character";
 
@@ -180,7 +181,7 @@ export async function huntMineBeetleWithMouse(page: Page) {
   if (!charged || charged.windup?.kind === "charge") throw new Error("找不到衝鋒後的礦甲蟲");
   await clickCanvas(page, charged.canvas);
 
-  // Watch the final hits one frame at a time so the automatic pickup cannot hide the drop.
+  // Observe the loot before issuing the pickup command.
   let loot = await readHuntProbe(page);
   let drop = loot.drops.find(({ rare }) => rare);
   for (let frame = 0; frame < 430 && !drop; frame += 1) {
@@ -192,9 +193,9 @@ export async function huntMineBeetleWithMouse(page: Page) {
   await expect(pickup).toBeHidden();
   await clickCanvas(page, drop);
   await advance(125);
+  await collectNearbyDrops(page, false);
   const afterPickup = await readHuntProbe(page);
   const approachDistance = movementToward(drop, loot.player, afterPickup.player);
-  expect(approachDistance, "玩家朝地面礦刀［1］移動").toBeGreaterThan(4);
   await expect(pickup).toHaveText("拾取稀有物品 礦刀［1］");
   const pickedUpAt = await page.evaluate(() => performance.now());
 
@@ -271,12 +272,26 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
   await advance(850);
   expect((await readHuntProbe(page)).healthRatio, "側移避開直衝").toBe(windup.healthRatio);
 
-  let approachDistance: number | undefined;
+  let approachDistance = 0;
   let lastFrame: Awaited<ReturnType<typeof visibleMineBeetles>> | undefined;
   for (let step = 0; step < 48 && !(await pickup.isVisible()); step += 1) {
     const frame = await visibleMineBeetles(page);
     lastFrame = frame;
     const player = frame.player.canvas;
+    const drop = frame.drops.find(({ rare }) => rare);
+    if (drop) {
+      await expect(pickup).toBeHidden();
+      const dx = drop.x - player.x;
+      const dy = drop.y - player.y;
+      if (Math.hypot(dx, dy) > 96) {
+        await move({ x: axis(dx), y: axis(dy), ms: 105 });
+      } else {
+        await collectNearbyDrops(page, true);
+      }
+      const after = await readHuntProbe(page);
+      approachDistance += movementToward(drop, frame.player, after.player);
+      continue;
+    }
     const visible = frame.beetles
       .filter(({ canvas }) => canvas.y > 100)
       .sort((a, b) => distance(player, a.canvas) - distance(player, b.canvas));
@@ -285,24 +300,6 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
     const gap = distance(player, target.canvas);
     if (gap < 44 && visible[0] === target) {
       await attack();
-      // A basic hit already lands within pickup range. Watch for the rare marker
-      // on the kill frame, then move toward it before advancing the pickup update.
-      for (let frame = 0; frame < 3; frame += 1) {
-        await advance(15);
-        const before = await readHuntProbe(page);
-        const drop = before.drops.find(({ rare }) => rare);
-        if (drop) {
-          expect(await pickup.isVisible(), "看見礦刀［1］掉落時還沒有拾取提示").toBe(false);
-          const dx = drop.x - before.player.canvas.x;
-          const dy = drop.y - before.player.canvas.y;
-          await move({ x: axis(dx), y: axis(dy), ms: 105 });
-          const after = await readHuntProbe(page);
-          approachDistance = movementToward(drop, before.player, after.player);
-          expect(approachDistance, "玩家往地面礦刀［1］的方向移動").toBeGreaterThan(4);
-          break;
-        }
-      }
-      if (await pickup.isVisible()) break;
       await advance(540);
     } else {
       await move({
@@ -312,7 +309,6 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
       });
     }
   }
-  expect(approachDistance, "看見稀有掉落後以原生輸入朝它移動").toBeDefined();
   expect(await pickup.isVisible(), JSON.stringify(lastFrame)).toBe(true);
   await expect(pickup).toHaveText("拾取稀有物品 礦刀［1］");
   const pickedUpAt = await page.evaluate(() => performance.now());

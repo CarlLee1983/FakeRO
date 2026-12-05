@@ -164,7 +164,7 @@ test("鐵衛鈍器可與盾共用，五件防具的加成一起生效", () => {
     accessory2: null,
   });
   expect(validateEquipmentLoadout(equipped)).toBe(true);
-  expect(equipped.maxHealth).toBe(304);
+  expect(equipped.maxHealth).toBe(314);
   expect(characterCombatStats(equipped)).toMatchObject({ hardDef: 17, softDef: 2, flee: 23 });
   expect(characterAttackIntervalMs(equipped)).toBe(1290);
   const unshod = changeEquipment(equipped, 8, "unequip");

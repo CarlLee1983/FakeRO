@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Character } from "../domain/character";
 import { equipmentSlotKind } from "../domain/inventory";
+import { redPotion } from "../domain/items";
 import { codexItemKey } from "../session/codex";
 import { ItemSource, type ShowItemSource } from "./codex";
 import {
@@ -17,6 +18,7 @@ import {
   equipmentLabel,
   type WorkbenchDetails,
 } from "./equipment-ui";
+import type { HotbarSources } from "./hunt-hotbar";
 import { InventoryIcon } from "./inventory-icon";
 import { PaperDollPreview } from "./paper-doll-preview";
 import { ProgressWindow } from "./progress-window";
@@ -34,10 +36,12 @@ function StackGroup({
   title,
   stacks,
   onLookup,
+  hotbarSources,
 }: {
   title: string;
   stacks: readonly Stack[];
   onLookup?: ShowItemSource;
+  hotbarSources?: HotbarSources;
 }) {
   return (
     <section class="inventory-stack-group" aria-label={title}>
@@ -50,7 +54,17 @@ function StackGroup({
                 <InventoryIcon id={id} />
                 <span>{name}</span>
               </dt>
-              <dd>{count}</dd>
+              <dd>
+                {count}
+                {hotbarSources && id === redPotion.id && (
+                  <button
+                    type="button"
+                    {...hotbarSources({ type: "consumable", id: redPotion.id })}
+                  >
+                    配置紅藥
+                  </button>
+                )}
+              </dd>
               {onLookup && sourceKey && (
                 <div class="inventory-source">
                   <ItemSource name={name} itemKey={sourceKey} onLookup={onLookup} />
@@ -73,6 +87,7 @@ export function Inventory({
   onEquipmentChange,
   id,
   titleId,
+  hotbarSources,
 }: {
   character: Character;
   details: WorkbenchDetails;
@@ -80,6 +95,7 @@ export function Inventory({
   onEquipmentChange: EquipmentChange;
   id?: string;
   titleId?: string;
+  hotbarSources?: HotbarSources;
 }) {
   const [selectedId, setSelectedId] = useState<EquipmentInstanceId>();
   const [selectedPosition, setSelectedPosition] = useState<EquipmentPosition>();
@@ -242,7 +258,7 @@ export function Inventory({
           <div role="status" class="inventory-status">
             {result}
           </div>
-          <StackGroup title="消耗品" stacks={details.consumables} />
+          <StackGroup title="消耗品" stacks={details.consumables} hotbarSources={hotbarSources} />
           <StackGroup title="素材" stacks={details.materials} />
           <StackGroup
             title="未插卡片"
@@ -268,6 +284,7 @@ export function InventoryWindow({
   onEquipmentChange: EquipmentChange;
   onClose: () => void;
   headerActions?: ComponentChildren;
+  hotbarSources?: HotbarSources;
 }) {
   return (
     <ProgressWindow

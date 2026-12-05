@@ -91,7 +91,7 @@ test("狩獵進度從首次變動起等兩秒，合併期間的擊殺", () => {
     baseLevel: 1,
     baseExperience: 10,
     jobLevel: 1,
-    jobExperience: 10,
+    jobExperience: 12,
     money: 0,
     inventory: startingInventory,
     ...startingReferences,
@@ -135,7 +135,7 @@ test.each(["return-to-town", "death", "hidden"] as const)(
     expect(reloaded.map).toBe("town");
     expect(reloaded.character).toMatchObject({
       baseExperience: 10,
-      jobExperience: 10,
+      jobExperience: 12,
       money: 0,
       inventory: {
         consumables: { [redPotion.id]: reason === "death" ? 2 : 3 },
@@ -357,6 +357,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
       {
         character,
         positions: { player: { x, y }, monsters: { 0: ratPosition, 8: beePosition } },
+        pickupCandidates: !attack ? new Set(state.groundDrops) : undefined,
         intent: { basicAttack: attack },
       },
       random,
@@ -373,7 +374,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
   expect(session.getSnapshot().character).toMatchObject({
     money: 9,
     baseExperience: 24,
-    jobExperience: 12,
+    jobExperience: 14,
     nextEquipmentId: 4,
     inventory: { equipment },
   });
@@ -425,6 +426,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
       },
     },
   });
+  reloaded.dispatch({ type: "return-to-save-point" });
   reloaded.dispatch({ type: "depart", groundId: meadow.id });
   const fresh = createHunt(reloaded.getSnapshot().character, meadow);
   expect(fresh.groundDrops).toEqual([]);
@@ -991,6 +993,7 @@ test.each([0, 1])("容量剩 %i 時，同一步的掉落只會拾取可入帳的
       {
         character: session.getSnapshot().character,
         positions: { player: position, monsters: {} },
+        pickupCandidates: new Set(previous.groundDrops),
         intent: {},
       },
       { next: () => 0.5 },

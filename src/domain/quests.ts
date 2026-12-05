@@ -1,7 +1,7 @@
-import type { Character } from "./character";
-import { firstAidRequiredKills, type QuestLog } from "./character-progression";
+import { basicSkill, type Character, gainEquipment, refreshJobEquipment } from "./character";
+import { firstAidRequiredKills, noviceJobCurve, type QuestLog } from "./character-progression";
 import { changeStackCount } from "./inventory";
-import { redPotion } from "./items";
+import { redPotion, straightSword } from "./items";
 import { grassRat, type Id } from "./meadow";
 
 type QuestItem =
@@ -152,6 +152,78 @@ export function advanceFirstAid(
   return {
     character: { ...next, quests: { ...next.quests, firstAid } },
     outcome: progress.status === "not-started" ? "accepted" : "progressed",
+  };
+}
+
+export const ironGuardTrainerId = "iron-guard-trainer";
+export const ironGuardTrialId = "iron-guard-trial";
+const ironGuardTrialIntroduction = { type: "talk", npc: ironGuardTrainerId } as const;
+const ironGuardTrialClear = { type: "clear", trialId: ironGuardTrialId } as const;
+
+export function isEligibleForIronGuardTrial(
+  character: Pick<Character, "job" | "jobLevel" | "skills">,
+): boolean {
+  return (
+    character.job === "novice" &&
+    character.jobLevel === noviceJobCurve.maxLevel &&
+    character.skills.basic === basicSkill.maxLevel
+  );
+}
+
+type IronGuardTrialOutcome =
+  | QuestFailure
+  | "ineligible"
+  | "accepted"
+  | "completed"
+  | "reward-unavailable";
+
+export function advanceIronGuardTrial(
+  character: Character,
+  action: QuestAction,
+): { readonly character: Character; readonly outcome: IronGuardTrialOutcome } {
+  const { status } = character.quests.ironGuardTrial;
+  if (status === "completed") return { character, outcome: "not-ready" };
+
+  const step = status === "not-started" ? ironGuardTrialIntroduction : ironGuardTrialClear;
+  const result = settleQuestStep(character, step, action);
+  if (result.outcome !== "advanced") {
+    return { character, outcome: result.outcome === "progressed" ? "not-ready" : result.outcome };
+  }
+  if (!isEligibleForIronGuardTrial(character)) return { character, outcome: "ineligible" };
+
+  if (status === "in-progress") {
+    const rewarded = gainEquipment(character, straightSword);
+    if (rewarded === character) return { character, outcome: "reward-unavailable" };
+    return {
+      character: refreshJobEquipment({
+        ...rewarded,
+        job: "iron-guard",
+        jobLevel: 1,
+        jobExperience: 0,
+        skills: { ...rewarded.skills, ironGuard: {} },
+        quests: { ...rewarded.quests, ironGuardTrial: { status: "completed" } },
+      }),
+      outcome: "completed",
+    };
+  }
+
+  return {
+    character: {
+      ...character,
+      quests: {
+        ...character.quests,
+        ironGuardTrial: { status: "in-progress", step: "clear-trial" },
+      },
+    },
+    outcome: "accepted",
+  };
+}
+
+export function abandonIronGuardTrial(character: Character): Character {
+  if (character.quests.ironGuardTrial.status !== "in-progress") return character;
+  return {
+    ...character,
+    quests: { ...character.quests, ironGuardTrial: { status: "not-started" } },
   };
 }
 

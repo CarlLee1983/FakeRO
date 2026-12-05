@@ -27,6 +27,7 @@ export interface HuntGround {
   readonly pickupRadius: number;
   readonly pursuitLeashDistance: number;
   readonly respawn: { readonly delayMs: number; readonly clearance: number };
+  readonly respawnMonsters?: false;
 }
 
 export function movementSpeed(msPerCell: number): number {

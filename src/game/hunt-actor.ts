@@ -95,6 +95,10 @@ export class HuntActor {
     return this.foot;
   }
 
+  get orientation(): Facing {
+    return this.facing;
+  }
+
   get bounds(): Phaser.Geom.Rectangle {
     return this.sprite.getBounds();
   }
