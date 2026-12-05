@@ -1201,7 +1201,7 @@ button:focus-visible {
   grid-template-columns: repeat(2, 44px);
 }
 
-@media (max-height: 310px) or (max-width: 34rem) {
+@media (max-height: 330px) or (max-width: 34rem) {
   .hunt-hotbar[data-touch] {
     inset-block-end: 5.1rem;
     inset-inline-end: 2px;
@@ -1224,6 +1224,21 @@ button:focus-visible {
   .touch-progress-buttons {
     inset-block: 3.8rem auto;
     inset-inline-end: 0.65rem;
+  }
+}
+
+@media (min-height: 290px) and (max-height: 330px) {
+  [data-touch-mode] > #inventory-window[open] {
+    max-block-size: min(44%, calc(100% - 5.1rem - 52px - 44px - 0.5rem));
+  }
+
+  :where([data-touch-mode]:has(> .progress-window[open])) .touch-progress-buttons {
+    inset-block: auto calc(5.1rem + 52px + 0.25rem);
+  }
+
+  .hunt-hotbar[data-touch] .hotbar-config-notice {
+    inset-inline: -3rem auto;
+    padding-block: 0;
   }
 }
 

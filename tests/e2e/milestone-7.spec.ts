@@ -4,9 +4,8 @@ import { noviceJobCurve, windmillTownId } from "../../src/domain/character-progr
 import { ratTail, straightSword } from "../../src/domain/items";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { sunkenTemple } from "../../src/domain/temple";
-import { clickWorldPoint } from "./hunt-canvas";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
-import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
 import { enterIronGuardTrial, finishIronGuardTrial } from "./iron-guard-playthrough";
 import {
@@ -78,18 +77,33 @@ for (const mobile of [false, true]) {
         await press(npc);
         await press("下一頁");
       };
+      let pickedUpRatTail = false;
+      const pickUpRatTail = async () => {
+        if (pickedUpRatTail) return;
+        const initial = await readHuntProbe(page);
+        if (initial.drops.length === 0) return;
+
+        // Let the scene advance without pickup input before measuring the action.
+        await page.clock.runFor(120);
+        const before = await readHuntProbe(page);
+        expect(before.drops).toHaveLength(initial.drops.length);
+        const distance = ({ x, y }: { x: number; y: number }) =>
+          Math.hypot(x - before.player.canvas.x, y - before.player.canvas.y);
+        const [nearest] = [...before.drops].sort((a, b) => distance(a) - distance(b));
+        if (!nearest || nearest.rare || distance(nearest) > 96) return;
+
+        if (mobile) await press("拾取");
+        else await clickCanvas(page, nearest);
+        await page.clock.runFor(450);
+        pickedUpRatTail = (await readHuntProbe(page)).drops.length < before.drops.length;
+      };
       let ratTouch: Awaited<ReturnType<typeof approachRats>>;
-      const huntRats = async (
-        count: number,
-        collect: boolean,
-        afterKill?: (kill: number) => Promise<void>,
-      ) => {
+      const huntRats = async (count: number, afterKill?: (kill: number) => Promise<void>) => {
         await press("出發前往風車草原");
         await page.clock.runFor(120);
         ratTouch = await approachRats(page, context, mobile, ratTouch);
         for (let kill = 0; kill < count; kill++) {
           await attackNearbyRat(page, ratTouch);
-          if (collect) await collectNearbyDrops(page, mobile);
           await afterKill?.(kill);
         }
         const home = button("返回城鎮");
@@ -102,14 +116,14 @@ for (const mobile of [false, true]) {
         ratTouch = await approachRats(page, context, mobile, ratTouch);
         for (let kill = 0; kill < 2; kill += 1) {
           await attackNearbyRat(page, ratTouch);
-          if (collect) await collectNearbyDrops(page, mobile);
+          if (collect) await pickUpRatTail();
         }
 
         await moveBetweenWestRatPacks(page, { x: 420, y: 252 }, ratTouch);
         // A desktop click along the approach can lock and defeat a rat on the path.
         while ((await nearbyRats(page, "northwest")).rats.length > 0) {
           await attackNearbyRat(page, ratTouch, false, "northwest");
-          if (collect) await collectNearbyDrops(page, mobile);
+          if (collect) await pickUpRatTail();
         }
         await moveBetweenWestRatPacks(page, { x: 288, y: 560 }, ratTouch);
         await press("返回城鎮");
@@ -118,13 +132,13 @@ for (const mobile of [false, true]) {
         await talk("醫護");
         await press("接受任務");
         await press("離開");
-        await huntRats(2, false, async (kill) => {
+        await huntRats(2, async (kill) => {
           if (kill !== 0) return;
           expect((await readSavedCharacter(page)).jobLevel).toBe(10);
           await record("Job 10");
         });
-        await huntRats(2, false);
-        await huntRats(1, false);
+        await huntRats(2);
+        await huntRats(1);
         await talk("醫護");
         await press("繳交紅藥");
         await expect(page.getByRole("dialog", { name: "醫護" })).toContainText("習得急救");
@@ -161,21 +175,22 @@ for (const mobile of [false, true]) {
         );
         await press(/^穿戴 \+0 直劍/);
         await press("關閉背包視窗");
+        const tailsBefore = (await readSavedCharacter(page)).inventory.materials[ratTail.id] ?? 0;
         await huntWestRatPacks(true);
-        expect((await readSavedCharacter(page)).inventory.materials[ratTail.id]).toBeGreaterThan(0);
+        expect(pickedUpRatTail, "拾取操作必須讓地面掉落消失").toBe(true);
+        const tailsAfter = (await readSavedCharacter(page)).inventory.materials[ratTail.id] ?? 0;
+        expect(tailsAfter).toBeGreaterThan(tailsBefore);
         await record("回城確認主動拾取入袋");
 
         let { jobLevel, jobExperience } = await readSavedCharacter(page);
-        let grassRatsKilled = 4;
-        // 每趟巡狩走草原西側，擊倒西南與西北各兩隻草鼠。
+        // 每趟巡狩走草原西側，以實際存下的 Job 進度判斷何時停止。
         for (let outing = 0; outing < 11 && (jobLevel < 5 || jobExperience === 0); outing += 1) {
           await huntWestRatPacks(false);
-          grassRatsKilled += 4;
           ({ jobLevel, jobExperience } = await readSavedCharacter(page));
         }
         expect(jobLevel).toBe(5);
         expect(jobExperience).toBeGreaterThan(0);
-        await record("鐵衛 Job 5", { jobExperience, grassRatsKilled });
+        await record("鐵衛 Job 5", { jobExperience });
       });
       await test.step("學鐵壁、配置兩頁快捷列並施放", async () => {
         await press("技能");

@@ -1,5 +1,7 @@
 import { devices, expect, type Page, test } from "@playwright/test";
+import sharp from "sharp";
 
+import { hudRegion } from "./hud-sampler";
 import { clickCanvas, pointOnCanvas } from "./hunt-canvas";
 import { moveBesideRat, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
@@ -141,6 +143,25 @@ test.describe("手機橫向快捷列", () => {
     await expect(page.getByRole("button", { name: "拾取", exact: true })).toBeVisible();
   });
 
+  for (const height of [310, 320]) {
+    test(`568×${height} 獵場背包開啟時仍可取消配置及切換視窗`, async ({ page }) => {
+      await page.setViewportSize({ width: 568, height });
+      await page.goto("./");
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      await button(meadow).tap();
+      await button("背包").tap();
+      const inventory = page.getByRole("dialog", { name: "背包", exact: true });
+      await expect(inventory).toBeVisible();
+
+      await button("配置紅藥").tap();
+      await button("取消配置").tap({ timeout: 2000 });
+      await expect(button("取消配置")).toHaveCount(0);
+      await button("技能").tap({ timeout: 2000 });
+      await expect(inventory).toBeHidden();
+      await expect(page.getByRole("dialog", { name: "技能", exact: true })).toBeVisible();
+    });
+  }
+
   test("自身與無鎖定地面技能可施放，單體檢查鎖定目標與距離", async ({ page, context }) => {
     await startWithActiveSkills(page, true);
     await page.getByRole("button", { name: "技能", exact: true }).tap();
@@ -247,11 +268,31 @@ test.describe("手機橫向快捷列", () => {
       });
     }
     if (!nearTarget) throw new Error("找不到距離足夠且未被介面遮住的草鼠");
+    const nearShowsLockRing = async () => {
+      const { near } = await ratPositions();
+      const { x, y } = near.canvas;
+      const clip = await hudRegion(page, x - 19, y - 8, 38, 16);
+      const screenshot = await page.screenshot({ clip, scale: "css" });
+      const pixels = await sharp(screenshot).removeAlpha().raw().toBuffer();
+      for (let offset = 0; offset < pixels.length; offset += 3) {
+        const [red, green, blue] = pixels.subarray(offset, offset + 3);
+        if (red === 255 && green === 192 && blue === 128) return true;
+      }
+      return false;
+    };
     const beforeSwitch = await currentSp(page);
+    expect(await nearShowsLockRing()).toBe(false);
     await lock(nearTarget);
+    expect(await nearShowsLockRing()).toBe(true);
+
+    const beforeCast = (await readHuntProbe(page)).timeMs;
     await bar.getByRole("button", { name: "F2 破勢擊" }).tap();
-    await page.clock.runFor(20);
+    await page.clock.runFor(150);
     await expect(report).toContainText("施放 破勢擊");
     expect(await currentSp(page)).toBe(beforeSwitch - 5);
+    const { damageNumbers } = await readHuntProbe(page);
+    expect(damageNumbers.filter(({ appearedAtMs }) => appearedAtMs > beforeCast)).toMatchObject([
+      { target: nearRat.id },
+    ]);
   });
 });
