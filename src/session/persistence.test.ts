@@ -357,6 +357,7 @@ test("死亡回城重開後保留同款礦刀、已拾物與下一個裝備號�
       {
         character,
         positions: { player: { x, y }, monsters: { 0: ratPosition, 8: beePosition } },
+        pickupCandidates: !attack ? new Set(state.groundDrops) : undefined,
         intent: { basicAttack: attack },
       },
       random,
@@ -992,6 +993,7 @@ test.each([0, 1])("容量剩 %i 時，同一步的掉落只會拾取可入帳的
       {
         character: session.getSnapshot().character,
         positions: { player: position, monsters: {} },
+        pickupCandidates: new Set(previous.groundDrops),
         intent: {},
       },
       { next: () => 0.5 },

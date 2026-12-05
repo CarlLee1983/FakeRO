@@ -145,7 +145,9 @@ test("狩獵拾取蜂針後回到存點復活，重開保留素材堆疊", async
     await meadow.getByRole("button", { name: "出發前往風車草原" }).click();
     await page.clock.runFor(100);
     await expect(page.getByRole("button", { name: "返回城鎮" })).toBeVisible();
-    await walkMeadow(meadowGround.arrival, southBank, 1200);
+    const westBank = { x: 225, y: 700 };
+    await walkMeadow(meadowGround.arrival, westBank, 600);
+    await walkMeadow((await readHuntProbe(page)).player.world, southBank, 700);
     await walkMeadow(southBank, eastBank, 3200);
     await walkMeadow(eastBank, farBank, 1000);
     const {

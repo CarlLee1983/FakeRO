@@ -106,7 +106,13 @@ test.each([
     drops: drops.map((id) => expect.objectContaining({ id })),
   });
   expect(second.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
-  const next = advanceHunt(second.state, 1294, strike, rng, loot);
+  const next = advanceHunt(
+    second.state,
+    1294,
+    { ...strike, pickupCandidates: new Set(second.state.groundDrops) },
+    rng,
+    loot,
+  );
   expect(next.events.filter(({ type }) => type === "pickup")).toEqual(
     drops.map((id) => ({
       type: "pickup",

@@ -61,14 +61,17 @@ test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async
 
   const start = await readHuntProbe(page);
   expect(start.player.animation.key).toBe("idle");
-  await clickWorldPoint(page, meadow, meadow.arrival, { x: 415, y: 750 });
+  const westBank = { x: 365, y: 680 };
+  await clickWorldPoint(page, meadow, meadow.arrival, westBank);
   await page.clock.runFor(200);
   const moving = await readHuntProbe(page);
   expect(moving.player.animation.key).toBe("move");
   expect(moving.player.facing).toBe("southeast");
   // The snapshot time is quantized to the last rendered frame.
   expect(Math.abs(moving.timeMs - start.timeMs - 200)).toBeLessThan(17);
-  await page.clock.runFor(1100);
+  await page.clock.runFor(700);
+  await clickWorldPoint(page, meadow, (await readHuntProbe(page)).player.world, { x: 415, y: 750 });
+  await page.clock.runFor(450);
 
   const before = await readHuntProbe(page);
   expect(before.player.world.x).toBeCloseTo(415, 0);

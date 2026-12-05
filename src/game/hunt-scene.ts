@@ -7,6 +7,7 @@ import {
   advanceHunt,
   basicAttack,
   basicTargetInRange,
+  canReachDrop,
   createHunt,
   type GroundDrop,
   type HuntEvent,
@@ -36,9 +37,8 @@ import { type ActorCel, attackContactMs, type HeroDeath, HuntActor } from "./hun
 import { huntCameraBounds, huntCameraScroll } from "./hunt-camera";
 import { GatekeeperHud, HuntHud, SpHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPlayerVelocity, huntPositions } from "./hunt-motion";
-import { canReachDrop, nearestGroundDrop, pickupDestination } from "./hunt-pickup";
+import { nearestGroundDrop, pickupDestination } from "./hunt-pickup";
 import {
-  groundDropAtPoint,
   groundDropRadius,
   groundDropStrokeWidth,
   resolveHuntPointer,
@@ -364,14 +364,15 @@ export class HuntScene extends Phaser.Scene {
     this.pointerCommand = undefined;
     if (command) {
       if ("lockTarget" in command) this.destinationMarker.setAlpha(0);
-      else this.showDestination(command.moveTo);
+      else if ("moveTo" in command) this.showDestination(command.moveTo);
     }
     const desktopIntent =
       command ??
       (this.isFollowingGround() && this.pointer
         ? this.resolvePointer(this.pointer, "follow")
         : undefined);
-    const hasTouchAttack = basicAttackPressed || (attackHeld && this.hunt.lockTarget === undefined);
+    const hasTouchAttack =
+      !this.pickup && (basicAttackPressed || (attackHeld && this.hunt.lockTarget === undefined));
     const touchLock = hasTouchAttack
       ? basicTargetInRange(this.hunt.monsters, positions)?.monster.id
       : undefined;
@@ -781,6 +782,8 @@ export class HuntScene extends Phaser.Scene {
     if (!this.hunt) return;
     const { center, halfWidth, halfHeight } = this.player.body;
     this.pickup = undefined;
+    this.pointerCommand = undefined;
+    this.mousePress = undefined;
     this.hunt = { ...this.hunt, lockTarget: undefined, moveTo: undefined, sitting: false };
     this.player.body.stop();
     this.destinationMarker.setAlpha(0);
@@ -846,7 +849,8 @@ export class HuntScene extends Phaser.Scene {
         const skill = this.pendingSkill;
         if (skill) {
           const kind = ironGuardSkillData[skill].target;
-          const intent = kind === "monster" ? this.resolvePointer(point, "click") : undefined;
+          const intent =
+            kind === "monster" ? this.resolvePointer(point, "click", false) : undefined;
           const target =
             kind === "ground"
               ? ({
@@ -862,15 +866,8 @@ export class HuntScene extends Phaser.Scene {
         this.pickup = undefined;
         const intent = this.resolvePointer(point, "click");
         if (!intent) return;
-        const drop =
-          "moveTo" in intent
-            ? groundDropAtPoint(
-                this.cameras.main.getWorldPoint(point.x, point.y),
-                this.displayedDrops,
-              )
-            : undefined;
-        if (drop) {
-          this.requestPickup(drop);
+        if ("pickup" in intent) {
+          this.requestPickup(intent.pickup);
           return;
         }
         this.mousePress = {
@@ -977,7 +974,7 @@ export class HuntScene extends Phaser.Scene {
     return { x: this.scale.transformX(pageX), y: this.scale.transformY(pageY) };
   }
 
-  private resolvePointer(point: Point, mode: "click" | "follow") {
+  private resolvePointer(point: Point, mode: "click" | "follow", pickup = !this.touchMode) {
     const { hunt } = this;
     if (!hunt) return undefined;
     const worldPoint = this.cameras.main.getWorldPoint(point.x, point.y);
@@ -1001,14 +998,7 @@ export class HuntScene extends Phaser.Scene {
       this.monsterBodies,
       worldPoint,
       mode,
-      this.displayedDrops,
-      (id) =>
-        hunt.monsters.some(
-          (monster) =>
-            monster.id === id &&
-            monster.kind.attackPattern.type === "charge" &&
-            monster.dash?.phase === "windup",
-        ),
+      pickup ? this.displayedDrops : [],
       visualBounds,
     );
   }
@@ -1050,10 +1040,7 @@ export class HuntScene extends Phaser.Scene {
     if (!cursor && !this.isFollowingGround()) {
       const hover = this.resolvePointer(this.pointer, "click");
       if (hover && "lockTarget" in hover) cursor = "crosshair";
-      else {
-        const point = this.cameras.main.getWorldPoint(this.pointer.x, this.pointer.y);
-        if (groundDropAtPoint(point, this.displayedDrops)) cursor = "pointer";
-      }
+      else if (hover && "pickup" in hover) cursor = "pointer";
     }
     this.game.canvas.style.cursor = cursor;
   }

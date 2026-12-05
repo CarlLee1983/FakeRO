@@ -151,10 +151,12 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
     }
     await expect(pickedUp).toBeVisible();
     await collectNearbyDrops(page, false);
-    const { entrance } = await readHuntProbe(page);
-    // The entrance center can sit under the bottom hotbar when approaching from the north.
-    await clickCanvas(page, { x: entrance.x, y: entrance.y - entrance.h / 4 });
-    await advance(1700);
+    for (let step = 0; step < 4 && !(await home.isVisible()); step += 1) {
+      const { entrance } = await readHuntProbe(page);
+      // Keep each click above the shortcut bar until the entrance is reachable.
+      await clickCanvas(page, { x: entrance.x, y: Math.min(entrance.y, 390) });
+      await advance(950);
+    }
   }
   await expect(home).toBeVisible();
 }

@@ -85,7 +85,7 @@ test("離場、重整與五分鐘逾時後回城，每次都能免費重試", as
   await enterIronGuardTrial(page);
 });
 
-test("試煉中倒下後直接回城，能向教官免費重試", async ({ page }) => {
+test("試煉中倒下須按回到存點才復活，之後可免費重試", async ({ page }) => {
   test.setTimeout(60_000);
   await pauseHuntClock(page);
   await installCharacterSave(page, {
@@ -113,11 +113,25 @@ test("試煉中倒下後直接回城，能向教官免費重試", async ({ page 
     }
   }
   expect(provoked, "先空手打傷刺蜂，讓牠反擊").toBe(true);
-  const failed = page.getByRole("status").getByText("你在鐵衛試煉中倒下了。可向教官免費重試。");
-  for (let elapsed = 0; elapsed < 32_000 && !(await failed.isVisible()); elapsed += 2000) {
+  const downed = page.getByRole("dialog", { name: "角色已倒下" });
+  const revival = downed.getByRole("button", { name: "回到存點" });
+  const instructor = page.getByRole("button", { name: "鐵衛教官" });
+  for (let elapsed = 0; elapsed < 32_000 && !(await downed.isVisible()); elapsed += 2000) {
     await page.clock.runFor(2000);
   }
-  await expect(failed).toBeVisible();
+  await expect(downed).toHaveAccessibleDescription(
+    "鐵衛試煉已因倒下而結束。回到存點後，可向教官免費重試。",
+  );
+  await expect(instructor).toHaveCount(0);
+  await page.reload();
+  await expect(downed).toHaveAccessibleDescription(
+    "鐵衛試煉已因倒下而結束。回到存點後，可向教官免費重試。",
+  );
+  await expect(instructor).toHaveCount(0);
+  await revival.click();
+  await expect(
+    page.getByRole("status").getByText("你在鐵衛試煉中倒下了。可向教官免費重試。"),
+  ).toBeVisible();
   await enterIronGuardTrial(page);
 });
 
@@ -161,12 +175,12 @@ test("兩段路障清完後走到終點才轉職，重整後仍有鐵衛與一�
 test.describe("手機橫向", () => {
   test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
 
-  test("以搖桿和普攻清除兩段路障後抵達終點", async ({ page, context }) => {
+  test("搖桿在兩道關閉的路障前都受阻，清怪後才能通過", async ({ page, context }) => {
     test.setTimeout(60_000);
     await pauseHuntClock(page);
     await installCharacterSave(page, wellEquippedNovice);
     await page.goto("./?e2e&seed=168");
     await enterIronGuardTrial(page, true);
-    await finishIronGuardTrial(page, context, true);
+    await finishIronGuardTrial(page, context, true, { verifyClosedGates: true });
   });
 });

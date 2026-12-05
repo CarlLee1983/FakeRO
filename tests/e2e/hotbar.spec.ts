@@ -40,6 +40,7 @@ test("桌機配置、翻頁、移動及清除快捷列，重載保留兩頁", as
 async function startWithActiveSkills(page: Page, touch = false) {
   await installCharacterSave(page, {
     ...starterSave,
+    baseLevel: 8,
     job: "iron-guard",
     jobLevel: 10,
     skills: {
@@ -169,28 +170,42 @@ test.describe("手機橫向快捷列", () => {
     await page.clock.runFor(20);
     await expect(report).toContainText("施放 鐵壁");
     expect(await currentSp(page)).toBe(before - 6);
+    await page.clock.runFor(800);
 
     const touch = await approachRats(page, context, true);
     if (!touch) throw new Error("未啟用觸控搖桿");
-    for (let step = 0; step < 15; step += 1) {
-      const { player, rats } = await nearbyRats(page);
-      const rat = rats[0];
-      if (!rat) throw new Error("找不到附近草鼠");
-      const dx = rat.world.x - player.world.x;
-      const dy = rat.world.y - player.world.y;
-      if (Math.hypot(dx, dy) <= 46) break;
-      const direction = (delta: number) => (delta < -9 ? -1 : delta > 9 ? 1 : 0);
-      await touch.move({ x: direction(dx), y: direction(dy), ms: 60 });
+    const initial = await nearbyRats(page);
+    const [nearRat, farRat] = initial.rats;
+    if (!nearRat || !farRat) throw new Error("需有兩隻草鼠驗證換鎖定");
+    const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+      Math.hypot(a.x - b.x, a.y - b.y);
+    const ratPositions = async () => {
+      const { player, monsters } = await readHuntProbe(page);
+      const near = monsters.find(({ id }) => id === nearRat.id);
+      const far = monsters.find(({ id }) => id === farRat.id);
+      if (!near || !far) throw new Error("找不到已選的草鼠");
+      return { player, near, far };
+    };
+    for (let step = 0; step < 25; step += 1) {
+      const { player, near, far } = await ratPositions();
+      const gap = distance(player.world, near.world);
+      if (gap >= 51 && gap <= 59 && distance(player.world, far.world) > 70) break;
+      const separation = distance(near.world, far.world);
+      const direction = (delta: number) => (delta < -3 ? -1 : delta > 3 ? 1 : 0);
+      const target = {
+        x: near.world.x + ((near.world.x - far.world.x) / separation) * 55,
+        y: near.world.y + ((near.world.y - far.world.y) / separation) * 55,
+      };
+      await touch.move({
+        x: direction(target.x - player.world.x),
+        y: direction(target.y - player.world.y),
+        ms: distance(target, player.world) > 25 ? 75 : 28,
+      });
     }
-    const { player, rats } = await nearbyRats(page);
-    const [near, far] = rats;
-    if (!near || !far) throw new Error("需有兩隻草鼠驗證換鎖定");
-    expect(Math.hypot(near.world.x - player.world.x, near.world.y - player.world.y)).toBeLessThan(
-      64,
-    );
-    expect(Math.hypot(far.world.x - player.world.x, far.world.y - player.world.y)).toBeGreaterThan(
-      64,
-    );
+    const { player, near, far } = await ratPositions();
+    expect(distance(player.world, near.world)).toBeGreaterThan(48);
+    expect(distance(player.world, near.world)).toBeLessThan(64);
+    expect(distance(player.world, far.world)).toBeGreaterThan(64);
     const lock = async (canvas: typeof player.canvas) => {
       const point = await pointOnCanvas(page, canvas);
       await page.touchscreen.tap(point.x, point.y);

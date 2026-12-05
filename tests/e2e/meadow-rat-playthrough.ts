@@ -1,7 +1,12 @@
-import { type BrowserContext, expect, type Page } from "@playwright/test";
-import { grassRat, type Point } from "../../src/domain/meadow";
+import { type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
+import { grassRat, meadow, type Point } from "../../src/domain/meadow";
 import { clickCanvas } from "./hunt-canvas";
-import { approachMeadowRats } from "./hunt-clock";
+import {
+  approachMeadowRats,
+  returnFromMeadowRats,
+  visibleProbe,
+  walkHomeUntil,
+} from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { templeTouchControls } from "./temple-playthrough";
 
@@ -24,14 +29,44 @@ export async function nearbyRats(page: Page) {
   return { player, rats };
 }
 
-export async function approachRats(page: Page, context: BrowserContext, mobile: boolean) {
+export async function approachRats(
+  page: Page,
+  context: BrowserContext,
+  mobile: boolean,
+  previousTouch?: TouchControls,
+) {
   if (!mobile) {
     await approachMeadowRats(page);
     return undefined;
   }
-  const touch = await templeTouchControls(page, context);
+  const touch = previousTouch ?? (await templeTouchControls(page, context));
   await touch.move({ x: 1, y: 1, ms: 1400 });
   return touch;
+}
+
+export async function returnFromRats(page: Page, home: Locator, touch?: TouchControls) {
+  if (!touch) {
+    await returnFromMeadowRats(page);
+    return;
+  }
+
+  // The southeast edge of the town entrance can be reached directly from the southwest rats.
+  const destination = { x: 288, y: 668 };
+  const direction = (delta: number) => (delta < -8 ? -1 : delta > 8 ? 1 : 0);
+  for (let leg = 0; leg < 5 && !(await home.isVisible()); leg += 1) {
+    const { player } = await readHuntProbe(page);
+    const dx = destination.x - player.world.x;
+    const dy = destination.y - player.world.y;
+    const x = direction(dx);
+    const y = direction(dy);
+    const diagonal = x !== 0 && y !== 0;
+    const travel = diagonal
+      ? Math.min(Math.abs(dx), Math.abs(dy)) * Math.SQRT2
+      : Math.max(Math.abs(dx), Math.abs(dy));
+    const ms = Math.max(35, Math.round((travel / meadow.playerMovementSpeed) * 1000));
+    await touch.move({ x, y, ms });
+  }
+  if (!(await home.isVisible())) await walkHomeUntil(touch.move, visibleProbe(home));
 }
 
 export async function attackNearbyRat(
@@ -45,21 +80,24 @@ export async function attackNearbyRat(
     const rat = rats[0];
     if (!rat) throw new Error("風車草原西南補生區沒有可攻擊的草鼠");
 
-    if (touch && distance(player.world, rat.world) > 39) {
+    const moving = touch && distance(player.world, rat.world) > 39;
+    if (moving) {
       const direction = (delta: number) => (delta < -7 ? -1 : delta > 7 ? 1 : 0);
       await touch.move({
         x: direction(rat.world.x - player.world.x),
         y: direction(rat.world.y - player.world.y),
         ms: 100,
       });
-      continue;
+    } else if (touch) {
+      await touch.attack(stopOnHit ? 32 : 180);
+    } else {
+      await clickCanvas(page, rat.canvas);
     }
 
-    if (touch) await touch.attack(stopOnHit ? 32 : 180);
-    else await clickCanvas(page, rat.canvas);
-
-    for (let frame = 0; frame < (touch ? 1 : 100); frame += 1) {
-      await advance(32);
+    const sampleMs = touch || stopOnHit ? 32 : 96;
+    const samples = touch ? 1 : Math.ceil(3200 / sampleMs);
+    for (let frame = 0; frame < samples; frame += 1) {
+      if (!moving) await advance(sampleMs);
       const snapshot = await readHuntProbe(page);
       const target = snapshot.monsters.find(({ id }) => id === rat.id);
       if (stopOnHit && target?.injured) {
@@ -71,7 +109,12 @@ export async function attackNearbyRat(
         }
         return;
       }
-      if (target?.animation.key === "death") {
+      // A touch lock can land its next hit while moving into range.
+      if (
+        snapshot.monsters.some(
+          ({ id, animation }) => animation.key === "death" && rats.some((rat) => rat.id === id),
+        )
+      ) {
         expect(stopOnHit, "激怒草鼠後需要留牠反擊").toBe(false);
         return;
       }

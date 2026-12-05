@@ -117,9 +117,8 @@ for (const route of [
 
     for (let step = 0; step < 5 && !(await returnButton.isVisible()); step += 1) {
       const { entrance } = await readHuntProbe(page);
-      const entranceInView = entrance.y < 540;
-      await clickCanvas(page, entranceInView ? entrance : { x: 480, y: 465 });
-      await page.clock.runFor(entranceInView ? 1800 : 1000);
+      await clickCanvas(page, { x: entrance.x, y: Math.min(entrance.y, 390) });
+      await page.clock.runFor(1300);
     }
     await expect(returnButton).toBeVisible();
     await returnButton.click();

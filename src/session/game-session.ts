@@ -26,7 +26,6 @@ import {
 import { castFirstAid, type FirstAidCastResult } from "../domain/first-aid";
 import { changeHotbar, type HotbarChange } from "../domain/hotbar";
 import type { GroundDrop, HuntEvent, HuntPositions, HuntState, LootRng } from "../domain/hunt";
-import { isInside } from "../domain/hunting-ground";
 import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
 import type { EquipmentInstanceId, EquipmentPosition } from "../domain/inventory";
 import {
@@ -35,11 +34,14 @@ import {
   type IronGuardSkillTarget,
 } from "../domain/iron-guard-skills";
 import {
-  ironGuardTrialDurationMs,
-  ironGuardTrialFinish,
-  ironGuardTrialFinishStage,
+  createIronGuardTrialAttempt,
+  defeatIronGuardTrialMonster,
+  type IronGuardTrialAttempt,
+  type IronGuardTrialProgress,
   ironGuardTrialGround,
-  ironGuardTrialMonsters,
+  ironGuardTrialTimeRemaining,
+  resolveIronGuardTrialPosition,
+  tickIronGuardTrialAttempt,
 } from "../domain/iron-guard-trial";
 import { isRareDrop } from "../domain/items";
 import type { Id, Point } from "../domain/meadow";
@@ -93,16 +95,6 @@ const noQuestProgressNotices: readonly string[] = [];
 
 type TrialOutcome = "death" | "timeout" | "left" | "reload" | "completed" | "reward-unavailable";
 
-interface IronGuardTrialProgress {
-  readonly remainingMs: number;
-  readonly stage: number;
-  readonly remainingMonsters: number;
-}
-
-function trialMonsterCount(stage: number): number {
-  return ironGuardTrialMonsters.filter((monster) => monster.stage === stage).length;
-}
-
 export interface SessionSnapshot {
   readonly map: "town" | Id<"hunting-ground">;
   readonly character: Character;
@@ -148,19 +140,23 @@ interface PlaytestOptions {
 }
 
 function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
+  const trial = loaded?.status === "loaded" ? loaded.character.quests.ironGuardTrial : null;
+  const downed = loaded?.status === "loaded" ? (loaded.downed ?? null) : null;
   return {
     map: "town",
     character: loaded?.status === "loaded" ? loaded.character : createCharacter(),
-    downed: loaded?.status === "loaded" ? (loaded.downed ?? null) : null,
+    downed,
     reviveVitals: null,
     saveFailed: false,
     pickupNotices: noPickupNotices,
     questProgressNotices: noQuestProgressNotices,
     trial: null,
     trialOutcome:
-      loaded?.status === "loaded" && loaded.character.quests.ironGuardTrial.status === "in-progress"
-        ? "reload"
-        : null,
+      downed?.cause === "iron-guard-trial"
+        ? "death"
+        : trial?.status === "in-progress"
+          ? "reload"
+          : null,
     unsavedPlay: false,
     loadProblem:
       loaded?.status === "recovery" ||
@@ -182,8 +178,7 @@ export class GameSession {
   private pendingFlush = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private trialTimer: ReturnType<typeof setTimeout> | undefined;
-  private trialDeadline = 0;
-  private readonly trialDefeated = new Set<number>();
+  private trialAttempt: IronGuardTrialAttempt | null = null;
   private hidden = false;
   private playtestPaused = false;
   private playtestRecord: PlaytestExport | null = null;
@@ -534,18 +529,15 @@ export class GameSession {
 
     this.samplePlaytestTime();
     const { character } = advanceIronGuardTrial(previous.character, { type: "talk", npc });
-    this.trialDeadline = Date.now() + ironGuardTrialDurationMs;
+    const attempt = createIronGuardTrialAttempt(Date.now());
+    this.trialAttempt = attempt;
     this.trialTimer = setTimeout(this.tickIronGuardTrial, 1000);
     this.commit(
       {
         ...previous,
         character,
         map: ironGuardTrialGround.id,
-        trial: {
-          remainingMs: ironGuardTrialDurationMs,
-          stage: 1,
-          remainingMonsters: trialMonsterCount(1),
-        },
+        trial: attempt.progress,
         trialOutcome: null,
       },
       true,
@@ -567,44 +559,53 @@ export class GameSession {
   }
 
   updateIronGuardTrial(playerPosition: Point): void {
-    const { trial, character } = this.state;
-    if (!trial || this.expireIronGuardTrial()) return;
-    if (
-      trial.stage !== ironGuardTrialFinishStage ||
-      !isInside(playerPosition, ironGuardTrialFinish)
-    ) {
+    const attempt = this.trialAttempt;
+    if (!attempt) return;
+    const position = resolveIronGuardTrialPosition(attempt, playerPosition, Date.now());
+    if (position === "timeout") {
+      this.endIronGuardTrial("timeout");
       return;
     }
+    if (position !== "completed") return;
 
-    const result = advanceIronGuardTrial(character, { type: "clear", trialId: ironGuardTrialId });
+    const result = advanceIronGuardTrial(this.state.character, {
+      type: "clear",
+      trialId: ironGuardTrialId,
+    });
     if (result.outcome === "completed" || result.outcome === "reward-unavailable") {
       this.endIronGuardTrial(result.outcome, result.character);
     }
   }
 
-  private expireIronGuardTrial(remainingMs = this.trialDeadline - Date.now()): boolean {
-    if (remainingMs > 0) return false;
+  private expireIronGuardTrial(): boolean {
+    if (!this.trialAttempt || ironGuardTrialTimeRemaining(this.trialAttempt, Date.now()) > 0) {
+      return false;
+    }
     this.endIronGuardTrial("timeout");
     return true;
   }
 
   private readonly tickIronGuardTrial = (): void => {
-    const previous = this.state;
-    if (!previous.trial) return;
-    const remainingMs = Math.min(previous.trial.remainingMs, this.trialDeadline - Date.now());
-    if (this.expireIronGuardTrial(remainingMs)) return;
+    if (!this.trialAttempt) return;
+    const attempt = tickIronGuardTrialAttempt(this.trialAttempt, Date.now());
+    const { remainingMs } = attempt.progress;
+    if (remainingMs === 0) {
+      this.endIronGuardTrial("timeout");
+      return;
+    }
+    this.trialAttempt = attempt;
     this.trialTimer = setTimeout(this.tickIronGuardTrial, Math.min(remainingMs, 1000));
-    this.commit({ ...previous, trial: { ...previous.trial, remainingMs } }, false);
+    this.commit({ ...this.state, trial: attempt.progress }, false);
   };
 
   private endIronGuardTrial(
     trialOutcome: TrialOutcome,
     character = this.state.character,
-    reviveVitals: ReviveVitals | null = null,
+    downed: DownedCharacter | null = null,
   ): void {
     clearTimeout(this.trialTimer);
     this.trialTimer = undefined;
-    this.trialDefeated.clear();
+    this.trialAttempt = null;
     this.samplePlaytestTime();
     if (this.playtestRecord) {
       this.updatePlaytest(
@@ -616,7 +617,9 @@ export class GameSession {
         ...this.state,
         character,
         map: "town",
-        reviveVitals,
+        downed,
+        reviveVitals: null,
+        questProgressNotices: noQuestProgressNotices,
         trial: null,
         trialOutcome,
       },
@@ -626,39 +629,39 @@ export class GameSession {
 
   private applyIronGuardTrialEvents(events: readonly HuntEvent[], remainingSp: number): void {
     const previous = this.state;
-    if (!previous.trial) return;
-    let { character } = previous;
-    let trial: IronGuardTrialProgress = previous.trial;
+    let attempt = this.trialAttempt;
+    if (!attempt) return;
+    let { character, questProgressNotices } = previous;
 
     for (const event of events) {
       if (event.type === "potion-used") {
         character = useRedPotion(character);
       } else if (event.type === "player-death") {
-        this.endIronGuardTrial("death", character, reviveAtSavePoint(character, remainingSp));
+        this.endIronGuardTrial("death", character, {
+          remainingSp,
+          experienceLoss: deathExperienceLoss(character),
+          cause: "iron-guard-trial",
+        });
         return;
       } else if (event.type === "kill") {
-        const monster = ironGuardTrialMonsters[event.target];
-        if (
-          monster?.stage !== trial.stage ||
-          monster.kind !== event.kind ||
-          this.trialDefeated.has(event.target)
-        ) {
-          continue;
-        }
-
-        this.trialDefeated.add(event.target);
-        const remainingMonsters = trial.remainingMonsters - 1;
-        if (remainingMonsters === 0) {
-          const stage = trial.stage + 1;
-          trial = { ...trial, stage, remainingMonsters: trialMonsterCount(stage) };
-        } else {
-          trial = { ...trial, remainingMonsters };
+        const next = defeatIronGuardTrialMonster(attempt, event);
+        if (next === attempt) continue;
+        attempt = next;
+        const quest = advanceFirstAid(character, { type: "defeat", monsterId: event.kind });
+        character = quest.character;
+        if (quest.outcome === "progressed") {
+          const notice = firstAidKillNotice(character.quests.firstAid);
+          if (notice) questProgressNotices = [...questProgressNotices, notice];
         }
       }
     }
 
-    if (character !== previous.character || trial !== previous.trial) {
-      this.commit({ ...previous, character, trial }, false);
+    this.trialAttempt = attempt;
+    if (character !== previous.character || attempt.progress !== previous.trial) {
+      this.commit(
+        { ...previous, character, trial: attempt.progress, questProgressNotices },
+        questProgressNotices !== previous.questProgressNotices,
+      );
     }
   }
 

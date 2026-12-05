@@ -6,6 +6,7 @@ import {
 } from "../../src/domain/iron-guard-trial";
 import type { Point } from "../../src/domain/meadow";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import type { Move } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { templeTouchControls } from "./temple-playthrough";
 
@@ -32,7 +33,27 @@ export async function enterIronGuardTrial(page: Page, mobile = false) {
   await expect(page.getByRole("timer", { name: "試煉剩餘時間" })).toHaveText("剩餘 5:00");
 }
 
-export async function finishIronGuardTrial(page: Page, context: BrowserContext, mobile: boolean) {
+async function verifyClosedGate(page: Page, move: Move, gateX: number) {
+  const playerX = async () => (await readHuntProbe(page)).player.world.x;
+  const start = await playerX();
+  const approachMs = Math.ceil(((gateX - start) / ironGuardTrialGround.playerMovementSpeed) * 1000);
+  await move({ x: 1, y: 0, ms: approachMs });
+  const atGate = await playerX();
+  expect(atGate, "角色必須真的走到路障前").toBeGreaterThan(Math.max(start + 20, gateX - 32));
+  expect(atGate).toBeLessThan(gateX);
+
+  await move({ x: 1, y: 0, ms: 450 });
+  const afterPush = await playerX();
+  expect(afterPush, "搖桿向右持續推進仍不能穿過關閉的路障").toBeLessThan(gateX);
+  expect(afterPush).toBeGreaterThan(gateX - 32);
+}
+
+export async function finishIronGuardTrial(
+  page: Page,
+  context: BrowserContext,
+  mobile: boolean,
+  { verifyClosedGates = false } = {},
+) {
   const touch = mobile ? await templeTouchControls(page, context) : undefined;
   const status = (text: string) => page.getByRole("status").getByText(text, { exact: true });
   const moveToward = async (from: Point, to: Point) => {
@@ -47,6 +68,9 @@ export async function finishIronGuardTrial(page: Page, context: BrowserContext, 
     await touch.move({ x: direction(to.x - from.x), y: direction(to.y - from.y), ms: 90 });
   };
   for (const [index, gate] of ironGuardTrialGates.entries()) {
+    if (touch && verifyClosedGates) {
+      await verifyClosedGate(page, touch.move, gate.x);
+    }
     for (let step = 0; step < 140; step += 1) {
       const { player, monsters, healthRatio } = await readHuntProbe(page);
       const [monster] = monsters

@@ -426,10 +426,16 @@ export function App({ session, touch, mountGame }: AppProps) {
               class="pause-menu death-menu"
               data-touch-mode={touchMode ? "" : undefined}
               aria-labelledby="death-title"
+              aria-describedby={trialOutcome === "death" ? "trial-death-reason" : undefined}
               closedby="none"
               onCancel={(event) => event.preventDefault()}
             >
               <h1 id="death-title">角色已倒下</h1>
+              {trialOutcome === "death" && (
+                <p id="trial-death-reason">
+                  鐵衛試煉已因倒下而結束。回到存點後，可向教官免費重試。
+                </p>
+              )}
               <p>
                 損失 Base {downed.experienceLoss.base}、Job {downed.experienceLoss.job} 經驗
               </p>

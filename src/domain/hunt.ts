@@ -1,6 +1,6 @@
 import { followsTargetAroundObstacles } from "./attack-pattern";
 import { monsterBasicDefender, playerBasicAttacker, rollBasicAttack } from "./basic-combat";
-import type { AimedAttack } from "./beam";
+import { type AimedAttack, hasSight } from "./beam";
 import {
   type Character,
   canSit,
@@ -91,7 +91,7 @@ export interface HuntPositions {
 export interface HuntFrame {
   readonly character: Character;
   readonly positions: HuntPositions;
-  /** Ground markers already presented when advancing several physics steps per render. */
+  /** Ground drops explicitly selected for pickup during this step. */
   readonly pickupCandidates?: ReadonlySet<GroundDrop>;
   /** Collision-resolved player movement and body shapes for this physics step. */
   readonly physics?: {
@@ -239,6 +239,13 @@ function velocityToward(from: Point, to: Point, speed: number, stepSeconds: numb
 
 function distanceSquared(from: Point, to: Point): number {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
+}
+
+export function canReachDrop(ground: HuntGround, player: Point, { position }: GroundDrop): boolean {
+  return (
+    distanceSquared(player, position) <= ground.pickupRadius ** 2 &&
+    hasSight(player, position, ground.obstacles)
+  );
 }
 
 function pendingDestination(destination: Point | undefined, player: Point): Point | undefined {
@@ -489,10 +496,7 @@ function advancePlayerAttacks(
   const blockedPickups = new Set<GroundDrop>();
   let recipient = character;
   for (const drop of previous.groundDrops) {
-    if (
-      (pickupCandidates && !pickupCandidates.has(drop)) ||
-      distanceSquared(drop.position, positions.player) > previous.ground.pickupRadius ** 2
-    ) {
+    if (!pickupCandidates?.has(drop) || !canReachDrop(previous.ground, positions.player, drop)) {
       groundDrops.push(drop);
       continue;
     }

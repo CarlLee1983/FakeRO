@@ -41,7 +41,7 @@ test("按住左鍵跟隨時經過怪物仍只更新地面目的地", () => {
   });
 });
 
-test("點到怪物命中邊距內露出的掉落物時走向該點", () => {
+test("點到怪物命中邊距內露出的掉落物時選擇拾取", () => {
   const point = { x: 412.5, y: 200 };
   const monsters = new Map([[1, bodyAt({ x: 400, y: 200 }, 11, 9)]]);
   const drops = [
@@ -49,23 +49,23 @@ test("點到怪物命中邊距內露出的掉落物時走向該點", () => {
   ];
 
   expect(resolveHuntPointer(meadow, player, monsters, point, "click", drops)).toEqual({
-    moveTo: point,
+    pickup: drops[0],
   });
 });
 
-test("點到礦甲蟲捲縮時在碰撞框角落露出的掉落物，會走向該點", () => {
+test("怪物與掉落物重疊時，點標記拾取，點標記外的怪物則鎖定", () => {
   const point = { x: 408, y: 206 };
   const monsters = new Map([[1, bodyAt({ x: 400, y: 200 }, 11, 9)]]);
-  const drops = [{ item: { category: "material" as const, ...ratTail }, position: point }];
+  const drop = { item: { category: "material" as const, ...ratTail }, position: point };
 
-  expect(resolveHuntPointer(meadow, player, monsters, point, "click", drops)).toEqual({
-    lockTarget: 1,
+  expect(resolveHuntPointer(meadow, player, monsters, point, "click", [drop])).toEqual({
+    pickup: drop,
   });
-  expect(
-    resolveHuntPointer(meadow, player, monsters, point, "click", drops, (id) => id === 1),
-  ).toEqual({
-    moveTo: point,
-  });
+  expect(resolveHuntPointer(meadow, player, monsters, { x: 399, y: 203 }, "click", [drop])).toEqual(
+    {
+      lockTarget: 1,
+    },
+  );
 });
 
 test("點擊邊距內能鎖定活怪，越過邊距或點到屍體則走向該點", () => {
@@ -114,7 +114,7 @@ test("點草鼠頭部（腳底上方 23px）鎖定草鼠", () => {
   const vb = withGrassRatBounds(1);
   const head = { x: 400, y: 177 };
 
-  expect(resolveHuntPointer(meadow, player, monsters, head, "click", [], undefined, vb)).toEqual({
+  expect(resolveHuntPointer(meadow, player, monsters, head, "click", [], vb)).toEqual({
     lockTarget: 1,
   });
 });
@@ -126,9 +126,9 @@ test("點草鼠圖像視覺中心（腳底上方 18.5px）鎖定草鼠", () => {
   const vb = withGrassRatBounds(1);
   const visualCenter = { x: 400, y: 181.5 };
 
-  expect(
-    resolveHuntPointer(meadow, player, monsters, visualCenter, "click", [], undefined, vb),
-  ).toEqual({ lockTarget: 1 });
+  expect(resolveHuntPointer(meadow, player, monsters, visualCenter, "click", [], vb)).toEqual({
+    lockTarget: 1,
+  });
 });
 
 test("點草鼠腳下 15px 空地不鎖定草鼠", () => {
@@ -138,7 +138,7 @@ test("點草鼠腳下 15px 空地不鎖定草鼠", () => {
   const vb = withGrassRatBounds(1);
   const ground = { x: 400, y: 215 };
 
-  expect(resolveHuntPointer(meadow, player, monsters, ground, "click", [], undefined, vb)).toEqual({
+  expect(resolveHuntPointer(meadow, player, monsters, ground, "click", [], vb)).toEqual({
     moveTo: ground,
   });
 });
@@ -149,12 +149,12 @@ test("視覺邊距邊界：腳底上方 45px 命中，46px 落空", () => {
   const monsters = new Map([[1, grassRatBody(feet)]]);
   const vb = withGrassRatBounds(1);
 
-  expect(
-    resolveHuntPointer(meadow, player, monsters, { x: 400, y: 155 }, "click", [], undefined, vb),
-  ).toEqual({ lockTarget: 1 });
-  expect(
-    resolveHuntPointer(meadow, player, monsters, { x: 400, y: 154 }, "click", [], undefined, vb),
-  ).toEqual({ moveTo: { x: 400, y: 154 } });
+  expect(resolveHuntPointer(meadow, player, monsters, { x: 400, y: 155 }, "click", [], vb)).toEqual(
+    { lockTarget: 1 },
+  );
+  expect(resolveHuntPointer(meadow, player, monsters, { x: 400, y: 154 }, "click", [], vb)).toEqual(
+    { moveTo: { x: 400, y: 154 } },
+  );
 });
 
 test("視覺邊界重疊時仍鎖定離游標最近的怪物", () => {
@@ -168,20 +168,17 @@ test("視覺邊界重疊時仍鎖定離游標最近的怪物", () => {
     [2, grassRatVb],
   ]);
   // 點 (412, 185)：在兩隻草鼠的視覺邊界內；距離 id=2 更近
-  expect(
-    resolveHuntPointer(meadow, player, monsters, { x: 412, y: 185 }, "click", [], undefined, vb),
-  ).toEqual({ lockTarget: 2 });
+  expect(resolveHuntPointer(meadow, player, monsters, { x: 412, y: 185 }, "click", [], vb)).toEqual(
+    { lockTarget: 2 },
+  );
 });
 
-test("捲縮怪物有掉落物時仍用 isOverCurledMonster（視覺邊界存在但不介入）", () => {
-  // overDrop && isCurled → 走 isOverCurledMonster，與視覺邊界無關 (#120 保留既有行為)
-  const point = { x: 408, y: 206 };
+test("有視覺邊界的怪物與標記重疊時選擇掉落物", () => {
+  const point = { x: 400, y: 180 };
   const monsters = new Map([[1, grassRatBody({ x: 400, y: 200 })]]);
-  const drops = [{ item: { category: "material" as const, ...ratTail }, position: point }];
-  const vb = withGrassRatBounds(1);
+  const drop = { item: { category: "material" as const, ...ratTail }, position: point };
 
-  // 捲縮中：isOverCurledMonster(dx=8,dy=6) → hypot(8/9.5, 6/7.5)≈1.08 > 1 → 落空
   expect(
-    resolveHuntPointer(meadow, player, monsters, point, "click", drops, (id) => id === 1, vb),
-  ).toEqual({ moveTo: point });
+    resolveHuntPointer(meadow, player, monsters, point, "click", [drop], withGrassRatBounds(1)),
+  ).toEqual({ pickup: drop });
 });

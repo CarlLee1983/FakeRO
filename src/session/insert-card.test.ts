@@ -161,7 +161,12 @@ test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v
     "red-potion",
     "tide-priest-card",
   ]);
-  const pickup = advanceHunt(result.state, 0, { ...frame, intent: {} }, rng);
+  const pickup = advanceHunt(
+    result.state,
+    0,
+    { ...frame, pickupCandidates: new Set(result.state.groundDrops), intent: {} },
+    rng,
+  );
   session.dispatch({ type: "hunt-events", events: [...result.events, ...pickup.events] });
   session.dispatch({ type: "return-to-town" });
 

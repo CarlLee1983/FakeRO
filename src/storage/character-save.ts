@@ -18,7 +18,7 @@ import {
   spentJobSkillPoints,
   windmillTownId,
 } from "../domain/character-progression";
-import type { DownedCharacter } from "../domain/death";
+import { type DownedCharacter, deathExperienceLoss } from "../domain/death";
 import { firstAid } from "../domain/first-aid";
 import { equipmentPositions, refineLevels } from "../domain/inventory";
 import {
@@ -110,7 +110,14 @@ const hotbarEntry = z.union([
   z.null(),
 ]);
 
-function hasValidSavedProgression({ job, jobLevel, skills, quests, hotbar }: CharacterSaveV4) {
+function hasValidSavedProgression({
+  job,
+  jobLevel,
+  skills,
+  quests,
+  hotbar,
+  downed,
+}: CharacterSaveV4) {
   const isIronGuard = job === "iron-guard";
   if (
     spentJobSkillPoints(job, skills) > jobLevel - 1 ||
@@ -119,7 +126,11 @@ function hasValidSavedProgression({ job, jobLevel, skills, quests, hotbar }: Cha
     (!isIronGuard && Object.keys(skills.ironGuard).length > 0) ||
     (isIronGuard && skills.basic !== basicSkill.maxLevel) ||
     (quests.ironGuardTrial.status === "in-progress" &&
-      !isEligibleForIronGuardTrial({ job, jobLevel, skills }))
+      !isEligibleForIronGuardTrial({ job, jobLevel, skills })) ||
+    (downed?.cause === "iron-guard-trial" &&
+      (quests.ironGuardTrial.status !== "in-progress" ||
+        downed.experienceLoss.base !== 0 ||
+        downed.experienceLoss.job !== 0))
   ) {
     return false;
   }
@@ -139,6 +150,27 @@ function hasValidSavedProgression({ job, jobLevel, skills, quests, hotbar }: Cha
       if (entry?.type !== "skill") return true;
       return entry.id === firstAid.id ? skills.firstAid : entry.id in skills.ironGuard;
     }),
+  );
+}
+
+function hasValidSavedDeath(save: CharacterSaveV4) {
+  const { downed } = save;
+  if (!downed) return true;
+  if (downed.cause && save.quests.ironGuardTrial.status !== "in-progress") return false;
+
+  const { experienceLoss, remainingSp } = downed;
+  const beforeDeath = {
+    ...save,
+    baseExperience: save.baseExperience + experienceLoss.base,
+    jobExperience: save.jobExperience + experienceLoss.job,
+  };
+  if (!hasValidSavedExperience(beforeDeath)) return false;
+
+  const expected = deathExperienceLoss(beforeDeath);
+  return (
+    experienceLoss.base === expected.base &&
+    experienceLoss.job === expected.job &&
+    remainingSp <= restoreCharacter(save).maxSp
   );
 }
 
@@ -178,6 +210,7 @@ const saveSchema = z
       .strictObject({
         remainingSp: count,
         experienceLoss: z.strictObject({ base: count, job: count }),
+        cause: z.literal("iron-guard-trial").optional(),
       })
       .optional(),
     hotbar: z.strictObject({
@@ -197,7 +230,8 @@ const saveSchema = z
   .refine(hasValidSavedExperience)
   .refine(hasValidSavedEquipment)
   .refine((save) => remainingStatPoints(save.baseLevel, save.stats) >= 0)
-  .refine(hasValidSavedProgression);
+  .refine(hasValidSavedProgression)
+  .refine(hasValidSavedDeath);
 
 function readSave(raw: string | null) {
   if (raw === null) {

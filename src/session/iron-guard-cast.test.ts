@@ -148,3 +148,27 @@ test("鐵壁重放刷新五秒硬 DEF，後延中不重扣 SP", () => {
     session.castIronGuardSkill({ ...ready, health: 0 }, "iron-wall", positions)?.outcome.type,
   ).toBe("downed");
 });
+
+test("鐵壁期間降低怪物的普攻傷害", () => {
+  const { session, character, hunt } = startHunt();
+  const [rat] = hunt.monsters;
+  if (!rat) throw new Error("獵場應有一隻草鼠");
+  const state = {
+    ...hunt,
+    monsters: [
+      { ...rat, provoked: true, kind: { ...rat.kind, attackRange: { min: 50, max: 50 } } },
+    ],
+  };
+  const positions = { player: { x: 380, y: 250 }, monsters: { [rat.id]: { x: 365, y: 250 } } };
+  const cast = session.castIronGuardSkill(state, "iron-wall", positions);
+  if (!cast) throw new Error("應能在獵場施放鐵壁");
+  const damages = [state, cast.state].map((hunt) =>
+    advanceHunt(hunt, 16, { character, positions, intent: {} }, { next: () => 0.5 }).events.find(
+      ({ type }) => type === "player-hurt",
+    ),
+  );
+  expect(damages).toEqual([
+    { type: "player-hurt", damage: 43 },
+    { type: "player-hurt", damage: 41 },
+  ]);
+});

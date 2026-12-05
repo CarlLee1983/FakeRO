@@ -151,9 +151,12 @@ export function visibleProbe(button: Locator): Probe {
 }
 
 export async function approachMeadowRats(page: Page) {
-  const waypoint = { x: 415, y: 750 };
-  await clickWorldPoint(page, meadow, meadow.arrival, waypoint);
-  await page.clock.runFor(1300);
+  // Leave the entrance above the shortcut bar before heading south toward the rats.
+  const westBank = { x: 365, y: 680 };
+  await clickWorldPoint(page, meadow, meadow.arrival, westBank);
+  await page.clock.runFor(900);
+  await clickWorldPoint(page, meadow, (await readHuntProbe(page)).player.world, { x: 415, y: 750 });
+  await page.clock.runFor(450);
 }
 
 export async function nearestMeadowRat(page: Page) {

@@ -9,6 +9,7 @@ export interface ExperienceLoss {
 export interface DownedCharacter {
   readonly remainingSp: number;
   readonly experienceLoss: ExperienceLoss;
+  readonly cause?: "iron-guard-trial";
 }
 
 export interface ReviveVitals {
@@ -19,7 +20,9 @@ export interface ReviveVitals {
 // The M7 mine route takes about two minutes to recover both losses at Base 9.
 const deathExperiencePercent = 30;
 
-export function deathExperienceLoss(character: Character): ExperienceLoss {
+export function deathExperienceLoss(
+  character: Pick<Character, "job" | "baseLevel" | "baseExperience" | "jobLevel" | "jobExperience">,
+): ExperienceLoss {
   if (character.job === "novice") return { base: 0, job: 0 };
 
   const baseRequired = experienceRequired(levelCurves.base, character.baseLevel);

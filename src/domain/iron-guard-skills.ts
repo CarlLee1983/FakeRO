@@ -14,29 +14,22 @@ import type { Point } from "./meadow";
 import type { Rng } from "./rng";
 
 const cellSize = 32;
-const wallDurationMs = 5000;
-
-type SkillData = {
-  readonly name: string;
-  readonly target: "passive" | "monster" | "ground" | "self";
-  readonly details: (level: number) => string;
-};
 
 export const ironGuardSkillData = {
   "weapon-training": {
     name: "武裝訓練",
     target: "passive",
-    details: (level) => `裝備鐵衛可用的武器時，攻擊 +${level}`,
+    details: (level: number) => `裝備鐵衛可用的武器時，攻擊 +${level}`,
   },
   "guard-training": {
     name: "守勢訓練",
     target: "passive",
-    details: (level) => `軟 DEF +${level}`,
+    details: (level: number) => `軟 DEF +${level}`,
   },
   "rest-recovery": {
     name: "整息",
     target: "passive",
-    details: (level) => `坐下時每次自然回復額外 +${level} HP`,
+    details: (level: number) => `坐下時每次自然回復額外 +${level} HP`,
   },
   "guard-break": {
     name: "破勢擊",
@@ -45,7 +38,9 @@ export const ironGuardSkillData = {
     baseSp: 4,
     delayMs: 600,
     multiplier: (level: number) => 100 + 8 * level,
-    details: (level) => `2 格內單體，${100 + 8 * level}% 物理傷害`,
+    details(level: number) {
+      return `${this.range} 格內單體，${this.multiplier(level)}% 物理傷害`;
+    },
   },
   "whirlwind-slash": {
     name: "迴旋斬",
@@ -54,7 +49,9 @@ export const ironGuardSkillData = {
     baseSp: 6,
     delayMs: 900,
     multiplier: (level: number) => 60 + 6 * level,
-    details: (level) => `周圍 2 格，${60 + 6 * level}% 物理傷害`,
+    details(level: number) {
+      return `周圍 ${this.radius} 格，${this.multiplier(level)}% 物理傷害`;
+    },
   },
   "ground-shock": {
     name: "踏地震擊",
@@ -64,16 +61,22 @@ export const ironGuardSkillData = {
     baseSp: 7,
     delayMs: 900,
     multiplier: (level: number) => 55 + 5 * level,
-    details: (level) => `指定 3 格內的地面，落點周圍 1 格受 ${55 + 5 * level}% 物理傷害`,
+    details(level: number) {
+      return `指定 ${this.range} 格內的地面，落點周圍 ${this.radius} 格受 ${this.multiplier(level)}% 物理傷害`;
+    },
   },
   "iron-wall": {
     name: "鐵壁",
     target: "self",
     baseSp: 5,
     delayMs: 700,
-    details: (level) => `自身硬 DEF +${2 + level}，持續 ${wallDurationMs / 1000} 秒`,
+    durationMs: 5000,
+    hardDef: (level: number) => 2 + level,
+    details(level: number) {
+      return `自身硬 DEF +${this.hardDef(level)}，持續 ${this.durationMs / 1000} 秒`;
+    },
   },
-} as const satisfies Record<IronGuardSkillId, SkillData & { readonly [key: string]: unknown }>;
+} as const;
 
 export function isIronGuardActiveSkill(skill: IronGuardSkillId): skill is IronGuardActiveSkillId {
   return ironGuardSkillData[skill].target !== "passive";
@@ -166,7 +169,10 @@ export function castIronGuardSkill(
   const outcome = { type: "cast" } as const;
 
   if (!("multiplier" in data)) {
-    const ironWall = { expiresAt: state.monsterSkillTimeMs + wallDurationMs, hardDef: 2 + level };
+    const ironWall = {
+      expiresAt: state.monsterSkillTimeMs + data.durationMs,
+      hardDef: data.hardDef(level),
+    };
     return { state: { ...settled, ironWall }, outcome, events: [] };
   }
 

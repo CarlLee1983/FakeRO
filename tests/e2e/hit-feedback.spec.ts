@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
-import { meadow, type Point } from "../../src/domain/meadow";
+import type { Point } from "../../src/domain/meadow";
 import { sunkenTemple } from "../../src/domain/temple";
 import { hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
-import { pauseHuntClock } from "./hunt-clock";
+import { approachMeadowRats, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
 type HuntFrame = Awaited<ReturnType<typeof readHuntProbe>>;
@@ -40,8 +40,7 @@ test.describe("桌面打擊回饋", () => {
 
   test("普攻先結算，命中幀顯示整隻閃白和傷害數字", async ({ page }) => {
     await startMeadow(page);
-    await clickWorldPoint(page, meadow, meadow.arrival, { x: 415, y: 750 });
-    await page.clock.runFor(1300);
+    await approachMeadowRats(page);
     const before = await readHuntProbe(page);
     const distance = ({ canvas }: HuntFrame["monsters"][number]) =>
       Math.hypot(canvas.x - before.player.canvas.x, canvas.y - before.player.canvas.y);

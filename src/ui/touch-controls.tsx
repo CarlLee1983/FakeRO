@@ -75,6 +75,7 @@ export function TouchControls({
           <button
             key={action}
             type="button"
+            title={action === "pickup" ? "拾取三格內最近的一件" : undefined}
             onPointerDown={(event) => {
               if (event.button !== 0) return;
               event.preventDefault();

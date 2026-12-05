@@ -1,5 +1,5 @@
-import type { GroundDrop } from "../domain/hunt";
-import { crossesInterior, type HuntGround } from "../domain/hunting-ground";
+import { canReachDrop, type GroundDrop } from "../domain/hunt";
+import type { HuntGround } from "../domain/hunting-ground";
 import type { Point } from "../domain/meadow";
 import { routePlayerWaypoint, standablePoint } from "./hunt-navigation";
 
@@ -18,13 +18,6 @@ export function nearestGroundDrop(
     distance = next;
   }
   return nearest;
-}
-
-export function canReachDrop(ground: HuntGround, player: Point, { position }: GroundDrop): boolean {
-  return (
-    Math.hypot(position.x - player.x, position.y - player.y) <= ground.pickupRadius &&
-    !ground.obstacles.some((obstacle) => crossesInterior(player, position, obstacle))
-  );
 }
 
 export function pickupDestination(

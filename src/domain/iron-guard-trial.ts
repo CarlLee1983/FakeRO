@@ -1,10 +1,11 @@
 import {
   type HuntGround,
+  isInside,
   type Rectangle,
   type SpawnZone,
   standardHuntRules,
 } from "./hunting-ground";
-import { grassRat, type Id, thornBee } from "./meadow";
+import { grassRat, type Id, type Point, thornBee } from "./meadow";
 
 export const ironGuardTrialDurationMs = 300_000;
 
@@ -92,4 +93,73 @@ export const ironGuardTrialFinishStage = stages.length + 1;
 
 export function ironGuardTrialObstacleLayout(stage: number): readonly Rectangle[] {
   return [...ironGuardTrialGround.obstacles, ...ironGuardTrialGates.slice(stage - 1)];
+}
+
+export interface IronGuardTrialProgress {
+  readonly remainingMs: number;
+  readonly stage: number;
+  readonly remainingMonsters: number;
+}
+
+export interface IronGuardTrialAttempt {
+  readonly deadlineMs: number;
+  readonly progress: IronGuardTrialProgress;
+  readonly defeated: readonly number[];
+}
+
+function trialMonsterCount(stage: number): number {
+  return ironGuardTrialMonsters.filter((monster) => monster.stage === stage).length;
+}
+
+export function createIronGuardTrialAttempt(now: number): IronGuardTrialAttempt {
+  return {
+    deadlineMs: now + ironGuardTrialDurationMs,
+    progress: {
+      remainingMs: ironGuardTrialDurationMs,
+      stage: 1,
+      remainingMonsters: trialMonsterCount(1),
+    },
+    defeated: [],
+  };
+}
+
+export function ironGuardTrialTimeRemaining(attempt: IronGuardTrialAttempt, now: number): number {
+  return Math.max(0, Math.min(attempt.progress.remainingMs, attempt.deadlineMs - now));
+}
+
+export function tickIronGuardTrialAttempt(
+  attempt: IronGuardTrialAttempt,
+  now: number,
+): IronGuardTrialAttempt {
+  const remainingMs = ironGuardTrialTimeRemaining(attempt, now);
+  return { ...attempt, progress: { ...attempt.progress, remainingMs } };
+}
+
+export function defeatIronGuardTrialMonster(
+  attempt: IronGuardTrialAttempt,
+  { target, kind }: { readonly target: number; readonly kind: Id<"monster"> },
+): IronGuardTrialAttempt {
+  const monster = ironGuardTrialMonsters[target];
+  const { stage, remainingMonsters, remainingMs } = attempt.progress;
+  if (monster?.stage !== stage || monster.kind !== kind || attempt.defeated.includes(target)) {
+    return attempt;
+  }
+
+  const progress =
+    remainingMonsters === 1
+      ? { remainingMs, stage: stage + 1, remainingMonsters: trialMonsterCount(stage + 1) }
+      : { remainingMs, stage, remainingMonsters: remainingMonsters - 1 };
+  return { ...attempt, progress, defeated: [...attempt.defeated, target] };
+}
+
+export function resolveIronGuardTrialPosition(
+  attempt: IronGuardTrialAttempt,
+  position: Point,
+  now: number,
+): "active" | "completed" | "timeout" {
+  if (ironGuardTrialTimeRemaining(attempt, now) === 0) return "timeout";
+  return attempt.progress.stage === ironGuardTrialFinishStage &&
+    isInside(position, ironGuardTrialFinish)
+    ? "completed"
+    : "active";
 }

@@ -127,7 +127,12 @@ test.each([
     );
     expect(result.state.groundDrops.map(({ item }) => item.id)).toEqual(drops);
 
-    const pickup = advanceHunt(result.state, 0, { ...frame, intent: {} }, rng);
+    const pickup = advanceHunt(
+      result.state,
+      0,
+      { ...frame, pickupCandidates: new Set(result.state.groundDrops), intent: {} },
+      rng,
+    );
     expect(
       pickup.events.flatMap((event) => (event.type === "pickup" ? [event.drop.item.id] : [])),
     ).toEqual(drops);

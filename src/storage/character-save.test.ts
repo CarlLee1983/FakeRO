@@ -3,6 +3,20 @@ import { createCharacter } from "../domain/character";
 import { advanceIronGuardTrial, ironGuardTrainerId, ironGuardTrialId } from "../domain/quests";
 import { createCharacterSave } from "./character-save";
 
+test("沒有待完成試煉的存檔不能聲稱在試煉中倒下", () => {
+  const saves = createCharacterSave(() => ({
+    getItem: () => null,
+    setItem: () => {},
+  }));
+  expect(
+    saves.write(createCharacter(), {
+      remainingSp: 0,
+      experienceLoss: { base: 0, job: 0 },
+      cause: "iron-guard-trial",
+    }),
+  ).toBe(false);
+});
+
 test("試煉接受後可讀檔重試，過關後職業、任務和獎勵一起保存", () => {
   const stored = new Map<string, string>();
   const openSave = () =>

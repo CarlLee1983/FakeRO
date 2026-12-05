@@ -92,6 +92,12 @@ test("清除兩道路障且抵達終點後才完成轉職，試煉戰鬥不發�
     events: [defeatRoadblock(0), defeatRoadblock(0), defeatRoadblock(3)],
   });
   expect(session.getSnapshot().trial).toMatchObject({ stage: 1, remainingMonsters: 2 });
+  expect(new GameSession(saves).getSnapshot().character.quests.firstAid).toEqual({
+    status: "in-progress",
+    step: "defeat-grass-rats",
+    kills: 1,
+  });
+  expect(session.getSnapshot().questProgressNotices).toEqual(["急救：擊倒草鼠 1/5"]);
   session.dispatch({ type: "hunt-events", events: [defeatRoadblock(1), defeatRoadblock(2)] });
   session.updateIronGuardTrial(finish);
   expect(session.getSnapshot().trial).toMatchObject({ stage: 2, remainingMonsters: 3 });
@@ -104,7 +110,13 @@ test("清除兩道路障且抵達終點後才完成轉職，試煉戰鬥不發�
     ],
   });
   expect(session.getSnapshot().trial).toMatchObject({ stage: 3, remainingMonsters: 0 });
-  expect(session.getSnapshot().character).toBe(before);
+  expect(session.getSnapshot().character).toEqual({
+    ...before,
+    quests: {
+      ...before.quests,
+      firstAid: { status: "in-progress", step: "defeat-grass-rats", kills: 4 },
+    },
+  });
   session.updateIronGuardTrial({ x: 799, y: 190 });
   expect(session.getSnapshot().map).toBe("iron-guard-trial");
   session.updateIronGuardTrial(finish);
@@ -120,7 +132,10 @@ test("清除兩道路障且抵達終點後才完成轉職，試煉戰鬥不發�
     job: "iron-guard",
     jobLevel: 1,
     jobExperience: 0,
-    quests: { ...before.quests, ironGuardTrial: { status: "completed" } },
+    quests: {
+      ironGuardTrial: { status: "completed" },
+      firstAid: { status: "in-progress", step: "defeat-grass-rats", kills: 4 },
+    },
   });
   expect(
     Object.values(character.inventory.equipment).filter(
@@ -165,20 +180,31 @@ test("離場、死亡和重整各自回城，重試重新計時與重置路障",
     remainingSp: 0,
     events: [{ type: "player-death", attacker: { id: 0, facing: { x: 1, y: 0 } } }],
   });
-  expect(session.getSnapshot()).toMatchObject({
+  const fallen = {
     map: "town",
     trial: null,
     trialOutcome: "death",
+    downed: { remainingSp: 0, experienceLoss: { base: 0, job: 0 } },
+    reviveVitals: null,
+  };
+  expect(session.getSnapshot()).toMatchObject(fallen);
+  expect(session.startIronGuardTrial(ironGuardTrainerId)).toBe("unavailable");
+  const afterDeathReload = new GameSession(saves);
+  expect(afterDeathReload.getSnapshot()).toMatchObject(fallen);
+  expect(afterDeathReload.startIronGuardTrial(ironGuardTrainerId)).toBe("unavailable");
+  afterDeathReload.dispatch({ type: "return-to-save-point" });
+  expect(afterDeathReload.getSnapshot()).toMatchObject({
     downed: null,
-    reviveVitals: { sp: 1 },
+    trialOutcome: "death",
+    reviveVitals: { health: 25, sp: 1 },
   });
-  expect(session.startIronGuardTrial(ironGuardTrainerId)).toBe("entered");
-  session.dispatch({
+  expect(afterDeathReload.startIronGuardTrial(ironGuardTrainerId)).toBe("entered");
+  afterDeathReload.dispatch({
     type: "hunt-events",
     events: [defeatRoadblock(0), defeatRoadblock(1), defeatRoadblock(2)],
   });
   vi.advanceTimersByTime(1000);
-  expect(session.getSnapshot().trial).toEqual({
+  expect(afterDeathReload.getSnapshot().trial).toEqual({
     stage: 2,
     remainingMonsters: 3,
     remainingMs: 299_000,
