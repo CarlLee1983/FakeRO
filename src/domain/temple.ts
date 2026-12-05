@@ -6,7 +6,7 @@ import {
 } from "./hunting-ground";
 import {
   gatekeeperSeal,
-  leatherArmor,
+  leatherArmorS1,
   ore,
   priestVestment,
   redPotion,
@@ -36,7 +36,7 @@ export const tideGuard = {
     id: "tide-guard-drops" as Id<"drop-table">,
     entries: [
       { item: { category: "material", ...tideGuardScale }, chancePerTenThousand: 6500 },
-      { item: { category: "equipment", ...leatherArmor }, chancePerTenThousand: 200 },
+      { item: { category: "equipment", ...leatherArmorS1 }, chancePerTenThousand: 200 },
       { item: { category: "equipment", ...tideBlade }, chancePerTenThousand: 100 },
     ],
   },

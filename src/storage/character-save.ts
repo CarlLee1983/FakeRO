@@ -1,17 +1,33 @@
 import { z } from "zod";
-import { basicSkill, type Character, levelCurves, remainingSkillPoints } from "../domain/character";
-import { refineLevels } from "../domain/inventory";
+import {
+  basicSkill,
+  type Character,
+  levelCurves,
+  validateEquipmentLoadout,
+} from "../domain/character";
+import {
+  activeSkillIds,
+  firstAidRequiredKills,
+  hotbarPageCount,
+  hotbarSlotsPerPage,
+  ironGuardPrerequisiteLevel,
+  ironGuardSkillIds,
+  ironGuardSkillMax,
+  ironGuardSkills,
+  jobIds,
+  jobLevelCurve,
+  spentJobSkillPoints,
+} from "../domain/character-progression";
+import { equipmentPositions, refineLevels } from "../domain/inventory";
 import {
   cardCatalog,
   cardFitsEquipment,
   consumableCatalog,
-  type EquipmentSlot,
   equipmentCatalog,
-  grassRatCard,
   materialCatalog,
 } from "../domain/items";
 import {
-  type CharacterSaveV3,
+  type CharacterSaveV4,
   hasValidSavedExperience,
   remainingStatPoints,
   restoreCharacter,
@@ -28,8 +44,7 @@ const equipmentId = positiveCount;
 const equipmentKind = z.enum(equipmentCatalog.map(({ id }) => id));
 const cardKind = z.enum(cardCatalog.map(({ id }) => id));
 
-function stackCounts<KindId extends string>(catalog: readonly { id: KindId }[]) {
-  const ids = catalog.map(({ id }) => id);
+function countsById<KindId extends string>(ids: readonly KindId[], itemCount = positiveCount) {
   const allowedKeys = new Set<string>(ids);
   return (
     z
@@ -42,7 +57,7 @@ function stackCounts<KindId extends string>(catalog: readonly { id: KindId }[]) 
           !Array.isArray(value) &&
           Object.keys(value).every((key) => allowedKeys.has(key)),
       )
-      .pipe(z.partialRecord(z.enum(ids), positiveCount))
+      .pipe(z.partialRecord(z.enum(ids), itemCount))
   );
 }
 
@@ -53,20 +68,19 @@ const equipmentInstance = z.strictObject({
   sockets: z.array(cardKind.nullable()),
 });
 
-function hasValidSavedEquipment({ inventory, equipped, nextEquipmentId }: CharacterSaveV3) {
-  const slots = new Map<number, EquipmentSlot>();
+function hasValidSavedEquipment(save: CharacterSaveV4) {
+  const { inventory, nextEquipmentId } = save;
+  const instanceIds = new Set<number>();
   for (const item of inventory.equipment) {
     const kind = equipmentCatalog.find(({ id }) => id === item.kindId);
     if (
       !kind ||
-      slots.has(item.id) ||
+      instanceIds.has(item.id) ||
       item.id >= nextEquipmentId ||
       item.sockets.length !== kind.socketCount ||
       item.sockets.some(
         (cardId) =>
           cardId !== null &&
-          // v3 曾允許草鼠卡插武器。保留舊卡以便取出，效果仍依目前部位。
-          !(kind.slot === "weapon" && cardId === grassRatCard.id) &&
           !cardFitsEquipment(
             cardCatalog.find(({ id }) => id === cardId),
             kind,
@@ -75,40 +89,107 @@ function hasValidSavedEquipment({ inventory, equipped, nextEquipmentId }: Charac
     ) {
       return false;
     }
-    slots.set(item.id, kind.slot);
+    instanceIds.add(item.id);
   }
 
-  return (
-    (equipped.weapon === null || slots.get(equipped.weapon) === "weapon") &&
-    (equipped.armor === null || slots.get(equipped.armor) === "armor")
-  );
+  return validateEquipmentLoadout(save);
 }
 
 const stat = z.int().min(1).max(99);
+const questNotStarted = z.strictObject({ status: z.literal("not-started") });
+const questCompleted = z.strictObject({ status: z.literal("completed") });
+const hotbarEntry = z.union([
+  z.strictObject({ type: z.literal("skill"), id: z.enum(activeSkillIds) }),
+  z.strictObject({
+    type: z.literal("consumable"),
+    id: z.enum(consumableCatalog.map(({ id }) => id)),
+  }),
+  z.null(),
+]);
+
+function hasValidSavedProgression({ job, jobLevel, skills, quests, hotbar }: CharacterSaveV4) {
+  const isIronGuard = job === "iron-guard";
+  if (
+    spentJobSkillPoints(job, skills) > jobLevel - 1 ||
+    skills.firstAid !== (quests.firstAid.status === "completed") ||
+    isIronGuard !== (quests.ironGuardTrial.status === "completed") ||
+    (!isIronGuard && Object.keys(skills.ironGuard).length > 0) ||
+    ((isIronGuard || quests.ironGuardTrial.status === "in-progress") &&
+      skills.basic !== basicSkill.maxLevel) ||
+    (quests.ironGuardTrial.status === "in-progress" &&
+      jobLevel !== jobLevelCurve("novice").maxLevel)
+  ) {
+    return false;
+  }
+
+  for (const [skill, prerequisite] of Object.entries(ironGuardSkills)) {
+    if (
+      skill in skills.ironGuard &&
+      prerequisite &&
+      (skills.ironGuard[prerequisite] ?? 0) < ironGuardPrerequisiteLevel
+    ) {
+      return false;
+    }
+  }
+
+  return hotbar.pages.every((page) =>
+    page.every((entry) => {
+      if (entry?.type !== "skill") return true;
+      return entry.id === "first-aid" ? skills.firstAid : entry.id in skills.ironGuard;
+    }),
+  );
+}
 
 const saveSchema = z
   .strictObject({
     schemaVersion: z.literal(saveVersion),
     baseLevel: z.int().min(1).max(levelCurves.base.maxLevel),
     baseExperience: count,
-    jobLevel: z.int().min(1).max(levelCurves.job.maxLevel),
+    job: z.enum(jobIds),
+    jobLevel: positiveCount,
     jobExperience: count,
     stats: z.strictObject({ str: stat, agi: stat, vit: stat, int: stat, dex: stat, luk: stat }),
-    skills: z.strictObject({ basic: count.max(basicSkill.maxLevel) }).default({ basic: 0 }),
+    skills: z.strictObject({
+      basic: count.max(basicSkill.maxLevel),
+      firstAid: z.boolean(),
+      ironGuard: countsById(ironGuardSkillIds, positiveCount.max(ironGuardSkillMax)),
+    }),
+    quests: z.strictObject({
+      firstAid: z.union([
+        questNotStarted,
+        questCompleted,
+        z.strictObject({
+          status: z.literal("in-progress"),
+          step: z.literal("defeat-grass-rats"),
+          kills: count.max(firstAidRequiredKills - 1),
+        }),
+        z.strictObject({ status: z.literal("in-progress"), step: z.literal("turn-in") }),
+      ]),
+      ironGuardTrial: z.union([
+        questNotStarted,
+        questCompleted,
+        z.strictObject({ status: z.literal("in-progress"), step: z.literal("clear-trial") }),
+      ]),
+    }),
+    savePoint: z.literal("windmill-town"),
+    hotbar: z.strictObject({
+      page: count.max(hotbarPageCount - 1),
+      pages: z.array(z.array(hotbarEntry).length(hotbarSlotsPerPage)).length(hotbarPageCount),
+    }),
     money: count,
     inventory: z.strictObject({
-      materials: stackCounts(materialCatalog),
-      consumables: stackCounts(consumableCatalog),
-      cards: stackCounts(cardCatalog),
+      materials: countsById(materialCatalog.map(({ id }) => id)),
+      consumables: countsById(consumableCatalog.map(({ id }) => id)),
+      cards: countsById(cardCatalog.map(({ id }) => id)),
       equipment: z.array(equipmentInstance),
     }),
-    equipped: z.strictObject({ weapon: equipmentId.nullable(), armor: equipmentId.nullable() }),
+    equipped: z.record(z.enum(equipmentPositions), equipmentId.nullable()),
     nextEquipmentId: equipmentId,
   })
   .refine(hasValidSavedExperience)
   .refine(hasValidSavedEquipment)
   .refine((save) => remainingStatPoints(save.baseLevel, save.stats) >= 0)
-  .refine((save) => remainingSkillPoints(save.jobLevel, save.skills) >= 0);
+  .refine(hasValidSavedProgression);
 
 function readSave(raw: string | null) {
   if (raw === null) {
@@ -122,12 +203,12 @@ function readSave(raw: string | null) {
   }
 }
 
-/** v2 存檔偵測：JSON 有 schemaVersion: 2 就視為舊版存檔。 */
-function isLegacySaveV2(raw: string | null): boolean {
+/** v2 與 v3 存檔進入舊版存檔復原畫面。 */
+function isLegacySave(raw: string | null): boolean {
   if (raw === null) return false;
   try {
     const parsed = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null && parsed.schemaVersion === 2;
+    return parsed?.schemaVersion === 2 || parsed?.schemaVersion === 3;
   } catch {
     return false;
   }
@@ -209,16 +290,18 @@ export function createCharacterSave(
         if (primary) {
           return { status: "loaded", character: restoreCharacter(primary) };
         }
-        // 偵測 v2 存檔：進入「舊版存檔」復原畫面，不寫遷移。
-        if (isLegacySaveV2(raw)) {
-          return { status: "legacy-save" };
-        }
         const rawBackup = storage.getItem(backupKey);
         if (raw === null && rawBackup === null) {
           return { status: "empty" };
         }
         const backup = readSave(rawBackup);
-        return { status: "recovery", backup: backup && restoreCharacter(backup) };
+        if (backup) {
+          return { status: "recovery", backup: restoreCharacter(backup) };
+        }
+        if (isLegacySave(raw) || (raw === null && isLegacySave(rawBackup))) {
+          return { status: "legacy-save" };
+        }
+        return { status: "recovery", backup: null };
       } catch {
         return { status: "read-failed" };
       }

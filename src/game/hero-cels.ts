@@ -1,26 +1,67 @@
-import type { CelAnchor } from "./paper-doll";
+import type { Point } from "../domain/meadow";
+import {
+  type ActorAction,
+  bodyFrameKey,
+  type CelAnchor,
+  composePaperDoll,
+  type Facing,
+  type PaperDollLayer,
+  type WornAppearances,
+} from "./paper-doll";
 
-export interface HeroCel {
-  readonly width: number;
-  readonly height: number;
-  readonly anchor: CelAnchor;
+interface AtlasSize {
+  readonly w: number;
+  readonly h: number;
 }
 
-const cels = new Map<string, HeroCel>();
+interface PaperDollAtlas {
+  readonly frames: Readonly<
+    Record<
+      string,
+      {
+        readonly frame: AtlasSize & Point;
+        readonly pivot: Point;
+        readonly anchor?: CelAnchor;
+      }
+    >
+  >;
+  readonly meta: { readonly size: AtlasSize };
+}
 
-export function installHeroCels(
-  frames: Record<string, { frame?: { w?: number; h?: number }; anchor?: CelAnchor }>,
+const atlases = new Map<string, { readonly data: PaperDollAtlas; readonly imageUrl: string }>();
+
+export function installPaperDollAtlas(texture: string, data: PaperDollAtlas, imageUrl: string) {
+  atlases.set(texture, { data, imageUrl });
+}
+
+export function heroPaperDollLayers(
+  appearances: WornAppearances,
+  facing: Facing,
+  action: ActorAction,
+  frame: number,
 ) {
-  cels.clear();
-  for (const [key, value] of Object.entries(frames)) {
-    cels.set(key, {
-      width: value.frame?.w ?? 0,
-      height: value.frame?.h ?? 0,
-      anchor: value.anchor ?? {},
-    });
-  }
+  const body = atlases.get("hero")?.data.frames[bodyFrameKey(facing, action, frame)];
+  return composePaperDoll({
+    appearances,
+    facing,
+    action,
+    frame,
+    anchor: body?.anchor ?? {},
+    cel: { width: body?.frame.w ?? 1, height: body?.frame.h ?? 1 },
+  });
 }
 
-export function heroCel(key: string): HeroCel | undefined {
-  return cels.get(key);
+export function paperDollImage(layer: PaperDollLayer) {
+  const sheet = atlases.get(layer.texture);
+  const cel = sheet?.data.frames[layer.frame];
+  if (!sheet || !cel) return undefined;
+  const { frame, pivot } = cel;
+  const xOrigin = layer.flipX ? 1 - pivot.x : pivot.x;
+  return {
+    imageUrl: sheet.imageUrl,
+    atlasWidth: sheet.data.meta.size.w,
+    frame,
+    x: layer.offset.x - xOrigin * frame.w,
+    y: layer.offset.y - pivot.y * frame.h,
+  };
 }

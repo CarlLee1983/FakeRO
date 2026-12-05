@@ -1,0 +1,87 @@
+{
+  "frames": {
+    "front": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 25,
+        "h": 25
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 25,
+        "h": 25
+      },
+      "sourceSize": {
+        "w": 25,
+        "h": 25
+      },
+      "pivot": {
+        "x": 0.48,
+        "y": 0.52
+      }
+    },
+    "side": {
+      "frame": {
+        "x": 25,
+        "y": 0,
+        "w": 25,
+        "h": 25
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 25,
+        "h": 25
+      },
+      "sourceSize": {
+        "w": 25,
+        "h": 25
+      },
+      "pivot": {
+        "x": 0.48,
+        "y": 0.52
+      }
+    },
+    "back": {
+      "frame": {
+        "x": 50,
+        "y": 0,
+        "w": 25,
+        "h": 25
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 25,
+        "h": 25
+      },
+      "sourceSize": {
+        "w": 25,
+        "h": 25
+      },
+      "pivot": {
+        "x": 0.48,
+        "y": 0.52
+      }
+    }
+  },
+  "meta": {
+    "app": "fakero-art",
+    "image": "iron-shield.png",
+    "kind": "shield",
+    "format": "RGBA8888",
+    "size": {
+      "w": 75,
+      "h": 25
+    },
+    "scale": "1"
+  }
+}

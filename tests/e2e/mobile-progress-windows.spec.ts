@@ -19,7 +19,11 @@ test("手機橫向開著角色或技能視窗，仍可操作戰鬥", async ({ pa
     (save) => {
       localStorage.setItem("fakero:save", JSON.stringify(save));
     },
-    saveCharacter({ ...createCharacter(), jobLevel: 5, skills: { basic: 3 } }),
+    saveCharacter({
+      ...createCharacter(),
+      jobLevel: 5,
+      skills: { ...createCharacter().skills, basic: 3 },
+    }),
   );
   await pauseHuntClock(page);
   await page.goto("./?e2e");

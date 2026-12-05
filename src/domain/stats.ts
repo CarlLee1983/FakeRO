@@ -37,12 +37,21 @@ export interface JobData {
   /** 等級 0 時的基礎 SP */
   readonly baseSp: number;
   /** 各武器種類的基礎攻擊動作時間（毫秒）。 */
-  readonly attackMotionMs: Readonly<Record<WeaponType, number>>;
-  /** 此職業可使用的武器種類 ID。 */
-  readonly usableWeapons: readonly string[];
+  readonly attackMotionMs: JobAttackMotion;
 }
 
-export type WeaponType = "none" | "dagger" | "one-hand-sword";
+export type WeaponType =
+  | "none"
+  | "dagger"
+  | "one-hand-sword"
+  | "two-hand-sword"
+  | "spear"
+  | "axe"
+  | "mace"
+  | "staff"
+  | "bow";
+
+type JobAttackMotion = Readonly<{ none: number } & Partial<Record<WeaponType, number>>>;
 
 /** 初心者職業資料（Pre-renewal RO 預設）。 */
 export const novice: JobData = {
@@ -53,7 +62,17 @@ export const novice: JobData = {
   spPerLevel: 2,
   baseSp: 11,
   attackMotionMs: { none: 500, dagger: 650, "one-hand-sword": 700 },
-  usableWeapons: ["none", "dagger", "one-hand-sword"],
+};
+
+// rAthena Pre-renewal Swordman. The merged spear and axe use their two-hand motion.
+export const ironGuardAttackMotionMs: JobAttackMotion = {
+  none: 400,
+  dagger: 500,
+  "one-hand-sword": 550,
+  "two-hand-sword": 600,
+  spear: 700,
+  axe: 750,
+  mace: 650,
 };
 
 // ── 加點成本 ──────────────────────────────────────────────
@@ -141,19 +160,29 @@ export function softMdef(int: number, vit: number): number {
   return int + Math.floor(vit / 2);
 }
 
-function attackMotionMs(job: JobData, weapon: WeaponType, agi: number, dex: number): number {
-  const baseMotion = job.attackMotionMs[weapon];
+function attackMotionMs(
+  job: Pick<JobData, "attackMotionMs">,
+  weapon: WeaponType,
+  agi: number,
+  dex: number,
+): number {
+  const baseMotion = job.attackMotionMs[weapon] ?? job.attackMotionMs.none;
   return Math.max(100, baseMotion - Math.floor((baseMotion * (4 * agi + dex)) / 1000));
 }
 
 /** Pre-renewal 角色視窗顯示的攻速。 */
-export function aspd(job: JobData, weapon: WeaponType, agi: number, dex: number): number {
+export function aspd(
+  job: Pick<JobData, "attackMotionMs">,
+  weapon: WeaponType,
+  agi: number,
+  dex: number,
+): number {
   return Math.floor((2000 - attackMotionMs(job, weapon, agi, dex)) / 10);
 }
 
 /** Pre-renewal adelay = 2 × amotion，保留毫秒精度。 */
 export function attackIntervalMs(
-  job: JobData,
+  job: Pick<JobData, "attackMotionMs">,
   weapon: WeaponType,
   agi: number,
   dex: number,

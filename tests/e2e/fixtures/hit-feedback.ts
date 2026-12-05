@@ -84,7 +84,11 @@ const session = new GameSession(
     ? {
         load: () => ({
           status: "loaded",
-          character: { ...createCharacter(), jobLevel: 4, skills: { basic: 3 } },
+          character: {
+            ...createCharacter(),
+            jobLevel: 4,
+            skills: { ...createCharacter().skills, basic: 3 },
+          },
         }),
         write: () => true,
       }

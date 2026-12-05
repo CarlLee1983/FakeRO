@@ -1,8 +1,22 @@
 import {
+  type CharacterProgression,
+  createDefaultProgression,
+  type JobId,
+  jobLevelCurve,
+  type LevelCurve,
+  noviceJobCurve,
+  type Skills,
+  spentJobSkillPoints,
+} from "./character-progression";
+import {
   changeStackCount,
   createEquipment,
   type EquipmentInstanceId,
+  type EquipmentPosition,
   type Equipped,
+  emptyEquipped,
+  equipmentPositions,
+  equipmentSlotKind,
   equipmentStats,
   type Inventory,
 } from "./inventory";
@@ -10,8 +24,8 @@ import {
   cardCatalog,
   type DropItem,
   type EquipmentDefinition,
-  type EquipmentSlot,
   equipmentCatalog,
+  linenClothes,
   oldBlade,
   redPotion,
 } from "./items";
@@ -22,6 +36,7 @@ import {
   critRate,
   flee,
   hit,
+  ironGuardAttackMotionMs,
   matk,
   maxHp,
   maxSp,
@@ -34,18 +49,19 @@ import {
   statCap,
   statKeys,
   statusAtk,
+  type WeaponType,
 } from "./stats";
 
+export type { Skills } from "./character-progression";
 export type { Stats } from "./stats";
 export { remainingStatPoints } from "./stats";
 
-export interface Character {
+export interface Character extends CharacterProgression {
   readonly baseLevel: number;
   readonly baseExperience: number;
   readonly jobLevel: number;
   readonly jobExperience: number;
   readonly stats: Stats;
-  readonly skills: Skills;
   readonly maxHealth: number;
   readonly maxSp: number;
   readonly attack: number;
@@ -56,29 +72,30 @@ export interface Character {
   readonly nextEquipmentId: number;
 }
 
-export interface Skills {
-  readonly basic: number;
-}
-
 export const basicSkill = {
   id: "basic" as Id<"skill">,
   maxLevel: 9,
   sittingLevel: 3,
 } as const;
 
-export function remainingSkillPoints(jobLevel: number, skills: Skills): number {
-  return jobLevel - 1 - skills.basic;
+export function remainingSkillPoints(
+  jobLevel: number,
+  skills: Skills,
+  job: JobId = "novice",
+): number {
+  return jobLevel - 1 - spentJobSkillPoints(job, skills);
 }
 
 export function learnBasicSkill(character: Character, level: number): Character {
   if (
+    character.job !== "novice" ||
     level !== character.skills.basic + 1 ||
     level > basicSkill.maxLevel ||
     remainingSkillPoints(character.jobLevel, character.skills) < 1
   ) {
     return character;
   }
-  return { ...character, skills: { basic: level } };
+  return { ...character, skills: { ...character.skills, basic: level } };
 }
 
 export function canSit({ skills }: Character): boolean {
@@ -102,12 +119,7 @@ export const levelCurves = {
     maxLevel: 50,
     step: { level: 5, experience: 480, multiplier: 1.15 },
   },
-  job: {
-    id: "job" as Id<"level-curve">,
-    experiencePerLevel: 20,
-    maxLevel: 10,
-    step: { level: 4, experience: 90, multiplier: 1.5 },
-  },
+  job: noviceJobCurve,
 } as const;
 
 /** 由等級與素質計算衍生的基礎值（裝備加成前）。 */
@@ -123,18 +135,14 @@ export function characterStatsAt(baseLevel: number, stats: Stats) {
 type CharacterProgress = Omit<Character, "maxHealth" | "maxSp" | "attack" | "defense">;
 
 export function withCharacterStats(character: CharacterProgress): Character {
-  const bonus = characterCardBonuses(character);
-  const stats = { ...character.stats, vit: effectiveVitality(character, bonus.vit) };
+  const bonus = characterEquipmentBonuses(character);
+  const stats = { ...character.stats, vit: character.stats.vit + bonus.vit };
   const derived = characterStatsAt(character.baseLevel, stats);
   let { attack, defense } = derived;
-  for (const id of [character.equipped.weapon, character.equipped.armor]) {
-    const item = character.inventory.equipment.find((instance) => instance.id === id);
-    const kind = equipmentCatalog.find((definition) => definition.id === item?.kindId);
-    if (item && kind) {
-      const bonus = equipmentStats(item, kind);
-      attack += bonus.attack;
-      defense += bonus.defense;
-    }
+  for (const { item, kind } of wornEquipment(character)) {
+    const bonus = equipmentStats(item, kind);
+    attack += bonus.attack;
+    defense += bonus.defense;
   }
   return {
     ...character,
@@ -160,46 +168,70 @@ export function allocateStats(character: Character, stats: Stats): Character {
   return withCharacterStats({ ...character, stats: { ...stats } });
 }
 
-export function equippedWeapon({ equipped, inventory }: Pick<Character, "equipped" | "inventory">) {
-  const item = inventory.equipment.find(({ id }) => id === equipped.weapon);
+type Loadout = Pick<Character, "equipped" | "inventory">;
+type EquipmentWearer = Pick<Character, "baseLevel" | "job" | "equipped" | "inventory">;
+
+function ownedEquipment(inventory: Inventory, equipmentId: EquipmentInstanceId | null) {
+  if (equipmentId === null) return undefined;
+  const item = inventory.equipment.find(({ id }) => id === equipmentId);
   const kind = equipmentCatalog.find(({ id }) => id === item?.kindId);
-  return item && kind?.slot === "weapon" ? { item, kind } : undefined;
+  return item && kind ? { item, kind } : undefined;
+}
+
+function wornEquipment(character: Loadout) {
+  return equipmentPositions.flatMap((position) => {
+    const entry = ownedEquipment(character.inventory, character.equipped[position]);
+    return entry ? [entry] : [];
+  });
+}
+
+export function equippedWeapon(character: Loadout) {
+  const entry = ownedEquipment(character.inventory, character.equipped.weapon);
+  return entry?.kind.slot === "weapon" ? { item: entry.item, kind: entry.kind } : undefined;
+}
+
+function weaponMotion(job: JobId) {
+  return job === "iron-guard" ? ironGuardAttackMotionMs : novice.attackMotionMs;
 }
 
 export function characterAttackIntervalMs(character: Character): number {
   const { agi, dex } = character.stats;
-  return attackIntervalMs(novice, equippedWeapon(character)?.kind.weaponType ?? "none", agi, dex);
+  return attackIntervalMs(
+    { attackMotionMs: weaponMotion(character.job) },
+    equippedWeapon(character)?.kind.weaponType ?? "none",
+    agi + characterEquipmentBonuses(character).agi,
+    dex,
+  );
 }
 
 /** 角色視窗顯示的衍生值，把裝備加成和素質一併納入。 */
 export function characterCombatStats(character: Character) {
   const { baseLevel, stats, attack, defense } = character;
-  const { agi, dex, int, luk } = stats;
-  const vit = effectiveVitality(character);
+  const { dex, int, luk } = stats;
+  const bonus = characterEquipmentBonuses(character);
+  const vit = stats.vit + bonus.vit;
+  const agi = stats.agi + bonus.agi;
   const weaponType = equippedWeapon(character)?.kind.weaponType ?? "none";
   return {
     attack,
     matk: matk(int),
     hit: hit(baseLevel, dex),
-    flee: flee(baseLevel, agi),
+    flee: flee(baseLevel, agi) + bonus.flee,
     perfectDodge: perfectDodge(luk),
     hardDef: defense - softDef(vit),
     softDef: softDef(vit),
     softMdef: softMdef(int, vit),
     critRate: critRate(luk),
-    aspd: aspd(novice, weaponType, agi, dex),
+    aspd: aspd({ attackMotionMs: weaponMotion(character.job) }, weaponType, agi, dex),
   };
 }
 
-export function equippedCardEffects(
-  character: Pick<Character, "inventory" | "equipped">,
-  slot: EquipmentSlot,
-) {
-  const equippedId = character.equipped[slot];
-  const item = character.inventory.equipment.find(({ id }) => id === equippedId);
-  return (item?.sockets ?? []).flatMap((cardId) => {
+export function equippedCardEffects(character: Loadout, position: EquipmentPosition) {
+  const entry = ownedEquipment(character.inventory, character.equipped[position]);
+  if (entry?.kind.slot !== equipmentSlotKind(position)) return [];
+  return entry.item.sockets.flatMap((cardId) => {
     const card = cardCatalog.find(({ id }) => id === cardId);
-    return card?.slot === slot ? [card.effect] : [];
+    return card?.slot === entry.kind.slot ? [card.effect] : [];
   });
 }
 
@@ -213,30 +245,106 @@ export function characterCardBonuses(character: Pick<Character, "inventory" | "e
   );
 }
 
+export function characterEquipmentBonuses(character: Loadout) {
+  return wornEquipment(character).reduce(
+    (bonus, { kind }) => ({
+      agi: bonus.agi + (kind.bonuses?.agi ?? 0),
+      vit: bonus.vit + (kind.bonuses?.vit ?? 0),
+      maxHealth: bonus.maxHealth + (kind.bonuses?.maxHealth ?? 0),
+      flee: bonus.flee + (kind.bonuses?.flee ?? 0),
+    }),
+    { ...characterCardBonuses(character), agi: 0, flee: 0 },
+  );
+}
+
 export function effectiveVitality(
   character: Pick<Character, "stats" | "inventory" | "equipped">,
-  bonus = characterCardBonuses(character).vit,
 ): number {
-  return character.stats.vit + bonus;
+  return character.stats.vit + characterEquipmentBonuses(character).vit;
 }
 
 export type EquipmentAction = "equip" | "unequip";
+
+const twoHandedWeapons: readonly WeaponType[] = ["two-hand-sword", "spear", "axe", "bow"];
+
+function equipmentRestriction(character: EquipmentWearer, kind: EquipmentDefinition) {
+  if (
+    !kind.allowedJobs.includes(character.job) ||
+    (kind.slot === "weapon" && weaponMotion(character.job)[kind.weaponType] === undefined)
+  )
+    return "job-restricted";
+  if (character.baseLevel < kind.requiredBaseLevel) return "base-restricted";
+  if (
+    kind.slot === "weapon" &&
+    twoHandedWeapons.includes(kind.weaponType) &&
+    character.equipped.shield !== null
+  )
+    return "remove-shield";
+  if (kind.slot === "shield") {
+    const weapon = equippedWeapon(character);
+    if (weapon && twoHandedWeapons.includes(weapon.kind.weaponType)) return "remove-weapon";
+  }
+}
+
+export function validateEquipmentLoadout(character: EquipmentWearer): boolean {
+  const worn = new Set<EquipmentInstanceId>();
+  for (const position of equipmentPositions) {
+    const id = character.equipped[position];
+    if (id === null) continue;
+    const entry = ownedEquipment(character.inventory, id);
+    if (
+      worn.has(id) ||
+      !entry ||
+      entry.kind.slot !== equipmentSlotKind(position) ||
+      equipmentRestriction(character, entry.kind)
+    )
+      return false;
+    worn.add(id);
+  }
+  return true;
+}
+
+export function equipmentChange(
+  character: EquipmentWearer,
+  equipmentId: EquipmentInstanceId,
+  action: EquipmentAction,
+  requestedPosition?: EquipmentPosition,
+) {
+  const entry = ownedEquipment(character.inventory, equipmentId);
+  if (!entry) return { reason: "missing-equipment" } as const;
+
+  const { equipped } = character;
+  const { kind } = entry;
+  const worn = equipmentPositions.find((position) => equipped[position] === equipmentId);
+  const position =
+    requestedPosition ??
+    worn ??
+    (kind.slot === "accessory"
+      ? equipped.accessory1 === null
+        ? "accessory1"
+        : "accessory2"
+      : kind.slot);
+  if (equipmentSlotKind(position) !== kind.slot) return { reason: "wrong-position" } as const;
+  if (action === "unequip") {
+    return worn === position ? { position } : ({ reason: "not-equipped" } as const);
+  }
+  if (worn) return { reason: "already-equipped" } as const;
+  const reason = equipmentRestriction(character, kind);
+  return reason ? { reason } : { position };
+}
 
 export function changeEquipment(
   character: Character,
   equipmentId: EquipmentInstanceId,
   action: EquipmentAction,
+  position?: EquipmentPosition,
 ): Character {
-  const item = character.inventory.equipment.find(({ id }) => id === equipmentId);
-  const kind = equipmentCatalog.find(({ id }) => id === item?.kindId);
-  if (!kind) return character;
-
-  const worn = character.equipped[kind.slot] === equipmentId;
-  if (worn === (action === "equip")) return character;
+  const change = equipmentChange(character, equipmentId, action, position);
+  if (!change.position) return character;
 
   return withCharacterStats({
     ...character,
-    equipped: { ...character.equipped, [kind.slot]: action === "equip" ? equipmentId : null },
+    equipped: { ...character.equipped, [change.position]: action === "equip" ? equipmentId : null },
   });
 }
 
@@ -244,31 +352,31 @@ export const startingEquipment = oldBlade;
 
 export function createCharacter(): Character {
   return withCharacterStats({
+    ...createDefaultProgression(),
     baseLevel: 1,
     baseExperience: 0,
     jobLevel: 1,
     jobExperience: 0,
     stats: defaultStats,
-    skills: { basic: 0 },
     money: 0,
     inventory: {
       materials: {},
       consumables: { [redPotion.id]: redPotion.initialCount },
       cards: {},
-      equipment: [createEquipment(1, startingEquipment)],
+      equipment: [createEquipment(1, startingEquipment), createEquipment(2, linenClothes)],
     },
-    equipped: { weapon: 1, armor: null },
-    nextEquipmentId: 2,
+    equipped: { ...emptyEquipped, weapon: 1, armor: 2 },
+    nextEquipmentId: 3,
   });
 }
-
-type LevelCurve = (typeof levelCurves)[keyof typeof levelCurves];
 
 export function experienceRequired(curve: LevelCurve, level: number) {
   if (level >= curve.maxLevel) return 0;
   if (level >= curve.step.level) {
     const { step } = curve;
-    return Math.round(step.experience * step.multiplier ** (level - step.level));
+    const lateStep = curve.lateStep;
+    const multiplier = lateStep && level >= lateStep.level ? lateStep.multiplier : 1;
+    return Math.round(step.experience * step.multiplier ** (level - step.level) * multiplier);
   }
   return level * curve.experiencePerLevel;
 }
@@ -297,7 +405,7 @@ export function gainHuntReward(
     character.baseExperience + reward.baseExperience,
   );
   const job = gainExperience(
-    levelCurves.job,
+    jobLevelCurve(character.job),
     character.jobLevel,
     character.jobExperience + reward.jobExperience,
   );

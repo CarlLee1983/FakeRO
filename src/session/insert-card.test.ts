@@ -4,8 +4,9 @@ import { advanceHunt, createHunt } from "../domain/hunt";
 import {
   type DropItem,
   grassRatCard,
-  leatherArmor,
-  mineBlade,
+  ironShieldS1,
+  leatherArmorS1,
+  mineBladeS1,
   oreBeetleCard,
   tideBlade,
   tidePriestCard,
@@ -30,7 +31,7 @@ function startWorkbench(character: ReturnType<typeof createCharacter>) {
 }
 
 test("免費插卡只移動一張，立即存檔並保留所選實例和穿戴", () => {
-  const fresh = gainEquipment(gainEquipment(createCharacter(), leatherArmor), leatherArmor);
+  const fresh = gainEquipment(gainEquipment(createCharacter(), leatherArmorS1), leatherArmorS1);
   const { session, stored, reload } = startWorkbench({
     ...fresh,
     inventory: { ...fresh.inventory, cards: { [grassRatCard.id]: 2 } },
@@ -38,7 +39,7 @@ test("免費插卡只移動一張，立即存檔並保留所選實例和穿戴",
   const id = Symbol();
   const insert = {
     type: "insert-card",
-    equipmentId: 3,
+    equipmentId: 4,
     socketIndex: 0,
     cardId: grassRatCard.id,
   } as const;
@@ -47,14 +48,15 @@ test("免費插卡只移動一張，立即存檔並保留所選實例和穿戴",
   expect(receipt).toEqual({ type: "inserted-card" });
 
   // A replay keeps its original receipt even if delivered with different data.
-  expect(session.confirmTransaction(id, { ...insert, equipmentId: 2 })).toBe(receipt);
+  expect(session.confirmTransaction(id, { ...insert, equipmentId: 3 })).toBe(receipt);
   const persisted = reload();
   expect(persisted.money).toBe(fresh.money);
   expect(persisted.equipped).toEqual(fresh.equipped);
   expect(persisted.inventory.equipment.map(({ id, sockets }) => ({ id, sockets }))).toEqual([
     { id: 1, sockets: [] },
-    { id: 2, sockets: [null] },
-    { id: 3, sockets: [grassRatCard.id] },
+    { id: 2, sockets: [] },
+    { id: 3, sockets: [null] },
+    { id: 4, sockets: [grassRatCard.id] },
   ]);
   expect(persisted.inventory.cards).toEqual({ [grassRatCard.id]: 1 });
 
@@ -66,15 +68,16 @@ test("免費插卡只移動一張，立即存檔並保留所選實例和穿戴",
 });
 
 test("武器不能插草鼠卡，穿戴的皮甲插入後立即提高 HP 上限並存檔", () => {
-  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBlade), leatherArmor);
+  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBladeS1), leatherArmorS1);
   const { session, stored, reload } = startWorkbench({
     ...fresh,
-    equipped: { ...fresh.equipped, armor: 3 },
+    baseLevel: 2,
+    equipped: { ...fresh.equipped, armor: 4 },
     inventory: { ...fresh.inventory, cards: { [grassRatCard.id]: 1 } },
   });
   const insert = {
     type: "insert-card",
-    equipmentId: 3,
+    equipmentId: 4,
     socketIndex: 0,
     cardId: grassRatCard.id,
   } as const;
@@ -84,7 +87,7 @@ test("武器不能插草鼠卡，穿戴的皮甲插入後立即提高 HP 上限�
   expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 77 })).toEqual({
     type: "missing-equipment",
   });
-  expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 2 })).toEqual({
+  expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 3 })).toEqual({
     type: "incompatible-card",
   });
   expect(session.confirmTransaction(Symbol(), { ...insert, socketIndex: 1 })).toEqual({
@@ -97,17 +100,18 @@ test("武器不能插草鼠卡，穿戴的皮甲插入後立即提高 HP 上限�
   expect(stored).toEqual(beforeSave);
 
   expect(session.confirmTransaction(Symbol(), insert)).toEqual({ type: "inserted-card" });
-  expect(session.getSnapshot().character.maxHealth).toBe(151);
-  expect(reload().maxHealth).toBe(151);
+  expect(session.getSnapshot().character.maxHealth).toBe(161);
+  expect(reload().maxHealth).toBe(161);
   expect(reload().inventory.cards).toEqual({});
 });
 
-test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v3 後仍保留", () => {
-  const base = gainEquipment(gainEquipment(createCharacter(), mineBlade), leatherArmor);
+test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v4 後仍保留", () => {
+  const base = gainEquipment(gainEquipment(createCharacter(), mineBladeS1), leatherArmorS1);
   const fresh = withCharacterStats({
     ...base,
     stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
-    equipped: { weapon: 2, armor: 3 },
+    baseLevel: 14,
+    equipped: { ...base.equipped, weapon: 3, armor: 4 },
   });
   const { session, reload, stored } = startWorkbench(fresh);
   expect(
@@ -172,22 +176,23 @@ test("祭司掉落的潮祭卡可拾取、計入背包並插入武器，重讀 v
   expect(reload().inventory.cards).toEqual({ [drop.id]: 1 });
 
   const insert = { type: "insert-card", socketIndex: 0, cardId: drop.id } as const;
-  expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 3 })).toEqual({
+  expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 4 })).toEqual({
     type: "incompatible-card",
   });
-  expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 2 })).toEqual({
+  expect(session.confirmTransaction(Symbol(), { ...insert, equipmentId: 3 })).toEqual({
     type: "inserted-card",
   });
   expect(reload().inventory.cards).toEqual({});
-  expect(reload().inventory.equipment.find(({ id }) => id === 2)?.sockets).toEqual([drop.id]);
-  expect(JSON.parse(stored.get("fakero:save") ?? "null").schemaVersion).toBe(3);
+  expect(reload().inventory.equipment.find(({ id }) => id === 3)?.sockets).toEqual([drop.id]);
+  expect(JSON.parse(stored.get("fakero:save") ?? "null").schemaVersion).toBe(4);
 });
 
 test("工作桌快照提供換穿兩側與插卡確認的卡片效果和適用情境", () => {
-  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBlade), tideBlade);
+  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBladeS1), tideBlade);
   const { session } = startWorkbench({
     ...fresh,
-    equipped: { weapon: 2, armor: null },
+    baseLevel: 14,
+    equipped: { ...fresh.equipped, weapon: 3 },
     inventory: {
       ...fresh.inventory,
       cards: { [tidePriestCard.id]: 2 },
@@ -195,7 +200,7 @@ test("工作桌快照提供換穿兩側與插卡確認的卡片效果和適用�
   });
   session.confirmTransaction(Symbol(), {
     type: "insert-card",
-    equipmentId: 2,
+    equipmentId: 3,
     socketIndex: 0,
     cardId: tidePriestCard.id,
   });
@@ -215,23 +220,23 @@ test("工作桌快照提供換穿兩側與插卡確認的卡片效果和適用�
   expect(
     preview.equipment.find(({ id }) => id === preview.equipped.weapon)?.sockets[0]?.card,
   ).toMatchObject(currentCard);
-  expect(preview.equipment.find(({ id }) => id === 3)?.sockets[0]?.options).toContainEqual(
+  expect(preview.equipment.find(({ id }) => id === 4)?.sockets[0]?.options).toContainEqual(
     expect.objectContaining(candidateCard),
   );
 
   session.confirmTransaction(Symbol(), {
     type: "insert-card",
-    equipmentId: 3,
+    equipmentId: 4,
     socketIndex: 0,
     cardId: tidePriestCard.id,
   });
-  expect(workbench().equipment.find(({ id }) => id === 3)?.sockets[0]?.card).toMatchObject(
+  expect(workbench().equipment.find(({ id }) => id === 4)?.sockets[0]?.card).toMatchObject(
     candidateCard,
   );
 });
 
 test("已占用的洞提示現有卡片、拔卡費和正確的替代裝備部位", () => {
-  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBlade), leatherArmor);
+  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBladeS1), ironShieldS1);
   const { session } = startWorkbench({
     ...fresh,
     inventory: {
@@ -241,29 +246,29 @@ test("已占用的洞提示現有卡片、拔卡費和正確的替代裝備部�
   });
   session.confirmTransaction(Symbol(), {
     type: "insert-card",
-    equipmentId: 2,
+    equipmentId: 3,
     socketIndex: 0,
     cardId: tidePriestCard.id,
   });
   session.confirmTransaction(Symbol(), {
     type: "insert-card",
-    equipmentId: 3,
+    equipmentId: 4,
     socketIndex: 0,
     cardId: oreBeetleCard.id,
   });
 
   const { equipment } = townDetails(session.getSnapshot().character).workbench;
   const optionsFor = (id: number) => equipment.find((item) => item.id === id)?.sockets[0]?.options;
-  expect(optionsFor(2)).toContainEqual(
+  expect(optionsFor(3)).toContainEqual(
     expect.objectContaining({
       name: "潮祭卡",
       reason: "這個洞已有潮祭卡。拔卡需 10 金，或改插另一件有空洞的武器。",
     }),
   );
-  expect(optionsFor(3)).toContainEqual(
+  expect(optionsFor(4)).toContainEqual(
     expect.objectContaining({
       name: "甲蟲卡",
-      reason: "這個洞已有甲蟲卡。拔卡需 10 金，或改插另一件有空洞的防具。",
+      reason: "這個洞已有甲蟲卡。拔卡需 10 金，或改插另一件有空洞的盾。",
     }),
   );
 });

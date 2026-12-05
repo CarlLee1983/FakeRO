@@ -5,45 +5,34 @@ import {
   remainingStatPoints,
   withCharacterStats,
 } from "./character";
+import { jobLevelCurve } from "./character-progression";
 import type { Stats } from "./stats";
 
 export { remainingStatPoints };
 
 /** 目前使用的存檔版本。 */
-export const saveVersion = 3;
+export const saveVersion = 4;
 
-/** v2 存檔（已棄用，讀到後進入「舊版存檔」復原畫面）。 */
-export interface CharacterSaveV2
+/** v4 保存角色進度，衍生數值及戰況不入檔。 */
+export interface CharacterSaveV4
   extends Pick<
     Character,
     | "baseLevel"
     | "baseExperience"
     | "jobLevel"
     | "jobExperience"
-    | "money"
-    | "inventory"
-    | "equipped"
-    | "nextEquipmentId"
-  > {
-  readonly schemaVersion: 2;
-}
-
-/** v3 存檔保存基礎素質與技能等級，剩餘點數由等級及已花點數推導。 */
-export interface CharacterSaveV3
-  extends Pick<
-    Character,
-    | "baseLevel"
-    | "baseExperience"
-    | "jobLevel"
-    | "jobExperience"
+    | "job"
     | "stats"
+    | "skills"
+    | "quests"
+    | "savePoint"
+    | "hotbar"
     | "money"
     | "inventory"
     | "equipped"
     | "nextEquipmentId"
   > {
   readonly schemaVersion: typeof saveVersion;
-  readonly skills?: Character["skills"];
 }
 
 export function saveCharacter(character: Character) {
@@ -52,8 +41,12 @@ export function saveCharacter(character: Character) {
     baseExperience,
     jobLevel,
     jobExperience,
+    job,
     stats,
     skills,
+    quests,
+    savePoint,
+    hotbar,
     money,
     inventory,
     equipped,
@@ -65,24 +58,30 @@ export function saveCharacter(character: Character) {
     baseExperience,
     jobLevel,
     jobExperience,
+    job,
     stats,
     skills,
+    quests,
+    savePoint,
+    hotbar,
     money,
     inventory,
     equipped,
     nextEquipmentId,
-  } satisfies CharacterSaveV3;
+  } satisfies CharacterSaveV4;
 }
 
-export function restoreCharacter(save: CharacterSaveV3): Character {
-  const { schemaVersion: _, skills = { basic: 0 }, ...progress } = save;
-  return withCharacterStats({ ...progress, skills });
+export function restoreCharacter(save: CharacterSaveV4): Character {
+  const { schemaVersion: _, ...progress } = save;
+  return withCharacterStats(progress);
 }
 
-export function hasValidSavedExperience(save: CharacterSaveV3): boolean {
+export function hasValidSavedExperience(save: CharacterSaveV4): boolean {
+  const jobCurve = jobLevelCurve(save.job);
   return (
+    save.jobLevel <= jobCurve.maxLevel &&
     save.baseExperience < (experienceRequired(levelCurves.base, save.baseLevel) || 1) &&
-    save.jobExperience < (experienceRequired(levelCurves.job, save.jobLevel) || 1)
+    save.jobExperience < (experienceRequired(jobCurve, save.jobLevel) || 1)
   );
 }
 

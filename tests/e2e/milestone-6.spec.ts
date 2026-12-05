@@ -1,7 +1,7 @@
 import { type CDPSession, expect, type Locator, type Page, test } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { abandonedMine } from "../../src/domain/mine";
-import { type CharacterSaveV3, saveCharacter } from "../../src/domain/save-format";
+import { type CharacterSaveV4, saveCharacter } from "../../src/domain/save-format";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Leg, pauseHuntClock, stickMove } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
@@ -19,7 +19,7 @@ const miningNovice = saveCharacter({
   stats: { ...novice.stats, vit: 6, luk: 19 },
 });
 
-async function openSavedGame(page: Page, save: CharacterSaveV3, seed: number) {
+async function openSavedGame(page: Page, save: CharacterSaveV4, seed: number) {
   await pauseHuntClock(page);
   await installCharacterSave(page, save);
   await page.goto(`./?e2e&seed=${seed}`);

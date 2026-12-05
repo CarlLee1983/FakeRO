@@ -1,10 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
-import { mineBlade, redPotion, tidePriestCard } from "../../src/domain/items";
-import type { CharacterSaveV3 } from "../../src/domain/save-format";
+import { mineBladeS1, redPotion, tidePriestCard } from "../../src/domain/items";
+import type { CharacterSaveV4 } from "../../src/domain/save-format";
+import { starterSave } from "./saved-character";
 
 const save = {
-  schemaVersion: 3,
-  baseLevel: 1,
+  ...starterSave,
+  baseLevel: 14,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
@@ -15,13 +16,13 @@ const save = {
     consumables: { [redPotion.id]: 3 },
     cards: {},
     equipment: [
-      { id: 2, kindId: mineBlade.id, refine: 2, sockets: [tidePriestCard.id] },
-      { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] },
+      { id: 2, kindId: mineBladeS1.id, refine: 2, sockets: [tidePriestCard.id] },
+      { id: 3, kindId: mineBladeS1.id, refine: 0, sockets: [null] },
     ],
   },
-  equipped: { weapon: 2, armor: null },
+  equipped: { ...starterSave.equipped, weapon: 2, armor: null },
   nextEquipmentId: 4,
-} satisfies CharacterSaveV3;
+} satisfies CharacterSaveV4;
 
 const saveWarning = "存檔寫入失敗，最新進度尚未儲存。";
 
@@ -54,7 +55,7 @@ async function confirmUnsocket(page: Page) {
   return dialog;
 }
 
-test("鍵盤可先看費用與對象再取消，拔回後完成可轉插到另一把礦刀", async ({ page }) => {
+test("鍵盤可先看費用與對象再取消，拔回後完成可轉插到另一把礦刀［1］", async ({ page }) => {
   await openWorkbench(page);
   const unsocket = page.getByRole("button", { name: "拔卡", exact: true });
   const dialog = page.getByRole("dialog", { name: "拔出潮祭卡" });
@@ -62,7 +63,7 @@ test("鍵盤可先看費用與對象再取消，拔回後完成可轉插到另�
 
   await unsocket.focus();
   await page.keyboard.press("Enter");
-  await expect(dialog).toContainText("+2 礦刀 #2 · 第 1 洞");
+  await expect(dialog).toContainText("+2 礦刀［1］ #2 · 第 1 洞");
   await expect(dialog).toContainText("費用 10 金");
   await expect(dialog.getByRole("button", { name: "取消", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -81,7 +82,7 @@ test("鍵盤可先看費用與對象再取消，拔回後完成可轉插到另�
   await expect(unsocket).toHaveAccessibleDescription("這個洞沒有卡片。");
   await expect(worn).toContainText("空洞");
 
-  await page.getByRole("button", { name: /礦刀 #3/ }).click();
+  await page.getByRole("button", { name: /礦刀［1］ #3/ }).click();
   const insert = page.getByRole("button", { name: "插入潮祭卡", exact: true });
   await insert.click();
   const insertion = page.getByRole("dialog", { name: "插入潮祭卡" });

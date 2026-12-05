@@ -120,7 +120,7 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
   if (mobile) {
     const controls = await templeTouchControls(page, context);
     await controls.move({ x: 0, y: -1, ms: 900 });
-    await takeRareDropWithTouch(page, controls, mineBeetle.id, "礦刀");
+    await takeRareDropWithTouch(page, controls, mineBeetle.id, "礦刀［1］");
     for (let step = 0; step < 16 && !(await home.isVisible()); step += 1) {
       const { entrance } = await readHuntProbe(page);
       const dx = entrance.x - 480;
@@ -139,7 +139,7 @@ export async function returnWithMineBlade(page: Page, context: BrowserContext, m
     if (!target) throw new Error("找不到南側礦甲蟲");
     await clickCanvas(page, target);
 
-    const pickedUp = rarePickup(page, "礦刀");
+    const pickedUp = rarePickup(page, "礦刀［1］");
     for (let step = 0; step < 12 && !(await pickedUp.isVisible()); step += 1) {
       await advance(450);
       const { drops } = await readHuntProbe(page);

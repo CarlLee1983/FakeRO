@@ -1,4 +1,6 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { grassRatCard } from "../../src/domain/items";
+import { installCharacterSave, starterSave } from "./saved-character";
 
 async function tabTo(page: Page, target: Locator) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
@@ -32,8 +34,12 @@ test("圖鑑顯示七隻怪物的等級、屬性等級、體型與掉落百分�
 
   await index.getByRole("button", { name: "礦甲蟲", exact: true }).click();
   const beetle = codex.getByRole("region", { name: "礦甲蟲", exact: true });
-  // Mine beetle's drop table lists 6500, 150, and 40 chances per ten thousand.
-  await expect(beetle.getByRole("button")).toHaveText(["礦石 65%", "礦刀 1.5%", "甲蟲卡 0.4%"]);
+  await expect(beetle.getByRole("button")).toHaveText([
+    "礦石 65%",
+    "礦刀［1］ 1.5%",
+    "甲蟲卡 0.4%",
+    "鐵盾［1］ 1%",
+  ]);
 });
 
 test("用 Tab 和 Enter 瀏覽圖鑑、雙向反查，再回到城鎮或工作桌", async ({ page }) => {
@@ -63,8 +69,7 @@ test("用 Tab 和 Enter 瀏覽圖鑑、雙向反查，再回到城鎮或工作�
   await page.keyboard.press("Enter");
   await expect(rat.getByRole("heading", { name: "草鼠", exact: true })).toBeFocused();
 
-  await tabTo(page, close);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(entry).toBeFocused();
   const workbenchButton = page.getByRole("button", { name: "裝備工作桌" });
   await tabTo(page, workbenchButton);
@@ -77,8 +82,7 @@ test("用 Tab 和 Enter 瀏覽圖鑑、雙向反查，再回到城鎮或工作�
   const blade = codex.getByRole("region", { name: "舊刀", exact: true });
   await expect(blade).toContainText("開局裝備");
   await expect(blade).toContainText("已擁有");
-  await tabTo(page, close);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(lookup).toBeFocused();
 });
 
@@ -87,27 +91,9 @@ test.describe("手機橫向", () => {
   test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
 
   test("點選背包追溯卡片掉落並可回到背包，狩獵期間關閉圖鑑入口", async ({ page }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        "fakero:save",
-        JSON.stringify({
-          schemaVersion: 3,
-          baseLevel: 1,
-          baseExperience: 0,
-          jobLevel: 1,
-          jobExperience: 0,
-          stats: { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
-          money: 0,
-          inventory: {
-            materials: {},
-            consumables: { "red-potion": 1 },
-            cards: { "grass-rat-card": 1 },
-            equipment: [{ id: 1, kindId: "old-blade", refine: 0, sockets: [] }],
-          },
-          equipped: { weapon: 1, armor: null },
-          nextEquipmentId: 2,
-        }),
-      );
+    await installCharacterSave(page, {
+      ...starterSave,
+      inventory: { ...starterSave.inventory, cards: { [grassRatCard.id]: 1 } },
     });
     await page.goto("./");
     await page.getByRole("button", { name: "裝備工作桌" }).tap();

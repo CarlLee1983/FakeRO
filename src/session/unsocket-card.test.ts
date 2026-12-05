@@ -1,35 +1,33 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { grassRatCard, leatherArmor, mineBlade, redPotion } from "../domain/items";
+import { createCharacter } from "../domain/character";
+import { grassRatCard, leatherArmorS1, redPotion } from "../domain/items";
 import { meadow } from "../domain/meadow";
-import type { CharacterSaveV3 } from "../domain/save-format";
+import { saveCharacter } from "../domain/save-format";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
 
 const primary = "fakero:save";
 const backup = "fakero:save-backup";
-const equippedSave = {
-  schemaVersion: 3,
+const fresh = createCharacter();
+const equippedSave = saveCharacter({
+  ...fresh,
   baseLevel: 3,
-  baseExperience: 0,
-  jobLevel: 1,
-  jobExperience: 0,
   money: 25,
   stats: { str: 6, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   inventory: {
-    materials: {},
-    consumables: { [redPotion.id]: 3 },
-    cards: {},
+    ...fresh.inventory,
     equipment: [
-      { id: 2, kindId: mineBlade.id, refine: 2, sockets: [grassRatCard.id] },
-      { id: 3, kindId: leatherArmor.id, refine: 0, sockets: [null] },
+      ...fresh.inventory.equipment,
+      { id: 3, kindId: leatherArmorS1.id, refine: 2, sockets: [grassRatCard.id] },
+      { id: 4, kindId: leatherArmorS1.id, refine: 0, sockets: [null] },
     ],
   },
-  equipped: { weapon: 2, armor: null },
-  nextEquipmentId: 4,
-} satisfies CharacterSaveV3;
+  equipped: { ...fresh.equipped, armor: 3 },
+  nextEquipmentId: 5,
+});
 const unsocket = {
   type: "unsocket-card",
-  equipmentId: 2,
+  equipmentId: 3,
   socketIndex: 0,
   cardId: grassRatCard.id,
 } as const;
@@ -60,21 +58,24 @@ function startSession() {
 
 afterEach(() => vi.useRealTimers());
 
-test("既有 v3 武器草鼠卡可讀取及拔除，改插皮甲後才提高 HP 上限", () => {
+test("v4 皮甲的草鼠卡拔出後降低 HP 上限，轉插另一件穿戴皮甲後恢復", () => {
   const { session, reload } = startSession();
   expect(session.getSnapshot().loadProblem).toBeNull();
-  expect(reload().maxHealth).toBe(70);
-  expect(reload().inventory.equipment[0]?.sockets).toEqual([grassRatCard.id]);
+  expect(reload().equipped.armor).toBe(3);
+  expect(reload().maxHealth).toBe(171);
+  expect(reload().inventory.equipment[2]?.sockets).toEqual([grassRatCard.id]);
   expect(session.confirmTransaction(Symbol(), unsocket)).toEqual({ type: "unsocketed-card" });
   expect(reload().inventory.cards).toEqual({ [grassRatCard.id]: 1 });
-  expect(reload().inventory.equipment[0]?.sockets).toEqual([null]);
+  expect(reload().inventory.equipment[2]?.sockets).toEqual([null]);
+  expect(reload().maxHealth).toBe(70);
 
-  session.dispatch({ type: "set-equipment", equipmentId: 3, action: "equip" });
+  session.dispatch({ type: "set-equipment", equipmentId: 4, action: "equip" });
   expect(
-    session.confirmTransaction(Symbol(), { ...unsocket, equipmentId: 3, type: "insert-card" }),
+    session.confirmTransaction(Symbol(), { ...unsocket, equipmentId: 4, type: "insert-card" }),
   ).toEqual({
     type: "inserted-card",
   });
+  expect(reload().equipped.armor).toBe(4);
   expect(reload().maxHealth).toBe(171);
 });
 
@@ -95,8 +96,10 @@ test.each([backup, primary])("拔卡後 %s 寫入失敗，重送與重試各保�
       inventory: {
         cards: { [grassRatCard.id]: 1 },
         equipment: [
-          { id: 2, sockets: [null] },
+          { id: 1, sockets: [] },
+          { id: 2, sockets: [] },
           { id: 3, sockets: [null] },
+          { id: 4, sockets: [null] },
         ],
       },
     },
@@ -123,15 +126,17 @@ test.each([backup, primary])("拔卡後 %s 寫入失敗，重送與重試各保�
       cards: { [grassRatCard.id]: 1 },
       consumables: { [redPotion.id]: 2 },
       equipment: [
-        { id: 2, sockets: [null] },
+        { id: 1, sockets: [] },
+        { id: 2, sockets: [] },
         { id: 3, sockets: [null] },
+        { id: 4, sockets: [null] },
       ],
     },
   });
 
   session.dispatch({ type: "return-to-town" });
   expect(
-    session.confirmTransaction(Symbol(), { ...unsocket, equipmentId: 3, type: "insert-card" }),
+    session.confirmTransaction(Symbol(), { ...unsocket, equipmentId: 4, type: "insert-card" }),
   ).toEqual({
     type: "inserted-card",
   });
@@ -142,8 +147,10 @@ test.each([backup, primary])("拔卡後 %s 寫入失敗，重送與重試各保�
     money: 15,
     inventory: {
       equipment: [
-        { id: 2, sockets: [null] },
-        { id: 3, sockets: [grassRatCard.id] },
+        { id: 1, sockets: [] },
+        { id: 2, sockets: [] },
+        { id: 3, sockets: [null] },
+        { id: 4, sockets: [grassRatCard.id] },
       ],
     },
   });

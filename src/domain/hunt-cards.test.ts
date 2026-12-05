@@ -6,15 +6,22 @@ import {
   playerBasicDefender,
   rollBasicAttack,
 } from "./basic-combat";
-import { changeEquipment, characterCombatStats, createCharacter, gainEquipment } from "./character";
+import {
+  changeEquipment,
+  characterCombatStats,
+  createCharacter,
+  gainEquipment,
+  withCharacterStats,
+} from "./character";
 import { hurtPlayer } from "./damage";
 import { advanceHunt, createHunt } from "./hunt";
 import {
   type CardDefinition,
   type EquipmentDefinition,
   grassRatCard,
-  leatherArmor,
-  mineBlade,
+  ironShieldS1,
+  leatherArmorS1,
+  mineBladeS1,
   oreBeetleCard,
   tidePriestCard,
 } from "./items";
@@ -22,8 +29,17 @@ import { grassRat } from "./meadow";
 import { abandonedMine } from "./mine";
 import { settleTownTransaction } from "./town-transaction";
 
-function equipWithCard(kind: EquipmentDefinition, card: CardDefinition) {
-  const character = changeEquipment(gainEquipment(createCharacter(), kind), 2, "equip");
+function equip(kind: EquipmentDefinition, baseLevel: number) {
+  const starter = withCharacterStats({ ...createCharacter(), baseLevel });
+  const equipmentId = starter.nextEquipmentId;
+  const holding = gainEquipment(starter, kind);
+  const character = changeEquipment(holding, equipmentId, "equip");
+  expect(character).not.toBe(holding);
+  return { character, equipmentId };
+}
+
+function equipWithCard(kind: EquipmentDefinition, card: CardDefinition, baseLevel: number) {
+  const { character, equipmentId } = equip(kind, baseLevel);
   const supplied = {
     ...character,
     inventory: { ...character.inventory, cards: { [card.id]: 1 } },
@@ -32,7 +48,7 @@ function equipWithCard(kind: EquipmentDefinition, card: CardDefinition) {
     supplied,
     {
       type: "insert-card",
-      equipmentId: 2,
+      equipmentId,
       socketIndex: 0,
       cardId: card.id,
     },
@@ -43,10 +59,10 @@ function equipWithCard(kind: EquipmentDefinition, card: CardDefinition) {
 }
 
 test("身體草鼠卡立即增加 VIT、軟 DEF 與 HP 上限，卸下後還原", () => {
-  const character = equipWithCard(leatherArmor, grassRatCard);
+  const character = equipWithCard(leatherArmorS1, grassRatCard, 2);
   expect(character.stats.vit).toBe(1);
-  expect(characterCombatStats(character)).toMatchObject({ hardDef: 5, softDef: 2 });
-  expect(character.maxHealth).toBe(151);
+  expect(characterCombatStats(character)).toMatchObject({ hardDef: 3, softDef: 2 });
+  expect(character.maxHealth).toBe(161);
   const attacker = monsterBasicAttacker({ ...grassRat, attackRange: { min: 20, max: 20 } });
   expect(rollBasicAttack(attacker, playerBasicDefender(character, 1), { next: () => 0.5 })).toEqual(
     {
@@ -54,13 +70,13 @@ test("身體草鼠卡立即增加 VIT、軟 DEF 與 HP 上限，卸下後還原"
       damage: 17,
     },
   );
-  const bare = changeEquipment(character, 2, "unequip");
+  const bare = changeEquipment(character, character.nextEquipmentId - 1, "unequip");
   expect(characterCombatStats(bare)).toMatchObject({ hardDef: 0, softDef: 1 });
-  expect(bare.maxHealth).toBe(50);
+  expect(bare.maxHealth).toBe(60);
 });
 
 test("甲蟲卡減少中型怪的傷害 15% 並保留最低 1 點", () => {
-  const armored = equipWithCard(leatherArmor, oreBeetleCard);
+  const armored = equipWithCard(ironShieldS1, oreBeetleCard, 16);
   const damage = (size: "small" | "medium" | "large", damage: number) =>
     hurtPlayer(100, armored, {
       monsterSize: size,
@@ -74,7 +90,7 @@ test("甲蟲卡減少中型怪的傷害 15% 並保留最低 1 點", () => {
 });
 
 test("已穿戴甲蟲卡會降低中型怪物的實際普攻傷害", () => {
-  const armored = changeEquipment(gainEquipment(createCharacter(), leatherArmor), 2, "equip");
+  const armored = equip(ironShieldS1, 16).character;
   const hit = (character: ReturnType<typeof createCharacter>) => {
     const hunt = createHunt(character, abandonedMine);
     return advanceHunt(
@@ -94,14 +110,14 @@ test("已穿戴甲蟲卡會降低中型怪物的實際普攻傷害", () => {
     ).events;
   };
   expect(hit(armored)).toContainEqual({ type: "player-hurt", damage: 10 });
-  expect(hit(equipWithCard(leatherArmor, oreBeetleCard))).toContainEqual({
+  expect(hit(equipWithCard(ironShieldS1, oreBeetleCard, 16))).toContainEqual({
     type: "player-hurt",
     damage: 8,
   });
 });
 
 test("潮祭卡只對火屬性怪物增加 20% 普攻傷害", () => {
-  const armed = equipWithCard(mineBlade, tidePriestCard);
+  const armed = equipWithCard(mineBladeS1, tidePriestCard, 14);
   const attack = (character: ReturnType<typeof createCharacter>, element: "fire" | "water") =>
     rollBasicAttack(
       playerBasicAttacker(character),
@@ -113,6 +129,6 @@ test("潮祭卡只對火屬性怪物增加 20% 普攻傷害", () => {
       }),
       { next: () => 0 },
     );
-  expect(attack(armed, "fire")).toEqual({ type: "critical", damage: 34 });
-  expect(attack(armed, "water")).toEqual({ type: "critical", damage: 29 });
+  expect(attack(armed, "fire")).toEqual({ type: "critical", damage: 76 });
+  expect(attack(armed, "water")).toEqual({ type: "critical", damage: 64 });
 });

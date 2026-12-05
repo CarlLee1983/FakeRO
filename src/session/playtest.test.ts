@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createCharacter } from "../domain/character";
 import type { GroundDrop, HuntEvent } from "../domain/hunt";
-import { grassRatCard, mineBlade, oldBlade, ore, tidePriestCard } from "../domain/items";
+import { grassRatCard, mineBladeS1, oldBlade, ore, tidePriestCard } from "../domain/items";
 import { grassRat, meadow, thornBee } from "../domain/meadow";
 import { abandonedMine } from "../domain/mine";
 import { saveCharacter } from "../domain/save-format";
@@ -44,7 +44,7 @@ test("城鎮與獵場只計前景未暫停時間，無擊殺也會儲存並接�
     },
   });
   expect(JSON.parse(gameStorage.getItem("fakero:save") ?? "null")).toMatchObject({
-    schemaVersion: 3,
+    schemaVersion: 4,
   });
   session.dispatch({ type: "depart", groundId: meadow.id });
   vi.advanceTimersByTime(500);
@@ -91,17 +91,17 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
         cards: { [tidePriestCard.id]: 1 },
         equipment: [
           ...character.inventory.equipment,
-          { id: 2, kindId: mineBlade.id, refine: 1, sockets: [null] },
+          { id: 3, kindId: mineBladeS1.id, refine: 1, sockets: [null] },
         ],
       },
-      nextEquipmentId: 3,
+      nextEquipmentId: 4,
     }),
   });
   const saves = createCharacterSave(() => gameStorage);
   const storage = createPlaytestStorage(() => gameStorage);
   const session = new GameSession(saves, { next: () => 0.99 }, { now: Date.now, storage });
   const position = { x: 0, y: 0 };
-  const blade = { item: { category: "equipment", ...mineBlade }, position } as const;
+  const blade = { item: { category: "equipment", ...mineBladeS1 }, position } as const;
   const noSocket = { item: { category: "equipment", ...oldBlade }, position } as const;
   const card = { item: { category: "card", ...grassRatCard }, position } as const;
   const pickup = (drop: GroundDrop) => ({ type: "pickup", drop }) as const;
@@ -121,20 +121,20 @@ test("首達只在首次符合條件的事件記錄，擊殺依事件的怪物�
   expect(
     session.confirmTransaction(Symbol(), {
       type: "insert-card",
-      equipmentId: 2,
+      equipmentId: 3,
       socketIndex: 0,
       cardId: tidePriestCard.id,
     }),
   ).toEqual({ type: "inserted-card" });
   expect(session.getPlaytestExport()?.firsts.firstCard).toBeNull();
-  expect(session.confirmTransaction(Symbol(), { type: "refine", equipmentId: 2, from: 0 })).toEqual(
+  expect(session.confirmTransaction(Symbol(), { type: "refine", equipmentId: 3, from: 0 })).toEqual(
     { type: "refine-quote-changed" },
   );
   expect(session.getPlaytestExport()?.firsts.firstRefine).toBeNull();
 
   vi.advanceTimersByTime(100);
   const confirmation = Symbol();
-  const refine = { type: "refine", equipmentId: 2, from: 1 } as const;
+  const refine = { type: "refine", equipmentId: 3, from: 1 } as const;
   expect(session.confirmTransaction(confirmation, refine)).toEqual({
     type: "refine-no-upgrade",
     refine: 1,
@@ -384,7 +384,7 @@ test("背包容量不足時，無法入帳的卡片與洞裝不算首達", () =>
   session.dispatch({
     type: "hunt-events",
     events: [
-      { type: "pickup", drop: { item: { category: "equipment", ...mineBlade }, position } },
+      { type: "pickup", drop: { item: { category: "equipment", ...mineBladeS1 }, position } },
       { type: "pickup", drop: { item: { category: "card", ...grassRatCard }, position } },
     ],
   });

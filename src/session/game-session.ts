@@ -19,7 +19,7 @@ import {
 } from "../domain/death";
 import type { GroundDrop, HuntEvent } from "../domain/hunt";
 import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
-import type { EquipmentInstanceId } from "../domain/inventory";
+import type { EquipmentInstanceId, EquipmentPosition } from "../domain/inventory";
 import { isRareDrop } from "../domain/items";
 import type { Id } from "../domain/meadow";
 import {
@@ -76,7 +76,12 @@ export type SessionCommand =
   | { type: "return-to-save-point" }
   | { type: "allocate-stats"; stats: Stats }
   | { type: "learn-basic-skill"; level: number }
-  | { type: "set-equipment"; equipmentId: EquipmentInstanceId; action: EquipmentAction }
+  | {
+      type: "set-equipment";
+      equipmentId: EquipmentInstanceId;
+      action: EquipmentAction;
+      position?: EquipmentPosition;
+    }
   | { type: "hunt-events"; events: readonly HuntEvent[]; remainingSp?: number }
   | { type: "visibility-changed"; hidden: boolean }
   | { type: "retry-load" }
@@ -448,8 +453,13 @@ export class GameSession {
         }
         break;
       case "set-equipment":
-        if (map === "town") {
-          character = changeEquipment(character, command.equipmentId, command.action);
+        if (!downed) {
+          character = changeEquipment(
+            character,
+            command.equipmentId,
+            command.action,
+            command.position,
+          );
           forceSave = character !== this.state.character;
         }
         break;

@@ -5,6 +5,16 @@ import { meadow } from "./meadow";
 
 const noDrop = { next: () => 0.5 };
 
+function provokedHunt(character: ReturnType<typeof createCharacter>) {
+  const hunt = createHunt(character, meadow);
+  return {
+    ...hunt,
+    monsters: hunt.monsters.map((monster) =>
+      monster.id === 0 ? { ...monster, provoked: true } : monster,
+    ),
+  };
+}
+
 function encounter(playerX: number) {
   return {
     character: createCharacter(),
@@ -15,31 +25,24 @@ function encounter(playerX: number) {
 
 test("激怒的草鼠進入 40 px 時立即普攻，沒有前搖", () => {
   const outside = encounter(359.99);
-  const provoke = { ...outside, intent: { basicAttack: true } };
-  const provoked = advanceHunt(createHunt(outside.character, meadow), 0, provoke, noDrop);
+  const provoked = advanceHunt(provokedHunt(outside.character), 0, outside, noDrop);
   expect(provoked.state.health).toBe(50);
 
   const strike = advanceHunt(provoked.state, 0, encounter(360), noDrop);
-  expect(strike.state.health).toBe(47);
-  expect(strike.events).toContainEqual({ type: "player-hurt", damage: 3 });
+  expect(strike.state.health).toBe(48);
+  expect(strike.events).toContainEqual({ type: "player-hurt", damage: 2 });
 });
 
 test("草鼠每隔 1500ms 出手，致死後只發出一次死亡事件", () => {
   const close = encounter(368);
-  const provoke = { ...close, intent: { basicAttack: true } };
-  const first = advanceHunt(
-    { ...createHunt(close.character, meadow), health: 5 },
-    0,
-    provoke,
-    noDrop,
-  );
+  const first = advanceHunt({ ...provokedHunt(close.character), health: 4 }, 0, close, noDrop);
   expect(first.state.health).toBe(2);
   const beforeStrike = advanceHunt(first.state, 1499, close, noDrop);
   expect(beforeStrike.events).toEqual([]);
   const fatal = advanceHunt(beforeStrike.state, 1, close, noDrop);
   expect(fatal.state.health).toBe(0);
   expect(fatal.events.slice(-2)).toEqual([
-    { type: "player-hurt", damage: 3 },
+    { type: "player-hurt", damage: 2 },
     { type: "player-death", attacker: { id: 0, facing: { x: -32, y: 0 } } },
   ]);
   expect(advanceHunt(fatal.state, 1500, close, noDrop).events).toEqual([]);

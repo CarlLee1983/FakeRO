@@ -13,7 +13,34 @@ export interface EquipmentInstance {
   readonly sockets: readonly (Id<"card"> | null)[];
 }
 
-export type Equipped = Readonly<Record<EquipmentSlot, EquipmentInstanceId | null>>;
+export const equipmentPositions = [
+  "weapon",
+  "head",
+  "armor",
+  "shield",
+  "garment",
+  "shoes",
+  "accessory1",
+  "accessory2",
+] as const;
+
+export type EquipmentPosition = (typeof equipmentPositions)[number];
+export type Equipped = Readonly<Record<EquipmentPosition, EquipmentInstanceId | null>>;
+
+export const emptyEquipped: Equipped = {
+  weapon: null,
+  head: null,
+  armor: null,
+  shield: null,
+  garment: null,
+  shoes: null,
+  accessory1: null,
+  accessory2: null,
+};
+
+export function equipmentSlotKind(position: EquipmentPosition): EquipmentSlot {
+  return position === "accessory1" || position === "accessory2" ? "accessory" : position;
+}
 
 type StackKind = "material" | "consumable" | "card";
 export type StackCounts<Kind extends StackKind> = Readonly<Partial<Record<Id<Kind>, number>>>;
@@ -40,7 +67,7 @@ export function createEquipment(
 export function equipmentStats(item: EquipmentInstance, kind: EquipmentDefinition) {
   return {
     attack: kind.attack + (kind.slot === "weapon" ? item.refine : 0),
-    defense: kind.defense + (kind.slot === "armor" ? item.refine : 0),
+    defense: kind.defense + (kind.slot === "weapon" ? 0 : item.refine),
   };
 }
 

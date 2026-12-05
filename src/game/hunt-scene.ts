@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { lockedBeamPath } from "../domain/beam";
+import type { Character } from "../domain/character";
 import {
   advanceHunt,
   basicAttack,
@@ -12,6 +13,7 @@ import {
   playerDestination,
 } from "../domain/hunt";
 import { type HuntGround, isInside, type Rectangle } from "../domain/hunting-ground";
+import type { Equipped } from "../domain/inventory";
 import { isRareDrop } from "../domain/items";
 import { type Point, thornBee } from "../domain/meadow";
 import { templeGatekeeper } from "../domain/temple";
@@ -57,6 +59,7 @@ export class HuntScene extends Phaser.Scene {
     Phaser.Types.Physics.Arcade.ImageWithDynamicBody
   >();
   private playerActor!: HuntActor;
+  private equipped?: Equipped;
   private readonly monsterActors = new Map<number, HuntActor>();
   private monsterHealth!: Phaser.GameObjects.Graphics;
   private drops!: Phaser.GameObjects.Graphics;
@@ -123,6 +126,7 @@ export class HuntScene extends Phaser.Scene {
     this.playerActor = new HuntActor(this, "hero", this.player);
 
     const { character, reviveVitals } = this.session.getSnapshot();
+    this.equipped = character.equipped;
     this.playerActor.setAppearances(huntAppearances(character, this.appearanceSwap));
     this.hunt = createHunt(character, ground, reviveVitals);
     const monsters = this.physics.add.group({ collideWorldBounds: true });
@@ -326,11 +330,13 @@ export class HuntScene extends Phaser.Scene {
     this.updateEntrance(player, ground.entrance);
 
     const previous = this.hunt;
+    const { character } = this.session.getSnapshot();
+    this.refreshEquipmentAppearance(character);
     const result = advanceHunt(
       previous,
       dtSeconds * 1000,
       {
-        character: this.session.getSnapshot().character,
+        character,
         positions,
         pickupCandidates: this.pickupCandidates,
         physics: {
@@ -441,6 +447,8 @@ export class HuntScene extends Phaser.Scene {
     const { scrollX, scrollY } = huntCameraScroll(hunt.ground.world, this.player);
     this.cameras.main.setScroll(scrollX, scrollY);
 
+    this.refreshEquipmentAppearance(this.session.getSnapshot().character);
+
     // A render can fall between Arcade's fixed steps. Only a step can measure a stop.
     const stepped = this.physics.world.stepsLastFrame > 0;
     const movement = stepped ? this.playerActor.syncAnchor(this.player.body.center) : undefined;
@@ -506,6 +514,13 @@ export class HuntScene extends Phaser.Scene {
       this.player.body.center.y,
     );
     this.updateHud(hunt);
+  }
+
+  private refreshEquipmentAppearance(character: Character): void {
+    if (this.equipped !== character.equipped) {
+      this.equipped = character.equipped;
+      this.playerActor.setAppearances(huntAppearances(character, this.appearanceSwap));
+    }
   }
 
   private updateHud(hunt: HuntState): void {

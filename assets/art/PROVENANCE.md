@@ -10,6 +10,14 @@ The actor manifests describe slicing adjustments. The pipeline removes the magen
 
 Hand-authored 2026-12-03 for the paper-doll tracer. Eight pre-drawn angles of one short sword, grip at the cell center. Palette colors are the brown grip `#8C6454`, ochre guard `#E27E59`, and pale blade `#E0D9A1`. The build adds the shared 1 px `#220B20` outline. The game does not rotate these frames.
 
+## M7 equipment overlays
+
+Original pixel artwork authored for FakeRO on 2026-12-05. The source files contain the final binary-alpha pixel grids. Weapons were drawn as pixel silhouettes, rasterized at eight angles and checked at native scale against the novice atlas and meadow terrain. The cap, helm and shields use three separately drawn views. All use the existing frozen actor palette and plum outline.
+
+- Weapons: [dagger](appearance-src/dagger.json), [two-hand-sword](appearance-src/two-hand-sword.json), [spear](appearance-src/spear.json), [axe](appearance-src/axe.json), [mace](appearance-src/mace.json)
+- Headgear: [leather-cap](appearance-src/leather-cap.json), [iron-helm](appearance-src/iron-helm.json)
+- Shields: [wooden-shield](appearance-src/wooden-shield.json), [iron-shield](appearance-src/iron-shield.json)
+
 ## [tide-guard-sheet.png](raw/tide-guard-sheet.png)
 
 Generated 2026-12-03.

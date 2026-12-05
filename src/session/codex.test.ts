@@ -1,9 +1,40 @@
 import { expect, test } from "vitest";
-import { createCharacter, gainEquipment } from "../domain/character";
-import { grassRatCard, leatherArmor, mineBlade, tidePriestCard } from "../domain/items";
+import {
+  changeEquipment,
+  createCharacter,
+  gainEquipment,
+  gainHuntReward,
+} from "../domain/character";
+import { grassRatCard, leatherArmorS1, tideBlade, tidePriestCard } from "../domain/items";
 import { createCharacterSave } from "../storage/character-save";
 import { GameSession } from "./game-session";
 import { townDetails } from "./town-details";
+
+test("圖鑑分開標示初始、商店與掉落裝備", () => {
+  const { items } = townDetails(createCharacter()).codex;
+  const item = (id: string) => items.find(({ key }) => key === `equipment:${id}`);
+
+  expect(item("linen-clothes")).toMatchObject({ starting: true, owned: true, soldInShop: false });
+  expect(item("short-blade")).toMatchObject({ starting: false, soldInShop: true, drops: [] });
+  expect(item("mine-blade")).toMatchObject({ soldInShop: true, drops: [] });
+  expect(item("mine-blade-s1")).toMatchObject({
+    soldInShop: false,
+    drops: [{ monsterId: "mine-beetle", chance: 0.015 }],
+  });
+  expect(item("leather-armor")).toMatchObject({ soldInShop: true, drops: [] });
+  expect(item("leather-armor-s1")).toMatchObject({
+    soldInShop: false,
+    drops: [
+      { monsterId: "cave-bat", chance: 0.015 },
+      { monsterId: "tide-guard", chance: 0.02 },
+    ],
+  });
+  expect(item("iron-shield")).toMatchObject({ soldInShop: true, drops: [] });
+  expect(item("iron-shield-s1")).toMatchObject({
+    soldInShop: false,
+    drops: [{ monsterId: "mine-beetle", chance: 0.01 }],
+  });
+});
 
 test("城鎮圖鑑從獵場與物品定義產生雙向來源，開局可看未取得的物品", () => {
   const session = new GameSession(
@@ -84,10 +115,13 @@ test("城鎮圖鑑即時辨認持有的未插卡片、穿戴裝備和背包裝�
     getItem: (key) => stored.get(key) ?? null,
     setItem: (key, value) => void stored.set(key, value),
   }));
-  const fresh = gainEquipment(gainEquipment(createCharacter(), mineBlade), leatherArmor);
+  const novice = gainHuntReward(createCharacter(), { baseExperience: 30, jobExperience: 0 });
+  const fresh = gainEquipment(gainEquipment(novice, tideBlade), leatherArmorS1);
+  const sword = fresh.inventory.equipment.find(({ kindId }) => kindId === tideBlade.id);
+  const armor = fresh.inventory.equipment.find(({ kindId }) => kindId === leatherArmorS1.id);
+  if (!sword || !armor) throw new Error("缺背包測試裝備");
   saves.write({
-    ...fresh,
-    equipped: { weapon: 2, armor: null },
+    ...changeEquipment(fresh, sword.id, "equip"),
     inventory: {
       ...fresh.inventory,
       cards: { [grassRatCard.id]: 1, [tidePriestCard.id]: 1 },
@@ -100,12 +134,14 @@ test("城鎮圖鑑即時辨認持有的未插卡片、穿戴裝備和背包裝�
         .codex.items.filter(({ owned }) => owned)
         .map(({ name }) => name),
     );
-  expect(owned()).toEqual(new Set(["草鼠卡", "潮祭卡", "舊刀", "礦刀", "皮甲", "紅藥"]));
+  expect(owned()).toEqual(
+    new Set(["草鼠卡", "潮祭卡", "舊刀", "麻衣", "潮紋刀", "皮甲［1］", "紅藥"]),
+  );
 
   expect(
     session.confirmTransaction(Symbol(), {
       type: "insert-card",
-      equipmentId: 3,
+      equipmentId: armor.id,
       socketIndex: 0,
       cardId: grassRatCard.id,
     }),
@@ -113,13 +149,15 @@ test("城鎮圖鑑即時辨認持有的未插卡片、穿戴裝備和背包裝�
   expect(
     session.confirmTransaction(Symbol(), {
       type: "insert-card",
-      equipmentId: 2,
+      equipmentId: sword.id,
       socketIndex: 0,
       cardId: tidePriestCard.id,
     }),
   ).toEqual({ type: "inserted-card" });
   expect(session.getSnapshot().character.inventory.cards).toEqual({});
-  expect(owned()).toEqual(new Set(["草鼠卡", "潮祭卡", "舊刀", "礦刀", "皮甲", "紅藥"]));
+  expect(owned()).toEqual(
+    new Set(["草鼠卡", "潮祭卡", "舊刀", "麻衣", "潮紋刀", "皮甲［1］", "紅藥"]),
+  );
 });
 
 test("神殿定義在城鎮圖鑑自動提供潮衛與潮紋刀的雙向來源", () => {

@@ -6,7 +6,7 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-import { mineBlade, ore, tidePriestCard } from "../../src/domain/items";
+import { mineBladeS1, ore, tidePriestCard } from "../../src/domain/items";
 import { stickMove, stickRadius } from "./hunt-clock";
 import {
   huntMineBeetle,
@@ -38,8 +38,8 @@ async function playMineRoute(
   const stats = page.getByRole("region", { name: "角色狀態" });
   const equipment = page.getByRole("region", { name: "裝備清單" });
   const oldBlade = equipment.getByRole("button", { name: "+0 舊刀 #1 穿戴中", exact: true });
-  const spare = equipment.getByRole("button", { name: "+0 礦刀 #2", exact: true });
-  const acquired = equipment.getByRole("button", { name: /礦刀 #3/ });
+  const spare = equipment.getByRole("button", { name: "+0 礦刀［1］ #2", exact: true });
+  const acquired = equipment.getByRole("button", { name: /礦刀［1］ #3/ });
   const current = page.getByRole("region", { name: "目前穿戴" });
   const next = page.getByRole("region", { name: "換穿後" });
   const workbench = button("裝備工作桌");
@@ -88,20 +88,20 @@ async function playMineRoute(
   }
 
   async function refine(from: 0 | 1, result: string) {
-    const title = `精煉 +${from} 礦刀 #3`;
+    const title = `精煉 +${from} 礦刀［1］ #3`;
     await activate(button(title));
     const dialog = page.getByRole("dialog", { name: title });
     await expect(dialog).toContainText(from === 0 ? "+0 → +1，成功率 100%" : "+1 → +2，成功率 80%");
     await expect(dialog).toContainText(from === 0 ? "花 1 礦石、50 金" : "花 2 礦石、100 金");
     await activate(dialog.getByRole("button", { name: "確認", exact: true }));
-    await expect(dialog.getByRole("status")).toHaveText(`礦刀 #3 ${result}。`);
+    await expect(dialog.getByRole("status")).toHaveText(`礦刀［1］ #3 ${result}。`);
     await activate(dialog.getByRole("button", { name: "完成", exact: true }));
   }
 
   async function insertCard(refinement: 1 | 2) {
     await activate(button("插入潮祭卡"));
     const dialog = page.getByRole("dialog", { name: "插入潮祭卡" });
-    await expect(dialog).toContainText(`+${refinement} 礦刀 #3 · 第 1 洞`);
+    await expect(dialog).toContainText(`+${refinement} 礦刀［1］ #3 · 第 1 洞`);
     await expect(dialog).toContainText("費用 免費");
     await activate(dialog.getByRole("button", { name: "確認", exact: true }));
     await expect(dialog.getByRole("status")).toHaveText("已插入潮祭卡。");
@@ -114,7 +114,7 @@ async function playMineRoute(
     save: {
       ...initialMineSave,
       baseLevel: 16,
-      stats: { ...initialMineSave.stats, str: 27, dex: 15 },
+      stats: { ...initialMineSave.stats, str: 13, dex: 15 },
       inventory: { ...initialMineSave.inventory, cards: { [tidePriestCard.id]: 1 } },
     },
   });
@@ -127,9 +127,9 @@ async function playMineRoute(
   await expect(oldBlade).toBeVisible();
   await expect(acquired).toHaveCount(0);
   await activate(spare);
-  await checkBlade(next, "+0 礦刀 #2", "+38", "空洞");
+  await checkBlade(next, "+0 礦刀［1］ #2", "+85", "空洞");
   await expect(
-    value(page.getByRole("region", { name: "+0 礦刀 #2", exact: true }), "防具"),
+    value(page.getByRole("region", { name: "+0 礦刀［1］ #2", exact: true }), "身體"),
   ).toHaveText("未穿戴");
   await checkLooseCards(1);
   await activate(leaveWorkbench);
@@ -138,7 +138,7 @@ async function playMineRoute(
   await expect(mine.getByText("建議 Base Lv.3")).toBeVisible();
   await expect(value(mine, "主要怪物")).toContainText("礦甲蟲");
   const drops = (await value(mine, "可得物品").textContent())?.split("、") ?? [];
-  expect(drops).toEqual(expect.arrayContaining(["礦石", "礦刀", "甲蟲卡"]));
+  expect(drops).toEqual(expect.arrayContaining(["礦石", "礦刀［1］", "甲蟲卡"]));
   expect(new Set(drops).size).toBe(drops.length);
   await activate(button("出發前往廢棄礦坑"));
   const observation = mobileControls
@@ -165,15 +165,15 @@ async function playMineRoute(
     // Preserve the return-save check before a town transaction can save the same loot.
     const saved = await page.evaluate(() => localStorage.getItem("fakero:save"));
     expect(JSON.parse(saved ?? "null")).toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 4,
       money: 250,
       baseExperience: 12,
       jobExperience: 8,
       inventory: {
         materials: { [ore.id]: 5 },
         equipment: expect.arrayContaining([
-          { id: 2, kindId: mineBlade.id, refine: 0, sockets: [null] },
-          { id: 3, kindId: mineBlade.id, refine: 0, sockets: [null] },
+          { id: 2, kindId: mineBladeS1.id, refine: 0, sockets: [null] },
+          { id: 3, kindId: mineBladeS1.id, refine: 0, sockets: [null] },
         ]),
       },
     });
@@ -188,12 +188,12 @@ async function playMineRoute(
   await activate(workbench);
   await checkLooseCards(1);
   await activate(spare);
-  await checkBlade(next, "+0 礦刀 #2", "+38", "空洞");
+  await checkBlade(next, "+0 礦刀［1］ #2", "+85", "空洞");
   await activate(acquired);
-  await checkBlade(next, "+0 礦刀 #3", "+38", "空洞");
+  await checkBlade(next, "+0 礦刀［1］ #3", "+85", "空洞");
   const list = await equipment.boundingBox();
   const selection = await page
-    .getByRole("region", { name: "+0 礦刀 #3", exact: true })
+    .getByRole("region", { name: "+0 礦刀［1］ #3", exact: true })
     .boundingBox();
   if (!list || !selection) throw new Error("找不到工作桌區塊");
   if (mobile) {
@@ -206,13 +206,13 @@ async function playMineRoute(
 
   await refine(0, "升至 +1");
   await selectAfterBalance(200, 4);
-  await checkBlade(next, "+1 礦刀 #3", "+39", "空洞");
+  await checkBlade(next, "+1 礦刀［1］ #3", "+86", "空洞");
   if (mobile) {
     await insertCard(1);
     await selectAfterBalance(200, 4);
     await refine(1, "未升階，維持 +1");
     await selectAfterBalance(100, 2);
-    await checkBlade(next, "+1 礦刀 #3", "+39", "潮祭卡");
+    await checkBlade(next, "+1 礦刀［1］ #3", "+86", "潮祭卡");
   }
 
   const finalMoney = mobile ? 0 : 100;
@@ -223,28 +223,28 @@ async function playMineRoute(
 
   await checkSideBySide();
   await expect(current.getByText("+0 舊刀 #1", { exact: true })).toBeVisible();
-  await checkBlade(next, "+2 礦刀 #3", "+40", "潮祭卡");
-  const equip = button("穿戴 +2 礦刀 #3");
+  await checkBlade(next, "+2 礦刀［1］ #3", "+87", "潮祭卡");
+  const equip = button("穿戴 +2 礦刀［1］ #3");
   await activate(equip);
-  const equipDialog = page.getByRole("dialog", { name: "穿戴 +2 礦刀 #3" });
-  await expect(value(equipDialog, "總攻擊")).toHaveText("51 → 74");
+  const equipDialog = page.getByRole("dialog", { name: "穿戴 +2 礦刀［1］ #3" });
+  await expect(value(equipDialog, "總攻擊")).toHaveText("51 → 104");
   await expect(value(equipDialog, "總防禦")).toHaveText("1 → 1");
   await activate(equipDialog.getByRole("button", { name: "確認", exact: true }));
-  await expect(equipDialog.getByRole("status")).toHaveText("已穿戴 +2 礦刀 #3");
+  await expect(equipDialog.getByRole("status")).toHaveText("已穿戴 +2 礦刀［1］ #3");
   await activate(equipDialog.getByRole("button", { name: "完成", exact: true }));
 
   async function checkWornBlade() {
-    await expect(acquired).toHaveText("+2 礦刀 #3 穿戴中");
+    await expect(acquired).toHaveText("+2 礦刀［1］ #3 穿戴中");
     await activate(spare);
     await checkSideBySide();
-    await checkBlade(current, "+2 礦刀 #3", "+40", "潮祭卡");
+    await checkBlade(current, "+2 礦刀［1］ #3", "+87", "潮祭卡");
     const effect = value(current, "效果");
     await expect(effect.getByText("對火屬性怪物的傷害 +20%", { exact: true })).toBeVisible();
     await expect(effect.getByText("攻擊火屬性怪物時", { exact: true })).toBeVisible();
-    await checkBlade(next, "+0 礦刀 #2", "+38", "空洞");
+    await checkBlade(next, "+0 礦刀［1］ #2", "+85", "空洞");
     await expect(value(next, "效果")).toHaveText("無");
-    const details = page.getByRole("region", { name: "+0 礦刀 #2", exact: true });
-    await expect(value(details, "總攻擊")).toHaveText("74 → 72");
+    const details = page.getByRole("region", { name: "+0 礦刀［1］ #2", exact: true });
+    await expect(value(details, "總攻擊")).toHaveText("104 → 102");
     await expect(value(details, "總防禦")).toHaveText("1 → 1");
     await checkLooseCards(0);
   }
@@ -271,7 +271,7 @@ test.describe("桌面滑鼠", () => {
     deviceScaleFactor: 1,
   });
 
-  test("點礦甲蟲鎖定並側移閃避，精煉穿戴礦刀 #3 後重整", async ({ page }) => {
+  test("點礦甲蟲鎖定並側移閃避，精煉穿戴礦刀［1］ #3 後重整", async ({ page }) => {
     test.setTimeout(90_000);
     await playMineRoute(page, (target) => keyActivate(page, target));
   });
@@ -313,7 +313,7 @@ test.describe("手機橫向", () => {
   const { viewport, isMobile, hasTouch, deviceScaleFactor } = devices["iPhone 13 landscape"];
   test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
 
-  test("用搖桿與普攻取得新礦刀 #3，未升階後另行確認再精煉，穿戴並重整", async ({
+  test("用搖桿與普攻取得新礦刀［1］ #3，未升階後另行確認再精煉，穿戴並重整", async ({
     page,
     context,
   }) => {

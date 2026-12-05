@@ -29,7 +29,7 @@ function encounter(ground: HuntGround = abandonedMine) {
 
 test("穴蝠普攻立即結算，超出射程或有礦柱遮擋時不出手", () => {
   const { initial, step } = encounter();
-  expect(step(initial, 0).events).toContainEqual({ type: "player-hurt", damage: 7 });
+  expect(step(initial, 0).events).toContainEqual({ type: "player-hurt", damage: 6 });
   expect(step(initial, 0, { x: 564, y: 596 }).events).toEqual([]);
   expect(step(initial, 0, { x: 550, y: 572 }).events).toEqual([]);
 });
@@ -42,7 +42,7 @@ test("角色進入安全區時不受咬擊，留在安全區也不會引發普�
   });
   const player = { x: 548, y: 612 };
   const first = step(initial, 0);
-  expect(first.events).toContainEqual({ type: "player-hurt", damage: 7 });
+  expect(first.events).toContainEqual({ type: "player-hurt", damage: 6 });
   expect(step(first.state, 1500, player).events).toEqual([]);
   expect(step(initial, 0, player).events).toEqual([]);
 });
@@ -58,10 +58,10 @@ test("越過追擊上限可取消同一幀的咬擊", () => {
 test("穴蝠兩次咬擊相隔 1500 ms", () => {
   const { initial, step } = encounter();
   const first = step(initial, 0);
-  expect(first.events).toContainEqual({ type: "player-hurt", damage: 7 });
+  expect(first.events).toContainEqual({ type: "player-hurt", damage: 6 });
   const early = step(first.state, 1499);
   expect(early.events).toEqual([]);
-  expect(step(early.state, 1).events).toContainEqual({ type: "player-hurt", damage: 7 });
+  expect(step(early.state, 1).events).toContainEqual({ type: "player-hurt", damage: 6 });
 });
 
 test("兩側與北端各區配置一隻穴蝠，預覽合併掉落且入口仍可單獵礦甲蟲", () => {
@@ -107,7 +107,7 @@ test("兩側與北端各區配置一隻穴蝠，預覽合併掉落且入口仍�
   const preview = huntingGroundPreviews.find(({ id }) => id === abandonedMine.id);
   expect(preview?.monsters).toEqual(["礦甲蟲", "穴蝠"]);
   expect(preview?.drops.filter((name) => name === "礦石")).toEqual(["礦石"]);
-  expect(preview?.drops).toContain("皮甲");
+  expect(preview?.drops).toContain("皮甲［1］");
 });
 
 function huntBat(oreRoll: number, armorRoll: number) {
@@ -118,7 +118,7 @@ function huntBat(oreRoll: number, armorRoll: number) {
   });
   expect(player.baseLevel).toBe(3);
   const { bat } = encounter();
-  let state = createHunt(player, abandonedMine);
+  const state = createHunt(player, abandonedMine);
   const { spawnPosition } = bat;
   const positions = {
     player: { x: spawnPosition.x + 42, y: spawnPosition.y },
@@ -126,35 +126,21 @@ function huntBat(oreRoll: number, armorRoll: number) {
   };
   const roll = (_monster: typeof bat, item: { category: string }) =>
     item.category === "material" ? oreRoll : armorRoll;
-  for (const remaining of [17, 4]) {
-    const result = advanceHunt(
-      state,
-      1294,
-      { character: player, positions, intent: { basicAttack: true } },
-      rng,
-      { roll },
-    );
-    expect(result.state.monsters[bat.id]?.health).toBe(remaining);
-    expect(result.events.find(({ type }) => type === "kill")).toBeUndefined();
-    state = result.state;
-  }
-  const killed = advanceHunt(
-    state,
-    1294,
-    { character: player, positions, intent: { basicAttack: true } },
-    rng,
-    { roll },
-  );
+  const frame = { character: player, positions, intent: { basicAttack: true } };
+  const first = advanceHunt(state, 0, frame, rng, { roll });
+  expect(first.state.monsters[bat.id]?.health).toBe(8);
+  expect(first.events.some(({ type }) => type === "kill")).toBe(false);
+  const killed = advanceHunt(first.state, 1294, frame, rng, { roll });
   expect(killed.state.monsters[bat.id]?.health).toBe(0);
   return { bat, killed, player };
 }
 
 test.each([
-  { oreRoll: 0.5499, armorRoll: 0.0149, drops: ["礦石", "皮甲"] },
+  { oreRoll: 0.5499, armorRoll: 0.0149, drops: ["礦石", "皮甲［1］"] },
   { oreRoll: 0.5499, armorRoll: 0.015, drops: ["礦石"] },
-  { oreRoll: 0.55, armorRoll: 0.0149, drops: ["皮甲"] },
+  { oreRoll: 0.55, armorRoll: 0.0149, drops: ["皮甲［1］"] },
   { oreRoll: 0.55, armorRoll: 0.015, drops: [] },
-])("舊刀三刀擊殺穴蝠，依各自擲骰掉落 $drops", ({ oreRoll, armorRoll, drops }) => {
+])("舊刀兩刀擊殺穴蝠，依各自擲骰掉落 $drops", ({ oreRoll, armorRoll, drops }) => {
   const { killed } = huntBat(oreRoll, armorRoll);
   expect(killed.events).toContainEqual(
     expect.objectContaining({

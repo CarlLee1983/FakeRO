@@ -12,7 +12,16 @@ const manifest = {
     "thorn-bee",
     "tide-guard",
   ].map((key) => ({ key, frames: ["south/idle/0"] })),
-  appearances: [{ key: "one-hand-sword", frames: ["0"] }],
+  appearances: [
+    ...["dagger", "one-hand-sword", "two-hand-sword", "spear", "axe", "mace"].map((key) => ({
+      key,
+      frames: ["0", "1", "2", "3", "4", "5", "6", "7"],
+    })),
+    ...["leather-cap", "iron-helm", "wooden-shield", "iron-shield"].map((key) => ({
+      key,
+      frames: ["front", "side", "back"],
+    })),
+  ],
   images: [],
   sounds: ["pickup"],
 };
@@ -27,4 +36,21 @@ test("素材清單需要完整且無重複的獵場角色圖集", () => {
   ]) {
     expect(runtimeAssetsManifest.safeParse({ ...manifest, atlases }).success).toBe(false);
   }
+});
+
+test("素材清單需要所有武器角度與頭盾視圖", () => {
+  expect(
+    runtimeAssetsManifest.safeParse({
+      ...manifest,
+      appearances: manifest.appearances.filter(({ key }) => key !== "dagger"),
+    }).success,
+  ).toBe(false);
+  expect(
+    runtimeAssetsManifest.safeParse({
+      ...manifest,
+      appearances: manifest.appearances.map((sheet) =>
+        sheet.key === "iron-helm" ? { ...sheet, frames: ["front", "side"] } : sheet,
+      ),
+    }).success,
+  ).toBe(false);
 });

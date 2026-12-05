@@ -4,7 +4,8 @@ import { advanceHunt, createHunt, type HuntFrame, type HuntState } from "./hunt"
 import { meadow } from "./meadow";
 
 const noDrop = { next: () => 0.5 };
-const character = { ...createCharacter(), jobLevel: 4, skills: { basic: 3 } };
+const novice = createCharacter();
+const character = { ...novice, jobLevel: 4, skills: { ...novice.skills, basic: 3 } };
 const quiet: HuntFrame = {
   character,
   positions: { player: { x: 200, y: 600 }, monsters: {} },
@@ -13,6 +14,15 @@ const quiet: HuntFrame = {
 
 function step(state: HuntState, dtMs = 0, frame = quiet) {
   return advanceHunt(state, dtMs, frame, noDrop);
+}
+
+function provokeRat(hunt: HuntState): HuntState {
+  return {
+    ...hunt,
+    monsters: hunt.monsters.map((monster) =>
+      monster.id === 0 ? { ...monster, provoked: true } : monster,
+    ),
+  };
 }
 
 test("站著每 6 秒、坐下每 3 秒回復生命，能補多次且不超過上限", () => {
@@ -33,7 +43,10 @@ test("站著每 6 秒、坐下每 3 秒回復生命，能補多次且不超過�
 const toggle = { ...quiet, intent: { toggleSitting: true } };
 
 test("基本技能未滿 3 級時，坐下意圖不改變站姿", () => {
-  for (const locked of [createCharacter(), { ...character, jobLevel: 3, skills: { basic: 2 } }]) {
+  for (const locked of [
+    createCharacter(),
+    { ...character, jobLevel: 3, skills: { ...novice.skills, basic: 2 } },
+  ]) {
     const { state } = step(createHunt(locked, meadow), 0, { ...toggle, character: locked });
     expect(state.sitting).toBe(false);
   }
@@ -83,25 +96,21 @@ test("坐下喝紅藥可補血，同時起身；滿血嘗試喝藥也會起身",
 });
 
 test("坐下受傷會起身，致死時即使坐滿 3 秒也不回血", () => {
-  // The deterministic bite deals 3 damage.
+  // The deterministic bite deals 2 damage.
   const encounter = {
     ...quiet,
     positions: { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } },
   };
   const wounded = { ...createHunt(character, meadow), health: 5 };
-  const provoked = step(wounded, 0, {
-    ...encounter,
-    positions: { ...encounter.positions, player: { x: 525, y: 250 } },
-    intent: { basicAttack: true },
-  }).state;
+  const provoked = provokeRat(wounded);
   const seated = step(provoked, 0, toggle).state;
   expect(seated.sitting).toBe(true);
 
   const hurt = step(seated, 500, encounter);
-  expect(hurt.state).toMatchObject({ health: 2, sitting: false });
-  expect(hurt.events).toContainEqual({ type: "player-hurt", damage: 3 });
+  expect(hurt.state).toMatchObject({ health: 3, sitting: false });
+  expect(hurt.events).toContainEqual({ type: "player-hurt", damage: 2 });
 
-  const fatal = step({ ...seated, health: 3 }, 3000, encounter);
+  const fatal = step({ ...seated, health: 2 }, 3000, encounter);
   expect(fatal.state).toMatchObject({ health: 0, sitting: false });
   expect(fatal.events.map(({ type }) => type)).toContain("player-death");
   expect(step(fatal.state, 60_000).state.health).toBe(0);
@@ -124,26 +133,22 @@ test("起身後重新計算站立回復時間，持續移動時不會坐下", ()
 });
 
 test("同一幀喝紅藥補滿又受傷時，站立回復重新計時", () => {
-  // maxHealth=50, healing=40, damage=3
-  // health=47: recovery tick(5500→6000ms) → 48; potion → 50; hurt → 47 = starting health
+  // maxHealth=50, healing=40, damage=2
+  // health=48: recovery tick(5500→6000ms) → 49; potion → 50; hurt → 48 = starting health
   const encounter = {
     ...quiet,
     positions: { player: { x: 515, y: 250 }, monsters: { 0: { x: 480, y: 250 } } },
   };
-  const wounded = step({ ...createHunt(character, meadow), health: 47 }, 5500).state;
-  const provoked = step(wounded, 0, {
-    ...encounter,
-    positions: { ...encounter.positions, player: { x: 525, y: 250 } },
-    intent: { basicAttack: true },
-  }).state;
+  const wounded = step({ ...createHunt(character, meadow), health: 48 }, 5500).state;
+  const provoked = provokeRat(wounded);
   const result = step(provoked, 500, { ...encounter, intent: { potion: true } });
 
   expect(result.events[0]).toEqual({ type: "potion-used" });
-  expect(result.events).toContainEqual({ type: "player-hurt", damage: 3 });
-  expect(result.state.health).toBe(47);
+  expect(result.events).toContainEqual({ type: "player-hurt", damage: 2 });
+  expect(result.state.health).toBe(48);
   const beforeTick = step(result.state, 5999);
-  expect(beforeTick.state.health).toBe(47);
-  expect(step(beforeTick.state, 1).state.health).toBe(48);
+  expect(beforeTick.state.health).toBe(48);
+  expect(step(beforeTick.state, 1).state.health).toBe(49);
 });
 
 test("SP 站立每 8 秒回復，坐下每 4 秒回復，普攻不補 SP", () => {

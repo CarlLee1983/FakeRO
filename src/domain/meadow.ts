@@ -1,7 +1,7 @@
 import type { AttackPattern } from "./attack-pattern";
 import type { AttackType } from "./damage";
 import { type HuntGround, type SpawnZone, standardHuntRules } from "./hunting-ground";
-import { beeStinger, grassRatCard, ratTail, shortBlade } from "./items";
+import { beeStinger, grassRatCard, ratTail } from "./items";
 
 import type { DropTable } from "./monster-loot";
 import { flee, hit, type Stats, softDef } from "./stats";
@@ -26,10 +26,7 @@ const ratDrops = {
 
 const beeDrops = {
   id: "thorn-bee-drops" as Id<"drop-table">,
-  entries: [
-    { item: { category: "material", ...beeStinger }, chancePerTenThousand: 6500 },
-    { item: { category: "equipment", ...shortBlade }, chancePerTenThousand: 200 },
-  ],
+  entries: [{ item: { category: "material", ...beeStinger }, chancePerTenThousand: 6500 }],
 } as const satisfies DropTable;
 
 interface MonsterBase {

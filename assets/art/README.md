@@ -12,7 +12,15 @@
 
 ## 外觀
 
-武器外觀的來源是 `appearance-src/<id>.json`。`colors` 把一個大寫字母對到色盤色碼，`angles` 正好 8 張逐點畫好的角度：角度 0 朝東，之後每次順時針 45°。`.` 是透明，握點是格子正中。建置時套上與角色相同的 1 px `#220B20` 描邊，輸出 `appearances/<id>.png` 與 JSON，執行時不再旋轉。`art:check` 會擋下角度數量不對，以及來源或成品裡色盤以外的像素。審查頁在 `review/one-hand-sword.html`。
+外觀來源為 `appearance-src/<id>.json`。`colors` 把大寫字母對到色盤色碼，`.` 為透明。武器的 `angles` 有 8 格，角度 0 朝東，每格再順時針 45°，中央像素是握點。頭飾和盾分別標成 `kind: "head"` 和 `kind: "shield"`，`views` 各有 `front`、`side`、`back`，`anchor` 指出未描邊時與角色頭部或副手對齊的像素。每件外觀的各格尺寸相同。
+
+建置套用與角色相同的 1 px `#220B20` 描邊，輸出 `appearances/<id>.png` 與 JSON。JSON 每格的 `pivot` 包含描邊位移。`art:check` 核對角度、視圖、色盤、像素與 atlas 資料。執行時直接使用預畫格。
+
+以瀏覽器開啟同一資料夾下的逐格審查頁，頁面使用遊戲的疊圖規則。
+
+- 武器：[短劍](review/dagger.html)、[單手劍](review/one-hand-sword.html)、[雙手劍](review/two-hand-sword.html)、[槍](review/spear.html)、[斧](review/axe.html)、[鈍器](review/mace.html)
+- 頭飾：[皮帽](review/leather-cap.html)、[鐵盔](review/iron-helm.html)
+- 盾：[木盾](review/wooden-shield.html)、[鐵盾](review/iron-shield.html)
 
 ## 地磚與障礙物
 

@@ -71,7 +71,7 @@ async function startFromTown(page: Page, phone: boolean) {
 
   const meadowPreview = page.getByRole("region", { name: "風車草原" });
   await expect(meadowPreview.getByText("草鼠、刺蜂")).toBeVisible();
-  await expect(meadowPreview.getByText("鼠尾、草鼠卡、蜂針、短刀")).toBeVisible();
+  await expect(meadowPreview.getByText("鼠尾、草鼠卡、蜂針")).toBeVisible();
   const depart = meadowPreview.getByRole("button", { name: "出發前往風車草原" });
   const returnButton = page.getByRole("button", { name: "返回城鎮" });
   const departFromTown = async () => {
@@ -87,6 +87,8 @@ async function startFromTown(page: Page, phone: boolean) {
       await expect(page.getByRole("button", { name: "角色", exact: true })).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name: "技能", exact: true })).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "背包", exact: true })).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(depart).toBeFocused();
       await page.keyboard.press("Enter");

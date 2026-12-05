@@ -1,128 +1,38 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { codexItemKey } from "../session/codex";
+import type { Character } from "../domain/character";
 import type { GameSession } from "../session/game-session";
-import type { TownDetails } from "../session/town-details";
-import { ItemSource, type ShowItemSource } from "./codex";
+import type { ShowItemSource } from "./codex";
+import {
+  type Equipment,
+  type EquipmentAction,
+  type EquipmentChange,
+  EquipmentChoices,
+  type EquipmentInstanceId,
+  EquipmentLabel,
+  type EquipmentPosition,
+  EquipmentRequirement,
+  EquipmentSource,
+  equipmentLabel,
+  type WorkbenchDetails,
+} from "./equipment-ui";
 import { InsertCard } from "./insert-card";
+import { Inventory } from "./inventory";
+import { InventoryIcon } from "./inventory-icon";
 import { RefineAction } from "./refine-action";
 import { TransactionDialog } from "./transaction-dialog";
 import { UnsocketCard } from "./unsocket-card";
 
-type WorkbenchDetails = TownDetails["workbench"];
-type Equipment = WorkbenchDetails["equipment"][number];
-type Stack = {
-  id: string;
-  name: string;
-  count: number;
-  sourceKey?: ReturnType<typeof codexItemKey>;
-};
-
-type EquipmentAction = Parameters<WorkbenchDetails["previewEquipment"]>[1];
-type EquipmentInstanceId = Equipment["id"];
-
-function equipmentLabel({ name, id, refine }: Equipment) {
-  return `+${refine} ${name} #${id}`;
-}
-
-function EquipmentLabel({ item }: { item: Equipment }) {
+function Loadout({ positions }: { positions: WorkbenchDetails["positions"] }) {
   return (
-    <>
-      {equipmentLabel(item)}
-      {item.worn && <span class="equipment-worn"> 穿戴中</span>}
-    </>
-  );
-}
-
-function StackGroup({
-  title,
-  stacks,
-  onLookup,
-}: {
-  title: string;
-  stacks: readonly Stack[];
-  onLookup?: ShowItemSource;
-}) {
-  return (
-    <section aria-label={title}>
-      <h3>{title}</h3>
-      {stacks.length > 0 ? (
-        <dl class="stats">
-          {stacks.map(({ id, name, count, sourceKey }) => (
-            <div key={id}>
-              <dt>
-                <span>{name}</span>
-                {onLookup && sourceKey && (
-                  <ItemSource name={name} itemKey={sourceKey} onLookup={onLookup} />
-                )}
-              </dt>
-              <dd>{count}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <p>無</p>
-      )}
-    </section>
-  );
-}
-
-function EquipmentSource({ item, onLookup }: { item: Equipment; onLookup: ShowItemSource }) {
-  return (
-    <ItemSource
-      name={item.name}
-      itemKey={codexItemKey("equipment", item.kindId)}
-      onLookup={onLookup}
-    />
-  );
-}
-
-function Inventory({ details, onLookup }: { details: WorkbenchDetails; onLookup: ShowItemSource }) {
-  return (
-    <section
-      class="town-panel"
-      id="workbench-inventory"
-      aria-labelledby="workbench-inventory-title"
-    >
-      <h3 id="workbench-inventory-title">背包</h3>
-      {details.equipment.length > 0 ? (
-        <ul class="equipment-list" aria-label="裝備">
-          {details.equipment.map((item) => (
-            <li key={item.id} class="equipment-source-row">
-              <span>
-                <EquipmentLabel item={item} />
-              </span>
-              <EquipmentSource item={item} onLookup={onLookup} />
-              {item.sockets.map(
-                ({ card }, index) =>
-                  card && (
-                    <span class="socket-source-row" key={index}>
-                      {card.name}
-                      <ItemSource
-                        name={card.name}
-                        itemKey={codexItemKey("card", card.id)}
-                        onLookup={onLookup}
-                      />
-                    </span>
-                  ),
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>沒有裝備</p>
-      )}
-      <StackGroup title="素材" stacks={details.materials} />
-      <StackGroup title="消耗品" stacks={details.consumables} />
-      <StackGroup
-        title="未插卡片"
-        stacks={details.cards.map((card) => ({
-          ...card,
-          sourceKey: codexItemKey("card", card.id),
-        }))}
-        onLookup={onLookup}
-      />
-    </section>
+    <dl class="stats equipment-loadout" aria-label="目前穿戴">
+      {positions.map(({ id, name, item }) => (
+        <div key={id}>
+          <dt>{name}</dt>
+          <dd>{item ? equipmentLabel(item) : "未穿戴"}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -177,8 +87,6 @@ function EquipmentColumn({ title, item }: { title: string; item: Equipment | und
   );
 }
 
-export type EquipmentChange = (id: EquipmentInstanceId, action: EquipmentAction) => boolean;
-
 type EquipmentPreview = ReturnType<WorkbenchDetails["previewEquipment"]>;
 
 function EquipmentTotals({ attack, defense }: EquipmentPreview) {
@@ -201,6 +109,7 @@ function EquipmentTotals({ attack, defense }: EquipmentPreview) {
 }
 
 export function Workbench({
+  character,
   details,
   onBack,
   onLookup,
@@ -209,6 +118,7 @@ export function Workbench({
   session,
   saveWarning,
 }: {
+  character: Character;
   details: WorkbenchDetails;
   onBack: () => void;
   onLookup: ShowItemSource;
@@ -227,13 +137,15 @@ export function Workbench({
     equipmentId: EquipmentInstanceId;
     action: EquipmentAction;
     values: EquipmentPreview;
+    position: EquipmentPosition;
     trigger: HTMLButtonElement;
   }>();
   const title = useRef<HTMLHeadingElement>(null);
   const selected = equipment.find(({ id }) => id === selectedId);
   const action = selected?.worn ? "unequip" : "equip";
-  const verb = action === "equip" ? "穿戴" : "卸下";
-  const values = selected && details.previewEquipment(selected.id, action);
+  const position =
+    selected?.wornPosition ?? selected?.equipOptions.find(({ reason }) => !reason)?.position;
+  const values = selected && position && details.previewEquipment(selected.id, action, position);
 
   useLayoutEffect(() => title.current?.focus(), []);
 
@@ -266,7 +178,14 @@ export function Workbench({
       {panel === "shop" ? (
         shop
       ) : panel === "inventory" ? (
-        <Inventory details={details} onLookup={onLookup} />
+        <Inventory
+          character={character}
+          id="workbench-inventory"
+          titleId="workbench-inventory-title"
+          details={details}
+          onLookup={onLookup}
+          onEquipmentChange={onEquipmentChange}
+        />
       ) : (
         <div class="workbench-grid">
           <section class="town-panel" aria-labelledby="workbench-equipment-title">
@@ -280,6 +199,7 @@ export function Workbench({
                       aria-pressed={item.id === selectedId}
                       onClick={() => select(item.id)}
                     >
+                      <InventoryIcon id={item.kindId} />
                       <EquipmentLabel item={item} />
                     </button>
                     <EquipmentSource item={item} onLookup={onLookup} />
@@ -294,44 +214,43 @@ export function Workbench({
             <h3 id="workbench-selection-title">
               {selected ? equipmentLabel(selected) : "目前穿戴"}
             </h3>
-            <dl class="stats">
-              <div>
-                <dt>武器</dt>
-                <dd>{equipment.find(({ id }) => id === equipped.weapon)?.name ?? "未穿戴"}</dd>
-              </div>
-              <div>
-                <dt>防具</dt>
-                <dd>{equipment.find(({ id }) => id === equipped.armor)?.name ?? "未穿戴"}</dd>
-              </div>
-            </dl>
-            {selected && values && (
+            <Loadout positions={details.positions} />
+            {selected && (
               <>
-                <section class="equipment-comparison" aria-label={`${selected.slotName}比較`}>
-                  <EquipmentColumn
-                    title="目前穿戴"
-                    item={equipment.find(({ id }) => id === equipped[selected.slot])}
-                  />
-                  <EquipmentColumn
-                    title={selected.worn ? "卸下後" : "換穿後"}
-                    item={selected.worn ? undefined : selected}
-                  />
-                </section>
-                <EquipmentTotals {...values} />
+                <EquipmentRequirement item={selected} />
+                {values && position && (
+                  <>
+                    <section class="equipment-comparison" aria-label={`${selected.slotName}比較`}>
+                      <EquipmentColumn
+                        title="目前穿戴"
+                        item={details.positions.find(({ id }) => id === position)?.item}
+                      />
+                      <EquipmentColumn
+                        title={selected.worn ? "卸下後" : "換穿後"}
+                        item={selected.worn ? undefined : selected}
+                      />
+                    </section>
+                    <EquipmentTotals {...values} />
+                  </>
+                )}
                 <div class="workbench-actions">
-                  <button
-                    type="button"
-                    onClick={(event) =>
+                  <EquipmentChoices
+                    item={selected}
+                    onChange={(action, position, trigger) => {
+                      const verb = action === "equip" ? "穿戴" : "卸下";
+                      const destination = details.positions.find(({ id }) => id === position);
+                      const suffix =
+                        selected.slot === "accessory" ? `（${destination?.name}）` : "";
                       setConfirmation({
-                        title: `${verb} ${equipmentLabel(selected)}`,
+                        title: `${verb} ${equipmentLabel(selected)}${suffix}`,
                         equipmentId: selected.id,
+                        position,
                         action,
-                        values,
-                        trigger: event.currentTarget,
-                      })
-                    }
-                  >
-                    {verb} {equipmentLabel(selected)}
-                  </button>
+                        values: details.previewEquipment(selected.id, action, position),
+                        trigger,
+                      });
+                    }}
+                  />
                   <RefineAction item={selected} session={session} saveWarning={saveWarning} />
                 </div>
                 <InsertCard
@@ -359,7 +278,7 @@ export function Workbench({
         <TransactionDialog
           title={confirmation.title}
           onConfirm={() =>
-            onEquipmentChange(confirmation.equipmentId, confirmation.action)
+            onEquipmentChange(confirmation.equipmentId, confirmation.action, confirmation.position)
               ? `已${confirmation.title}`
               : `無法${confirmation.title}`
           }

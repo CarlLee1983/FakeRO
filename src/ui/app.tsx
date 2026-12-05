@@ -5,9 +5,11 @@ import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession, PickupNotice } from "../session/game-session";
 import { skillDetails } from "../session/skill-details";
 import type { TouchControlInput } from "../session/touch-controls";
-import { townDetails } from "../session/town-details";
+import { equipmentDetails, townDetails } from "../session/town-details";
 
 import { CharacterWindow, characterWindowId } from "./character-window";
+import type { EquipmentChange } from "./equipment-ui";
+import { InventoryWindow, inventoryWindowId } from "./inventory";
 import { PlaytestClock } from "./playtest-clock";
 import { SaveRecovery } from "./save-recovery";
 import { Shop } from "./shop";
@@ -22,6 +24,7 @@ const pickupNoticeMs = 3000;
 const progressWindows = [
   { id: characterWindowId, label: "角色", shortcut: "A" },
   { id: skillWindowId, label: "技能", shortcut: "S" },
+  { id: inventoryWindowId, label: "背包", shortcut: "E" },
 ] as const;
 type ProgressWindowId = (typeof progressWindows)[number]["id"];
 
@@ -224,6 +227,11 @@ export function App({ session, touch, mountGame }: AppProps) {
   };
   const town = map === "town" ? townDetails(character) : undefined;
   const skills = skillDetails(character);
+  const setEquipment: EquipmentChange = (equipmentId, action, position) => {
+    const previous = session.getSnapshot().character;
+    session.dispatch({ type: "set-equipment", equipmentId, action, position });
+    return session.getSnapshot().character !== previous;
+  };
   const showPlaytest = session.getPlaytestExport() !== null;
   const saveWarning = unsavedPlay
     ? "目前不存檔，離開網頁後此次進度會消失。"
@@ -235,21 +243,24 @@ export function App({ session, touch, mountGame }: AppProps) {
     menu.current?.showModal();
     syncPause.current();
   };
-  const progressButtons =
+  const renderProgressButtons = (includeInventory: boolean) =>
     progressWindowsAvailable &&
-    progressWindows.map(({ id, label, shortcut }) => (
-      <button
-        key={id}
-        type="button"
-        aria-keyshortcuts={touchMode ? undefined : `Alt+${shortcut}`}
-        aria-expanded={progressWindow === id}
-        aria-controls={progressWindow === id ? id : undefined}
-        onTouchEnd={handleTouchRelease(() => toggleProgressWindow(id))}
-        onClick={() => toggleProgressWindow(id)}
-      >
-        {label}
-      </button>
-    ));
+    progressWindows
+      .filter(({ id }) => includeInventory || id !== inventoryWindowId)
+      .map(({ id, label, shortcut }) => (
+        <button
+          key={id}
+          type="button"
+          aria-keyshortcuts={touchMode ? undefined : `Alt+${shortcut}`}
+          aria-expanded={progressWindow === id}
+          aria-controls={progressWindow === id ? id : undefined}
+          onTouchEnd={handleTouchRelease(() => toggleProgressWindow(id))}
+          onClick={() => toggleProgressWindow(id)}
+        >
+          {label}
+        </button>
+      ));
+  const progressButtons = renderProgressButtons(true);
   const huntActions = (
     <>
       {atEntrance && (
@@ -297,18 +308,16 @@ export function App({ session, touch, mountGame }: AppProps) {
           <SaveRecovery problem={loadProblem} session={session} />
         ) : town ? (
           <Town
+            character={character}
             details={town}
             reviveVitals={reviveVitals}
             session={session}
             grounds={session.huntingGroundPreviews}
-            onEquipmentChange={(equipmentId, action) => {
-              const previous = session.getSnapshot().character;
-              session.dispatch({ type: "set-equipment", equipmentId, action });
-              return session.getSnapshot().character !== previous;
-            }}
+            onEquipmentChange={setEquipment}
             saveWarning={saveWarning}
             playtest={showPlaytest}
             progressButtons={progressButtons}
+            workbenchProgressButtons={renderProgressButtons(false)}
             shop={<Shop details={town} session={session} saveWarning={saveWarning} />}
             depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />
@@ -376,6 +385,15 @@ export function App({ session, touch, mountGame }: AppProps) {
             onClose={() => setProgressWindow(null)}
             headerActions={windowHuntActions}
             learn={(level) => session.dispatch({ type: "learn-basic-skill", level })}
+          />
+        )}
+        {progressWindowsAvailable && progressWindow === inventoryWindowId && (
+          <InventoryWindow
+            character={character}
+            details={town?.workbench ?? equipmentDetails(character)}
+            onEquipmentChange={setEquipment}
+            onClose={() => setProgressWindow(null)}
+            headerActions={windowHuntActions}
           />
         )}
         {town && showPlaytest && <PlaytestClock session={session} paused={paused} town />}

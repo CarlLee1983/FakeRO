@@ -17,10 +17,23 @@ const actorActions = ["idle", "move", "attack", "death", "sit"] as const;
 
 export type ActorAction = (typeof actorActions)[number];
 
+export const weaponAppearances = [
+  "dagger",
+  "one-hand-sword",
+  "two-hand-sword",
+  "spear",
+  "axe",
+  "mace",
+] as const;
+export const headAppearances = ["leather-cap", "iron-helm"] as const;
+export const shieldAppearances = ["wooden-shield", "iron-shield"] as const;
+export const weaponAppearanceFrames = ["0", "1", "2", "3", "4", "5", "6", "7"] as const;
+export const equipmentViewFrames = ["front", "side", "back"] as const;
+
 export interface WornAppearances {
-  readonly weapon?: string;
-  readonly head?: string;
-  readonly shield?: string;
+  readonly weapon?: (typeof weaponAppearances)[number];
+  readonly head?: (typeof headAppearances)[number];
+  readonly shield?: (typeof shieldAppearances)[number];
 }
 
 export interface CelAnchor {
@@ -32,7 +45,7 @@ export interface CelAnchor {
 }
 
 export interface PaperDollLayer {
-  readonly part: "body" | "weapon";
+  readonly part: "body" | keyof WornAppearances;
   readonly texture: string;
   readonly frame: string;
   readonly offset: Point;
@@ -76,8 +89,32 @@ export function bodyFrameKey(facing: Facing, action: ActorAction, frame: number)
   return `${bodyRow(facing)}/${pose}/${frame}`;
 }
 
+function equipmentView(facing: Facing) {
+  if (facing === "south") return "front";
+  if (facing === "north") return "back";
+  return "side";
+}
+
 export function composePaperDoll(input: PaperDollInput): readonly PaperDollLayer[] {
   const mirrored = facingMirrored(input.facing);
+  const { width, height } = input.cel;
+  const overlay = (
+    part: keyof WornAppearances,
+    texture: string,
+    frame: string,
+    pivot: Point,
+    order: number,
+  ): PaperDollLayer => ({
+    part,
+    texture,
+    frame,
+    offset: {
+      x: mirrored ? width / 2 - pivot.x : pivot.x - width / 2,
+      y: pivot.y - (height - 1),
+    },
+    order,
+    flipX: mirrored,
+  });
   const layers: PaperDollLayer[] = [
     {
       part: "body",
@@ -88,28 +125,21 @@ export function composePaperDoll(input: PaperDollInput): readonly PaperDollLayer
       flipX: mirrored,
     },
   ];
-  const { weapon } = input.appearances;
-  const { hand, weaponAngle, weaponInFront } = input.anchor;
-  if (
-    weapon !== undefined &&
-    input.action !== "sit" &&
-    hand !== undefined &&
-    weaponAngle !== undefined &&
-    weaponInFront !== undefined
-  ) {
-    const footX = input.cel.width / 2;
-    const footY = input.cel.height - 1;
-    layers.push({
-      part: "weapon",
-      texture: weapon,
-      frame: String(weaponAngle),
-      offset: {
-        x: mirrored ? footX - hand.x : hand.x - footX,
-        y: hand.y - footY,
-      },
-      order: weaponInFront ? 1 : -1,
-      flipX: mirrored,
-    });
+  const { head, shield, weapon } = input.appearances;
+  const { hand, head: headAnchor, weaponAngle, weaponInFront, shieldInFront } = input.anchor;
+  const view = equipmentView(input.facing);
+  if (head && headAnchor) {
+    layers.push(overlay("head", head, view, headAnchor, 3));
+  }
+  if (input.action !== "sit" && hand) {
+    if (weapon && weaponAngle !== undefined && weaponInFront !== undefined) {
+      layers.push(overlay("weapon", weapon, String(weaponAngle), hand, weaponInFront ? 1 : -1));
+    }
+    if (shield && shieldInFront !== undefined) {
+      // The shield follows the off hand opposite the recorded weapon grip.
+      const offHand = { x: width - hand.x, y: hand.y };
+      layers.push(overlay("shield", shield, view, offHand, shieldInFront ? 2 : -2));
+    }
   }
   layers.sort((left, right) => left.order - right.order);
   return layers;

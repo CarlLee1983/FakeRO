@@ -17,6 +17,7 @@ import {
 } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { initialMineSave } from "./mine-playthrough";
+import { installCharacterSave, starterSave } from "./saved-character";
 
 const fullSp = [79, 143, 216, 255];
 const sp = (page: Page) => hudPixel(page, 924, 518);
@@ -97,6 +98,10 @@ for (const source of ["按鍵", "點格子"] as const) {
 }
 
 test("WASD、空白鍵、Q、E、X 不再觸發桌機操作", async ({ page }) => {
+  await installCharacterSave(page, {
+    ...starterSave,
+    equipped: { ...starterSave.equipped, weapon: null },
+  });
   await enterMeadow(page);
   await expect
     .poll(async () => {
@@ -333,7 +338,11 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
       (save) => {
         localStorage.setItem("fakero:save", JSON.stringify(save));
       },
-      saveCharacter({ ...createCharacter(), jobLevel: 4, skills: { basic: 3 } }),
+      saveCharacter({
+        ...createCharacter(),
+        jobLevel: 4,
+        skills: { ...createCharacter().skills, basic: 3 },
+      }),
     );
     await enterMeadow(page);
     const returnButton = page.getByRole("button", { name: "返回城鎮" });

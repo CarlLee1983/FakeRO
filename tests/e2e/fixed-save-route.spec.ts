@@ -50,7 +50,7 @@ for (const { name, viewport, mobile } of [
   test.describe(name, () => {
     test.use({ viewport, isMobile: mobile, hasTouch: mobile });
 
-    test("走完三張獵場並保留 +1 礦刀與插卡皮甲", async ({ page, context }, info) => {
+    test("走完三張獵場並保留 +1 礦刀［1］與插卡皮甲［1］", async ({ page, context }, info) => {
       test.setTimeout(120_000);
       await openFixedSave(page);
       const activate = (target: Locator) => (mobile ? target.tap() : target.click());
@@ -60,8 +60,8 @@ for (const { name, viewport, mobile } of [
       const equipment = page.getByRole("region", { name: "裝備清單" });
       const home = () => select("返回城鎮");
 
-      const initialEquipment = ["+0 舊刀 #1 穿戴中", "+0 皮甲 #2 穿戴中"];
-      const finalEquipment = ["+0 舊刀 #1", "+0 皮甲 #2 穿戴中", "+1 礦刀 #3 穿戴中"];
+      const initialEquipment = ["+0 舊刀 #1 穿戴中", "+0 皮甲［1］ #2 穿戴中"];
+      const finalEquipment = ["+0 舊刀 #1", "+0 皮甲［1］ #2 穿戴中", "+1 礦刀［1］ #3 穿戴中"];
 
       async function checkTown(money: number, ore: number, potions: number | RegExp) {
         await expect(value(town, "錢")).toHaveText(String(money));
@@ -137,18 +137,18 @@ for (const { name, viewport, mobile } of [
         await select("返回風車鎮");
       });
 
-      await test.step("廢棄礦坑取得礦刀與一個礦石，回城精煉、插卡、穿戴", async () => {
+      await test.step("廢棄礦坑取得礦刀［1］與一個礦石，回城精煉、插卡、穿戴", async () => {
         await select("出發前往廢棄礦坑");
         await returnWithMineBlade(page, context, mobile);
         await home();
         await checkTown(80, 1, 4);
         await select("裝備工作桌");
-        await checkGear([...initialEquipment, "+0 礦刀 #3"]);
+        await checkGear([...initialEquipment, "+0 礦刀［1］ #3"]);
         await checkBackpack({ ore: 1, potions: 4, card: true });
-        await select("+0 礦刀 #3", equipment);
-        await transact("精煉 +0 礦刀 #3", "礦刀 #3 升至 +1。");
-        await transact("穿戴 +1 礦刀 #3", "已穿戴 +1 礦刀 #3");
-        await select("+0 皮甲 #2 穿戴中", equipment);
+        await select("+0 礦刀［1］ #3", equipment);
+        await transact("精煉 +0 礦刀［1］ #3", "礦刀［1］ #3 升至 +1。");
+        await transact("穿戴 +1 礦刀［1］ #3", "已穿戴 +1 礦刀［1］ #3");
+        await select("+0 皮甲［1］ #2 穿戴中", equipment);
         await transact("插入草鼠卡", "已插入草鼠卡。");
         await select("返回風車鎮");
         await checkTown(30, 0, 4);
@@ -157,7 +157,7 @@ for (const { name, viewport, mobile } of [
       async function checkFinal(potions: number) {
         await select("裝備工作桌");
         await checkGear(finalEquipment);
-        await select("+0 皮甲 #2 穿戴中", equipment);
+        await select("+0 皮甲［1］ #2 穿戴中", equipment);
         const worn = page.getByRole("region", { name: "目前穿戴", exact: true });
         await expect(value(worn, "洞內卡片")).toHaveText("草鼠卡");
         await checkBackpack({ ore: 3, potions, card: false });

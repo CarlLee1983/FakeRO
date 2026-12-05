@@ -19,6 +19,9 @@ beforeEach(async () => {
   await cp(join(production, "palette.json"), join(assets, "palette.json"));
   await cp(join(production, "actors/grass-rat.json"), join(assets, "actors/grass-rat.json"));
   await cp(join(production, "raw/rat-sheet.png"), join(assets, "raw/rat-sheet.png"));
+  await mkdir(join(assets, "ui"));
+  await cp(join(production, "ui/inventory-icons.json"), join(assets, "ui/inventory-icons.json"));
+  await cp(join(production, "ui/inventory-icons.png"), join(assets, "ui/inventory-icons.png"));
 });
 
 afterEach(async () => {
@@ -50,6 +53,50 @@ test("builds identical Phaser atlases from the same grass rat sheet", async () =
   await build();
   expect(await readFile(image)).toEqual(originalImage);
   expect(await readFile(atlas, "utf8")).toBe(originalAtlas);
+});
+
+test.each([
+  ["iron-helm", [9999, 0], '"iron-helm" is outside'],
+  ["iron-helm", [73, 48], '"iron-helm" is not aligned'],
+  ["iron-helm", null, 'missing "iron-helm"'],
+  ["slot-accessory", null, 'missing "slot-accessory"'],
+] as const)("art:check rejects damaged inventory icon %s at %j", async (key, position, message) => {
+  await build();
+  const path = join(assets, "ui/inventory-icons.json");
+  const frames = JSON.parse(await readFile(path, "utf8"));
+  if (position) frames[key] = position;
+  else delete frames[key];
+  await writeFile(path, JSON.stringify(frames));
+
+  const result = run("check");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(path);
+  expect(result.stderr).toContain(message);
+});
+
+test("art:check rejects a 24px icon cell with no visible pixels", async () => {
+  await build();
+  const manifest = join(assets, "ui/inventory-icons.json");
+  const frames = JSON.parse(await readFile(manifest, "utf8"));
+  const [left, top] = frames["iron-helm"];
+  const atlas = join(assets, "ui/inventory-icons.png");
+  const erased = await sharp(await readFile(atlas))
+    .composite([
+      {
+        input: { create: { width: 24, height: 24, channels: 4, background: "black" } },
+        left,
+        top,
+        blend: "dest-out",
+      },
+    ])
+    .png()
+    .toBuffer();
+  await writeFile(atlas, erased);
+
+  const result = run("check");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(manifest);
+  expect(result.stderr).toContain('"iron-helm" points to a blank');
 });
 
 test("adds native-scale sitting cels in the correct direction rows and keeps the foot anchor", async () => {
@@ -727,6 +774,35 @@ test("art:check rejects a weapon appearance that is missing an angle", async () 
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(source);
   expect(result.stderr).toMatch(/expected 8 weapon angles, found 7/);
+});
+
+test.each([
+  { id: "leather-cap", kind: "head" },
+  { id: "wooden-shield", kind: "shield" },
+] as const)("art:check rejects $kind appearance without a back view", async ({ id, kind }) => {
+  const directory = join(assets, "appearance-src");
+  await mkdir(directory, { recursive: true });
+  const source = join(directory, `${id}.json`);
+  const manifest = {
+    kind,
+    colors: { H: "#8C6454" },
+    anchor: { x: 0, y: 0 },
+    views: { front: ["H"], side: ["H"] },
+  };
+  await writeFile(
+    source,
+    JSON.stringify({ ...manifest, views: { ...manifest.views, back: ["H"] } }),
+  );
+  await build();
+  const atlas = JSON.parse(await readFile(join(assets, "appearances", `${id}.json`), "utf8"));
+  expect(Object.keys(atlas.frames)).toEqual(["front", "side", "back"]);
+  expect(atlas.frames.front.pivot).toEqual({ x: 1 / 3, y: 1 / 3 });
+
+  await writeFile(source, JSON.stringify(manifest));
+  const result = run("check");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(source);
+  expect(result.stderr).toContain(`missing ${kind} view back`);
 });
 
 test("art:check rejects a weapon pixel outside the frozen palette", async () => {

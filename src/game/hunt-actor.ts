@@ -1,10 +1,8 @@
 import Phaser from "phaser";
 import type { Point } from "../domain/meadow";
-import { heroCel } from "./hero-cels";
+import { heroPaperDollLayers } from "./hero-cels";
 import {
   type ActorAction,
-  bodyFrameKey,
-  composePaperDoll,
   type Facing,
   facingMirrored,
   facings,
@@ -240,18 +238,7 @@ export class HuntActor {
   }
 
   private composed(action: ActorAction, frame: number) {
-    const recorded = heroCel(bodyFrameKey(this.facing, action, frame));
-    return composePaperDoll({
-      appearances: this.appearances,
-      facing: this.facing,
-      action,
-      frame,
-      anchor: recorded?.anchor ?? {},
-      cel: {
-        width: recorded?.width || 1,
-        height: recorded?.height || 1,
-      },
-    });
+    return heroPaperDollLayers(this.appearances, this.facing, action, frame);
   }
 
   private presentHero(action: ActorAction, frame: number): void {
@@ -303,7 +290,7 @@ export class HuntActor {
       anchor,
       cels: Array.from({ length: deathCelCount }, (_, index) =>
         this.composed("death", index).map((layer) => ({
-          frame: this.spriteFor(layer).texture.get(layer.frame),
+          frame: this.scene.textures.get(layer.texture).get(layer.frame),
           offset: layer.offset,
           order: layer.order,
           flipX: layer.flipX,

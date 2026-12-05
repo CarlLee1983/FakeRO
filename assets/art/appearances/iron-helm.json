@@ -1,0 +1,87 @@
+{
+  "frames": {
+    "front": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 31,
+        "h": 27
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 31,
+        "h": 27
+      },
+      "sourceSize": {
+        "w": 31,
+        "h": 27
+      },
+      "pivot": {
+        "x": 0.4838709677419355,
+        "y": 0.2222222222222222
+      }
+    },
+    "side": {
+      "frame": {
+        "x": 31,
+        "y": 0,
+        "w": 31,
+        "h": 27
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 31,
+        "h": 27
+      },
+      "sourceSize": {
+        "w": 31,
+        "h": 27
+      },
+      "pivot": {
+        "x": 0.4838709677419355,
+        "y": 0.2222222222222222
+      }
+    },
+    "back": {
+      "frame": {
+        "x": 62,
+        "y": 0,
+        "w": 31,
+        "h": 27
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 31,
+        "h": 27
+      },
+      "sourceSize": {
+        "w": 31,
+        "h": 27
+      },
+      "pivot": {
+        "x": 0.4838709677419355,
+        "y": 0.2222222222222222
+      }
+    }
+  },
+  "meta": {
+    "app": "fakero-art",
+    "image": "iron-helm.png",
+    "kind": "head",
+    "format": "RGBA8888",
+    "size": {
+      "w": 93,
+      "h": 27
+    },
+    "scale": "1"
+  }
+}

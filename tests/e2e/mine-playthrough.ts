@@ -1,23 +1,24 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { grassRatCard, mineBlade, oldBlade, ore, redPotion } from "../../src/domain/items";
+import { grassRatCard, mineBladeS1, oldBlade, ore, redPotion } from "../../src/domain/items";
 import type { Point } from "../../src/domain/meadow";
 import { abandonedMine, mineBeetle } from "../../src/domain/mine";
-import type { CharacterSaveV3 } from "../../src/domain/save-format";
+import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Move, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { starterSave } from "./saved-character";
 
 export const initialMineSave = {
-  schemaVersion: 3,
+  ...starterSave,
   baseLevel: 3,
   baseExperience: 0,
   jobLevel: 1,
   jobExperience: 0,
   stats: { str: 9, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   money: 250,
-  equipped: { weapon: 1, armor: null },
+  equipped: { ...starterSave.equipped, weapon: 1, armor: null },
   nextEquipmentId: 3,
   inventory: {
     materials: { [ore.id]: 4 },
@@ -25,10 +26,10 @@ export const initialMineSave = {
     cards: { [grassRatCard.id]: 1 },
     equipment: [
       { id: 1, kindId: oldBlade.id, refine: 0, sockets: [] },
-      { id: 2, kindId: mineBlade.id, refine: 0, sockets: [null] },
+      { id: 2, kindId: mineBladeS1.id, refine: 0, sockets: [null] },
     ],
   },
-} satisfies CharacterSaveV3;
+} satisfies CharacterSaveV4;
 
 let fixtureBundle: Buffer | undefined;
 
@@ -37,9 +38,11 @@ export async function openMineFixture(
   {
     refineRolls,
     save = initialMineSave,
+    shieldDrops = false,
   }: {
     refineRolls?: readonly number[];
-    save?: CharacterSaveV3;
+    save?: CharacterSaveV4;
+    shieldDrops?: boolean;
   } = {},
 ) {
   fixtureBundle ??= execFileSync(
@@ -58,7 +61,10 @@ export async function openMineFixture(
     if (localStorage.getItem("fakero:save") === null) localStorage.setItem("fakero:save", save);
   }, JSON.stringify(save));
   await pauseHuntClock(page);
-  await page.goto(refineRolls ? `./?e2e&refine-rolls=${refineRolls.join(",")}` : "./?e2e");
+  const query = new URLSearchParams({ e2e: "" });
+  if (refineRolls) query.set("refine-rolls", refineRolls.join(","));
+  if (shieldDrops) query.set("shield-drops", "");
+  await page.goto(`./?${query}`);
   await page.clock.runFor(100);
   await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
 }
@@ -135,7 +141,7 @@ function dodgeDestination(player: Point, facing: Point): Point {
 export async function huntMineBeetleWithMouse(page: Page) {
   const advance = (ms: number) => page.clock.runFor(ms);
   const entrance = page.getByRole("button", { name: "返回城鎮" });
-  const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀" });
+  const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀［1］" });
   const startedAt = await page.evaluate(() => performance.now());
   await advance(100);
   await expect(entrance).toBeVisible();
@@ -182,14 +188,14 @@ export async function huntMineBeetleWithMouse(page: Page) {
     loot = await readHuntProbe(page);
     drop = loot.drops.find(({ rare }) => rare);
   }
-  if (!drop) throw new Error(`找不到尚未拾取的礦刀 ${JSON.stringify(loot)}`);
+  if (!drop) throw new Error(`找不到尚未拾取的礦刀［1］ ${JSON.stringify(loot)}`);
   await expect(pickup).toBeHidden();
   await clickCanvas(page, drop);
   await advance(125);
   const afterPickup = await readHuntProbe(page);
   const approachDistance = movementToward(drop, loot.player, afterPickup.player);
-  expect(approachDistance, "玩家朝地面礦刀移動").toBeGreaterThan(4);
-  await expect(pickup).toHaveText("拾取稀有物品 礦刀");
+  expect(approachDistance, "玩家朝地面礦刀［1］移動").toBeGreaterThan(4);
+  await expect(pickup).toHaveText("拾取稀有物品 礦刀［1］");
   const pickedUpAt = await page.evaluate(() => performance.now());
 
   await clickCanvas(page, afterPickup.entrance);
@@ -218,7 +224,7 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
   const { move, attack } = controls;
   const advance = (ms: number) => page.clock.runFor(ms);
   const entrance = page.getByRole("button", { name: "返回城鎮" });
-  const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀" });
+  const pickup = page.getByRole("status").filter({ hasText: "拾取稀有物品 礦刀［1］" });
   const startedAt = await page.evaluate(() => performance.now());
   await advance(100);
   await expect(entrance).toBeVisible();
@@ -286,13 +292,13 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
         const before = await readHuntProbe(page);
         const drop = before.drops.find(({ rare }) => rare);
         if (drop) {
-          expect(await pickup.isVisible(), "看見礦刀掉落時還沒有拾取提示").toBe(false);
+          expect(await pickup.isVisible(), "看見礦刀［1］掉落時還沒有拾取提示").toBe(false);
           const dx = drop.x - before.player.canvas.x;
           const dy = drop.y - before.player.canvas.y;
           await move({ x: axis(dx), y: axis(dy), ms: 105 });
           const after = await readHuntProbe(page);
           approachDistance = movementToward(drop, before.player, after.player);
-          expect(approachDistance, "玩家往地面礦刀的方向移動").toBeGreaterThan(4);
+          expect(approachDistance, "玩家往地面礦刀［1］的方向移動").toBeGreaterThan(4);
           break;
         }
       }
@@ -308,7 +314,7 @@ export async function huntMineBeetle(page: Page, controls: MineControls) {
   }
   expect(approachDistance, "看見稀有掉落後以原生輸入朝它移動").toBeDefined();
   expect(await pickup.isVisible(), JSON.stringify(lastFrame)).toBe(true);
-  await expect(pickup).toHaveText("拾取稀有物品 礦刀");
+  await expect(pickup).toHaveText("拾取稀有物品 礦刀［1］");
   const pickedUpAt = await page.evaluate(() => performance.now());
 
   for (let step = 0; step < 24 && !(await entrance.isVisible()); step += 1) {

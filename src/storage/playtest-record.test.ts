@@ -89,10 +89,14 @@ test.each([
       saved = value;
     },
   }));
-  const character = { ...createCharacter(), jobLevel, skills: { basic: 2 } };
+  const fresh = createCharacter();
+  const character = { ...fresh, jobLevel, skills: { ...fresh.skills, basic: 2 } };
   const confirmed = { identity: { generation, character }, record: { ...example, jobLevel } };
   const pending = {
-    identity: { generation: 1, character: { ...character, jobLevel: 10, skills: { basic } } },
+    identity: {
+      generation: 1,
+      character: { ...character, jobLevel: 10, skills: { ...character.skills, basic } },
+    },
     record: { ...example, jobLevel: 10, firsts: { ...example.firsts, firstJob10: 950 } },
   };
   expect(storage.write(confirmed, pending)).toBe(true);

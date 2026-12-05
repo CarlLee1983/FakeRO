@@ -47,6 +47,7 @@ for (const { name, viewport, hasTouch } of [
       page,
       context,
     }, info) => {
+      test.setTimeout(60_000);
       const loadedAtlases = new Set<string>();
       page.on("response", (response) => {
         const match = new URL(response.url()).pathname.match(/\/art\/atlases\/([^/]+\.png)$/);

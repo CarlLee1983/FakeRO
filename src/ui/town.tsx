@@ -1,11 +1,13 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { Character } from "../domain/character";
 import type { ReviveVitals } from "../domain/death";
 import type { CodexItemKey } from "../session/codex";
 import type { GameSession } from "../session/game-session";
 import type { TownDetails } from "../session/town-details";
 import { Codex } from "./codex";
-import { type EquipmentChange, Workbench } from "./workbench";
+import type { EquipmentChange } from "./equipment-ui";
+import { Workbench } from "./workbench";
 
 function Experience({
   name,
@@ -41,6 +43,7 @@ function downloadPlaytest(session: GameSession) {
 }
 
 export function Town({
+  character,
   details,
   reviveVitals,
   grounds,
@@ -51,7 +54,9 @@ export function Town({
   saveWarning,
   playtest,
   progressButtons,
+  workbenchProgressButtons,
 }: {
+  character: Character;
   details: TownDetails;
   reviveVitals: ReviveVitals | null;
   grounds: GameSession["huntingGroundPreviews"];
@@ -60,6 +65,7 @@ export function Town({
   saveWarning: string | null;
   playtest: boolean;
   progressButtons: ComponentChildren;
+  workbenchProgressButtons: ComponentChildren;
   shop: ComponentChildren;
   depart: (groundId: GameSession["huntingGroundPreviews"][number]["id"]) => void;
 }) {
@@ -82,7 +88,7 @@ export function Town({
           <h1 id="town-title">風車鎮</h1>
         </div>
         <div class="town-header-actions">
-          {showWorkbench && progressButtons}
+          {showWorkbench && workbenchProgressButtons}
           {playtest && (
             <button type="button" onClick={() => downloadPlaytest(session)}>
               匯出試玩紀錄
@@ -92,6 +98,7 @@ export function Town({
       </header>
       {showWorkbench ? (
         <Workbench
+          character={character}
           details={details.workbench}
           onLookup={(itemKey, trigger) => setCodex({ itemKey, trigger })}
           onEquipmentChange={onEquipmentChange}

@@ -109,6 +109,12 @@ const sizePercent: Readonly<Record<WeaponType, Readonly<Record<Size, number>>>> 
   none: { small: 100, medium: 100, large: 100 },
   dagger: { small: 100, medium: 75, large: 50 },
   "one-hand-sword": { small: 75, medium: 100, large: 75 },
+  "two-hand-sword": { small: 75, medium: 75, large: 100 },
+  spear: { small: 75, medium: 75, large: 100 },
+  axe: { small: 50, medium: 75, large: 100 },
+  mace: { small: 75, medium: 100, large: 100 },
+  staff: { small: 100, medium: 100, large: 100 },
+  bow: { small: 100, medium: 100, large: 75 },
 };
 
 // Pre-renewal values for the weapon elements currently available in the game.

@@ -363,7 +363,15 @@ export function advanceHunt(
     );
     return advanceNotice(afterLeash, position, frame.positions.player, previous.ground);
   });
-  const potion = advancePotion({ ...previous, monsters: monstersAfterLeash }, dtMs, frame);
+  const potion = advancePotion(
+    {
+      ...previous,
+      health: Math.min(previous.health, frame.character.maxHealth),
+      monsters: monstersAfterLeash,
+    },
+    dtMs,
+    frame,
+  );
   const attacks = advancePlayerAttacks(
     potion.state,
     dtMs,

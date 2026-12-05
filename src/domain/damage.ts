@@ -23,7 +23,7 @@ export function hurtPlayer(
 ): { health: number; events: readonly HuntEvent[] } {
   const multiplier =
     hit.monsterSize === "medium"
-      ? equippedCardEffects(character, "armor").reduce(
+      ? equippedCardEffects(character, "shield").reduce(
           (total, effect) =>
             (total * (effect.type === "medium-damage-reduction" ? 100 - effect.percent : 100)) /
             100,

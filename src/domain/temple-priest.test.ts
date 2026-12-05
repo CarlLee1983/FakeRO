@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
-import { changeEquipment, createCharacter, gainEquipment } from "./character";
+import { createCharacter } from "./character";
 import { advanceHunt, createHunt, type HuntState, monsterPursuit } from "./hunt";
-import { leatherArmor, oreBeetleCard } from "./items";
 import { sunkenTemple } from "./temple";
 
 const character = createCharacter();
@@ -83,22 +82,12 @@ test("角色移到立柱後方，即使仍在未遮擋的直射邊緣也不受�
   const exposed = advanceHunt(casting.state, 1000, frame(488), rng);
   const covered = advanceHunt(casting.state, 1000, frame(494), rng);
 
-  expect(exposed.events).toContainEqual({ type: "player-hurt", damage: 17 });
+  expect(exposed.events).toContainEqual({ type: "player-hurt", damage: 15 });
   expect(covered.events).toEqual(exposed.events.filter(({ type }) => type === "beam-fired"));
 });
 
 test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 4000 ms", () => {
   const { state, priest, position } = priestEncounter();
-  const armoured = changeEquipment(gainEquipment(character, leatherArmor), 2, "equip");
-  const protectedCharacter = {
-    ...armoured,
-    inventory: {
-      ...armoured.inventory,
-      equipment: armoured.inventory.equipment.map((item) =>
-        item.id === 2 ? { ...item, sockets: [oreBeetleCard.id] } : item,
-      ),
-    },
-  };
   const tick = (
     previous: HuntState,
     elapsed: number,
@@ -110,7 +99,7 @@ test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 4000
       previous,
       elapsed,
       {
-        character: protectedCharacter,
+        character,
         positions: { player: { x, y }, monsters: { [priest.id]: position } },
         intent: {},
       },
@@ -135,7 +124,7 @@ test("祭司定點閒晃，貼身仍以非近戰直射，起手至少間隔 4000
     y: 0,
   });
   const hit = tick(cast.state, 1000, position.x, position.y);
-  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 10 });
+  expect(hit.events).toContainEqual({ type: "player-hurt", damage: 15 });
 
   const outOfRange = tick(hit.state, 2400, 360, 1000, success);
   const notReady = tick(outOfRange.state, 599, position.x, position.y, success);
@@ -237,5 +226,5 @@ test("祭司以前搖結束時的位置判定直射，而非粗步的終點", ()
     },
     rng,
   );
-  expect(fired.events).toContainEqual({ type: "player-hurt", damage: 17 });
+  expect(fired.events).toContainEqual({ type: "player-hurt", damage: 15 });
 });

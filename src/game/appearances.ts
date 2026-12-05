@@ -1,37 +1,59 @@
 import type { Character } from "../domain/character";
-import { equipmentCatalog } from "../domain/items";
-import type { WornAppearances } from "./paper-doll";
+import type { EquipmentCatalogKey } from "../domain/items";
+import {
+  headAppearances,
+  shieldAppearances,
+  type WornAppearances,
+  weaponAppearances,
+} from "./paper-doll";
 
-export const oneHandSword = "one-hand-sword" as const;
+const equipmentAppearance: Partial<Record<string, WornAppearances | null>> = {
+  "old-blade": { weapon: "dagger" },
+  "short-blade": { weapon: "dagger" },
+  "curved-dagger": { weapon: "dagger" },
+  "straight-sword": { weapon: "one-hand-sword" },
+  "mine-blade": { weapon: "one-hand-sword" },
+  "mine-blade-s1": { weapon: "one-hand-sword" },
+  "tide-blade": { weapon: "one-hand-sword" },
+  "thick-back-greatsword": { weapon: "two-hand-sword" },
+  "wide-greatsword": { weapon: "two-hand-sword" },
+  "wooden-spear": { weapon: "spear" },
+  "iron-spear": { weapon: "spear" },
+  "hand-axe": { weapon: "axe" },
+  "broad-axe": { weapon: "axe" },
+  "wooden-hammer": { weapon: "mace" },
+  "iron-hammer": { weapon: "mace" },
+  "leather-cap": { head: "leather-cap" },
+  "iron-helm": { head: "iron-helm" },
+  "wooden-shield": { shield: "wooden-shield" },
+  "iron-shield": { shield: "iron-shield" },
+  "iron-shield-s1": { shield: "iron-shield" },
+  "linen-clothes": null,
+  "leather-armor": null,
+  "leather-armor-s1": null,
+  "iron-armor": null,
+  "linen-mantle": null,
+  "wool-mantle": null,
+  "leather-boots": null,
+  "iron-boots": null,
+} satisfies Record<EquipmentCatalogKey, WornAppearances | null>;
 
-export type WeaponAppearance = typeof oneHandSword;
-
-/** 裝備種類 ID → 外觀。沒有外觀的部位是 none。漏掉目錄裡的任何一種，下面的名稱表就編譯失敗。 */
-export const equipmentAppearance = {
-  "old-blade": oneHandSword,
-  "short-blade": oneHandSword,
-  "mine-blade": oneHandSword,
-  "tide-blade": oneHandSword,
-  "leather-armor": "none",
-} as const;
-
-type CatalogName = (typeof equipmentCatalog)[number]["name"];
-
-const appearanceByName = {
-  舊刀: equipmentAppearance["old-blade"],
-  短刀: equipmentAppearance["short-blade"],
-  礦刀: equipmentAppearance["mine-blade"],
-  潮紋刀: equipmentAppearance["tide-blade"],
-  皮甲: equipmentAppearance["leather-armor"],
-} as const satisfies Record<CatalogName, WeaponAppearance | "none">;
-
-export function huntAppearances(character: Character, swap: string | null): WornAppearances {
+export function huntAppearances(character: Character, swap: string | null = null): WornAppearances {
   if (swap === "none") return {};
-  if (swap === oneHandSword) return { weapon: oneHandSword };
-  const equippedId = character.equipped.weapon;
-  const item = character.inventory.equipment.find(({ id }) => id === equippedId);
-  const kind = equipmentCatalog.find(({ id }) => id === item?.kindId);
-  if (!kind) return {};
-  const appearance = appearanceByName[kind.name];
-  return appearance === "none" ? {} : { weapon: appearance };
+  const weapon = weaponAppearances.find((appearance) => appearance === swap);
+  const head = headAppearances.find((appearance) => appearance === swap);
+  const shield = shieldAppearances.find((appearance) => appearance === swap);
+  if (weapon || head || shield) return { weapon, head, shield };
+
+  const appearanceAt = (position: keyof WornAppearances) => {
+    const item = character.inventory.equipment.find(
+      ({ id }) => id === character.equipped[position],
+    );
+    return item && equipmentAppearance[item.kindId];
+  };
+  return {
+    weapon: appearanceAt("weapon")?.weapon,
+    head: appearanceAt("head")?.head,
+    shield: appearanceAt("shield")?.shield,
+  };
 }

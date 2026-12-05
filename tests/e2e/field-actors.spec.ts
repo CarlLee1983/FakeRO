@@ -7,6 +7,7 @@ import { type Move, pauseHuntClock, stickMove, stickRadius } from "./hunt-clock"
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
 import { expectMonsterOcclusion, expectMonsterPoses } from "./monster-poses";
+import { installCharacterSave, starterSave } from "./saved-character";
 
 test("草鼠依腳底位置被障礙物遮住或出現在前方", ({ page }) =>
   expectMonsterOcclusion(page, grassRat.id));
@@ -61,6 +62,12 @@ for (const { name, viewport, hasTouch } of [
       test(`${ground.name}實際畫出${monster.name}`, async ({ page, context }, info) => {
         test.setTimeout(60_000);
         await pauseHuntClock(page);
+        if (monster.id === thornBee.id) {
+          await installCharacterSave(page, {
+            ...starterSave,
+            equipped: { ...starterSave.equipped, weapon: null },
+          });
+        }
         await page.goto("./?e2e&seed=1");
         await page.clock.runFor(100);
         const depart = page.getByRole("button", { name: `出發前往${ground.name}` });

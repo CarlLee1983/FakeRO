@@ -64,7 +64,7 @@ test("基本技能 9 級顯示技能已達轉職所需等級", async ({ page, is
     saveCharacter({
       ...createCharacter(),
       jobLevel: 10,
-      skills: { basic: 9 },
+      skills: { ...createCharacter().skills, basic: 9 },
     }),
   );
   await page.goto("./");
