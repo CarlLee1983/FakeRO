@@ -101,7 +101,11 @@ export async function attackNearbyRat(
       const snapshot = await readHuntProbe(page);
       const target = snapshot.monsters.find(({ id }) => id === rat.id);
       if (stopOnHit && target?.injured) {
-        if (!touch) {
+        if (touch) {
+          // The pickup control releases the selected monster before the next attack.
+          await page.getByRole("button", { name: "拾取", exact: true }).tap();
+          await advance(32);
+        } else {
           // Clear the lock by stepping away from the rat's hit area.
           const at = snapshot.player.canvas;
           const away = at.x < target.canvas.x ? -1 : 1;

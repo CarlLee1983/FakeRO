@@ -240,6 +240,10 @@ for (const mobile of [false, true]) {
         finalSave.inventory.equipment.find(({ id }) => id === finalSave.equipped.weapon)?.kindId,
       ).toBe(straightSword.id);
       await press("關閉角色視窗");
+      await press("背包");
+      const equipped = page.getByRole("group", { name: "目前穿戴", exact: true });
+      await expect(equipped.getByRole("button", { name: /^武器 · \+0 直劍 #\d+$/ })).toBeVisible();
+      await press("關閉背包視窗");
       await press("出發前往風車草原");
       await page.clock.runFor(120);
       await expect(button("F3 鐵壁")).toBeVisible();
