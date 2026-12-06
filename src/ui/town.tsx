@@ -57,6 +57,7 @@ export function Town({
   progressButtons,
   workbenchProgressButtons,
   trialNotice,
+  onCharacterSelection,
 }: {
   character: Character;
   details: TownDetails;
@@ -69,6 +70,7 @@ export function Town({
   progressButtons: ComponentChildren;
   workbenchProgressButtons: ComponentChildren;
   trialNotice: string | undefined;
+  onCharacterSelection?: () => void;
   shop: ComponentChildren;
   depart: (groundId: GameSession["huntingGroundPreviews"][number]["id"]) => void;
 }) {
@@ -77,6 +79,7 @@ export function Town({
   const [codex, setCodex] = useState<{ itemKey?: CodexItemKey; trigger: HTMLButtonElement }>();
   const workbenchInvoker = useRef<string | null>(null);
   const restoreEntryFocus = useRef(false);
+  const saveFailure = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     if (!workbenchPanel && restoreEntryFocus.current) {
       restoreEntryFocus.current = false;
@@ -90,6 +93,15 @@ export function Town({
     setWorkbenchPanel(panel);
   }
 
+  function returnToCharacterSelection(trigger?: HTMLButtonElement) {
+    if (session.saveForCharacterSelection() === "saved") {
+      onCharacterSelection?.();
+    } else if (saveFailure.current && !saveFailure.current.open) {
+      trigger?.focus();
+      saveFailure.current.showModal();
+    }
+  }
+
   return (
     <section class="town" aria-labelledby="town-title">
       <header class="town-header">
@@ -99,6 +111,15 @@ export function Town({
         </div>
         <div class="town-header-actions">
           {workbenchPanel && workbenchProgressButtons}
+          {onCharacterSelection && (
+            <button
+              type="button"
+              class="town-return-to-selection"
+              onClick={(event) => returnToCharacterSelection(event.currentTarget)}
+            >
+              返回選角
+            </button>
+          )}
           {playtest && (
             <button type="button" onClick={() => downloadPlaytest(session)}>
               匯出試玩紀錄
@@ -106,6 +127,24 @@ export function Town({
           )}
         </div>
       </header>
+      {onCharacterSelection && (
+        <dialog
+          ref={saveFailure}
+          class="transaction-dialog town-save-failure"
+          aria-labelledby="town-logout-title"
+        >
+          <h1 id="town-logout-title">無法儲存進度</h1>
+          <p>你目前的進度仍保留在遊戲中。請重試儲存後返回選角，或留在城鎮繼續遊玩。</p>
+          <form class="transaction-actions" method="dialog">
+            <button type="submit" autofocus>
+              繼續遊玩
+            </button>
+            <button type="button" onClick={() => returnToCharacterSelection()}>
+              重試儲存
+            </button>
+          </form>
+        </dialog>
+      )}
       {trialNotice && (
         <p role="status" class="town-trial-notice">
           {trialNotice}

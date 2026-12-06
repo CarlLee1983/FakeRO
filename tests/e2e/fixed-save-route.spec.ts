@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import {
   returnAfterGatekeeper,
   returnWithMeadowCard,
   returnWithMineBlade,
 } from "./fixed-save-hunts";
+import { test } from "./gameplay-test";
 import { pauseHuntClock } from "./hunt-clock";
 
 function value(region: Locator, name: string) {

@@ -32,6 +32,7 @@ import { confineWanderingMonster } from "../domain/wander";
 import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession } from "../session/game-session";
 import { huntAppearances } from "./appearances";
+import { heroTexture } from "./hero-textures";
 import { type DeathHitFeedback, HitFeedback } from "./hit-feedback";
 import { type ActorCel, attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
 import { huntCameraBounds, huntCameraScroll } from "./hunt-camera";
@@ -150,9 +151,8 @@ export class HuntScene extends Phaser.Scene {
       .setDisplaySize(26, 26)
       .setCollideWorldBounds(true);
 
-    this.playerActor = new HuntActor(this, "hero", this.player);
-
     const { character, reviveVitals } = this.session.getSnapshot();
+    this.playerActor = new HuntActor(this, heroTexture(character), this.player);
     this.equipped = character.equipped;
     this.playerActor.setAppearances(huntAppearances(character, this.appearanceSwap));
     const isTrial = ground.id === ironGuardTrialGround.id;

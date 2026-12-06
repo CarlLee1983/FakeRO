@@ -1,5 +1,6 @@
-import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { devices, expect, type Locator, type Page } from "@playwright/test";
 import { grassRat, meadow, type Point } from "../../src/domain/meadow";
+import { test } from "./gameplay-test";
 import { hudPixel } from "./hud-sampler";
 import { clickCanvas } from "./hunt-canvas";
 import {
@@ -81,6 +82,7 @@ async function startFromTown(page: Page, phone: boolean) {
       await depart.tap();
     } else {
       for (const name of [
+        "返回選角",
         "裝備工作桌",
         "圖鑑",
         "角色",

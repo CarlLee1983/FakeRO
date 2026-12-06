@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./gameplay-test";
 import { clickCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { pickupButton } from "./hunt-pickup";

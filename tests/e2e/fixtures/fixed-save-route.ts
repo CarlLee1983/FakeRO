@@ -53,12 +53,12 @@ const loot: LootRng = {
 const root = document.getElementById("game-shell");
 if (!root) throw new Error("找不到遊戲容器");
 // Only the first navigation uses this bundle. Reload uses the normal game and saved character.
-window.localStorage.setItem("fakero:save", JSON.stringify(save));
+window.gameplayStorage.setItem("fakero:save", JSON.stringify(save));
 const rng = rngForSeed(new URLSearchParams(window.location.search).get("seed"));
 startApp(
   root,
   new GameSession(
-    createCharacterSave(() => window.localStorage),
+    createCharacterSave(() => window.gameplayStorage),
     rng,
   ),
   loot,

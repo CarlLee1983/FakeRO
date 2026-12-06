@@ -1,8 +1,9 @@
-import { devices, expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page } from "@playwright/test";
 import { type HuntGround, isInside } from "../../src/domain/hunting-ground";
 import { meadow, type Point } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
 import { sunkenTemple } from "../../src/domain/temple";
+import { test } from "./gameplay-test";
 import { hudPixel } from "./hud-sampler";
 import { clickWorldPoint, worldToLogicalCanvas } from "./hunt-canvas";
 import { pauseHuntClock, stickMove, stickRadius } from "./hunt-clock";

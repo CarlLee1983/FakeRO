@@ -1,10 +1,10 @@
 import { z } from "zod";
-import type { Character } from "../domain/character";
+import { type Character, defaultCharacterAppearance } from "../domain/character";
 import { type PlaytestExport, playtestGroundIds, playtestMonsterIds } from "../domain/playtest";
 
-import { saveCharacter } from "../domain/save-format";
+import { type CharacterSaveV4, saveCharacter } from "../domain/save-format";
 
-const storageKey = "fakero:playtest";
+export const playtestStorageKey = "fakero:playtest";
 const count = z.int().nonnegative();
 const milliseconds = z.int().nonnegative();
 
@@ -60,8 +60,8 @@ const storageSchema = z.strictObject({
   pending: checkpointSchema.nullable(),
 });
 
-export function getPlaytestCharacterKey(character: Character): string {
-  return JSON.stringify(saveCharacter(character), (_key, value: unknown) =>
+function savedCharacterKey(save: CharacterSaveV4): string {
+  return JSON.stringify(save, (_key, value: unknown) =>
     value !== null && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(
           Object.entries(value).sort(([left], [right]) => left.localeCompare(right)),
@@ -70,10 +70,24 @@ export function getPlaytestCharacterKey(character: Character): string {
   );
 }
 
+export function getPlaytestCharacterKey(character: Character): string {
+  return savedCharacterKey(saveCharacter(character));
+}
+
 const checkpointSkillsSchema = z.object({ skills: z.object({ basic: count }) });
 
+function matchesCharacterKey(character: Character, characterKey: string): boolean {
+  const save = saveCharacter(character);
+  if (characterKey === savedCharacterKey(save)) return true;
+  if (save.appearance !== defaultCharacterAppearance) return false;
+
+  // Older checkpoints fingerprinted the save before character appearance was recorded.
+  const { appearance: _appearance, ...legacy } = save;
+  return characterKey === savedCharacterKey(legacy);
+}
+
 function matchesPendingCharacter(character: Character, characterKey: string): boolean {
-  if (characterKey === getPlaytestCharacterKey(character)) return true;
+  if (matchesCharacterKey(character, characterKey)) return true;
   if (character.skills.basic === 0) return false;
 
   // Ordinary mode can learn Basic without promoting the pending playtest record.
@@ -84,8 +98,7 @@ function matchesPendingCharacter(character: Character, characterKey: string): bo
     const { basic } = parsed.data.skills;
     return (
       basic < character.skills.basic &&
-      characterKey ===
-        getPlaytestCharacterKey({ ...character, skills: { ...character.skills, basic } })
+      matchesCharacterKey({ ...character, skills: { ...character.skills, basic } }, characterKey)
     );
   } catch {
     return false;
@@ -116,7 +129,7 @@ export function createPlaytestStorage(
     load(identity) {
       let raw: string | null;
       try {
-        raw = getStorage().getItem(storageKey);
+        raw = getStorage().getItem(playtestStorageKey);
       } catch {
         return { status: "read-failed" };
       }
@@ -152,7 +165,7 @@ export function createPlaytestStorage(
           pending: pending ? encodeCheckpoint(pending) : null,
         });
         if (!parsed.success) return false;
-        getStorage().setItem(storageKey, JSON.stringify(parsed.data));
+        getStorage().setItem(playtestStorageKey, JSON.stringify(parsed.data));
         return true;
       } catch {
         return false;

@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./gameplay-test";
 import { clickCanvas } from "./hunt-canvas";
 import { approachMeadowRats, nearestMeadowRat, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";

@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { Point } from "../../src/domain/meadow";
 import { sunkenTemple } from "../../src/domain/temple";
+import { test } from "./gameplay-test";
 import { hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { approachMeadowRats, pauseHuntClock } from "./hunt-clock";

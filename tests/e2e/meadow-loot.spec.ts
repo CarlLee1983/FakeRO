@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { redPotion, straightSword } from "../../src/domain/items";
 import { meadow as meadowGround, type Point, thornBee } from "../../src/domain/meadow";
 import { abandonedMine, mineBeetle } from "../../src/domain/mine";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import type { HuntSceneSnapshot } from "../../src/game/hunt-probe";
+import { test } from "./gameplay-test";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock, returnFromMeadowRats } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
@@ -308,13 +309,14 @@ test("狩獵拾取蜂針後回到存點復活，重開保留素材堆疊", async
           canvas: Point,
           rotation: number,
           flipX: boolean,
+          scale = 1,
         ) => {
           const { frame, pivot } = atlas.metadata.frames[name];
           painter.save();
           painter.imageSmoothingEnabled = false;
           painter.translate(canvas.x, canvas.y);
           painter.rotate(rotation);
-          if (flipX) painter.scale(-1, 1);
+          painter.scale(flipX ? -scale : scale, scale);
           const { x, y, w, h } = frame;
           painter.drawImage(atlas.image, x, y, w, h, -pivot.x * w, -pivot.y * h, w, h);
           painter.restore();
@@ -353,6 +355,7 @@ test("狩獵拾取蜂針後回到存點復活，重開保留素材堆疊", async
             player.canvas,
             0,
             player.facing.endsWith("west"),
+            1.25,
           );
           return pixels(painter);
         });

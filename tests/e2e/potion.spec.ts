@@ -1,19 +1,18 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { abandonedMine, mineBeetle } from "../../src/domain/mine";
+import { test } from "./gameplay-test";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { initialMineSave } from "./mine-playthrough";
+import { installCharacterSave } from "./saved-character";
 
 test.use({ locale: "zh-TW" });
 
 test("紅藥在 100 ms 內不重複使用，時間一到可再次補血", async ({ page }) => {
   test.setTimeout(60_000);
   const save = { ...initialMineSave, baseLevel: 12 };
-  await page.addInitScript(
-    (stored) => localStorage.setItem("fakero:save", stored),
-    JSON.stringify(save),
-  );
+  await installCharacterSave(page, save);
   await pauseHuntClock(page);
   await page.goto("./?e2e&seed=168");
   await page.clock.runFor(100);

@@ -13,6 +13,16 @@ export const facings = [
 
 export type Facing = (typeof facings)[number];
 
+export const walkCelCount = 4;
+export const extendedWalkCels = [0, 4, 1, 5, 2, 6, 3, 7] as const;
+const walkCycleMs = 360;
+
+export function walkCel(elapsed: number, extended = false): number {
+  const count = extended ? extendedWalkCels.length : walkCelCount;
+  const step = Math.floor(elapsed / (walkCycleMs / count)) % count;
+  return extended ? (extendedWalkCels[step] ?? 0) : step;
+}
+
 const actorActions = ["idle", "move", "attack", "death", "sit"] as const;
 
 export type ActorAction = (typeof actorActions)[number];
@@ -53,7 +63,20 @@ export interface PaperDollLayer {
   readonly flipX: boolean;
 }
 
+export function paperDollLayerPosition(
+  layer: PaperDollLayer,
+  frame: { readonly w: number; readonly h: number },
+  pivot: Point,
+  origin: Point,
+): Point {
+  return {
+    x: layer.offset.x + origin.x - (layer.flipX ? 1 - pivot.x : pivot.x) * frame.w,
+    y: layer.offset.y + origin.y - pivot.y * frame.h,
+  };
+}
+
 export interface PaperDollInput {
+  readonly bodyTexture?: string;
   readonly appearances: WornAppearances;
   readonly facing: Facing;
   readonly action: ActorAction;
@@ -118,7 +141,7 @@ export function composePaperDoll(input: PaperDollInput): readonly PaperDollLayer
   const layers: PaperDollLayer[] = [
     {
       part: "body",
-      texture: "hero",
+      texture: input.bodyTexture ?? "hero",
       frame: bodyFrameKey(input.facing, input.action, input.frame),
       offset: { x: 0, y: 0 },
       order: 0,

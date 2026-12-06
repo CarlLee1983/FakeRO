@@ -1,7 +1,8 @@
-import { type CDPSession, devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { type CDPSession, devices, expect, type Locator, type Page } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { grassRat, meadow, type Point } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
+import { test } from "./gameplay-test";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import {
@@ -15,6 +16,7 @@ import {
   walkHomeUntil,
 } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { installCharacterSave } from "./saved-character";
 
 // This point is filled at 47/50 HP and empty at 46/50 HP.
 const recoveryPixel = (page: Page, touchMode = false) => hudPixel(page, 200, touchMode ? 317 : 421);
@@ -31,10 +33,8 @@ async function heroPixels(page: Page, { x, y }: Point) {
 test.use({ locale: "zh-TW" });
 
 async function enableSitting(page: Page) {
-  await page.addInitScript(
-    (save) => {
-      localStorage.setItem("fakero:save", JSON.stringify(save));
-    },
+  await installCharacterSave(
+    page,
     saveCharacter({
       ...createCharacter(),
       jobLevel: 4,
@@ -206,9 +206,7 @@ test("桌面按 Insert 坐下後，狩獵受傷的角色回復生命", async ({ 
     skills: { ...novice.skills, basic: 3 },
     stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   });
-  await page.addInitScript((stored) => {
-    localStorage.setItem("fakero:save", stored);
-  }, JSON.stringify(save));
+  await installCharacterSave(page, save);
   await enterMeadow(page, (button) => button.click());
   await moveBesideRat(page);
   await provokeRat(page, async () => {
@@ -234,9 +232,7 @@ test("草鼠追出補生區後放棄追擊，角色才坐下回血", async ({ pa
     skills: { ...createCharacter().skills, basic: 3 },
   });
   const unarmed = { ...save, equipped: { ...save.equipped, weapon: null } };
-  await page.addInitScript((stored) => {
-    localStorage.setItem("fakero:save", stored);
-  }, JSON.stringify(unarmed));
+  await installCharacterSave(page, unarmed);
   await enterMeadow(page, (button) => button.click());
   const fullHealth = (await readHuntProbe(page)).healthRatio;
   await clickCanvas(page, await moveBesideRat(page));
@@ -350,9 +346,7 @@ test.describe("手機橫向", () => {
       skills: { ...novice.skills, basic: 3 },
       stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
     });
-    await page.addInitScript((stored) => {
-      localStorage.setItem("fakero:save", stored);
-    }, JSON.stringify(save));
+    await installCharacterSave(page, save);
     await enterMeadow(page, (button) => button.tap(), true);
     const touch = await context.newCDPSession(page);
     const stick = page.getByRole("button", { name: "移動搖桿" });

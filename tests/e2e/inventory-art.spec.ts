@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import sharp from "sharp";
 import {
   grassRatCard,
@@ -9,6 +9,7 @@ import {
 } from "../../src/domain/items";
 import { meadow } from "../../src/domain/meadow";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
+import { test } from "./gameplay-test";
 import { hudRegion } from "./hud-sampler";
 import { clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
@@ -146,6 +147,11 @@ for (const { device, viewport, touch } of [
       await page.goto("./?e2e&seed=168");
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const activate = (control: Locator) => (touch ? control.tap() : control.click());
+      const openBag = async () => {
+        await activate(button("背包"));
+        // Preview loading starts in an effect after the bag paints.
+        await page.clock.runFor(100);
+      };
       const bag = page.getByRole("dialog", { name: "背包", exact: true });
       const closeBag = bag.getByRole("button", { name: "關閉背包視窗", exact: true });
       const grid = bag.getByRole("list", { name: "裝備", exact: true });
@@ -162,7 +168,7 @@ for (const { device, viewport, touch } of [
         await info.attach(name, { path, contentType: "image/png" });
       };
 
-      await activate(button("背包"));
+      await openBag();
       if (touch) await expectCompleteLoadout(loadout);
       else await expect(loadout.getByRole("button")).toHaveCount(8);
       await expect(dollPart("weapon")).toHaveAttribute("data-paper-doll-appearance", "dagger");
@@ -190,6 +196,7 @@ for (const { device, viewport, touch } of [
       await act(`穿戴 ${shield}`);
       await selectGear(sword);
       await activate(slot("武器 · +0 舊刀 #1"));
+      await page.clock.runFor(100);
       await expect(slot(`武器 · ${sword}`)).toBeVisible();
       await expect(gear("+0 舊刀 #1")).toBeVisible();
       await expect(dollPart("head")).toHaveAttribute("data-paper-doll-appearance", "leather-cap");
@@ -236,7 +243,7 @@ for (const { device, viewport, touch } of [
       expect(armed.player.layers.map(({ part, frame }) => ({ part, frame }))).toEqual(townLayers);
       await capture("hunt-equipped");
 
-      await activate(button("背包"));
+      await openBag();
       if (touch) await expectCompleteLoadout(loadout);
       await activate(slot(`頭 · ${cap}`));
       await act(`卸下 ${cap}`);
@@ -248,7 +255,7 @@ for (const { device, viewport, touch } of [
       expect(bareHead.player.appearances).toEqual({ ...armed.player.appearances, head: null });
       expect(changedPixels(armed.pixels, bareHead.pixels)).toBeGreaterThan(15);
 
-      await activate(button("背包"));
+      await openBag();
       await activate(slot(`盾 · ${shield}`));
       await act(`卸下 ${shield}`);
       await activate(closeBag);
@@ -263,7 +270,7 @@ for (const { device, viewport, touch } of [
       });
       expect(changedPixels(bareHead.pixels, bareShield.pixels)).toBeGreaterThan(15);
 
-      await activate(button("背包"));
+      await openBag();
       await selectGear(cap);
       await act(`穿戴 ${cap}`);
       await selectGear(shield);
@@ -297,13 +304,13 @@ for (const { device, viewport, touch } of [
       expect(seated.animation).toEqual({ key: "sit", frame: 0 });
       expect(seated.layers.map(({ part }) => part).sort()).toEqual(["body", "head"]);
       expect(seated.appearances).toEqual(armed.player.appearances);
-      await activate(button("背包"));
+      await openBag();
       await capture("hunt-inventory");
       await activate(closeBag);
 
       await page.reload();
       await page.clock.runFor(100);
-      await activate(button("背包"));
+      await openBag();
       await expect(gear(`${cap} 穿戴中`)).toBeVisible();
       await expect(gear(`${shield} 穿戴中`)).toBeVisible();
       await expect(gear(`${sword} 穿戴中`)).toBeVisible();

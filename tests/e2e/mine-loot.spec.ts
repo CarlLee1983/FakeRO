@@ -1,12 +1,6 @@
-import {
-  type BrowserContext,
-  devices,
-  expect,
-  type Locator,
-  type Page,
-  test,
-} from "@playwright/test";
+import { type BrowserContext, devices, expect, type Locator, type Page } from "@playwright/test";
 import { mineBladeS1, ore, tidePriestCard } from "../../src/domain/items";
+import { test } from "./gameplay-test";
 import { stickMove, stickRadius } from "./hunt-clock";
 import {
   huntMineBeetle,
@@ -163,7 +157,7 @@ async function playMineRoute(
 
   if (!mobile) {
     // Preserve the return-save check before a town transaction can save the same loot.
-    const saved = await page.evaluate(() => localStorage.getItem("fakero:save"));
+    const saved = await page.evaluate(() => window.gameplayStorage.getItem("fakero:save"));
     expect(JSON.parse(saved ?? "null")).toMatchObject({
       schemaVersion: 4,
       money: 250,

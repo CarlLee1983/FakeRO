@@ -1,15 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { meadow } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
 import { sunkenTemple } from "../../src/domain/temple";
+import { test } from "./gameplay-test";
 import { hudPixel } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { defeatBeetlesForPickup, routeMinePickupFixture } from "./mine-pickup-fixture";
+import { installCharacterSave } from "./saved-character";
 
 test("場景探針只在網址帶 e2e 時開啟", async ({ page }) => {
   await pauseHuntClock(page);
@@ -49,11 +51,10 @@ test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async
     ...createCharacter(),
     stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   });
-  await page.addInitScript((stored) => {
-    localStorage.setItem("fakero:save", stored);
-  }, JSON.stringify(probeSave));
+  await installCharacterSave(page, probeSave);
   await page.goto("./?e2e&seed=1");
   await page.clock.runFor(100);
+  await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
   expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
@@ -70,14 +71,23 @@ test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async
   // The snapshot time is quantized to the last rendered frame.
   expect(Math.abs(moving.timeMs - start.timeMs - 200)).toBeLessThan(17);
   await page.clock.runFor(700);
-  await clickWorldPoint(page, meadow, (await readHuntProbe(page)).player.world, { x: 415, y: 750 });
-  await page.clock.runFor(450);
+  const destination = { x: 415, y: 750 };
+  await clickWorldPoint(page, meadow, (await readHuntProbe(page)).player.world, destination);
 
-  const before = await readHuntProbe(page);
-  expect(before.player.world.x).toBeCloseTo(415, 0);
-  expect(before.player.world.y).toBeCloseTo(750, 0);
-  expect(before.player.canvas.x).toBeCloseTo(480, 0);
-  expect(before.player.canvas.y).toBeCloseTo(270, 0);
+  const center = { x: 480, y: 270 };
+  const near = (point: typeof destination, target: typeof destination) =>
+    Math.abs(point.x - target.x) < 0.5 && Math.abs(point.y - target.y) < 0.5;
+  let before = await readHuntProbe(page);
+  // The position and the rendered camera can settle on different frames.
+  for (let tick = 0; tick < 32; tick += 1) {
+    if (near(before.player.world, destination) && near(before.player.canvas, center)) break;
+    await page.clock.runFor(32);
+    before = await readHuntProbe(page);
+  }
+  expect(before.player.world.x).toBeCloseTo(destination.x, 0);
+  expect(before.player.world.y).toBeCloseTo(destination.y, 0);
+  expect(before.player.canvas.x).toBeCloseTo(center.x, 0);
+  expect(before.player.canvas.y).toBeCloseTo(center.y, 0);
   const distance = ({ canvas }: (typeof before.monsters)[number]) =>
     Math.hypot(canvas.x - before.player.canvas.x, canvas.y - before.player.canvas.y);
   const [observed] = before.monsters

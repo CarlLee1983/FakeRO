@@ -1,5 +1,7 @@
 import {
   type Character,
+  type CharacterAppearance,
+  defaultCharacterAppearance,
   experienceRequired,
   levelCurves,
   remainingStatPoints,
@@ -34,11 +36,13 @@ export interface CharacterSaveV4
     | "nextEquipmentId"
   > {
   readonly schemaVersion: typeof saveVersion;
+  readonly appearance?: CharacterAppearance;
   readonly downed?: DownedCharacter;
 }
 
 export function saveCharacter(character: Character, downed?: DownedCharacter | null) {
   const {
+    appearance,
     baseLevel,
     baseExperience,
     jobLevel,
@@ -56,6 +60,7 @@ export function saveCharacter(character: Character, downed?: DownedCharacter | n
   } = character;
   return {
     schemaVersion: saveVersion,
+    appearance,
     baseLevel,
     baseExperience,
     jobLevel,
@@ -75,8 +80,13 @@ export function saveCharacter(character: Character, downed?: DownedCharacter | n
 }
 
 export function restoreCharacter(save: CharacterSaveV4): Character {
-  const { schemaVersion: _, downed: _downed, ...progress } = save;
-  return withCharacterStats(progress);
+  const {
+    schemaVersion: _,
+    downed: _downed,
+    appearance = defaultCharacterAppearance,
+    ...progress
+  } = save;
+  return withCharacterStats({ ...progress, appearance });
 }
 
 export function hasValidSavedExperience(save: CharacterSaveV4): boolean {

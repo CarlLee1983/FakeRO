@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { saveCharacter } from "../../src/domain/save-format";
+import { test } from "./gameplay-test";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { installCharacterSave } from "./saved-character";

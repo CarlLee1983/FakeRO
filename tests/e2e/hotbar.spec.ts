@@ -1,5 +1,6 @@
-import { devices, expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page } from "@playwright/test";
 import sharp from "sharp";
+import { test } from "./gameplay-test";
 
 import { hudRegion } from "./hud-sampler";
 import { clickCanvas, pointOnCanvas } from "./hunt-canvas";

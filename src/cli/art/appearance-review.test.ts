@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { appearanceReview } from "./appearance-review";
+import { appearanceReview, bodyAppearanceReview } from "./appearance-review";
 
 const frames = [
   {
@@ -29,7 +29,7 @@ const frames = [
     frame: { x: 0, y: 56, w: 61, h: 56 },
     anchor: { head: { x: 7, y: 8 } },
   },
-];
+] as const;
 
 function artwork(cell: number, size: number, x: number, y: number) {
   return {
@@ -74,4 +74,36 @@ test("審查頁讓頭飾沿用坐姿頭錨點，讓盾對到副手並依朝向�
   );
   expect(shield).toContain('data-frame="east/sit/0">');
   expect(shield).toContain("坐下，不顯示盾");
+});
+
+test("角色審查以遊戲尺寸鏡射整組圖層，坐下只保留頭飾", () => {
+  const actionFrames = [...frames, { ...frames[0], key: "east/idle/0" }];
+  const helm = {
+    id: "iron-helm",
+    kind: "head",
+    frames: { front: artwork(0, 12, 6, 2), side: artwork(1, 12, 5, 2) },
+  } as const;
+  const sword = {
+    id: "one-hand-sword",
+    kind: "weapon",
+    frames: { "2": artwork(2, 11, 5, 5), "6": artwork(6, 11, 5, 5) },
+  } as const;
+  const shield = {
+    id: "iron-shield",
+    kind: "shield",
+    frames: { front: artwork(0, 12, 6, 2), side: artwork(1, 12, 6, 2), back: artwork(2, 12, 6, 2) },
+  } as const;
+  const html = bodyAppearanceReview("iron-guard-female", actionFrames, [sword, helm, shield]);
+
+  expect(html).toContain("../atlases/iron-guard-female.png");
+  expect(html).toContain("zoom: 1.25");
+  const west = html.split('data-facing="west"')[1];
+  expect(west).toContain('data-flip="true"');
+  expect(west).toContain('data-layer="weapon" data-art-frame="2" data-order="1"');
+  expect(west).toContain("left:35px;top:34px");
+  const seat = west?.split('data-frame="east/sit/0"')[1]?.split("</figure>")[0];
+  expect(seat).toContain('data-layer="head"');
+  expect(seat).not.toMatch(/data-layer="(weapon|shield)"/);
+  const north = html.split('data-facing="north"')[1]?.split("</figure>")[0];
+  expect(north).toContain('data-layer="shield" data-art-frame="back" data-order="-2"');
 });

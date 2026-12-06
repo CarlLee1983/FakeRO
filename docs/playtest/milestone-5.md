@@ -75,7 +75,7 @@ env -u PLAYWRIGHT_BASE_URL PLAYWRIGHT_M5_MATRIX=1 bun run test:e2e --workers=2
 
 ## iPhone Safari 實機（#116，待填）
 
-使用同一版本的遊戲站。若從電腦提供預覽，先執行 `bun run build`，再用 `bun run preview --host 0.0.0.0`，在同一區網的 iPhone Safari 開啟終端機顯示的網路網址及 `/FakeRO/` 路徑。
+使用該版本的 HTTPS 遊戲站。從區網電腦預覽時，執行 `bun run build` 及 `bun run preview --host 127.0.0.1`，透過區網內的 HTTPS 反向代理轉送到預覽埠，在 iPhone Safari 開啟憑證受信任的 `https://主機名稱/FakeRO/`。多角色存檔使用 Web Locks，Safari 需要安全來源才能鎖定角色欄。
 
 1. 把 iPhone 轉成橫向，調到可聽見的媒體音量。從新開的 Safari 私密分頁進一般入口。從送出網址開始計時，到風車鎮畫面出現且出發按鈕可操作為止。記下秒數、機型、iOS 和網路／快取起始條件。
 2. 頁面上的第一個觸控就按「出發前往風車草原」。用搖桿和普攻接近怪物，記錄第一個可觸發的命中、受擊或拾取聲是否真的聽見。

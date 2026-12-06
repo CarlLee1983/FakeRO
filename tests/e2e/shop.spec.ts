@@ -1,7 +1,8 @@
-import { devices, expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { ore, ratTail } from "../../src/domain/items";
 import { saveCharacter } from "../../src/domain/save-format";
+import { test } from "./gameplay-test";
 import { pauseHuntClock } from "./hunt-clock";
 
 async function seedShopBalance(page: Page, { money = 100, materials = { [ore.id]: 1 } } = {}) {
@@ -12,7 +13,10 @@ async function seedShopBalance(page: Page, { money = 100, materials = { [ore.id]
     money,
     inventory: { ...starting.inventory, materials },
   });
-  await page.evaluate((save) => localStorage.setItem("fakero:save", JSON.stringify(save)), saved);
+  await page.evaluate(
+    (save) => window.gameplayStorage.setItem("fakero:save", JSON.stringify(save)),
+    saved,
+  );
   await page.reload();
   await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeVisible();
 }
@@ -25,6 +29,7 @@ async function enterShop(page: Page) {
 
 test("鍵盤可調整數量並出售多個鼠尾，完成後回到出售按鈕", async ({ page }) => {
   await seedShopBalance(page, { money: 0, materials: { [ratTail.id]: 7 } });
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   const workbench = page.getByRole("region", { name: "裝備工作桌" });
@@ -64,6 +69,7 @@ test("鍵盤可調整數量並出售多個鼠尾，完成後回到出售按鈕",
 
 test("鍵盤取消與確認買紅藥，關閉後回到原按鈕並可開下一筆", async ({ page }) => {
   await seedShopBalance(page);
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   const workbench = page.getByRole("region", { name: "裝備工作桌" });
@@ -199,7 +205,10 @@ test("交易寫入失敗可繼續，重開先讀舊進度，稍後重試保存�
   await page.addInitScript(() => {
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === "fakero:save" && sessionStorage.getItem("block-save")) {
+      if (
+        key === window.gameplayStorage.keyFor("fakero:save") &&
+        sessionStorage.getItem("block-save")
+      ) {
         throw new DOMException("Save failed", "QuotaExceededError");
       }
       write.call(this, key, value);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { huntingGrounds } from "../domain/hunting-grounds";
+import { heroTextureKeys } from "./hero-textures";
 import {
   equipmentViewFrames,
   headAppearances,
@@ -14,7 +15,7 @@ export const assetTimeoutMs = 30_000;
 const assetKey = z.string().regex(/^[\w-]+$/);
 const terrainKey = z.string().regex(/^[\w-]+\/(?:tile|prop|decoration|overlay|border)-[\w-]+$/);
 const actorKeys = new Set<string>([
-  "hero",
+  ...heroTextureKeys,
   ...huntingGrounds.flatMap(({ spawnZones }) => spawnZones.map(({ kind }) => kind.id)),
 ]);
 const appearanceFrames = new Map<string, readonly string[]>([

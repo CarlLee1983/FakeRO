@@ -12,7 +12,7 @@ const query = new URLSearchParams(window.location.search);
 const rng = rngForSeed(query.get("seed"));
 const lastSwingRolls: number[] = [];
 const session: GameSession = new GameSession(
-  createCharacterSave(() => window.localStorage),
+  createCharacterSave(() => window.gameplayStorage),
   {
     next() {
       // Keep the loot encounter predictable and independent of the seeded Mine charge.

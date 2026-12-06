@@ -1,4 +1,5 @@
-import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { devices, expect, type Locator, type Page } from "@playwright/test";
+import { test } from "./gameplay-test";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { readHuntProbe } from "./hunt-probe";
 

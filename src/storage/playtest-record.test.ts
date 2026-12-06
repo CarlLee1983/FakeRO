@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "../domain/character";
+import { saveCharacter } from "../domain/save-format";
 import { createPlaytestStorage, parsePlaytestExport } from "./playtest-record";
 
 const legacyExample = {
@@ -74,6 +75,39 @@ test("先前預覽的完整 V1 紀錄可在原角色接續，換新角色後不�
     record: { ...example, firsts: { ...example.firsts, firstStatAllocation: null } },
   });
   expect(storage.load({ generation: 1, character })).toEqual({ status: "empty" });
+});
+
+test("僅相同的預設造型角色可接續舊存檔待確認的試玩紀錄", () => {
+  const character = { ...createCharacter(), jobLevel: 3 };
+  const { appearance: _appearance, ...oldSave } = saveCharacter(character);
+  const characterKey = JSON.stringify(oldSave, (_key, value: unknown) =>
+    value !== null && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.entries(value).sort(([left], [right]) => left.localeCompare(right)),
+        )
+      : value,
+  );
+  const pending = { generation: 2, characterKey, record: example };
+  const storage = createPlaytestStorage(() => ({
+    getItem: () => JSON.stringify({ confirmed: null, pending }),
+    setItem: () => {},
+  }));
+
+  for (const basic of [0, 1]) {
+    expect(
+      storage.load({
+        generation: 2,
+        character: { ...character, skills: { ...character.skills, basic } },
+      }),
+    ).toEqual({ status: "loaded", record: example });
+  }
+  for (const identity of [
+    { generation: 3, character },
+    { generation: 2, character: { ...character, appearance: "female" } as const },
+    { generation: 2, character: { ...character, money: 1 } },
+  ]) {
+    expect(storage.load(identity)).toEqual({ status: "empty" });
+  }
 });
 
 test.each([

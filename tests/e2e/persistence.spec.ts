@@ -1,6 +1,7 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { oldBlade, redPotion } from "../../src/domain/items";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
+import { finishCharacterCreation, test as gameplayTest } from "./gameplay-test";
 import { hudPixel } from "./hud-sampler";
 import { clickCanvas } from "./hunt-canvas";
 import {
@@ -22,8 +23,8 @@ const hasBaseExperience = async (page: Page, touchMode = false) => {
   return { reached: sample === [224, 160, 48, 255].join(), sample };
 };
 
-test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗，擊殺不加錢", async ({ page }) => {
-  test.setTimeout(60_000);
+gameplayTest("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗，擊殺不加錢", async ({ page }) => {
+  gameplayTest.setTimeout(60_000);
   await pauseHuntClock(page);
   await page.goto("./?e2e&seed=168");
   await page.clock.runFor(100);
@@ -38,7 +39,9 @@ test("點擊草鼠一次即可鎖定擊殺，立即重新整理後保留經驗�
   await clickCanvas(page, rat);
   await waitForRatKill(page);
   expect(await hasBaseExperience(page)).toEqual({ reached: true, sample: "224,160,48,255" });
-  expect(await page.evaluate(() => localStorage.getItem("fakero:save"))).toBeNull();
+  expect(await page.evaluate(() => window.gameplayStorage.getItem("fakero:save"))).toBe(
+    JSON.stringify(starterSave),
+  );
 
   await page.reload();
   const progress = await readTownProgress(page);
@@ -85,12 +88,12 @@ async function center(control: Locator) {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
-test.describe("手機橫向", () => {
+gameplayTest.describe("手機橫向", () => {
   const { viewport, isMobile, hasTouch, deviceScaleFactor } = devices["iPhone 13 landscape"];
-  test.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
+  gameplayTest.use({ viewport, isMobile, hasTouch, deviceScaleFactor });
 
-  test("觸控擊殺後，暫停選單開啟時切到背景也會儲存", async ({ context, page }) => {
-    test.setTimeout(60_000);
+  gameplayTest("觸控擊殺後，暫停選單開啟時切到背景也會儲存", async ({ context, page }) => {
+    gameplayTest.setTimeout(60_000);
     await pauseHuntClock(page);
     await page.goto("./");
     await page.clock.runFor(100);
@@ -123,16 +126,16 @@ test.describe("手機橫向", () => {
     const menu = page.getByRole("dialog", { name: "遊戲暫停" });
     await expect(menu).toBeVisible();
     const saves = await page.evaluate(() => {
-      const before = localStorage.getItem("fakero:save");
+      const before = window.gameplayStorage.getItem("fakero:save");
       Object.defineProperty(document, "hidden", { configurable: true, value: true });
       document.dispatchEvent(new Event("visibilitychange"));
-      const after = localStorage.getItem("fakero:save");
+      const after = window.gameplayStorage.getItem("fakero:save");
       Reflect.deleteProperty(document, "hidden");
       document.dispatchEvent(new Event("visibilitychange"));
       return { before, after };
     });
-    expect(saves.before).toBeNull();
-    expect(saves.after).not.toBeNull();
+    expect(saves.before).toBe(JSON.stringify(starterSave));
+    expect(saves.after).not.toBe(saves.before);
     await expect(menu).toBeVisible();
     await page.getByRole("button", { name: "繼續狩獵" }).tap();
     await expect(stick).toBeVisible();
@@ -157,7 +160,7 @@ test.describe("手機橫向", () => {
   });
 });
 
-test("主存檔穿戴引用無效時可從備份還原，寫入失敗後可以重試", async ({ page }) => {
+gameplayTest("主存檔穿戴引用無效時可從備份還原，寫入失敗後可以重試", async ({ page }) => {
   await page.goto("./");
   const backup = {
     ...starterSave,
@@ -178,13 +181,13 @@ test("主存檔穿戴引用無效時可從備份還原，寫入失敗後可以�
   } satisfies CharacterSaveV4;
   await page.evaluate((stored) => {
     const invalid = { ...stored, equipped: { ...stored.equipped, head: stored.equipped.weapon } };
-    localStorage.setItem("fakero:save", JSON.stringify(invalid));
-    localStorage.setItem("fakero:save-backup", JSON.stringify(stored));
+    window.gameplayStorage.setItem("fakero:save", JSON.stringify(invalid));
+    window.gameplayStorage.setItem("fakero:save-backup", JSON.stringify(stored));
   }, backup);
   await page.addInitScript(() => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === "fakero:save") {
+      if (key === window.gameplayStorage.keyFor("fakero:save")) {
         Storage.prototype.setItem = setItem;
         throw new DOMException("Save failed", "QuotaExceededError");
       }
@@ -193,7 +196,7 @@ test("主存檔穿戴引用無效時可從備份還原，寫入失敗後可以�
   });
   await page.reload();
   await expect(page.getByRole("heading", { name: "存檔需要復原" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "開新角色" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "返回選角" })).toBeVisible();
   const restore = page.getByRole("button", { name: "從備份還原" });
   await restore.click();
   await expect(page.getByRole("alert")).toHaveText("存檔寫入失敗，最新進度尚未儲存。");
@@ -223,6 +226,7 @@ test("舊版主備檔進入復原，開新角色後可從工作桌確認初始�
   await expect(page.getByRole("heading", { name: "存檔需要復原" })).toBeVisible();
   await expect(page.getByRole("button", { name: "從備份還原" })).toHaveCount(0);
   await page.getByRole("button", { name: "開新角色" }).click();
+  await finishCharacterCreation(page);
   await page.getByRole("button", { name: "裝備工作桌" }).click();
   await page.getByRole("button", { name: "背包", exact: true }).click();
   const bag = page.getByRole("region", { name: "背包" });

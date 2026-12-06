@@ -6,6 +6,9 @@ const manifest = {
     "cave-bat",
     "grass-rat",
     "hero",
+    "hero-female",
+    "iron-guard",
+    "iron-guard-female",
     "mine-beetle",
     "temple-gatekeeper",
     "temple-priest",
@@ -31,6 +34,7 @@ test("素材清單需要完整且無重複的獵場角色圖集", () => {
   expect(runtimeAssetsManifest.safeParse(manifest).success).toBe(true);
   for (const atlases of [
     missingBoss,
+    manifest.atlases.filter(({ key }) => key !== "iron-guard-female"),
     [...missingBoss, { key: "hero", frames: ["south/idle/0"] }],
     [...manifest.atlases, { key: "unlisted", frames: ["south/idle/0"] }],
   ]) {

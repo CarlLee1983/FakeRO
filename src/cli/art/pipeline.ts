@@ -36,7 +36,10 @@ async function main() {
     try {
       const id = assetId.parse(basename(name, ".json"));
       const actor = actorSchema.parse(await json(path));
-      await (mode === "build" ? buildActor : checkActor)(root, id, actor, palette);
+      await (mode === "build" ? buildActor : checkActor)(root, id, actor, {
+        base: palette,
+        full: groundPalette,
+      });
     } catch (error) {
       throw new Error(`${path}: ${error}`);
     }

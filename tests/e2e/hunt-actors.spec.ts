@@ -1,11 +1,13 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { grassRat, type Point } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
+import { test } from "./gameplay-test";
 import { hudRegion } from "./hud-sampler";
 import { clickCanvas, pointOnCanvas } from "./hunt-canvas";
 import { type Leg, pauseHuntClock, stickMove, stickRadius } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { installCharacterSave } from "./saved-character";
 
 const headingCases = [
   { x: 1, y: 0, facing: "east" },
@@ -115,9 +117,7 @@ for (const { name, viewport, hasTouch } of [
         ...createCharacter(),
         stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
       });
-      await page.addInitScript((stored) => {
-        localStorage.setItem("fakero:save", stored);
-      }, JSON.stringify(actorSave));
+      await installCharacterSave(page, actorSave);
       await page.goto("./?e2e");
       await page.clock.runFor(100);
       const depart = page.getByRole("button", { name: "出發前往風車草原" });

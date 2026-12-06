@@ -1,7 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { ironHammer, mineBlade, thickBackGreatsword, woodenShield } from "../../src/domain/items";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { templeGatekeeper } from "../../src/domain/temple";
+import { test } from "./gameplay-test";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { installCharacterSave, starterSave } from "./saved-character";

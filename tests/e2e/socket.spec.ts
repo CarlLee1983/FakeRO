@@ -1,4 +1,4 @@
-import { devices, expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page } from "@playwright/test";
 import {
   grassRatCard,
   leatherArmorS1,
@@ -10,7 +10,8 @@ import {
   tidePriestCard,
 } from "../../src/domain/items";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
-import { starterSave } from "./saved-character";
+import { test } from "./gameplay-test";
+import { installCharacterSave, starterSave } from "./saved-character";
 
 const socketSave = {
   ...starterSave,
@@ -35,9 +36,7 @@ const socketSave = {
 } satisfies CharacterSaveV4;
 
 async function openSocketSave(page: Page, save: CharacterSaveV4 = socketSave) {
-  await page.addInitScript((stored) => {
-    if (!localStorage.getItem("fakero:save")) localStorage.setItem("fakero:save", stored);
-  }, JSON.stringify(save));
+  await installCharacterSave(page, save);
   await page.goto("./");
 }
 
@@ -51,6 +50,7 @@ test("鍵盤可取消或免費插入指定同款礦刀［1］，重開仍保留�
   const dialog = page.getByRole("dialog", { name: "插入潮祭卡" });
   await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeVisible();
 
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await spare.focus();

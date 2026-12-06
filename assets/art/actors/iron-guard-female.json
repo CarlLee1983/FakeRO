@@ -1,0 +1,1085 @@
+{
+  "kind": "hero",
+  "height": 56,
+  "nativeStandingCels": true,
+  "walkInbetweens": {
+    "south": {
+      "sheet": "iron-guard-female-south-walk.png",
+      "anchors": {
+        "walk/4": {
+          "hand": {
+            "x": 19,
+            "y": 33
+          },
+          "head": {
+            "x": 26,
+            "y": 2
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/5": {
+          "hand": {
+            "x": 19,
+            "y": 32
+          },
+          "head": {
+            "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/6": {
+          "hand": {
+            "x": 18,
+            "y": 33
+          },
+          "head": {
+            "x": 26,
+            "y": 2
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/7": {
+          "hand": {
+            "x": 19,
+            "y": 32
+          },
+          "head": {
+            "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        }
+      }
+    },
+    "south-east": {
+      "sheet": "iron-guard-female-south-east-walk.png",
+      "anchors": {
+        "walk/4": {
+          "hand": {
+            "x": 23,
+            "y": 33
+          },
+          "head": {
+            "x": 29,
+            "y": 2
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/5": {
+          "hand": {
+            "x": 25,
+            "y": 32
+          },
+          "head": {
+            "x": 28,
+            "y": 1
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/6": {
+          "hand": {
+            "x": 24,
+            "y": 32
+          },
+          "head": {
+            "x": 27,
+            "y": 2
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/7": {
+          "hand": {
+            "x": 26,
+            "y": 29
+          },
+          "head": {
+            "x": 28,
+            "y": 1
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        }
+      }
+    },
+    "east": {
+      "sheet": "iron-guard-female-east-walk.png",
+      "anchors": {
+        "walk/4": {
+          "hand": {
+            "x": 23,
+            "y": 35
+          },
+          "head": {
+            "x": 28,
+            "y": 2
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/5": {
+          "hand": {
+            "x": 23,
+            "y": 33
+          },
+          "head": {
+            "x": 28,
+            "y": 4
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/6": {
+          "hand": {
+            "x": 25,
+            "y": 33
+          },
+          "head": {
+            "x": 28,
+            "y": 4
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/7": {
+          "hand": {
+            "x": 25,
+            "y": 32
+          },
+          "head": {
+            "x": 28,
+            "y": 3
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        }
+      }
+    },
+    "north": {
+      "sheet": "iron-guard-female-north-walk.png",
+      "anchors": {
+        "walk/4": {
+          "hand": {
+            "x": 38,
+            "y": 33
+          },
+          "head": {
+            "x": 28,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/5": {
+          "hand": {
+            "x": 37,
+            "y": 31
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/6": {
+          "hand": {
+            "x": 38,
+            "y": 31
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/7": {
+          "hand": {
+            "x": 36,
+            "y": 34
+          },
+          "head": {
+            "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        }
+      }
+    }
+  },
+  "sittingSheet": "iron-guard-female-sitting.png",
+  "sittingAnchors": {
+    "south": {
+      "head": {
+        "x": 27,
+        "y": 18
+      }
+    },
+    "south-east": {
+      "head": {
+        "x": 26,
+        "y": 17
+      }
+    },
+    "east": {
+      "head": {
+        "x": 27,
+        "y": 18
+      }
+    },
+    "north-east": {
+      "head": {
+        "x": 28,
+        "y": 17
+      }
+    },
+    "north": {
+      "head": {
+        "x": 27,
+        "y": 17
+      }
+    }
+  },
+  "directions": {
+    "south": {
+      "sheet": "iron-guard-female-south.png",
+      "row": 0,
+      "rows": 1,
+      "anchors": {
+        "idle/0": {
+          "hand": {
+            "x": 20,
+            "y": 34
+          },
+          "head": {
+            "x": 28,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "idle/1": {
+          "hand": {
+            "x": 18,
+            "y": 33
+          },
+          "head": {
+            "x": 28,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/0": {
+          "hand": {
+            "x": 17,
+            "y": 32
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/1": {
+          "hand": {
+            "x": 16,
+            "y": 33
+          },
+          "head": {
+            "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/2": {
+          "hand": {
+            "x": 19,
+            "y": 32
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/3": {
+          "hand": {
+            "x": 18,
+            "y": 32
+          },
+          "head": {
+            "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "attack/0": {
+          "hand": {
+            "x": 27,
+            "y": 29
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "attack/1": {
+          "hand": {
+            "x": 24,
+            "y": 24
+          },
+          "head": {
+            "x": 24,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "attack/2": {
+          "hand": {
+            "x": 26,
+            "y": 36
+          },
+          "head": {
+            "x": 28,
+            "y": 2
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "death/0": {
+          "hand": {
+            "x": 15,
+            "y": 31
+          },
+          "head": {
+            "x": 25,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "death/1": {
+          "hand": {
+            "x": 17,
+            "y": 47
+          },
+          "head": {
+            "x": 27,
+            "y": 16
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "death/2": {
+          "hand": {
+            "x": 13,
+            "y": 51
+          },
+          "head": {
+            "x": 25,
+            "y": 42
+          },
+          "weaponAngle": 4,
+          "weaponInFront": true,
+          "shieldInFront": true
+        }
+      }
+    },
+    "south-east": {
+      "sheet": "iron-guard-female-south-east.png",
+      "row": 0,
+      "rows": 1,
+      "anchors": {
+        "idle/0": {
+          "hand": {
+            "x": 20,
+            "y": 32
+          },
+          "head": {
+            "x": 29,
+            "y": 1
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "idle/1": {
+          "hand": {
+            "x": 20,
+            "y": 32
+          },
+          "head": {
+            "x": 29,
+            "y": 2
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/0": {
+          "hand": {
+            "x": 16,
+            "y": 33
+          },
+          "head": {
+            "x": 29,
+            "y": 1
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/1": {
+          "hand": {
+            "x": 31,
+            "y": 32
+          },
+          "head": {
+            "x": 28,
+            "y": 1
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/2": {
+          "hand": {
+            "x": 19,
+            "y": 33
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/3": {
+          "hand": {
+            "x": 32,
+            "y": 29
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "attack/0": {
+          "hand": {
+            "x": 17,
+            "y": 18
+          },
+          "head": {
+            "x": 30,
+            "y": 1
+          },
+          "weaponAngle": 5,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "attack/1": {
+          "hand": {
+            "x": 47,
+            "y": 15
+          },
+          "head": {
+            "x": 29,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "attack/2": {
+          "hand": {
+            "x": 46,
+            "y": 36
+          },
+          "head": {
+            "x": 32,
+            "y": 2
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "death/0": {
+          "hand": {
+            "x": 27,
+            "y": 40
+          },
+          "head": {
+            "x": 31,
+            "y": 11
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "death/1": {
+          "hand": {
+            "x": 27,
+            "y": 50
+          },
+          "head": {
+            "x": 34,
+            "y": 23
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "death/2": {
+          "hand": {
+            "x": 42,
+            "y": 52
+          },
+          "head": {
+            "x": 36,
+            "y": 38
+          },
+          "weaponAngle": 4,
+          "weaponInFront": true,
+          "shieldInFront": true
+        }
+      }
+    },
+    "east": {
+      "sheet": "iron-guard-female-east.png",
+      "row": 0,
+      "rows": 1,
+      "anchors": {
+        "idle/0": {
+          "hand": {
+            "x": 21,
+            "y": 34
+          },
+          "head": {
+            "x": 30,
+            "y": 1
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "idle/1": {
+          "hand": {
+            "x": 20,
+            "y": 33
+          },
+          "head": {
+            "x": 29,
+            "y": 2
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/0": {
+          "hand": {
+            "x": 18,
+            "y": 35
+          },
+          "head": {
+            "x": 28,
+            "y": 2
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/1": {
+          "hand": {
+            "x": 28,
+            "y": 34
+          },
+          "head": {
+            "x": 28,
+            "y": 3
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/2": {
+          "hand": {
+            "x": 18,
+            "y": 33
+          },
+          "head": {
+            "x": 29,
+            "y": 4
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/3": {
+          "hand": {
+            "x": 32,
+            "y": 34
+          },
+          "head": {
+            "x": 28,
+            "y": 4
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "attack/0": {
+          "hand": {
+            "x": 36,
+            "y": 25
+          },
+          "head": {
+            "x": 31,
+            "y": 7
+          },
+          "weaponAngle": 7,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "attack/1": {
+          "hand": {
+            "x": 45,
+            "y": 22
+          },
+          "head": {
+            "x": 31,
+            "y": 7
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "attack/2": {
+          "hand": {
+            "x": 38,
+            "y": 32
+          },
+          "head": {
+            "x": 29,
+            "y": 7
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "death/0": {
+          "hand": {
+            "x": 22,
+            "y": 37
+          },
+          "head": {
+            "x": 29,
+            "y": 8
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "death/1": {
+          "hand": {
+            "x": 28,
+            "y": 51
+          },
+          "head": {
+            "x": 37,
+            "y": 22
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "death/2": {
+          "hand": {
+            "x": 45,
+            "y": 52
+          },
+          "head": {
+            "x": 40,
+            "y": 42
+          },
+          "weaponAngle": 4,
+          "weaponInFront": true,
+          "shieldInFront": false
+        }
+      }
+    },
+    "north-east": {
+      "sheet": "iron-guard-female-north-east.png",
+      "row": 0,
+      "rows": 1,
+      "anchors": {
+        "idle/0": {
+          "hand": {
+            "x": 39,
+            "y": 25
+          },
+          "head": {
+            "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "idle/1": {
+          "hand": {
+            "x": 39,
+            "y": 25
+          },
+          "head": {
+            "x": 26,
+            "y": 2
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/0": {
+          "hand": {
+            "x": 39,
+            "y": 31
+          },
+          "head": {
+            "x": 30,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/1": {
+          "hand": {
+            "x": 37,
+            "y": 32
+          },
+          "head": {
+            "x": 29,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/2": {
+          "hand": {
+            "x": 39,
+            "y": 29
+          },
+          "head": {
+            "x": 31,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/3": {
+          "hand": {
+            "x": 36,
+            "y": 31
+          },
+          "head": {
+            "x": 29,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "attack/0": {
+          "hand": {
+            "x": 40,
+            "y": 21
+          },
+          "head": {
+            "x": 32,
+            "y": 5
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "attack/1": {
+          "hand": {
+            "x": 47,
+            "y": 21
+          },
+          "head": {
+            "x": 32,
+            "y": 8
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "attack/2": {
+          "hand": {
+            "x": 43,
+            "y": 31
+          },
+          "head": {
+            "x": 31,
+            "y": 8
+          },
+          "weaponAngle": 0,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "death/0": {
+          "hand": {
+            "x": 36,
+            "y": 36
+          },
+          "head": {
+            "x": 34,
+            "y": 11
+          },
+          "weaponAngle": 1,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "death/1": {
+          "hand": {
+            "x": 35,
+            "y": 51
+          },
+          "head": {
+            "x": 34,
+            "y": 22
+          },
+          "weaponAngle": 1,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "death/2": {
+          "hand": {
+            "x": 44,
+            "y": 47
+          },
+          "head": {
+            "x": 39,
+            "y": 34
+          },
+          "weaponAngle": 4,
+          "weaponInFront": false,
+          "shieldInFront": false
+        }
+      }
+    },
+    "north": {
+      "sheet": "iron-guard-female-north.png",
+      "row": 0,
+      "rows": 1,
+      "anchors": {
+        "idle/0": {
+          "hand": {
+            "x": 37,
+            "y": 33
+          },
+          "head": {
+            "x": 28,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "idle/1": {
+          "hand": {
+            "x": 37,
+            "y": 33
+          },
+          "head": {
+            "x": 28,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/0": {
+          "hand": {
+            "x": 37,
+            "y": 30
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/1": {
+          "hand": {
+            "x": 36,
+            "y": 29
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/2": {
+          "hand": {
+            "x": 38,
+            "y": 32
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/3": {
+          "hand": {
+            "x": 37,
+            "y": 36
+          },
+          "head": {
+            "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "attack/0": {
+          "hand": {
+            "x": 41,
+            "y": 20
+          },
+          "head": {
+            "x": 29,
+            "y": 3
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "attack/1": {
+          "hand": {
+            "x": 47,
+            "y": 20
+          },
+          "head": {
+            "x": 29,
+            "y": 4
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "attack/2": {
+          "hand": {
+            "x": 15,
+            "y": 28
+          },
+          "head": {
+            "x": 27,
+            "y": 3
+          },
+          "weaponAngle": 5,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "death/0": {
+          "hand": {
+            "x": 38,
+            "y": 39
+          },
+          "head": {
+            "x": 29,
+            "y": 7
+          },
+          "weaponAngle": 2,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "death/1": {
+          "hand": {
+            "x": 39,
+            "y": 45
+          },
+          "head": {
+            "x": 30,
+            "y": 15
+          },
+          "weaponAngle": 2,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "death/2": {
+          "hand": {
+            "x": 47,
+            "y": 41
+          },
+          "head": {
+            "x": 28,
+            "y": 24
+          },
+          "weaponAngle": 4,
+          "weaponInFront": false,
+          "shieldInFront": false
+        }
+      }
+    }
+  }
+}

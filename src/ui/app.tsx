@@ -69,6 +69,7 @@ function TrialStatus({
 interface AppProps {
   session: GameSession;
   touch: TouchControlInput;
+  onCharacterSelection?: () => void;
   mountGame: (
     host: HTMLDivElement,
     setAtEntrance: (value: boolean) => void,
@@ -85,7 +86,7 @@ interface AppProps {
   };
 }
 
-export function App({ session, touch, mountGame }: AppProps) {
+export function App({ session, touch, mountGame, onCharacterSelection }: AppProps) {
   const {
     map,
     character,
@@ -402,7 +403,11 @@ export function App({ session, touch, mountGame }: AppProps) {
         }}
       >
         {loadProblem ? (
-          <SaveRecovery problem={loadProblem} session={session} />
+          <SaveRecovery
+            problem={loadProblem}
+            session={session}
+            onCharacterSelection={onCharacterSelection}
+          />
         ) : town ? (
           <Town
             character={character}
@@ -416,6 +421,7 @@ export function App({ session, touch, mountGame }: AppProps) {
             progressButtons={progressButtons}
             workbenchProgressButtons={renderProgressButtons(false)}
             trialNotice={trialOutcome ? trialNotices[trialOutcome] : undefined}
+            onCharacterSelection={onCharacterSelection}
             shop={<Shop details={town} session={session} saveWarning={saveWarning} />}
             depart={(groundId) => session.dispatch({ type: "depart", groundId })}
           />

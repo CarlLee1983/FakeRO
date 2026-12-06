@@ -1,7 +1,8 @@
-import { type CDPSession, expect, type Locator, type Page, test } from "@playwright/test";
+import { type CDPSession, expect, type Locator, type Page } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { abandonedMine } from "../../src/domain/mine";
 import { type CharacterSaveV4, saveCharacter } from "../../src/domain/save-format";
+import { test } from "./gameplay-test";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Leg, pauseHuntClock, stickMove } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";

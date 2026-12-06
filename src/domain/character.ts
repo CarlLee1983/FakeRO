@@ -61,7 +61,12 @@ export type { Skills } from "./character-progression";
 export type { Stats } from "./stats";
 export { remainingStatPoints } from "./stats";
 
+export const characterAppearances = ["male", "female"] as const;
+export type CharacterAppearance = (typeof characterAppearances)[number];
+export const defaultCharacterAppearance: CharacterAppearance = "male";
+
 export interface Character extends CharacterProgression {
+  readonly appearance: CharacterAppearance;
   readonly baseLevel: number;
   readonly baseExperience: number;
   readonly jobLevel: number;
@@ -426,9 +431,10 @@ export function changeEquipment(
 
 export const startingEquipment = oldBlade;
 
-export function createCharacter(): Character {
+export function createCharacter(appearance = defaultCharacterAppearance): Character {
   return withCharacterStats({
     ...createDefaultProgression(),
+    appearance,
     baseLevel: 1,
     baseExperience: 0,
     jobLevel: 1,

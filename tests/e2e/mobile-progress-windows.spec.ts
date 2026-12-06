@@ -1,8 +1,10 @@
-import { devices, expect, test } from "@playwright/test";
+import { devices, expect } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { saveCharacter } from "../../src/domain/save-format";
+import { test } from "./gameplay-test";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { installCharacterSave } from "./saved-character";
 
 const phone = devices["iPhone 13 landscape"];
 const viewport = { width: 844, height: 390 };
@@ -15,10 +17,8 @@ test.use({
 });
 
 test("手機橫向開著角色或技能視窗，仍可操作戰鬥", async ({ page, context }) => {
-  await page.addInitScript(
-    (save) => {
-      localStorage.setItem("fakero:save", JSON.stringify(save));
-    },
+  await installCharacterSave(
+    page,
     saveCharacter({
       ...createCharacter(),
       jobLevel: 5,
@@ -76,14 +76,7 @@ test("手機橫向開著角色或技能視窗，仍可操作戰鬥", async ({ pa
 });
 
 test("手機從頂部視窗確認素質、學技能、暫停及回城", async ({ page }) => {
-  await page.addInitScript(
-    (save) => {
-      if (!localStorage.getItem("fakero:save")) {
-        localStorage.setItem("fakero:save", JSON.stringify(save));
-      }
-    },
-    saveCharacter({ ...createCharacter(), jobLevel: 2 }),
-  );
+  await installCharacterSave(page, saveCharacter({ ...createCharacter(), jobLevel: 2 }));
 
   await page.goto("./");
   const depart = page.getByRole("button", { name: "出發前往風車草原" });
