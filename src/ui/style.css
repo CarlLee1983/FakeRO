@@ -238,6 +238,12 @@ button:focus-visible {
   gap: 0.15rem;
 }
 
+.hunt-label > .hunt-zoom {
+  /* Wrapped hints can grow toward the map while the button stays in the top row. */
+  align-self: flex-start;
+  padding-block: 0;
+}
+
 .hunt-label-title {
   display: flex;
   flex-wrap: wrap;
