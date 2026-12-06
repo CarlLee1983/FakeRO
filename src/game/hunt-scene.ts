@@ -35,7 +35,12 @@ import { huntAppearances } from "./appearances";
 import { heroTexture } from "./hero-textures";
 import { type DeathHitFeedback, HitFeedback } from "./hit-feedback";
 import { type ActorCel, attackContactMs, type HeroDeath, HuntActor } from "./hunt-actor";
-import { huntCameraBounds, huntCameraScroll } from "./hunt-camera";
+import {
+  type HuntCameraZoom,
+  huntCameraBounds,
+  huntCameraScroll,
+  huntCameraView,
+} from "./hunt-camera";
 import { GatekeeperHud, HuntHud, SpHud } from "./hunt-hud";
 import { huntMonsterVelocity, huntPlayerVelocity, huntPositions } from "./hunt-motion";
 import { nearestGroundDrop, pickupDestination } from "./hunt-pickup";
@@ -98,6 +103,7 @@ export class HuntScene extends Phaser.Scene {
     Phaser.GameObjects.Graphics | Phaser.GameObjects.Text,
     FadingEffect
   >();
+  private cameraZoom: HuntCameraZoom = 1;
   reportIronWallDefense?: (hardDef: number) => void;
   private visibleIronWallDefense = 0;
   private hunt: HuntState | null = null;
@@ -125,6 +131,7 @@ export class HuntScene extends Phaser.Scene {
     private readonly touch: TouchInput,
     private readonly lootRng?: LootRng,
     private readonly showHeroDeath?: (
+      camera: ReturnType<typeof huntCameraView>,
       death: HeroDeath,
       feedback: DeathHitFeedback,
       contact?: ActorCel,
@@ -226,9 +233,22 @@ export class HuntScene extends Phaser.Scene {
       ? new GatekeeperHud(this, gatekeeperZone.respawnDelayMs ?? ground.respawn.delayMs)
       : undefined;
     this.spHud = new SpHud(this);
-    this.updateHud(this.hunt);
+    this.setCameraZoom(this.cameraZoom);
     this.updateEntrance(arrival, ground.entrance);
-    const { scrollX, scrollY } = huntCameraScroll(world, arrival);
+  }
+
+  setCameraZoom(zoom: HuntCameraZoom): void {
+    this.cameraZoom = zoom;
+    if (!this.hunt) return;
+
+    this.cameras.main.setZoom(zoom);
+    this.centerCameraOnPlayer(this.hunt.ground);
+    this.gatekeeperHud?.setCameraZoom(zoom);
+    this.updateHud(this.hunt);
+  }
+
+  private centerCameraOnPlayer({ world }: HuntGround): void {
+    const { scrollX, scrollY } = huntCameraScroll(world, this.player, this.cameraZoom);
     this.cameras.main.setScroll(scrollX, scrollY);
   }
 
@@ -246,15 +266,20 @@ export class HuntScene extends Phaser.Scene {
     const { hunt } = this;
     if (!hunt) return null;
 
-    const { width, height, scrollX, scrollY } = this.cameras.main;
-    const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
+    const camera = huntCameraView(this.cameras.main, this.cameraZoom);
+    const { width, height } = this.cameras.main;
+    const { zoom } = camera;
+    const toCanvas = ({ x, y }: Point) => ({ x: (x - camera.x) * zoom, y: (y - camera.y) * zoom });
     const toRectangle = ({ x, y, width: w, height: h }: Rectangle) => ({
       ...toCanvas({ x: x + w / 2, y: y + h / 2 }),
-      w,
-      h,
+      w: w * zoom,
+      h: h * zoom,
     });
     const overlapsCanvas = ({ x, y }: Point, w: number, h: number) =>
-      x + w / 2 > 0 && x - w / 2 < width && y + h / 2 > 0 && y - h / 2 < height;
+      x + (w * zoom) / 2 > 0 &&
+      x - (w * zoom) / 2 < width &&
+      y + (h * zoom) / 2 > 0 &&
+      y - (h * zoom) / 2 < height;
 
     const actor = (
       visual: HuntActor,
@@ -292,6 +317,7 @@ export class HuntScene extends Phaser.Scene {
     });
     return {
       timeMs: this.presentationTimeMs,
+      camera,
       player: actor(this.playerActor),
       monsters,
       entrance: toRectangle(hunt.ground.entrance),
@@ -488,12 +514,11 @@ export class HuntScene extends Phaser.Scene {
         attacker.syncAnchor(body.body.center);
         attacker.update(this.presentationTimeMs);
       }
-      const { scrollX, scrollY } = this.cameras.main;
-      const toCanvas = ({ x, y }: Point) => ({ x: x - scrollX, y: y - scrollY });
       this.showHeroDeath?.(
-        this.playerActor.deathPresentation(toCanvas(player)),
-        this.hitFeedback.captureDeath(this.presentationTimeMs, toCanvas),
-        attacker?.captureCel(toCanvas(attacker.anchor)),
+        huntCameraView(this.cameras.main, this.cameraZoom),
+        this.playerActor.deathPresentation(player),
+        this.hitFeedback.captureDeath(this.presentationTimeMs),
+        attacker?.captureCel({ ...attacker.anchor }),
       );
       this.hunt = null;
     }
@@ -524,8 +549,7 @@ export class HuntScene extends Phaser.Scene {
       return;
     }
 
-    const { scrollX, scrollY } = huntCameraScroll(hunt.ground.world, this.player);
-    this.cameras.main.setScroll(scrollX, scrollY);
+    this.centerCameraOnPlayer(hunt.ground);
 
     this.refreshEquipmentAppearance(this.session.getSnapshot().character);
 
@@ -621,14 +645,15 @@ export class HuntScene extends Phaser.Scene {
     let lift = 0;
     if (!this.touchMode && isInside(this.player.body.center, hunt.ground.entrance)) {
       const avatar = Phaser.Geom.Rectangle.Union(this.player.getBounds(), this.playerActor.bounds);
-      const { scrollX, scrollY, width, height } = this.cameras.main;
+      const { width, height } = this.cameras.main;
+      const { x, y, zoom } = huntCameraView(this.cameras.main, this.cameraZoom);
       if (
-        avatar.right - scrollX > width / 2 - 255 &&
-        avatar.left - scrollX < width / 2 + 305 &&
-        avatar.bottom - scrollY > height - 74 &&
-        avatar.top - scrollY < height - 12
+        (avatar.right - x) * zoom > width / 2 - 255 &&
+        (avatar.left - x) * zoom < width / 2 + 305 &&
+        (avatar.bottom - y) * zoom > height - 74 &&
+        (avatar.top - y) * zoom < height - 12
       ) {
-        lift = 66 + Math.ceil(avatar.height);
+        lift = 66 + Math.ceil(avatar.height * zoom);
       }
     }
     this.reportHotbarLift(lift);

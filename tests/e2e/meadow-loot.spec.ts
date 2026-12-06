@@ -461,55 +461,74 @@ test("狩獵拾取蜂針後回到存點復活，重開保留素材堆疊", async
   await expectBag(2);
 });
 
-test("倒下後按回到存點才復活，保留經驗並以一半 HP 再出發", async ({ page }) => {
-  test.setTimeout(120_000);
-  await openHuntPlaytest(page, { ...save, baseExperience: 30, jobExperience: 10 });
-  const depart = page.getByRole("button", { name: "出發前往廢棄礦坑" });
-  const baseExp = page.getByRole("progressbar", { name: "Base 經驗" });
-  const jobExp = page.getByRole("progressbar", { name: "Job 經驗" });
-  const initialBaseExp = await baseExp.getAttribute("value");
-  const initialJobExp = await jobExp.getAttribute("value");
-  await prepareLethalCharge(page);
-  await page.clock.runFor(128);
-  const town = page.getByRole("heading", { name: "風車鎮" });
-  const revive = page.getByRole("button", { name: "回到存點" });
-  await expect(revive).toBeVisible();
-  await expect(revive).toBeFocused();
-  await expect(town).toHaveCount(0);
-  expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
-  const overlay = page.locator("canvas.hero-death-overlay");
-  await expect(overlay).toBeVisible();
-  await page.clock.runFor(176);
-  // The lethal player-hit glyph persists over the death animation.
-  const damagePixels = await overlay.evaluate((element: HTMLCanvasElement) => {
-    const context = element.getContext("2d");
-    if (!context) throw new Error("無法取樣倒地畫面");
-    const { data } = context.getImageData(0, 0, element.width, element.height);
-    let count = 0;
-    for (let pixel = 0; pixel < data.length; pixel += 4) {
-      const r = data[pixel];
-      const g = data[pixel + 1];
-      const b = data[pixel + 2];
-      const a = data[pixel + 3];
-      if (r === 255 && g === 192 && b === 175 && a !== undefined && a >= 200) {
-        count += 1;
-      }
+for (const zoom of [1, 2] as const) {
+  test(`倒下後按回到存點才復活，保留經驗並以一半 HP 再出發（${zoom}×）`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await openHuntPlaytest(page, { ...save, baseExperience: 30, jobExperience: 10 });
+    const depart = page.getByRole("button", { name: "出發前往廢棄礦坑" });
+    const baseExp = page.getByRole("progressbar", { name: "Base 經驗" });
+    const jobExp = page.getByRole("progressbar", { name: "Job 經驗" });
+    const initialBaseExp = await baseExp.getAttribute("value");
+    const initialJobExp = await jobExp.getAttribute("value");
+    await prepareLethalCharge(page);
+    if (zoom === 2) {
+      const zoomControl = page.getByRole("button", { name: /^獵場縮放 / });
+      await zoomControl.click();
+      await zoomControl.click();
+      await page.clock.runFor(16);
     }
-    return count;
+    const beforeDeath = await readHuntProbe(page);
+    expect(beforeDeath.camera.zoom).toBe(zoom);
+    await page.clock.runFor(128);
+    const town = page.getByRole("heading", { name: "風車鎮" });
+    const revive = page.getByRole("button", { name: "回到存點" });
+    await expect(revive).toBeVisible();
+    await expect(revive).toBeFocused();
+    await expect(town).toHaveCount(0);
+    expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
+    const overlay = page.locator("canvas.hero-death-overlay");
+    await expect(overlay).toBeVisible();
+    await page.clock.runFor(176);
+    // The lethal player-hit glyph persists over the death animation.
+    const damage = await overlay.evaluate((element: HTMLCanvasElement) => {
+      const context = element.getContext("2d");
+      if (!context) throw new Error("無法取樣倒地畫面");
+      const { data } = context.getImageData(0, 0, element.width, element.height);
+      let count = 0;
+      let sumX = 0;
+      let sumY = 0;
+      for (let pixel = 0; pixel < data.length; pixel += 4) {
+        const r = data[pixel];
+        const g = data[pixel + 1];
+        const b = data[pixel + 2];
+        const a = data[pixel + 3];
+        if (r === 255 && g === 192 && b === 175 && a !== undefined && a >= 200) {
+          const index = pixel / 4;
+          count += 1;
+          sumX += index % element.width;
+          sumY += Math.floor(index / element.width);
+        }
+      }
+      return { count, centerX: sumX / count, centerY: sumY / count };
+    });
+    expect(damage.count).toBeGreaterThan(100 * zoom * zoom);
+    const { x, y } = beforeDeath.player.canvas;
+    expect(Math.abs(damage.centerX - x)).toBeLessThan(30 * zoom);
+    expect((y - damage.centerY) / zoom).toBeGreaterThan(55);
+    expect((y - damage.centerY) / zoom).toBeLessThan(90);
+    await page.clock.fastForward(5000);
+    await page.keyboard.press("Escape");
+    await expect(revive).toBeVisible();
+    await expect(town).toHaveCount(0);
+    await revive.click();
+    await expect(town).toBeVisible();
+    await expect(page.getByText("50 / 101", { exact: true })).toBeVisible();
+    await expect(page.locator("dd").filter({ hasText: /^[1-9]\d* \/ 23$/ })).toBeVisible();
+    expect(await baseExp.getAttribute("value")).toBe(initialBaseExp);
+    expect(await jobExp.getAttribute("value")).toBe(initialJobExp);
+    await depart.click();
+    await page.clock.runFor(50);
+    await expect(overlay).toHaveCount(0);
+    expect((await readHuntProbe(page)).healthRatio).toBeCloseTo(50 / 101);
   });
-  expect(damagePixels).toBeGreaterThan(100);
-  await page.clock.fastForward(5000);
-  await page.keyboard.press("Escape");
-  await expect(revive).toBeVisible();
-  await expect(town).toHaveCount(0);
-  await revive.click();
-  await expect(town).toBeVisible();
-  await expect(page.getByText("50 / 101", { exact: true })).toBeVisible();
-  await expect(page.locator("dd").filter({ hasText: /^[1-9]\d* \/ 23$/ })).toBeVisible();
-  expect(await baseExp.getAttribute("value")).toBe(initialBaseExp);
-  expect(await jobExp.getAttribute("value")).toBe(initialJobExp);
-  await depart.click();
-  await page.clock.runFor(50);
-  await expect(overlay).toHaveCount(0);
-  expect((await readHuntProbe(page)).healthRatio).toBeCloseTo(50 / 101);
-});
+}

@@ -39,6 +39,20 @@ const textStyle = {
 
 const gatekeeperBarWidth = 156;
 
+function positionHudPanel(
+  panel: Phaser.GameObjects.Container,
+  screenX: number,
+  screenY: number,
+  zoom: number,
+): void {
+  // Scroll factor zero fixes the scroll offset. Zoom still scales around the camera origin.
+  const camera = panel.scene.cameras.main;
+  const originX = camera.width * camera.originX;
+  const originY = camera.height * camera.originY;
+  panel.setPosition(originX + (screenX - originX) / zoom, originY + (screenY - originY) / zoom);
+  panel.setScale(1 / zoom);
+}
+
 export class GatekeeperHud {
   private readonly panel: Phaser.GameObjects.Container;
   private readonly bar: Phaser.GameObjects.Graphics;
@@ -58,6 +72,10 @@ export class GatekeeperHud {
       // world-space attack cues (depth 2001) above the bar.
       .setDepth(1500)
       .setVisible(false);
+  }
+
+  setCameraZoom(zoom: number): void {
+    positionHudPanel(this.panel, this.panel.scene.scale.gameSize.width / 2, 10, zoom);
   }
 
   update(monster: HuntMonster | undefined, playerY: number): void {
@@ -91,6 +109,7 @@ export class HuntHud {
   private readonly money: Phaser.GameObjects.Text;
   private readonly sitting: Phaser.GameObjects.Text;
   private drawnHealthRatio = 1;
+  private screenY = 386;
 
   get healthRatio(): number {
     return this.drawnHealthRatio;
@@ -105,7 +124,7 @@ export class HuntHud {
     this.sitting = scene.add.text(177, 124, "坐下中", textStyle).setOrigin(0.5);
     this.potion = scene.add.text(238, 85, "", textStyle);
     this.panel = scene.add
-      .container(6, 386, [
+      .container(6, this.screenY, [
         this.bars,
         this.health,
         this.base,
@@ -116,6 +135,10 @@ export class HuntHud {
       ])
       .setScrollFactor(0)
       .setDepth(3000);
+  }
+
+  setCameraZoom(zoom: number): void {
+    positionHudPanel(this.panel, 6, this.screenY, zoom);
   }
 
   update(
@@ -140,7 +163,8 @@ export class HuntHud {
     const rowHeight = touchMode ? 27 : 36;
     const firstBarY = touchMode ? 23 : 31;
     const moneyY = labelY + rowHeight * 3;
-    this.panel.setY(touchMode ? 290 : 386);
+    this.screenY = touchMode ? 290 : 386;
+    this.setCameraZoom(this.panel.scene.cameras.main.zoom);
     this.health.setY(labelY);
     this.base.setY(labelY + rowHeight);
     this.job.setY(labelY + rowHeight * 2);
@@ -179,12 +203,13 @@ export class SpHud {
   private readonly panel: Phaser.GameObjects.Container;
   private readonly bar: Phaser.GameObjects.Graphics;
   private readonly spLabel: Phaser.GameObjects.Text;
+  private screenY = 485;
 
   constructor(scene: Phaser.Scene) {
     this.bar = scene.add.graphics();
     this.spLabel = scene.add.text(14, 7, "", textStyle);
     this.panel = scene.add
-      .container(732, 485, [this.bar, this.spLabel])
+      .container(732, this.screenY, [this.bar, this.spLabel])
       .setScrollFactor(0)
       .setDepth(3000);
   }
@@ -193,15 +218,20 @@ export class SpHud {
     return this.spLabel.text;
   }
 
+  setCameraZoom(zoom: number): void {
+    positionHudPanel(this.panel, 732, this.screenY, zoom);
+  }
+
   update(sp: number, maxSp: number, touchMode: boolean): void {
     this.spLabel.setText(`SP ${sp} / ${maxSp}`);
     const panelHeight = 43;
     const { displaySize, gameSize } = this.panel.scene.scale;
     // The touch buttons reserve 44 CSS pixels plus the bottom padding.
     const actionClearance = Math.ceil((55 * gameSize.height) / displaySize.height);
-    this.panel.setY(
-      touchMode ? Math.min(381, gameSize.height - panelHeight - actionClearance - 4) : 485,
-    );
+    this.screenY = touchMode
+      ? Math.min(381, gameSize.height - panelHeight - actionClearance - 4)
+      : 485;
+    this.setCameraZoom(this.panel.scene.cameras.main.zoom);
     this.bar.clear();
     drawHudPanel(this.bar, 0, 0, panelWidth, panelHeight);
     this.bar.fillStyle(track).fillRect(14, 29, barWidth, barHeight);

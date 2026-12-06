@@ -3,6 +3,7 @@ import type { Point } from "../domain/meadow";
 import type { DamageNumber } from "./hit-feedback";
 
 import type { HuntActor } from "./hunt-actor";
+import type { huntCameraView } from "./hunt-camera";
 
 interface Windup {
   readonly kind: "dash" | "charge" | "beam" | "sweep";
@@ -33,6 +34,7 @@ interface GroundMarker extends Point {
 
 export interface HuntSceneSnapshot {
   readonly timeMs: number;
+  readonly camera: ReturnType<typeof huntCameraView>;
   readonly player: ActorPresentation;
   readonly monsters: readonly MonsterPresentation[];
   readonly entrance: CanvasRectangle;
