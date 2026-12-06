@@ -41,6 +41,7 @@ import {
 const primaryKey = "fakero:save";
 const backupKey = "fakero:save-backup";
 const generationKey = "fakero:character-generation";
+export const characterSaveStorageKeys = [primaryKey, backupKey, generationKey] as const;
 const count = z.int().nonnegative();
 const positiveCount = z.int().positive();
 const equipmentId = positiveCount;

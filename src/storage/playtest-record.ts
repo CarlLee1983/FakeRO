@@ -4,7 +4,7 @@ import { type PlaytestExport, playtestGroundIds, playtestMonsterIds } from "../d
 
 import { saveCharacter } from "../domain/save-format";
 
-const storageKey = "fakero:playtest";
+export const playtestStorageKey = "fakero:playtest";
 const count = z.int().nonnegative();
 const milliseconds = z.int().nonnegative();
 
@@ -116,7 +116,7 @@ export function createPlaytestStorage(
     load(identity) {
       let raw: string | null;
       try {
-        raw = getStorage().getItem(storageKey);
+        raw = getStorage().getItem(playtestStorageKey);
       } catch {
         return { status: "read-failed" };
       }
@@ -152,7 +152,7 @@ export function createPlaytestStorage(
           pending: pending ? encodeCheckpoint(pending) : null,
         });
         if (!parsed.success) return false;
-        getStorage().setItem(storageKey, JSON.stringify(parsed.data));
+        getStorage().setItem(playtestStorageKey, JSON.stringify(parsed.data));
         return true;
       } catch {
         return false;
