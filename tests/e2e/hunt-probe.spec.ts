@@ -71,14 +71,23 @@ test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async
   // The snapshot time is quantized to the last rendered frame.
   expect(Math.abs(moving.timeMs - start.timeMs - 200)).toBeLessThan(17);
   await page.clock.runFor(700);
-  await clickWorldPoint(page, meadow, (await readHuntProbe(page)).player.world, { x: 415, y: 750 });
-  await page.clock.runFor(450);
+  const destination = { x: 415, y: 750 };
+  await clickWorldPoint(page, meadow, (await readHuntProbe(page)).player.world, destination);
 
-  const before = await readHuntProbe(page);
-  expect(before.player.world.x).toBeCloseTo(415, 0);
-  expect(before.player.world.y).toBeCloseTo(750, 0);
-  expect(before.player.canvas.x).toBeCloseTo(480, 0);
-  expect(before.player.canvas.y).toBeCloseTo(270, 0);
+  const center = { x: 480, y: 270 };
+  const near = (point: typeof destination, target: typeof destination) =>
+    Math.abs(point.x - target.x) < 0.5 && Math.abs(point.y - target.y) < 0.5;
+  let before = await readHuntProbe(page);
+  // The position and the rendered camera can settle on different frames.
+  for (let tick = 0; tick < 32; tick += 1) {
+    if (near(before.player.world, destination) && near(before.player.canvas, center)) break;
+    await page.clock.runFor(32);
+    before = await readHuntProbe(page);
+  }
+  expect(before.player.world.x).toBeCloseTo(destination.x, 0);
+  expect(before.player.world.y).toBeCloseTo(destination.y, 0);
+  expect(before.player.canvas.x).toBeCloseTo(center.x, 0);
+  expect(before.player.canvas.y).toBeCloseTo(center.y, 0);
   const distance = ({ canvas }: (typeof before.monsters)[number]) =>
     Math.hypot(canvas.x - before.player.canvas.x, canvas.y - before.player.canvas.y);
   const [observed] = before.monsters
