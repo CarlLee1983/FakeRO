@@ -239,7 +239,8 @@ button:focus-visible {
 }
 
 .hunt-label > .hunt-zoom {
-  /* Wrapped hints can grow toward the map while the button stays in the top row. */
+  /* Keep the button at the map's top-left edge as the title and hints change size. */
+  order: -1;
   align-self: flex-start;
   padding-block: 0;
 }

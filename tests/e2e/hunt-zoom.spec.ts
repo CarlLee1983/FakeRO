@@ -23,6 +23,12 @@ test.describe("桌機獵場縮放", () => {
 
     const zoom = zoomControl(page);
     await expect(zoom).toHaveAccessibleName("獵場縮放 1×");
+    await page.keyboard.press("Tab");
+    await expect(returnToTown).toBeFocused();
+    const zoomBox = await zoom.boundingBox();
+    const canvasBox = await page.locator("canvas").boundingBox();
+    if (!zoomBox || !canvasBox) throw new Error("找不到縮放按鈕或獵場畫面");
+    expect(zoomBox.x - canvasBox.x, "縮放鈕靠近獵場左緣").toBeLessThan(canvasBox.width * 0.05);
     const initial = await readHuntProbe(page);
     expect(initial.camera.zoom).toBe(1);
     const hotbar = page.getByRole("group", { name: "快捷列" });
@@ -80,6 +86,11 @@ test.describe("桌機獵場縮放", () => {
     await page.clock.runFor(100);
     await expect(zoom).toHaveAccessibleName("獵場縮放 1×");
     expect((await readHuntProbe(page)).camera.zoom).toBe(1);
+    await returnToTown.click();
+    await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();
+    await page.clock.runFor(100);
+    await expect(zoom).toHaveAccessibleName("獵場縮放 1×");
+    expect(await zoom.boundingBox(), "更換獵場名稱後縮放鈕仍在原位").toEqual(zoomBox);
   });
 });
 
