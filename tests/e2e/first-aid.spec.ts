@@ -1,5 +1,6 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { grassRat } from "../../src/domain/meadow";
+import { test } from "./gameplay-test";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import {
@@ -167,7 +168,8 @@ for (const mobile of [false, true]) {
       await expect(townValue("紅藥")).toHaveText("1");
 
       const savePoint = dialog("存點 NPC");
-      const readSave = (key: string) => page.evaluate((key) => localStorage.getItem(key), key);
+      const readSave = (key: string) =>
+        page.evaluate((key) => window.gameplayStorage.getItem(key), key);
       const lastSave = await readSave("fakero:save");
       expect(await readSave("fakero:save-backup")).not.toBe(lastSave);
       await select("存點 NPC");
@@ -183,7 +185,9 @@ for (const mobile of [false, true]) {
       await expect(townValue("紅藥")).toHaveText("1");
       await expect
         .poll(() =>
-          page.evaluate(() => JSON.parse(localStorage.getItem("fakero:save") ?? "{}").savePoint),
+          page.evaluate(
+            () => JSON.parse(window.gameplayStorage.getItem("fakero:save") ?? "{}").savePoint,
+          ),
         )
         .toBe("windmill-town");
 

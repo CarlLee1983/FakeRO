@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./gameplay-test";
 import { pauseHuntClock } from "./hunt-clock";
 
 const playTimeLabel = /^遊玩時間 \d+:\d{2}$/;
@@ -110,5 +111,5 @@ test("一般入口不顯示遊玩時間和匯出按鈕，也不建立試玩紀�
 
   await page.clock.runFor(1000);
   await setDocumentHidden(page, true);
-  expect(await page.evaluate(() => localStorage.getItem("fakero:playtest"))).toBeNull();
+  expect(await page.evaluate(() => window.gameplayStorage.getItem("fakero:playtest"))).toBeNull();
 });

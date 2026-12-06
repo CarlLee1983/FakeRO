@@ -1,13 +1,16 @@
 import { expect, test } from "vitest";
 import { createCharacter } from "../domain/character";
+import { straightSword } from "../domain/items";
 import { createPlaytestRecord } from "../domain/playtest";
 import { saveCharacter } from "../domain/save-format";
+import { createCharacterSave } from "./character-save";
 import {
   type CharacterAccess,
   type CharacterIdentity,
   createCharacterSlots,
 } from "./character-slots";
 import { createPlayerPreferences } from "./player-preferences";
+import { createPlaytestStorage } from "./playtest-record";
 
 function memoryStorage(maxKeys = Infinity) {
   const stored = new Map<string, string>();
@@ -60,6 +63,356 @@ async function inCharacter<Value>(
   if (result.status !== "opened") throw new Error(`無法取得角色寫入權：${result.status}`);
   return result.value;
 }
+
+test("將轉職且倒地的舊角色遷入第一欄，保留原進度與備份", async () => {
+  const { open, storage } = memoryStorage();
+  const legacy = createCharacterSave(() => storage);
+  const legacyPlaytest = createPlaytestStorage(() => storage);
+  const original = createCharacter();
+  const ironGuard = {
+    ...original,
+    job: "iron-guard",
+    baseLevel: 12,
+    jobLevel: 5,
+    skills: { ...original.skills, basic: 9, firstAid: true },
+    quests: { firstAid: { status: "completed" }, ironGuardTrial: { status: "completed" } },
+    money: 777,
+    inventory: {
+      ...original.inventory,
+      equipment: original.inventory.equipment.map((item) =>
+        item.id === original.equipped.weapon
+          ? { ...item, kindId: straightSword.id, refine: 2 as const }
+          : item,
+      ),
+    },
+  } as const;
+  const downed = { remainingSp: 4, experienceLoss: { base: 36, job: 2 } };
+  expect(legacy.writeNewCharacter?.(original)).toBe(true);
+  expect(legacy.write(ironGuard, downed)).toBe(true);
+  const { appearance: _appearance, ...oldSave } = saveCharacter(ironGuard, downed);
+  storage.setItem("fakero:save", JSON.stringify(oldSave));
+  const record = { ...createPlaytestRecord(ironGuard), playTimeMs: 850 };
+  expect(legacyPlaytest.write({ identity: { generation: 1, character: ironGuard }, record })).toBe(
+    true,
+  );
+
+  const roster = open();
+  expect(roster.inspectLegacySave()).toMatchObject({ status: "loaded", downed });
+  expect(roster.list()[0]).toEqual({ slot: 1, status: "empty" });
+  const result = await roster.migrateLegacy("老獵人", "primary");
+  if (result.status !== "migrated") throw new Error("遷移失敗");
+  expect(result.character).toMatchObject({ slot: 1, name: "老獵人" });
+  const loaded = await inCharacter(open(), result.character, ({ save }) => save.load());
+  if (loaded.status !== "loaded") throw new Error("讀檔失敗");
+  expect(loaded.character.appearance).toBe("male");
+  expect(saveCharacter(loaded.character, loaded.downed)).toEqual(saveCharacter(ironGuard, downed));
+  expect(
+    await inCharacter(open(), result.character, ({ save, playtest }) =>
+      playtest.load({ generation: save.generation?.() ?? -1, character: loaded.character }),
+    ),
+  ).toEqual({ status: "loaded", record });
+  expect(storage.getItem("fakero:save")).toBe(JSON.stringify(oldSave));
+  storage.setItem(`fakero:slot:1:${result.character.id}:fakero:save`, "{");
+  const recovery = await inCharacter(open(), result.character, ({ save }) => save.load());
+  expect(recovery).toMatchObject({ status: "recovery", backup: original });
+});
+
+test("舊主檔損壞時，備份須經確認才可遷移並可在之後補名", async () => {
+  const { open, storage } = memoryStorage();
+  const legacy = createCharacterSave(() => storage);
+  const backup = { ...createCharacter(), money: 185 };
+  const downed = { remainingSp: 2, experienceLoss: { base: 0, job: 0 } };
+  expect(legacy.write(backup, downed)).toBe(true);
+  expect(legacy.write({ ...backup, money: 198 })).toBe(true);
+  storage.setItem("fakero:save", "{");
+
+  const roster = open();
+  expect(roster.inspectLegacySave()).toEqual({ status: "recovery", backup, downed });
+  expect(await roster.migrateLegacy("", "primary")).toEqual({ status: "changed" });
+  expect(await roster.discardLegacy()).toEqual({ status: "changed" });
+  expect(roster.list()[0]).toEqual({ slot: 1, status: "empty" });
+  expect(legacy.load()).toEqual({ status: "recovery", backup, downed });
+
+  const result = await roster.migrateLegacy("", "backup");
+  if (result.status !== "migrated") throw new Error("遷移失敗");
+  expect(result.character.name).toBe("");
+  expect(await inCharacter(open(), result.character, ({ save }) => save.load())).toEqual({
+    status: "loaded",
+    character: backup,
+    downed,
+  });
+  expect(await roster.rename(result.character, "補上名字")).toEqual({ status: "renamed" });
+  expect(open().list()[0]).toMatchObject({ name: "補上名字", status: "occupied" });
+});
+
+test("主檔損壞但備份可用時，另行確認後仍可選擇開新角色", async () => {
+  const { open, storage, onWrite } = memoryStorage();
+  const legacy = createCharacterSave(() => storage);
+  expect(legacy.write(createCharacter())).toBe(true);
+  expect(legacy.write({ ...createCharacter(), money: 84 })).toBe(true);
+  storage.setItem("fakero:save", "{");
+
+  expect(await open().discardLegacy()).toEqual({ status: "changed" });
+  expect(open().inspectLegacySave()).toMatchObject({ status: "recovery" });
+  const staged = await open().discardLegacy({ confirmUsableBackup: true });
+  if (staged.status !== "discard-staged") throw new Error("無法準備替換");
+  expect(open().inspectLegacySave()).toMatchObject({
+    status: "recovery",
+    backup: createCharacter(),
+  });
+  expect(await open().create(1, "新角", createCharacter())).toEqual({ status: "legacy-pending" });
+  onWrite((_key, raw) => {
+    if (JSON.parse(raw).name === "新角") throw new Error("名冊無法寫入");
+  });
+  expect(await open().create(1, "新角", createCharacter(), undefined, staged.replacement)).toEqual({
+    status: "write-failed",
+  });
+  expect(legacy.load()).toMatchObject({ status: "recovery", backup: createCharacter() });
+  onWrite(undefined);
+  expect(
+    await open().create(1, "新角", createCharacter(), undefined, staged.replacement),
+  ).toMatchObject({ status: "created" });
+  expect(open().inspectLegacySave()).toEqual({ status: "empty" });
+  expect(legacy.load()).toMatchObject({ status: "recovery", backup: createCharacter() });
+  expect(open().list()[0]).toMatchObject({ slot: 1, status: "occupied", name: "新角" });
+});
+
+test("另一分頁更新舊檔後，先前確認的替換不能移除更新後的進度", async () => {
+  const { open, storage } = memoryStorage();
+  storage.setItem("fakero:save", "{");
+  const staged = await open().discardLegacy();
+  if (staged.status !== "discard-staged") throw new Error("無法準備替換");
+  const legacy = createCharacterSave(() => storage);
+  expect(legacy.write({ ...createCharacter(), money: 219 })).toBe(true);
+  expect(await open().create(1, "新角", createCharacter(), undefined, staged.replacement)).toEqual({
+    status: "legacy-pending",
+  });
+  expect(legacy.load()).toMatchObject({ status: "loaded", character: { money: 219 } });
+  expect(open().list()[0]).toEqual({ slot: 1, status: "empty" });
+});
+
+test("遷移在公布欄位前中斷可以重開重試，遷移與刪除完成後都不會重複匯入", async () => {
+  const { open, storage, onWrite, onRemove } = memoryStorage();
+  const legacy = createCharacterSave(() => storage);
+  const original = { ...createCharacter(), money: 274 };
+  const other = await open().create(2, "其他角色", { ...createCharacter(), money: 48 });
+  if (other.status !== "created") throw new Error("建角失敗");
+  expect(legacy.write(original)).toBe(true);
+  onWrite((key, value) => {
+    if (key === "fakero:slot:1" && JSON.parse(value).status === "occupied") {
+      throw new Error("公布前中斷");
+    }
+  });
+  onRemove(() => {
+    throw new Error("中斷後無法清理");
+  });
+
+  expect(await open().migrateLegacy("老獵人", "primary")).toEqual({ status: "write-failed" });
+  expect(open().list()[0]).toEqual({ slot: 1, status: "empty" });
+  expect(open().inspectLegacySave()).toEqual({ status: "loaded", character: original });
+  onWrite(undefined);
+  onRemove(undefined);
+
+  const migrated = await open().migrateLegacy("老獵人", "primary");
+  if (migrated.status !== "migrated") throw new Error("遷移失敗");
+  expect(open().inspectLegacySave()).toEqual({ status: "empty" });
+  expect(await open().migrateLegacy("重試", "primary")).toEqual({ status: "changed" });
+  expect(
+    open()
+      .list()
+      .filter(({ status }) => status === "occupied"),
+  ).toEqual([
+    { ...migrated.character, status: "occupied" },
+    { ...other.character, status: "occupied" },
+  ]);
+  expect(await inCharacter(open(), other.character, ({ save }) => save.load())).toMatchObject({
+    status: "loaded",
+    character: { money: 48 },
+  });
+  expect(await open().rename(migrated.character, "改名後")).toEqual({ status: "renamed" });
+  expect(await open().delete(migrated.character)).toEqual({ status: "deleted" });
+  const replacement = await open().create(1, "接手", createCharacter());
+  if (replacement.status !== "created") throw new Error("建角失敗");
+  expect(await open().delete(replacement.character)).toEqual({ status: "deleted" });
+  expect(open().inspectLegacySave()).toEqual({ status: "empty" });
+  expect(await open().migrateLegacy("重試", "primary")).toEqual({ status: "changed" });
+});
+
+test("替舊角色補名時沿用其他角色的命名限制，仍可略過", async () => {
+  const { open, storage } = memoryStorage();
+  const legacy = createCharacterSave(() => storage);
+  expect(legacy.write(createCharacter())).toBe(true);
+  expect(await open().create(2, "Guard", createCharacter())).toMatchObject({ status: "created" });
+  expect(await open().migrateLegacy("guARD", "primary")).toEqual({ status: "duplicate-name" });
+  expect(await open().migrateLegacy("!", "primary")).toEqual({ status: "invalid-name" });
+  expect(await open().migrateLegacy("", "primary")).toMatchObject({
+    status: "migrated",
+    character: { name: "" },
+  });
+});
+
+test("已使用冒險者時不能以同名略過，未命名角色也保留此顯示名稱", async () => {
+  const { open, storage } = memoryStorage();
+  const legacy = createCharacterSave(() => storage);
+  expect(legacy.write(createCharacter())).toBe(true);
+  const other = await open().create(2, "冒險者", createCharacter());
+  if (other.status !== "created") throw new Error("建角失敗");
+  expect(await open().migrateLegacy("", "primary")).toEqual({ status: "duplicate-name" });
+  expect(await open().rename(other.character, "另一人")).toEqual({ status: "renamed" });
+  expect(await open().migrateLegacy("", "primary")).toMatchObject({ status: "migrated" });
+  expect(await open().rename(other.character, "冒險者")).toEqual({ status: "duplicate-name" });
+});
+
+test("舊檔等待處理時第一欄無法建角，遷移後舊分頁寫入的資料不會被清掉", async () => {
+  const { open, storage } = memoryStorage();
+  const legacy = createCharacterSave(() => storage);
+  expect(legacy.write({ ...createCharacter(), money: 293 })).toBe(true);
+  expect(await open().create(1, "新角", createCharacter())).toEqual({ status: "legacy-pending" });
+  const migrated = await open().migrateLegacy("舊角色", "primary");
+  if (migrated.status !== "migrated") throw new Error("遷移失敗");
+
+  expect(legacy.write({ ...createCharacter(), money: 418 })).toBe(true);
+  expect(await inCharacter(open(), migrated.character, ({ save }) => save.load())).toMatchObject({
+    status: "loaded",
+    character: { money: 293 },
+  });
+  expect(await open().delete(migrated.character)).toEqual({ status: "deleted" });
+  expect(legacy.load()).toMatchObject({ status: "loaded", character: { money: 418 } });
+  expect(open().inspectLegacySave()).toEqual({ status: "empty" });
+});
+
+test("已建立的角色失去主檔及備份時需要復原", async () => {
+  const { open, storage } = memoryStorage();
+  const roster = open();
+  const created = await roster.create(2, "新角", createCharacter());
+  if (created.status !== "created") throw new Error("建角失敗");
+  storage.removeItem(`fakero:slot:2:${created.character.id}:fakero:save`);
+  const recovery = { status: "recovery", backup: null };
+  expect(roster.preview(created.character)).toEqual(recovery);
+  expect(await inCharacter(roster, created.character, ({ save }) => save.load())).toEqual(recovery);
+});
+
+test("永久刪除清除已遷移角色的全部欄位資料，保留舊版封存且不再匯入", async () => {
+  const { open, storage, onRemove } = memoryStorage();
+  const legacy = createCharacterSave(() => storage);
+  const oldCharacter = { ...createCharacter(), money: 274 };
+  expect(legacy.writeNewCharacter?.(createCharacter())).toBe(true);
+  expect(legacy.write(oldCharacter)).toBe(true);
+  expect(
+    createPlaytestStorage(() => storage).write({
+      identity: { generation: 1, character: oldCharacter },
+      record: createPlaytestRecord(oldCharacter),
+    }),
+  ).toBe(true);
+  const result = await open().migrateLegacy("舊角色", "primary");
+  if (result.status !== "migrated") throw new Error("遷移失敗");
+  const oldKeys = [
+    "fakero:save",
+    "fakero:save-backup",
+    "fakero:character-generation",
+    "fakero:playtest",
+  ];
+  const archive = oldKeys.map((key) => storage.getItem(key));
+  const scopedKeys = oldKeys.map((key) => `fakero:slot:1:${result.character.id}:${key}`);
+  expect(scopedKeys.map((key) => storage.getItem(key))).toEqual(archive);
+  let removed = 0;
+  onRemove(() => {
+    removed += 1;
+    if (removed === 2) throw new Error("瀏覽器拒絕刪除");
+  });
+  expect(await open().delete(result.character)).toEqual({ status: "cleanup-pending" });
+  expect(open().list()[0]).toEqual({ ...result.character, status: "delete-pending" });
+  expect(oldKeys.map((key) => storage.getItem(key))).toEqual(archive);
+  onRemove(undefined);
+  expect(await open().delete(result.character)).toEqual({ status: "deleted" });
+  expect(scopedKeys.map((key) => storage.getItem(key))).toEqual([null, null, null, null]);
+  expect(oldKeys.map((key) => storage.getItem(key))).toEqual(archive);
+  expect(open().inspectLegacySave()).toEqual({ status: "empty" });
+  expect(await open().migrateLegacy("重試", "primary")).toEqual({ status: "changed" });
+});
+
+test("前一版的遷移名冊仍可進入角色與刪除欄位，舊版存檔保留", async () => {
+  const { open, storage } = memoryStorage();
+  const legacy = createCharacterSave(() => storage);
+  const original = { ...createCharacter(), money: 26 };
+  expect(legacy.write(original)).toBe(true);
+  const migrated = await open().migrateLegacy("舊角色", "primary");
+  if (migrated.status !== "migrated") throw new Error("遷移失敗");
+  const { slot, id, name } = migrated.character;
+  const previousRecord = {
+    id,
+    name,
+    legacyHandled: true,
+    legacyArchive: ["fingerprint", null, null, null],
+  };
+  storage.setItem("fakero:slot:1", JSON.stringify({ ...previousRecord, status: "occupied" }));
+  expect(await inCharacter(open(), migrated.character, ({ save }) => save.load())).toEqual({
+    status: "loaded",
+    character: original,
+  });
+  storage.setItem("fakero:slot:1", JSON.stringify({ ...previousRecord, status: "deleting" }));
+  expect(await open().delete(migrated.character)).toEqual({ status: "deleted" });
+  expect(storage.getItem(`fakero:slot:${slot}:${id}:fakero:save`)).toBeNull();
+  expect(legacy.load()).toEqual({ status: "loaded", character: original });
+});
+
+test.each([
+  ["不支援的舊存檔", '{"schemaVersion":3}', { status: "legacy-save" }],
+  ["損壞且無備份的舊存檔", "{", { status: "recovery", backup: null }],
+])("%s沿用復原判定，玩家確認開新角色後才結束遷移", async (_label, raw, problem) => {
+  const { open, storage } = memoryStorage();
+  storage.setItem("fakero:save", raw);
+  expect(open().inspectLegacySave()).toEqual(problem);
+  expect(await open().migrateLegacy("舊角色", "primary")).toEqual({ status: "changed" });
+  expect(storage.getItem("fakero:save")).toBe(raw);
+  const staged = await open().discardLegacy();
+  if (staged.status !== "discard-staged") throw new Error("無法準備替換");
+  expect(open().inspectLegacySave()).toEqual(problem);
+  expect(
+    await open().create(1, "新角", createCharacter(), undefined, staged.replacement),
+  ).toMatchObject({ status: "created" });
+  expect(open().inspectLegacySave()).toEqual({ status: "empty" });
+  expect(open().list()[0]).toMatchObject({ slot: 1, status: "occupied", name: "新角" });
+});
+
+test("瀏覽器暫時拒絕讀取時可重試，仍可找到舊角色", () => {
+  const { storage } = memoryStorage();
+  const legacy = createCharacterSave(() => storage);
+  expect(legacy.write(createCharacter())).toBe(true);
+  let canRead = false;
+  const roster = createCharacterSlots(() => {
+    if (!canRead) throw new Error("無法讀取");
+    return storage;
+  });
+  expect(roster.inspectLegacySave()).toEqual({ status: "read-failed" });
+  canRead = true;
+  expect(roster.inspectLegacySave()).toMatchObject({ status: "loaded" });
+});
+
+test("第一欄名冊損壞時，其他角色仍可使用而舊存檔保留", async () => {
+  const { open, storage } = memoryStorage();
+  const entry = await open().create(2, "其他角色", createCharacter());
+  if (entry.status !== "created") throw new Error("建角失敗");
+  storage.setItem("fakero:slot:1", "{");
+  const legacy = createCharacterSave(() => storage);
+  expect(legacy.write(createCharacter())).toBe(true);
+  expect(open().inspectLegacySave()).toEqual({ status: "empty" });
+  expect(legacy.load()).toMatchObject({ status: "loaded" });
+  expect(open().list()[0]).toEqual({ slot: 1, status: "read-failed" });
+  expect(await inCharacter(open(), entry.character, ({ save }) => save.load())).toMatchObject({
+    status: "loaded",
+  });
+});
+
+test("第九欄名冊損壞時仍可在健康欄位建角與改名", async () => {
+  const { open, storage } = memoryStorage();
+  storage.setItem("fakero:slot:9", "{");
+  const created = await open().create(1, "首位", createCharacter());
+  if (created.status !== "created") throw new Error("建角失敗");
+  expect(await open().rename(created.character, "改名")).toEqual({ status: "renamed" });
+  expect(await open().create(9, "第九位", createCharacter())).toEqual({ status: "write-failed" });
+  expect(open().list()[8]).toEqual({ status: "read-failed", slot: 9 });
+});
 
 test("九個固定角色欄全數開放，滿欄時不會覆寫已建立的角色", async () => {
   const { open } = memoryStorage();
@@ -347,6 +700,72 @@ test("主檔寫入失敗時重開仍保有倒地進度，重試後可讀取新�
   });
 });
 
+test("主檔更新與備份回寫都失敗時，仍保有不同於主檔的舊備份", async () => {
+  const { open, storage, onWrite } = memoryStorage();
+  const fresh = createCharacter();
+  const created = await open().create(1, "有備份", { ...fresh, money: 50 });
+  if (created.status !== "created") throw new Error("建角失敗");
+  const primary = `fakero:slot:1:${created.character.id}:fakero:save`;
+  expect(
+    await inCharacter(open(), created.character, ({ save }) => save.write({ ...fresh, money: 95 })),
+  ).toBe(true);
+  let primaryFailed = false;
+  onWrite((key) => {
+    if (primaryFailed) throw new Error("備份無法回寫");
+    if (key === primary) {
+      primaryFailed = true;
+      throw new Error("主檔無法寫入");
+    }
+  });
+  expect(
+    await inCharacter(open(), created.character, ({ save }) =>
+      save.write({ ...fresh, money: 100 }),
+    ),
+  ).toBe(false);
+  expect(open().preview(created.character)).toMatchObject({
+    status: "loaded",
+    character: { money: 95 },
+  });
+  onWrite(undefined);
+  storage.setItem(primary, "{");
+  expect(open().preview(created.character)).toMatchObject({
+    status: "recovery",
+    backup: { money: 50 },
+  });
+});
+
+test("主檔已更新但備份輪替尚未收尾時，重開可接續存檔與復原", async () => {
+  const { open, storage, onWrite } = memoryStorage();
+  const fresh = createCharacter();
+  const created = await open().create(1, "有備份", { ...fresh, money: 50 });
+  if (created.status !== "created") throw new Error("建角失敗");
+  const primary = `fakero:slot:1:${created.character.id}:fakero:save`;
+  const backup = `${primary}-backup`;
+  const writeMoney = (money: number) =>
+    inCharacter(open(), created.character, ({ save }) => save.write({ ...fresh, money }));
+  expect(await writeMoney(95)).toBe(true);
+  let backupWrites = 0;
+  onWrite((key) => {
+    if (key === backup && ++backupWrites === 2) throw new Error("無法完成備份輪替");
+  });
+  expect(await writeMoney(100)).toBe(true);
+  expect(open().preview(created.character)).toMatchObject({
+    status: "loaded",
+    character: { money: 100 },
+  });
+
+  onWrite((key) => {
+    if (key === primary) throw new Error("主檔無法寫入");
+  });
+  expect(await writeMoney(105)).toBe(false);
+  onWrite(undefined);
+  storage.setItem(primary, "{");
+  expect(open().preview(created.character)).toMatchObject({
+    status: "recovery",
+    backup: { money: 95 },
+  });
+});
+
 test("撤銷欄位失敗時角色仍可讀，撤銷成功後重開可接續清理並重用欄位", async () => {
   const { open, onRemove, onWrite } = memoryStorage(2);
   const fresh = createCharacter();
@@ -365,14 +784,70 @@ test("撤銷欄位失敗時角色仍可讀，撤銷成功後重開可接續清�
   onRemove(() => {
     throw new Error("資料無法清理");
   });
-  expect(await open().delete(a.character)).toEqual({ status: "deleted" });
-  expect(open().list()[0]).toEqual({ slot: 1, status: "empty" });
+  expect(await open().delete(a.character)).toEqual({ status: "cleanup-pending" });
+  expect(open().list()[0]).toEqual({ ...a.character, status: "delete-pending" });
+  expect(await open().create(1, "新角色", fresh)).toEqual({ status: "cleanup-pending" });
   expect(await open().withCharacter(a.character, () => "unexpected")).toEqual({
     status: "missing",
   });
 
   onRemove(undefined);
+  expect(await open().delete(a.character)).toEqual({ status: "deleted" });
   expect(await open().create(1, "新角色", fresh)).toMatchObject({ status: "created" });
+});
+
+test("建角與改名保存去除頭尾空白的有效名稱", async () => {
+  const { open } = memoryStorage();
+  const roster = open();
+  const created = await roster.create(1, " \t𠮷Alice123456\n", createCharacter());
+  expect(created).toMatchObject({ status: "created", character: { name: "𠮷Alice123456" } });
+  if (created.status !== "created") throw new Error("建角失敗");
+
+  expect(await roster.rename(created.character, "  鐵衛B2  ")).toEqual({ status: "renamed" });
+  expect(open().list()[0]).toEqual({ ...created.character, status: "occupied", name: "鐵衛B2" });
+});
+
+test.each(["  ", "𠮷Alice1234567", "A B", "Alice!", "Alice😊", "Ａlice", "かな"])(
+  "建角與改名拒絕無效名稱 %j",
+  async (name) => {
+    const { open } = memoryStorage();
+    const roster = open();
+    const fresh = createCharacter();
+    expect(await roster.create(1, name, fresh)).toEqual({ status: "invalid-name" });
+    const created = await roster.create(1, "原名", fresh);
+    if (created.status !== "created") throw new Error("建角失敗");
+
+    expect(await roster.rename(created.character, name)).toEqual({ status: "invalid-name" });
+    expect(open().list()[0]).toEqual({ ...created.character, status: "occupied" });
+  },
+);
+
+test("跨分頁建角與改名同時取名時，只有一名角色能取得該名稱", async () => {
+  const { open, onWrite } = memoryStorage();
+  const firstTab = open();
+  const secondTab = open();
+  const fresh = createCharacter();
+  const other = await secondTab.create(2, "乙", fresh);
+  if (other.status !== "created") throw new Error("建角失敗");
+
+  let competingRename: ReturnType<typeof secondTab.rename> | undefined;
+  onWrite((_key, raw) => {
+    if (JSON.parse(raw).name !== "Alice") return;
+    onWrite(undefined);
+    competingRename = secondTab.rename(other.character, "ALICE");
+  });
+  const created = await firstTab.create(1, "Alice", fresh);
+  if (created.status !== "created" || !competingRename) throw new Error("未觸發同時取名");
+
+  expect(["busy", "duplicate-name"]).toContain((await competingRename).status);
+  expect(await secondTab.rename(other.character, "ALICE")).toEqual({ status: "duplicate-name" });
+  expect(await secondTab.create(3, " alice ", fresh)).toEqual({ status: "duplicate-name" });
+  expect(await secondTab.rename(created.character, " aLiCe ")).toEqual({ status: "renamed" });
+  expect(open().list().slice(0, 3)).toEqual([
+    { ...created.character, status: "occupied", name: "aLiCe" },
+    { ...other.character, status: "occupied" },
+    { slot: 3, status: "empty" },
+  ]);
 });
 
 test("欄位拒絕異常名稱，後續仍可建立及讀取原角色", async () => {

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   ironShieldS1,
   leatherArmorS1,
@@ -12,11 +12,12 @@ import { abandonedMine, mineBeetle } from "../../src/domain/mine";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper, templePriest, tideGuard } from "../../src/domain/temple";
 import { huntCameraBorderPx } from "../../src/game/hunt-camera";
+import { test } from "./gameplay-test";
 import { clickCanvas, clickWorldPoint, pointOnCanvas, worldToLogicalCanvas } from "./hunt-canvas";
 import { type Leg, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
-import { starterSave } from "./saved-character";
+import { installCharacterSave, starterSave } from "./saved-character";
 import { templeTouchControls } from "./temple-playthrough";
 
 const save = {
@@ -269,9 +270,7 @@ for (const { viewport, mobile } of [
             : kind === mineBeetle
               ? mineSave
               : save;
-        await page.addInitScript((stored) => {
-          window.localStorage.setItem("fakero:save", JSON.stringify(stored));
-        }, character);
+        await installCharacterSave(page, character);
         await page.goto("./?e2e&seed=7");
         await page.clock.runFor(500);
         const depart = page.getByRole("button", { name: `出發前往${ground.name}`, exact: true });
@@ -370,6 +369,19 @@ for (const { viewport, mobile } of [
             await page.mouse.up();
           }
         };
+        if (kind === tideGuard && !mobile) {
+          // Move inside the guard's melee reach before locking an attack with the longer-ranged sword.
+          const guard = current.monster.world;
+          await dragTo(current.frame.player, { x: guard.x + 24, y: guard.y });
+          for (
+            let left = tideGuard.attackIntervalMs + 1500;
+            left > 0 && !states.has("attack");
+            left -= 32
+          ) {
+            await tick(32);
+          }
+          expect(states.has("attack"), "先走進潮衛的普攻範圍，等潮衛出手").toBe(true);
+        }
         let sidestepped = false;
         let locked = false;
         let clearedCorpse = false;

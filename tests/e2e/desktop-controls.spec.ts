@@ -1,9 +1,10 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { grassRat, meadow } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
 import { saveCharacter } from "../../src/domain/save-format";
 import { huntCameraScroll } from "../../src/game/hunt-camera";
+import { test } from "./gameplay-test";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
 import {
@@ -52,9 +53,7 @@ for (const source of ["按鍵", "點格子"] as const) {
     test.setTimeout(60_000);
     const unarmed = createCharacter();
     const save = saveCharacter({ ...unarmed, equipped: { ...unarmed.equipped, weapon: null } });
-    await page.addInitScript((stored) => {
-      localStorage.setItem("fakero:save", JSON.stringify(stored));
-    }, save);
+    await installCharacterSave(page, save);
     await enterMeadow(page);
     const activate = (key: "F1" | "F2") =>
       source === "按鍵"
@@ -337,10 +336,8 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
         return result;
       };
     });
-    await page.addInitScript(
-      (save) => {
-        localStorage.setItem("fakero:save", JSON.stringify(save));
-      },
+    await installCharacterSave(
+      page,
       saveCharacter({
         ...createCharacter(),
         jobLevel: 4,
@@ -412,10 +409,7 @@ test.describe("同時使用滑鼠與觸控的裝置", () => {
 test("入口安全區下緣的角色仍完整可見，快捷列也能點選", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 540 });
   await pauseHuntClock(page);
-  await page.addInitScript(
-    (save) => localStorage.setItem("fakero:save", JSON.stringify(save)),
-    initialMineSave,
-  );
+  await installCharacterSave(page, initialMineSave);
   await page.goto("./?e2e");
   await page.clock.runFor(100);
   await page.getByRole("button", { name: "出發前往廢棄礦坑" }).click();

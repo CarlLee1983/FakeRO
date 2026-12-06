@@ -1,7 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { mineBladeS1, redPotion, tidePriestCard } from "../../src/domain/items";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
-import { starterSave } from "./saved-character";
+import { test } from "./gameplay-test";
+import { gameplaySaveKey, starterSave } from "./saved-character";
 
 const save = {
   ...starterSave,
@@ -28,9 +29,8 @@ const saveWarning = "存檔寫入失敗，最新進度尚未儲存。";
 
 async function openWorkbench(page: Page, { money = 25, fail = false } = {}) {
   await page.addInitScript(
-    ({ stored, fail }) => {
-      const primary = "fakero:save";
-      if (!localStorage.getItem(primary)) localStorage.setItem(primary, stored);
+    ({ key: primary, stored, fail }) => {
+      if (localStorage.getItem(primary) === null) localStorage.setItem(primary, stored);
 
       if (fail && sessionStorage.getItem("allow-save") === null) {
         const write = Storage.prototype.setItem;
@@ -42,7 +42,7 @@ async function openWorkbench(page: Page, { money = 25, fail = false } = {}) {
         };
       }
     },
-    { stored: JSON.stringify({ ...save, money }), fail },
+    { key: gameplaySaveKey, stored: JSON.stringify({ ...save, money }), fail },
   );
   await page.goto("./");
   await page.getByRole("button", { name: "裝備工作桌" }).click();

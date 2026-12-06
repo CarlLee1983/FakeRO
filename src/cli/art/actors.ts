@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { walkCelCount } from "../../game/paper-doll";
 import { anchorReviewPage } from "./anchor-review";
 import {
   guessSittingAnchor,
@@ -30,7 +31,7 @@ import {
 
 const states = [
   ["idle", 2],
-  ["walk", 4],
+  ["walk", walkCelCount],
   ["attack", 3],
   ["death", 3],
 ] as const;
@@ -65,57 +66,107 @@ export const actorSchema = z
   .object({
     kind: z.enum(["hero", "monster", "boss"]),
     height: positiveInt,
+    nativeStandingCels: z.boolean().optional(),
+    walkInbetweens: z
+      .record(
+        z.string().refine((direction) => directions.hero.includes(direction)),
+        z.object({
+          sheet: sheetName,
+          anchors: z.record(z.string().regex(/^walk\/[4-7]$/), standingAnchorOverride),
+        }),
+      )
+      .optional(),
     sittingSheet: sheetName.optional(),
     sittingAnchors: z.record(z.string(), z.object({ head: anchorPoint.optional() })).optional(),
     directions: z.record(z.string(), sourceSchema),
   })
-  .superRefine(({ kind, height, sittingSheet, sittingAnchors, directions: source }, context) => {
-    if ((kind === "hero") !== (sittingSheet !== undefined)) {
-      context.addIssue({
-        code: "custom",
-        path: ["sittingSheet"],
-        message:
-          kind === "hero" ? "Hero requires a sitting strip" : "Only the hero uses a sitting strip",
-      });
-    }
-    if (
-      kind === "hero" ? height !== 56 : kind === "boss" ? height !== 96 : height < 32 || height > 64
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: `${kind} frame height must be ${kind === "hero" ? "56" : kind === "boss" ? "96" : "32–64"} px`,
-      });
-    }
-    if (
-      Object.keys(source).length !== directions[kind].length ||
-      !directions[kind].every((direction) => Object.hasOwn(source, direction))
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: `${kind} requires directions: ${directions[kind].join(", ")}`,
-      });
-    }
-    const recorded =
-      sittingAnchors !== undefined || Object.values(source).some((row) => row.anchors);
-    if (kind !== "hero" && recorded) {
-      context.addIssue({ code: "custom", message: "Only the hero records anchors" });
-    }
-    if (
-      sittingAnchors &&
-      Object.keys(sittingAnchors).some((direction) => !directions.hero.includes(direction))
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["sittingAnchors"],
-        message: `Sitting anchors require directions: ${directions.hero.join(", ")}`,
-      });
-    }
-  });
+  .superRefine(
+    (
+      {
+        kind,
+        height,
+        nativeStandingCels,
+        walkInbetweens,
+        sittingSheet,
+        sittingAnchors,
+        directions: source,
+      },
+      context,
+    ) => {
+      if (
+        nativeStandingCels &&
+        (kind !== "hero" || Object.values(source).some((row) => row.cuts))
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["nativeStandingCels"],
+          message: "Native standing cels require a hero with equal grid cuts",
+        });
+      }
+      if (walkInbetweens && (kind !== "hero" || !nativeStandingCels)) {
+        context.addIssue({
+          code: "custom",
+          path: ["walkInbetweens"],
+          message: "Walk inbetweens require native hero cels",
+        });
+      }
+      if ((kind === "hero") !== (sittingSheet !== undefined)) {
+        context.addIssue({
+          code: "custom",
+          path: ["sittingSheet"],
+          message:
+            kind === "hero"
+              ? "Hero requires a sitting strip"
+              : "Only the hero uses a sitting strip",
+        });
+      }
+      if (
+        kind === "hero"
+          ? height !== 56
+          : kind === "boss"
+            ? height !== 96
+            : height < 32 || height > 64
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: `${kind} frame height must be ${kind === "hero" ? "56" : kind === "boss" ? "96" : "32–64"} px`,
+        });
+      }
+      if (
+        Object.keys(source).length !== directions[kind].length ||
+        !directions[kind].every((direction) => Object.hasOwn(source, direction))
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: `${kind} requires directions: ${directions[kind].join(", ")}`,
+        });
+      }
+      const recorded =
+        sittingAnchors !== undefined || Object.values(source).some((row) => row.anchors);
+      if (kind !== "hero" && recorded) {
+        context.addIssue({ code: "custom", message: "Only the hero records anchors" });
+      }
+      if (
+        sittingAnchors &&
+        Object.keys(sittingAnchors).some((direction) => !directions.hero.includes(direction))
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["sittingAnchors"],
+          message: `Sitting anchors require directions: ${directions.hero.join(", ")}`,
+        });
+      }
+    },
+  );
 
 type Actor = z.infer<typeof actorSchema>;
 type Source = z.infer<typeof sourceSchema>;
+type ActorPalette = { base: RGB[]; full: RGB[] };
+type FrameSource =
+  | { kind: "native" | "sitting"; image: Image }
+  | { kind: "scaled"; image: Image; bounds: Rect; targetWidth: number };
 
-async function prepareRow(root: string, source: Source, height: number) {
+async function prepareRow(root: string, source: Source, height: number, native: boolean) {
   const path = join(root, "raw", source.sheet);
   const sheet = await readImage(path);
   if (source.row >= source.rows || sheet.width % poses.length || sheet.height % source.rows) {
@@ -124,10 +175,21 @@ async function prepareRow(root: string, source: Source, height: number) {
     );
   }
 
-  removeMagenta(sheet);
   const width = sheet.width / poses.length;
   const cellHeight = sheet.height / source.rows;
   const top = source.row * cellHeight;
+  if (native) {
+    if (width !== height || cellHeight !== height) {
+      throw new Error(`${path}: expected ${height}×${height} native standing cels`);
+    }
+    const frames = poses.map((_, index) =>
+      crop(sheet, { left: index * width, top, width, height }),
+    );
+    unionBounds(frames, `${path} row ${source.row}`);
+    return { width, sources: frames.map((image): FrameSource => ({ kind: "native", image })) };
+  }
+
+  removeMagenta(sheet);
   const cuts = Array.from(
     { length: poses.length + 1 },
     (_, index) => source.cuts?.[index] ?? index * width,
@@ -155,8 +217,11 @@ async function prepareRow(root: string, source: Source, height: number) {
     return centered;
   });
   const bounds = unionBounds(frames, `${path} row ${source.row}`);
-  const targetWidth = Math.max(1, Math.round((bounds.width * height) / bounds.height));
-  return { frames, bounds, targetWidth };
+  const targetWidth = Math.max(1, Math.round((bounds.width * (height - 2)) / bounds.height));
+  return {
+    width: targetWidth + 2,
+    sources: frames.map((image): FrameSource => ({ kind: "scaled", image, bounds, targetWidth })),
+  };
 }
 
 function frameMetadata(x: number, y: number, w: number, h: number) {
@@ -188,9 +253,23 @@ async function prepareSittingCels(root: string, sheetName: string, size: number)
   return new Map(cels);
 }
 
+async function prepareWalkInbetweens(root: string, sheet: string, size: number) {
+  const path = join(root, "raw", sheet);
+  const strip = await readImage(path);
+  const width = size * walkCelCount;
+  if (strip.width !== width || strip.height !== size) {
+    throw new Error(`${path}: expected a ${width}×${size} walk inbetween strip`);
+  }
+  return Array.from({ length: walkCelCount }, (_, index): FrameSource => {
+    const image = crop(strip, { left: index * size, top: 0, width: size, height: size });
+    unionBounds([image], `${path}: walk/${walkCelCount + index}`);
+    return { kind: "native", image };
+  });
+}
+
 type AtlasFrame = {
   key: string;
-  source: { image: Image } | { image: Image; bounds: Rect; targetWidth: number };
+  source: FrameSource;
   metadata: ReturnType<typeof frameMetadata>;
 };
 
@@ -198,36 +277,44 @@ async function prepareAtlas(root: string, actor: Actor) {
   const rows = await Promise.all(
     Object.entries(actor.directions).map(async ([direction, source]) => ({
       direction,
-      ...(await prepareRow(root, source, actor.height - 2)),
+      ...(await prepareRow(root, source, actor.height, actor.nativeStandingCels ?? false)),
     })),
   );
   const sitting = actor.sittingSheet
     ? await prepareSittingCels(root, actor.sittingSheet, actor.height - 2)
     : undefined;
-  const frameWidth =
-    Math.max(sitting ? actor.height - 2 : 0, ...rows.map((row) => row.targetWidth)) + 2;
-  const frames = rows.flatMap(({ direction, frames, bounds, targetWidth }, row) => {
-    const rowFrames: AtlasFrame[] = frames.map((image, column) => ({
-      key: `${direction}/${poses[column]}`,
-      source: { image, bounds, targetWidth },
+  const walk = new Map(
+    await Promise.all(
+      Object.entries(actor.walkInbetweens ?? {}).map(async ([direction, source]) => {
+        const cels = await prepareWalkInbetweens(root, source.sheet, actor.height);
+        return [direction, cels] as const;
+      }),
+    ),
+  );
+  const frameWidth = Math.max(sitting ? actor.height : 0, ...rows.map((row) => row.width));
+  const baseColumns = poses.length + (sitting ? 1 : 0);
+  const frames = rows.flatMap(({ direction, sources }, row) => {
+    const atlasFrame = (pose: string, source: FrameSource, column: number): AtlasFrame => ({
+      key: `${direction}/${pose}`,
+      source,
       metadata: frameMetadata(column * frameWidth, row * actor.height, frameWidth, actor.height),
-    }));
+    });
+    const rowFrames = sources.flatMap((source, column) => {
+      const pose = poses[column] ?? "";
+      const frame = atlasFrame(pose, source, column);
+      if (!pose.startsWith("walk/")) return [frame];
+      const index = column - states[0][1];
+      const inbetween = walk.get(direction)?.[index];
+      return inbetween
+        ? [frame, atlasFrame(`walk/${walkCelCount + index}`, inbetween, baseColumns + index)]
+        : [frame];
+    });
     const sittingCel = sitting?.get(direction);
-    if (sittingCel) {
-      rowFrames.push({
-        key: `${direction}/sit/0`,
-        source: { image: sittingCel },
-        metadata: frameMetadata(
-          poses.length * frameWidth,
-          row * actor.height,
-          frameWidth,
-          actor.height,
-        ),
-      });
-    }
+    if (sittingCel)
+      rowFrames.push(atlasFrame("sit/0", { kind: "sitting", image: sittingCel }, poses.length));
     return rowFrames;
   });
-  const columns = poses.length + (sitting ? 1 : 0);
+  const columns = baseColumns + (walk.size > 0 ? walkCelCount : 0);
   return { frames, width: frameWidth * columns, height: actor.height * rows.length };
 }
 
@@ -240,15 +327,20 @@ function renderCel(image: Image, width: number, palette: RGB[]) {
 }
 
 async function paintFrame(
-  source: { image: Image } | { image: Image; bounds: Rect; targetWidth: number },
+  source: FrameSource,
   frame: { w: number; h: number },
-  palette: RGB[],
+  palette: ActorPalette,
+  key: string,
 ) {
+  if (source.kind === "native") {
+    checkPixels(source.image, palette.full, key);
+    return source.image;
+  }
   const image =
-    "bounds" in source
+    source.kind === "scaled"
       ? await resize(crop(source.image, source.bounds), source.targetWidth, frame.h - 2)
       : source.image;
-  return renderCel(image, frame.w, palette);
+  return renderCel(image, frame.w, palette.base);
 }
 
 function frameAnchor(actor: Actor, image: Image, key: string): StandingAnchor | SittingAnchor {
@@ -259,7 +351,10 @@ function frameAnchor(actor: Actor, image: Image, key: string): StandingAnchor | 
     return head ? { head } : guess;
   }
   const guess = guessStandingAnchor(image, direction ?? "", action ?? "", Number(index));
-  const override = actor.directions[direction ?? ""]?.anchors?.[`${action}/${index}`];
+  const pose = `${action}/${index}`;
+  const override =
+    actor.walkInbetweens?.[direction ?? ""]?.anchors[pose] ??
+    actor.directions[direction ?? ""]?.anchors?.[pose];
   if (!override) return guess;
   return {
     hand: override.hand ?? guess.hand,
@@ -329,12 +424,12 @@ function assertFrameAnchor(
   }
 }
 
-export async function buildActor(root: string, id: string, actor: Actor, palette: RGB[]) {
+export async function buildActor(root: string, id: string, actor: Actor, palette: ActorPalette) {
   const { frames, width, height } = await prepareAtlas(root, actor);
   const atlas = canvas(width, height);
   const anchors = await Promise.all(
     frames.map(async ({ key, source, metadata: { frame } }) => {
-      const cel = await paintFrame(source, frame, palette);
+      const cel = await paintFrame(source, frame, palette, key);
       blit(cel, atlas, frame.x, frame.y);
       return actor.kind === "hero" ? frameAnchor(actor, cel, key) : undefined;
     }),
@@ -402,14 +497,14 @@ const metadata = z.object({
   meta: z.object({ image: sheetName, size: z.object({ w: positiveInt, h: positiveInt }) }),
 });
 
-export async function checkActor(root: string, id: string, actor: Actor, palette: RGB[]) {
+export async function checkActor(root: string, id: string, actor: Actor, palette: ActorPalette) {
   const file = join(root, "atlases", id);
   const atlasPath = `${file}.json`;
   const atlas = metadata.parse(JSON.parse(await readFile(atlasPath, "utf8")));
   const imagePath = `${file}.png`;
   const image = await readImage(imagePath);
   const expected = await prepareAtlas(root, actor);
-  const frameCounts = `idle/walk/attack/death frame counts 2/4/3/3${actor.sittingSheet ? " plus one sit frame" : ""} for each direction`;
+  const frameCounts = `idle/walk/attack/death frame counts 2/4/3/3${actor.sittingSheet ? " plus one sit frame" : ""} for each direction${actor.walkInbetweens ? " and four walk inbetweens for each configured direction" : ""}`;
   if (Object.keys(atlas.frames).length !== expected.frames.length) {
     throw new Error(`${atlasPath}: expected ${frameCounts}`);
   }
@@ -451,17 +546,18 @@ export async function checkActor(root: string, id: string, actor: Actor, palette
     }
     const cel = crop(image, { left: frame.x, top: frame.y, width: frame.w, height: frame.h });
     const painted =
-      actor.kind === "hero" || !("bounds" in source)
-        ? await paintFrame(source, frame, palette)
+      actor.kind === "hero" || source.kind !== "scaled"
+        ? await paintFrame(source, frame, palette, key)
         : undefined;
-    if (painted && !("bounds" in source) && !cel.data.equals(painted.data)) {
-      throw new Error(`${imagePath}: ${key} pixels do not match the sitting strip`);
+    if (painted && source.kind !== "scaled" && !cel.data.equals(painted.data)) {
+      const label = source.kind === "native" ? "standing sheet" : "sitting strip";
+      throw new Error(`${imagePath}: ${key} pixels do not match the ${label}`);
     }
     if (actor.kind === "hero" && painted) {
       assertFrameAnchor(atlasPath, actor, key, painted, actualMetadata.anchor);
     }
     cels.push(cel);
   }
-  checkPixels(image, palette, imagePath);
+  checkPixels(image, actor.nativeStandingCels ? palette.full : palette.base, imagePath);
   unionBounds(cels, imagePath);
 }

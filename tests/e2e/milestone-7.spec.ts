@@ -1,9 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { experienceRequired } from "../../src/domain/character";
 import { noviceJobCurve, windmillTownId } from "../../src/domain/character-progression";
 import { ratTail, straightSword } from "../../src/domain/items";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { sunkenTemple } from "../../src/domain/temple";
+import { test } from "./gameplay-test";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
@@ -19,7 +20,7 @@ import { installCharacterSave, starterSave } from "./saved-character";
 import { templeTouchControls } from "./temple-playthrough";
 
 const readSavedCharacter = (page: Page): Promise<CharacterSaveV4> =>
-  page.evaluate(() => JSON.parse(localStorage.getItem("fakero:save") ?? "null"));
+  page.evaluate(() => JSON.parse(window.gameplayStorage.getItem("fakero:save") ?? "null"));
 
 for (const mobile of [false, true]) {
   test.describe(mobile ? "M7 手機橫向" : "M7 桌機", () => {

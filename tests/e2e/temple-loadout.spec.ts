@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "./gameplay-test";
 import { pauseHuntClock } from "./hunt-clock";
 import { keyActivate } from "./mine-playthrough";
 import { huntTemple, seedTempleWandering } from "./temple-playthrough";
@@ -67,11 +68,14 @@ for (const { name, viewport, mobile } of [
       await activate(button("返回城鎮"));
 
       async function checkRewards() {
-        const money = Number(await value(town, "錢").textContent());
-        expect(money).toBe(20);
+        const money = value(town, "錢");
+        await expect(money).toHaveText("20");
         await expect(value(town, "礦石")).toHaveText("3");
         await expect(value(town, "紅藥")).toHaveText(/^[0-4]$/);
-        return { money, potions: Number(await value(town, "紅藥").textContent()) };
+        return {
+          money: Number(await money.textContent()),
+          potions: Number(await value(town, "紅藥").textContent()),
+        };
       }
       const rewards = await checkRewards();
 

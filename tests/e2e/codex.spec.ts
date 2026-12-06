@@ -1,5 +1,6 @@
-import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import { devices, expect, type Locator, type Page } from "@playwright/test";
 import { grassRatCard } from "../../src/domain/items";
+import { test } from "./gameplay-test";
 import { installCharacterSave, starterSave } from "./saved-character";
 
 async function tabTo(page: Page, target: Locator) {
@@ -46,6 +47,7 @@ test("用 Tab 和 Enter 瀏覽圖鑑、雙向反查，再回到城鎮或工作�
   await page.goto("./");
   const entry = page.getByRole("button", { name: "圖鑑", exact: true });
   await expect(entry).toBeVisible();
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(entry).toBeFocused();

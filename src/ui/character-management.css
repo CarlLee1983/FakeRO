@@ -1,0 +1,33 @@
+.character-management-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.character-management-summary p {
+  margin-block: 0.25rem 0;
+}
+
+.character-management-preview {
+  flex: 0 0 3rem;
+}
+
+.character-management label {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.character-management input {
+  min-inline-size: 0;
+  padding: 0.4rem 0.55rem;
+  font: inherit;
+}
+
+@media (any-pointer: coarse) {
+  .character-management button,
+  .character-management input {
+    min-block-size: 44px;
+  }
+}

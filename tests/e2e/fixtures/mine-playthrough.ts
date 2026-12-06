@@ -33,7 +33,7 @@ function oneEntranceBeetle(shieldDrops: boolean): LootRng {
 const query = new URLSearchParams(location.search);
 const refineRolls = query.get("refine-rolls");
 const rolls = refineRolls?.split(",").map(Number);
-const save = createCharacterSave(() => window.localStorage);
+const save = createCharacterSave(() => window.gameplayStorage);
 const combatRng = seededRng(168);
 let refining = false;
 const session = new GameSession(save, {

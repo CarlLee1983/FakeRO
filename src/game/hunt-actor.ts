@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import type { Point } from "../domain/meadow";
-import { heroPaperDollLayers } from "./hero-cels";
+import { heroPaperDollLayers, heroWalkCel } from "./hero-cels";
+import { isHeroTexture } from "./hero-textures";
 import {
   type ActorAction,
   type Facing,
@@ -8,6 +9,7 @@ import {
   facings,
   type PaperDollLayer,
   type WornAppearances,
+  walkCel,
 } from "./paper-doll";
 
 export const attackContactMs = 110;
@@ -16,6 +18,7 @@ export const deathCelMs = 140;
 export const deathCelCount = 3;
 const shadowColor = 0x141c15;
 const shadowOpacity = 0.38;
+const heroPresentationScale = 1.25;
 const layerDepthStep = 0.001;
 
 function monsterFrame(facing: Facing, key: ActorAction, index: number): string {
@@ -65,10 +68,10 @@ export class HuntActor {
 
   constructor(
     scene: Phaser.Scene,
-    textureKey: string,
+    private readonly textureKey: string,
     private readonly image: Phaser.Types.Physics.Arcade.ImageWithDynamicBody,
   ) {
-    this.hero = textureKey === "hero";
+    this.hero = isHeroTexture(textureKey);
     this.scene = scene;
 
     const { x, y, displayWidth, displayHeight } = image;
@@ -80,7 +83,10 @@ export class HuntActor {
       .setDepth(0.5);
     this.sprite = scene.add.sprite(x, y, textureKey, "south/idle/0").setDepth(y);
     this.layers.push(this.sprite);
-    if (this.hero) this.spritesByPart.set("body", this.sprite);
+    if (this.hero) {
+      this.sprite.setScale(heroPresentationScale);
+      this.spritesByPart.set("body", this.sprite);
+    }
   }
 
   get layerSprites(): readonly Phaser.GameObjects.Sprite[] {
@@ -130,7 +136,12 @@ export class HuntActor {
         head: this.appearances.head ?? null,
         shield: this.appearances.shield ?? null,
       },
-      layers: this.shown.map(({ part, frame, flipX }) => ({ part, frame, flipX })),
+      layers: this.shown.map(({ part, texture, frame, flipX }) => ({
+        part,
+        texture,
+        frame,
+        flipX,
+      })),
     };
   }
 
@@ -225,7 +236,9 @@ export class HuntActor {
                 ? 0
                 : 2
           : key === "move"
-            ? Math.floor(elapsed / 90) % 4
+            ? this.hero
+              ? heroWalkCel(this.facing, elapsed, this.textureKey)
+              : walkCel(elapsed)
             : key === "sit"
               ? 0
               : Math.floor(elapsed / 380) % 2;
@@ -242,7 +255,7 @@ export class HuntActor {
   }
 
   private composed(action: ActorAction, frame: number) {
-    return heroPaperDollLayers(this.appearances, this.facing, action, frame);
+    return heroPaperDollLayers(this.appearances, this.facing, action, frame, this.textureKey);
   }
 
   private presentHero(action: ActorAction, frame: number): void {
@@ -256,7 +269,10 @@ export class HuntActor {
         sprite.setTexture(layer.texture, layer.frame);
       }
       sprite.setFlipX(layer.flipX);
-      sprite.setPosition(this.foot.x + layer.offset.x, this.foot.y + layer.offset.y);
+      sprite.setPosition(
+        this.foot.x + layer.offset.x * heroPresentationScale,
+        this.foot.y + layer.offset.y * heroPresentationScale,
+      );
       sprite.setRotation(0);
       sprite.setVisible(true);
       sprite.setDepth(this.foot.y + layer.order * layerDepthStep);
@@ -270,13 +286,8 @@ export class HuntActor {
     const existing = this.spritesByPart.get(layer.part);
     if (existing) return existing;
     const sprite = this.scene.add
-      .sprite(
-        this.foot.x + layer.offset.x,
-        this.foot.y + layer.offset.y,
-        layer.texture,
-        layer.frame,
-      )
-      .setDepth(this.foot.y + layer.order * layerDepthStep);
+      .sprite(this.foot.x, this.foot.y, layer.texture, layer.frame)
+      .setScale(heroPresentationScale);
     this.spritesByPart.set(layer.part, sprite);
     this.layers.push(sprite);
     return sprite;
@@ -327,14 +338,19 @@ export function drawHeroDeath(
   context.ellipse(0, 0, shadowWidth / 2, shadowHeight / 2, 0, 0, Math.PI * 2);
   context.fill();
   context.restore();
+
+  context.save();
+  context.translate(anchor.x, anchor.y);
+  context.scale(heroPresentationScale, heroPresentationScale);
   for (const layer of layers) {
     drawActorCel(context, {
-      anchor: { x: anchor.x + layer.offset.x, y: anchor.y + layer.offset.y },
+      anchor: layer.offset,
       frame: layer.frame,
       flipX: layer.flipX,
       rotation: 0,
     });
   }
+  context.restore();
 }
 
 export function drawActorCel(

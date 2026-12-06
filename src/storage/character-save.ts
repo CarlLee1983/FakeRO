@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   basicSkill,
   type Character,
+  characterAppearances,
   levelCurves,
   validateEquipmentLoadout,
 } from "../domain/character";
@@ -178,6 +179,7 @@ function hasValidSavedDeath(save: CharacterSaveV4) {
 const saveSchema = z
   .strictObject({
     schemaVersion: z.literal(saveVersion),
+    appearance: z.enum(characterAppearances).optional(),
     baseLevel: z.int().min(1).max(levelCurves.base.maxLevel),
     baseExperience: count,
     job: z.enum(jobIds),
@@ -278,6 +280,30 @@ function effectiveGeneration({ current, pending }: Generation, primary: string |
   return pending && pending.primary === primary ? pending.generation : current;
 }
 
+const backupRotationSchema = z.strictObject({
+  rotation: z.literal(1),
+  oldBackup: z.string(),
+  oldPrimary: z.string(),
+  nextPrimary: z.string(),
+});
+
+export function recoverableCharacterBackup(
+  backup: string | null,
+  primary: string | null,
+): string | null {
+  if (backup === null) return null;
+  try {
+    const rotation = backupRotationSchema.safeParse(JSON.parse(backup));
+    if (rotation.success) {
+      const { oldBackup, oldPrimary, nextPrimary } = rotation.data;
+      return primary === nextPrimary ? oldPrimary : oldBackup;
+    }
+  } catch {
+    // The normal save decoder classifies malformed backups.
+  }
+  return backup;
+}
+
 export type SaveLoadResult =
   | { status: "empty" }
   | { status: "loaded"; character: Character; downed?: DownedCharacter }
@@ -316,7 +342,35 @@ export function createCharacterSave(
         // Settle the marker before the primary changes again, including after a failed reset.
         storage.setItem(generationKey, JSON.stringify({ current, pending: null }));
       }
-      if (previous !== null && readSave(previous)) storage.setItem(backupKey, previous);
+      if (previous === raw) {
+        // An explicit save still rotates the backup. Its unchanged primary needs no journal.
+        storage.setItem(primaryKey, raw);
+        storage.setItem(backupKey, previous);
+        return true;
+      }
+      if (previous !== null && readSave(previous)) {
+        const oldBackup = recoverableCharacterBackup(storage.getItem(backupKey), previous);
+        if (oldBackup !== null && oldBackup !== previous && readSave(oldBackup)) {
+          // Keep both recovery points in one durable write before changing the primary.
+          storage.setItem(
+            backupKey,
+            JSON.stringify({
+              rotation: 1,
+              oldBackup,
+              oldPrimary: previous,
+              nextPrimary: raw,
+            }),
+          );
+          storage.setItem(primaryKey, raw);
+          try {
+            storage.setItem(backupKey, previous);
+          } catch {
+            // The primary is committed and the backup journal can still be read after reload.
+          }
+          return true;
+        }
+        storage.setItem(backupKey, previous);
+      }
       storage.setItem(primaryKey, raw);
       return true;
     } catch {
@@ -337,7 +391,7 @@ export function createCharacterSave(
             ...(primary.downed ? { downed: primary.downed } : {}),
           };
         }
-        const rawBackup = storage.getItem(backupKey);
+        const rawBackup = recoverableCharacterBackup(storage.getItem(backupKey), raw);
         if (raw === null && rawBackup === null) {
           return { status: "empty" };
         }

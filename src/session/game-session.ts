@@ -3,31 +3,21 @@ import {
   type Character,
   changeEquipment,
   createCharacter,
-  type EquipmentAction,
-  gainHuntReward,
-  gainLoot,
   learnBasicSkill,
   learnIronGuardSkill,
-  type Stats,
   useRedPotion,
 } from "../domain/character";
-import {
-  type IronGuardActiveSkillId,
-  type IronGuardSkillId,
-  windmillTownId,
-} from "../domain/character-progression";
+import { type IronGuardActiveSkillId, windmillTownId } from "../domain/character-progression";
 import {
   capReviveVitals,
   type DownedCharacter,
   deathExperienceLoss,
-  type ReviveVitals,
   reviveAtSavePoint,
 } from "../domain/death";
 import { castFirstAid, type FirstAidCastResult } from "../domain/first-aid";
-import { changeHotbar, type HotbarChange } from "../domain/hotbar";
+import { changeHotbar } from "../domain/hotbar";
 import type { GroundDrop, HuntEvent, HuntPositions, HuntState, LootRng } from "../domain/hunt";
 import { findHuntGround, huntingGroundPreviews } from "../domain/hunting-grounds";
-import type { EquipmentInstanceId, EquipmentPosition } from "../domain/inventory";
 import {
   castIronGuardSkill,
   type IronGuardCastResult,
@@ -37,20 +27,16 @@ import {
   createIronGuardTrialAttempt,
   defeatIronGuardTrialMonster,
   type IronGuardTrialAttempt,
-  type IronGuardTrialProgress,
   ironGuardTrialGround,
   ironGuardTrialTimeRemaining,
   resolveIronGuardTrialPosition,
   tickIronGuardTrialAttempt,
 } from "../domain/iron-guard-trial";
-import { isRareDrop } from "../domain/items";
-import type { Id, Point } from "../domain/meadow";
+import type { Point } from "../domain/meadow";
 import {
   advancePlaytestTime,
   createPlaytestRecord,
   type PlaytestExport,
-  recordPlaytestKill,
-  recordPlaytestPickup,
   recordPlaytestRefine,
   recordPlaytestStatAllocation,
   recordPlaytestTownVisit,
@@ -74,98 +60,26 @@ import {
   type TownTransactionOutcome,
 } from "../domain/town-transaction";
 import type { CharacterSave, SaveLoadResult } from "../storage/character-save";
-import {
-  getPlaytestCharacterKey,
-  type PlaytestCheckpoint,
-  type PlaytestStorage,
-} from "../storage/playtest-record";
+import { getPlaytestCharacterKey, type PlaytestCheckpoint } from "../storage/playtest-record";
 
+import { applyHuntEvents } from "./session-hunt-events";
 import { systemRng } from "./session-rng";
+import {
+  noPickupNotices,
+  noQuestProgressNotices,
+  type PickupNotice,
+  type PlaytestOptions,
+  type SessionCommand,
+  type SessionSnapshot,
+  type TrialOutcome,
+  townSnapshot,
+} from "./session-snapshot";
 
-export type PickupNotice =
-  | { readonly type: "rare"; readonly name: string }
-  | {
-      readonly type: "blocked";
-      readonly name: string;
-      readonly reason: Extract<HuntEvent, { type: "pickup-blocked" }>["reason"];
-    };
-
-const noPickupNotices: readonly PickupNotice[] = [];
-const noQuestProgressNotices: readonly string[] = [];
-
-type TrialOutcome = "death" | "timeout" | "left" | "reload" | "completed" | "reward-unavailable";
-
-export interface SessionSnapshot {
-  readonly map: "town" | Id<"hunting-ground">;
-  readonly character: Character;
-  readonly downed: DownedCharacter | null;
-  readonly reviveVitals: ReviveVitals | null;
-  readonly saveFailed: boolean;
-  readonly pickupNotices: readonly PickupNotice[];
-  readonly questProgressNotices: readonly string[];
-  readonly trial: IronGuardTrialProgress | null;
-  readonly trialOutcome: TrialOutcome | null;
-  readonly unsavedPlay: boolean;
-  readonly loadProblem: Exclude<SaveLoadResult, { status: "loaded" | "empty" }> | null;
-}
-
-export type SessionCommand =
-  | { type: "configure-hotbar"; change: HotbarChange }
-  | { type: "depart"; groundId: Id<"hunting-ground"> }
-  | { type: "return-to-town" }
-  | { type: "return-to-save-point" }
-  | { type: "allocate-stats"; stats: Stats }
-  | { type: "learn-basic-skill"; level: number }
-  | { type: "learn-iron-guard-skill"; skill: IronGuardSkillId }
-  | {
-      type: "set-equipment";
-      equipmentId: EquipmentInstanceId;
-      action: EquipmentAction;
-      position?: EquipmentPosition;
-    }
-  | { type: "hunt-events"; events: readonly HuntEvent[]; remainingSp?: number }
-  | { type: "visibility-changed"; hidden: boolean }
-  | { type: "retry-load" }
-  | { type: "play-without-saving" }
-  | { type: "restore-backup" }
-  | { type: "start-new-character" };
+export type { PickupNotice, SessionCommand, SessionSnapshot } from "./session-snapshot";
 
 export type ConfirmationOutcome = TownTransactionOutcome | { readonly type: "town-unavailable" };
 
 const saveIntervalMs = 2000;
-
-interface PlaytestOptions {
-  readonly storage: PlaytestStorage;
-  readonly now: () => number;
-}
-
-function townSnapshot(loaded?: SaveLoadResult): SessionSnapshot {
-  const trial = loaded?.status === "loaded" ? loaded.character.quests.ironGuardTrial : null;
-  const downed = loaded?.status === "loaded" ? (loaded.downed ?? null) : null;
-  return {
-    map: "town",
-    character: loaded?.status === "loaded" ? loaded.character : createCharacter(),
-    downed,
-    reviveVitals: null,
-    saveFailed: false,
-    pickupNotices: noPickupNotices,
-    questProgressNotices: noQuestProgressNotices,
-    trial: null,
-    trialOutcome:
-      downed?.cause === "iron-guard-trial"
-        ? "death"
-        : trial?.status === "in-progress"
-          ? "reload"
-          : null,
-    unsavedPlay: false,
-    loadProblem:
-      loaded?.status === "recovery" ||
-      loaded?.status === "read-failed" ||
-      loaded?.status === "legacy-save"
-        ? loaded
-        : null,
-  };
-}
 
 export class GameSession {
   private state: SessionSnapshot;
@@ -178,6 +92,7 @@ export class GameSession {
   private pendingFlush = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private trialTimer: ReturnType<typeof setTimeout> | undefined;
+  private disposed = false;
   private trialAttempt: IronGuardTrialAttempt | null = null;
   private hidden = false;
   private playtestPaused = false;
@@ -300,6 +215,7 @@ export class GameSession {
   }
 
   private scheduleSave(): void {
+    if (this.disposed) return;
     const characterPending = this.saves && this.dirty;
     const playtestPending = this.playtestRecord && (this.playtestDirty || !this.playtestPaused);
     if ((characterPending || playtestPending) && this.timer === undefined && !this.hidden) {
@@ -311,6 +227,7 @@ export class GameSession {
   }
 
   private flushSave(): void {
+    if (this.disposed) return;
     if (!(this.saves && this.dirty) && !this.playtestDirty) {
       clearTimeout(this.timer);
       this.timer = undefined;
@@ -681,6 +598,30 @@ export class GameSession {
     return this.state.saveFailed ? "save-failed" : "saved";
   }
 
+  saveForCharacterSelection(): "saved" | "unavailable" | "save-failed" {
+    const { map, downed, loadProblem, unsavedPlay } = this.state;
+    if (map !== "town" || downed || loadProblem || this.writing || this.disposed) {
+      return "unavailable";
+    }
+    if (unsavedPlay || !this.saves) return "save-failed";
+
+    this.samplePlaytestTime();
+    // A valid primary already holds a clean session. Keep the older recovery point intact.
+    if (!this.dirty && this.saves.load().status !== "loaded") {
+      this.dirty = true;
+      this.forceCharacterWritePending = true;
+    }
+    this.commit(this.state, true);
+    return this.state.saveFailed ? "save-failed" : "saved";
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    clearTimeout(this.timer);
+    clearTimeout(this.trialTimer);
+    this.listeners.clear();
+  }
+
   confirmTransaction(confirmationId: symbol, transaction: TownTransaction): ConfirmationOutcome {
     const receipt = this.receipts.get(confirmationId);
     if (receipt) return receipt;
@@ -707,6 +648,7 @@ export class GameSession {
   }
 
   dispatch(command: SessionCommand): void {
+    if (this.disposed) return;
     this.samplePlaytestTime();
     if (command.type === "visibility-changed") {
       this.hidden = command.hidden;
@@ -730,7 +672,7 @@ export class GameSession {
 
     let { map, character, downed, reviveVitals, trialOutcome } = this.state;
     let forceSave = false;
-    const pending: PickupNotice[] = [];
+    let pending: readonly PickupNotice[] = noPickupNotices;
     let questProgressNotices = this.state.questProgressNotices;
     switch (command.type) {
       case "depart":
@@ -803,53 +745,15 @@ export class GameSession {
         break;
       case "hunt-events":
         if (map !== "town" && !downed) {
-          for (const event of command.events) {
-            if (event.type === "kill") {
-              const next = gainHuntReward(character, event.reward);
-              if (this.playtestRecord) {
-                this.updatePlaytest(
-                  recordPlaytestKill(this.playtestRecord, event.kind, character, next),
-                );
-              }
-              character = next;
-              if (!downed) {
-                const quest = advanceFirstAid(character, { type: "defeat", monsterId: event.kind });
-                character = quest.character;
-                if (quest.outcome === "progressed") {
-                  const notice = firstAidKillNotice(character.quests.firstAid);
-                  if (notice) questProgressNotices = [...questProgressNotices, notice];
-                  forceSave = true;
-                }
-              }
-            } else if (event.type === "pickup" && !this.pickedUpDrops.has(event.drop)) {
-              const { item } = event.drop;
-              const next = gainLoot(character, item);
-              if (next !== character) {
-                this.pickedUpDrops.add(event.drop);
-                if (isRareDrop(item)) pending.push({ type: "rare", name: item.name });
-                if (this.playtestRecord) {
-                  this.updatePlaytest(recordPlaytestPickup(this.playtestRecord, item));
-                }
-                character = next;
-              }
-            } else if (event.type === "pickup-blocked") {
-              pending.push({ type: "blocked", name: event.drop.item.name, reason: event.reason });
-            } else if (event.type === "potion-used") {
-              character = useRedPotion(character);
-            } else if (event.type === "player-death" && !downed) {
-              const experienceLoss = deathExperienceLoss(character);
-              if (experienceLoss.base || experienceLoss.job) {
-                character = {
-                  ...character,
-                  baseExperience: character.baseExperience - experienceLoss.base,
-                  jobExperience: character.jobExperience - experienceLoss.job,
-                };
-              }
-              downed = { remainingSp: command.remainingSp ?? 0, experienceLoss };
-              reviveVitals = null;
-              forceSave = true;
-            }
-          }
+          const result = applyHuntEvents(
+            this.state,
+            command.events,
+            command.remainingSp ?? 0,
+            this.pickedUpDrops,
+            this.playtestRecord,
+          );
+          ({ character, downed, reviveVitals, questProgressNotices, pending, forceSave } = result);
+          if (result.playtestRecord) this.updatePlaytest(result.playtestRecord);
         }
         break;
       default:

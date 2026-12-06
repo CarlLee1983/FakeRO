@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import type { AssetLoadStatus } from "../asset-load-status";
 import { atlasJsonForPhaser } from "./atlas-json";
 import { installPaperDollAtlas } from "./hero-cels";
+import { isHeroTexture } from "./hero-textures";
 import {
   assetManifestFingerprint,
   assetManifestMeta,
@@ -91,7 +92,7 @@ export class AssetLoadingScene extends Phaser.Scene {
             ) {
               throw new Error("無法讀取角色素材");
             }
-            if (key === "hero" || directory === "appearances") {
+            if (isHeroTexture(key) || directory === "appearances") {
               installPaperDollAtlas(key, data, url(`assets/art/${directory}/${key}.png`));
             }
             this.cache.text.remove(key);

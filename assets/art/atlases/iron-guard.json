@@ -1,0 +1,2975 @@
+{
+  "frames": {
+    "south/idle/0": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 20,
+          "y": 34
+        },
+        "head": {
+          "x": 28,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/idle/1": {
+      "frame": {
+        "x": 56,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 18,
+          "y": 33
+        },
+        "head": {
+          "x": 28,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/walk/0": {
+      "frame": {
+        "x": 112,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 17,
+          "y": 32
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/walk/4": {
+      "frame": {
+        "x": 728,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 19,
+          "y": 33
+        },
+        "head": {
+          "x": 26,
+          "y": 2
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/walk/1": {
+      "frame": {
+        "x": 168,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 16,
+          "y": 33
+        },
+        "head": {
+          "x": 26,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/walk/5": {
+      "frame": {
+        "x": 784,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 19,
+          "y": 32
+        },
+        "head": {
+          "x": 26,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/walk/2": {
+      "frame": {
+        "x": 224,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 19,
+          "y": 32
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/walk/6": {
+      "frame": {
+        "x": 840,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 18,
+          "y": 33
+        },
+        "head": {
+          "x": 26,
+          "y": 2
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/walk/3": {
+      "frame": {
+        "x": 280,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 18,
+          "y": 32
+        },
+        "head": {
+          "x": 26,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/walk/7": {
+      "frame": {
+        "x": 896,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 19,
+          "y": 32
+        },
+        "head": {
+          "x": 26,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/attack/0": {
+      "frame": {
+        "x": 336,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 27,
+          "y": 29
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/attack/1": {
+      "frame": {
+        "x": 392,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 24,
+          "y": 24
+        },
+        "head": {
+          "x": 24,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/attack/2": {
+      "frame": {
+        "x": 448,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 26,
+          "y": 36
+        },
+        "head": {
+          "x": 28,
+          "y": 2
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/death/0": {
+      "frame": {
+        "x": 504,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 15,
+          "y": 31
+        },
+        "head": {
+          "x": 25,
+          "y": 1
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/death/1": {
+      "frame": {
+        "x": 560,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 17,
+          "y": 47
+        },
+        "head": {
+          "x": 27,
+          "y": 16
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/death/2": {
+      "frame": {
+        "x": 616,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 13,
+          "y": 51
+        },
+        "head": {
+          "x": 25,
+          "y": 42
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south/sit/0": {
+      "frame": {
+        "x": 672,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "head": {
+          "x": 27,
+          "y": 18
+        }
+      }
+    },
+    "south-east/idle/0": {
+      "frame": {
+        "x": 0,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 20,
+          "y": 32
+        },
+        "head": {
+          "x": 29,
+          "y": 1
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/idle/1": {
+      "frame": {
+        "x": 56,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 20,
+          "y": 32
+        },
+        "head": {
+          "x": 29,
+          "y": 2
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/walk/0": {
+      "frame": {
+        "x": 112,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 16,
+          "y": 33
+        },
+        "head": {
+          "x": 29,
+          "y": 1
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/walk/4": {
+      "frame": {
+        "x": 728,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 23,
+          "y": 33
+        },
+        "head": {
+          "x": 29,
+          "y": 2
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/walk/1": {
+      "frame": {
+        "x": 168,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 31,
+          "y": 32
+        },
+        "head": {
+          "x": 28,
+          "y": 1
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/walk/5": {
+      "frame": {
+        "x": 784,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 25,
+          "y": 32
+        },
+        "head": {
+          "x": 28,
+          "y": 1
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/walk/2": {
+      "frame": {
+        "x": 224,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 19,
+          "y": 33
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/walk/6": {
+      "frame": {
+        "x": 840,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 24,
+          "y": 32
+        },
+        "head": {
+          "x": 27,
+          "y": 2
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/walk/3": {
+      "frame": {
+        "x": 280,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 32,
+          "y": 29
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/walk/7": {
+      "frame": {
+        "x": 896,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 26,
+          "y": 29
+        },
+        "head": {
+          "x": 28,
+          "y": 1
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/attack/0": {
+      "frame": {
+        "x": 336,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 17,
+          "y": 18
+        },
+        "head": {
+          "x": 30,
+          "y": 1
+        },
+        "weaponAngle": 5,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/attack/1": {
+      "frame": {
+        "x": 392,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 47,
+          "y": 15
+        },
+        "head": {
+          "x": 29,
+          "y": 1
+        },
+        "weaponAngle": 7,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/attack/2": {
+      "frame": {
+        "x": 448,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 46,
+          "y": 36
+        },
+        "head": {
+          "x": 32,
+          "y": 2
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/death/0": {
+      "frame": {
+        "x": 504,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 27,
+          "y": 40
+        },
+        "head": {
+          "x": 31,
+          "y": 11
+        },
+        "weaponAngle": 2,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/death/1": {
+      "frame": {
+        "x": 560,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 27,
+          "y": 50
+        },
+        "head": {
+          "x": 34,
+          "y": 23
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/death/2": {
+      "frame": {
+        "x": 616,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 42,
+          "y": 52
+        },
+        "head": {
+          "x": 36,
+          "y": 38
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": true
+      }
+    },
+    "south-east/sit/0": {
+      "frame": {
+        "x": 672,
+        "y": 56,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "head": {
+          "x": 26,
+          "y": 17
+        }
+      }
+    },
+    "east/idle/0": {
+      "frame": {
+        "x": 0,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 21,
+          "y": 34
+        },
+        "head": {
+          "x": 30,
+          "y": 1
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/idle/1": {
+      "frame": {
+        "x": 56,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 20,
+          "y": 33
+        },
+        "head": {
+          "x": 29,
+          "y": 2
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/walk/0": {
+      "frame": {
+        "x": 112,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 18,
+          "y": 35
+        },
+        "head": {
+          "x": 28,
+          "y": 2
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/walk/4": {
+      "frame": {
+        "x": 728,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 23,
+          "y": 35
+        },
+        "head": {
+          "x": 28,
+          "y": 2
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/walk/1": {
+      "frame": {
+        "x": 168,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 28,
+          "y": 34
+        },
+        "head": {
+          "x": 28,
+          "y": 3
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/walk/5": {
+      "frame": {
+        "x": 784,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 23,
+          "y": 33
+        },
+        "head": {
+          "x": 28,
+          "y": 4
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/walk/2": {
+      "frame": {
+        "x": 224,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 18,
+          "y": 33
+        },
+        "head": {
+          "x": 29,
+          "y": 4
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/walk/6": {
+      "frame": {
+        "x": 840,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 25,
+          "y": 33
+        },
+        "head": {
+          "x": 28,
+          "y": 4
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/walk/3": {
+      "frame": {
+        "x": 280,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 32,
+          "y": 34
+        },
+        "head": {
+          "x": 28,
+          "y": 4
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/walk/7": {
+      "frame": {
+        "x": 896,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 25,
+          "y": 32
+        },
+        "head": {
+          "x": 28,
+          "y": 3
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/attack/0": {
+      "frame": {
+        "x": 336,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 36,
+          "y": 25
+        },
+        "head": {
+          "x": 31,
+          "y": 7
+        },
+        "weaponAngle": 7,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/attack/1": {
+      "frame": {
+        "x": 392,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 45,
+          "y": 22
+        },
+        "head": {
+          "x": 31,
+          "y": 7
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/attack/2": {
+      "frame": {
+        "x": 448,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 38,
+          "y": 32
+        },
+        "head": {
+          "x": 29,
+          "y": 7
+        },
+        "weaponAngle": 0,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/death/0": {
+      "frame": {
+        "x": 504,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 22,
+          "y": 37
+        },
+        "head": {
+          "x": 29,
+          "y": 8
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/death/1": {
+      "frame": {
+        "x": 560,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 28,
+          "y": 51
+        },
+        "head": {
+          "x": 37,
+          "y": 22
+        },
+        "weaponAngle": 1,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/death/2": {
+      "frame": {
+        "x": 616,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 45,
+          "y": 52
+        },
+        "head": {
+          "x": 40,
+          "y": 42
+        },
+        "weaponAngle": 4,
+        "weaponInFront": true,
+        "shieldInFront": false
+      }
+    },
+    "east/sit/0": {
+      "frame": {
+        "x": 672,
+        "y": 112,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "head": {
+          "x": 27,
+          "y": 18
+        }
+      }
+    },
+    "north-east/idle/0": {
+      "frame": {
+        "x": 0,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 39,
+          "y": 25
+        },
+        "head": {
+          "x": 26,
+          "y": 1
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/idle/1": {
+      "frame": {
+        "x": 56,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 39,
+          "y": 25
+        },
+        "head": {
+          "x": 26,
+          "y": 2
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/walk/0": {
+      "frame": {
+        "x": 112,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 39,
+          "y": 31
+        },
+        "head": {
+          "x": 30,
+          "y": 1
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/walk/1": {
+      "frame": {
+        "x": 168,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 37,
+          "y": 32
+        },
+        "head": {
+          "x": 29,
+          "y": 1
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/walk/2": {
+      "frame": {
+        "x": 224,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 39,
+          "y": 29
+        },
+        "head": {
+          "x": 31,
+          "y": 1
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/walk/3": {
+      "frame": {
+        "x": 280,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 36,
+          "y": 31
+        },
+        "head": {
+          "x": 29,
+          "y": 1
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/attack/0": {
+      "frame": {
+        "x": 336,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 40,
+          "y": 21
+        },
+        "head": {
+          "x": 32,
+          "y": 5
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/attack/1": {
+      "frame": {
+        "x": 392,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 47,
+          "y": 21
+        },
+        "head": {
+          "x": 32,
+          "y": 8
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/attack/2": {
+      "frame": {
+        "x": 448,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 43,
+          "y": 31
+        },
+        "head": {
+          "x": 31,
+          "y": 8
+        },
+        "weaponAngle": 0,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/death/0": {
+      "frame": {
+        "x": 504,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 36,
+          "y": 36
+        },
+        "head": {
+          "x": 34,
+          "y": 11
+        },
+        "weaponAngle": 1,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/death/1": {
+      "frame": {
+        "x": 560,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 35,
+          "y": 51
+        },
+        "head": {
+          "x": 34,
+          "y": 22
+        },
+        "weaponAngle": 1,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/death/2": {
+      "frame": {
+        "x": 616,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 44,
+          "y": 47
+        },
+        "head": {
+          "x": 39,
+          "y": 34
+        },
+        "weaponAngle": 4,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north-east/sit/0": {
+      "frame": {
+        "x": 672,
+        "y": 168,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "head": {
+          "x": 28,
+          "y": 17
+        }
+      }
+    },
+    "north/idle/0": {
+      "frame": {
+        "x": 0,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 37,
+          "y": 33
+        },
+        "head": {
+          "x": 28,
+          "y": 1
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/idle/1": {
+      "frame": {
+        "x": 56,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 37,
+          "y": 33
+        },
+        "head": {
+          "x": 28,
+          "y": 1
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/walk/0": {
+      "frame": {
+        "x": 112,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 37,
+          "y": 30
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/walk/4": {
+      "frame": {
+        "x": 728,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 38,
+          "y": 33
+        },
+        "head": {
+          "x": 28,
+          "y": 1
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/walk/1": {
+      "frame": {
+        "x": 168,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 36,
+          "y": 29
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/walk/5": {
+      "frame": {
+        "x": 784,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 37,
+          "y": 31
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/walk/2": {
+      "frame": {
+        "x": 224,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 38,
+          "y": 32
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/walk/6": {
+      "frame": {
+        "x": 840,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 38,
+          "y": 31
+        },
+        "head": {
+          "x": 27,
+          "y": 1
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/walk/3": {
+      "frame": {
+        "x": 280,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 37,
+          "y": 36
+        },
+        "head": {
+          "x": 26,
+          "y": 1
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/walk/7": {
+      "frame": {
+        "x": 896,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 36,
+          "y": 34
+        },
+        "head": {
+          "x": 26,
+          "y": 1
+        },
+        "weaponAngle": 6,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/attack/0": {
+      "frame": {
+        "x": 336,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 41,
+          "y": 20
+        },
+        "head": {
+          "x": 29,
+          "y": 3
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/attack/1": {
+      "frame": {
+        "x": 392,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 47,
+          "y": 20
+        },
+        "head": {
+          "x": 29,
+          "y": 4
+        },
+        "weaponAngle": 7,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/attack/2": {
+      "frame": {
+        "x": 448,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 15,
+          "y": 28
+        },
+        "head": {
+          "x": 27,
+          "y": 3
+        },
+        "weaponAngle": 5,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/death/0": {
+      "frame": {
+        "x": 504,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 38,
+          "y": 39
+        },
+        "head": {
+          "x": 29,
+          "y": 7
+        },
+        "weaponAngle": 2,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/death/1": {
+      "frame": {
+        "x": 560,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 39,
+          "y": 45
+        },
+        "head": {
+          "x": 30,
+          "y": 15
+        },
+        "weaponAngle": 2,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/death/2": {
+      "frame": {
+        "x": 616,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "hand": {
+          "x": 47,
+          "y": 41
+        },
+        "head": {
+          "x": 28,
+          "y": 24
+        },
+        "weaponAngle": 4,
+        "weaponInFront": false,
+        "shieldInFront": false
+      }
+    },
+    "north/sit/0": {
+      "frame": {
+        "x": 672,
+        "y": 224,
+        "w": 56,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.9821428571428571
+      },
+      "anchor": {
+        "head": {
+          "x": 27,
+          "y": 17
+        }
+      }
+    }
+  },
+  "meta": {
+    "image": "iron-guard.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 952,
+      "h": 280
+    },
+    "scale": "1"
+  }
+}

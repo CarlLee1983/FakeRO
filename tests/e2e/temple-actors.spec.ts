@@ -1,11 +1,13 @@
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { createCharacter, withCharacterStats } from "../../src/domain/character";
 import { saveCharacter } from "../../src/domain/save-format";
 import { templeGatekeeper, templePriest, tideGuard } from "../../src/domain/temple";
+import { test } from "./gameplay-test";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { expectLiveMonster } from "./live-monster";
 import { expectMonsterPoses } from "./monster-poses";
+import { installCharacterSave } from "./saved-character";
 import { templeTouchControls, walkTempleFrom } from "./temple-playthrough";
 
 const templeMonsters = [tideGuard, templePriest, templeGatekeeper];
@@ -74,10 +76,7 @@ for (const { name, viewport, hasTouch } of [
           stats: { ...novice.stats, vit: 26 },
         }),
       );
-      await page.addInitScript(
-        (stored) => localStorage.setItem("fakero:save", stored),
-        JSON.stringify(save),
-      );
+      await installCharacterSave(page, save);
       await page.goto("./?e2e&seed=7");
       await page.clock.runFor(500);
       const depart = page.getByRole("button", { name: "出發前往沉沒神殿" });

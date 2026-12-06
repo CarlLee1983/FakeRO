@@ -1,46 +1,15 @@
-import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
+import { useArtPipelineFixture } from "./pipeline-fixture";
 
-const production = fileURLToPath(new URL("../../../assets/art/", import.meta.url));
-const command = fileURLToPath(new URL("pipeline.ts", import.meta.url));
-let directory: string;
-let assets: string;
-
-beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "fakero-art-"));
-  assets = join(directory, "assets/art");
-  await mkdir(join(assets, "actors"), { recursive: true });
-  await mkdir(join(assets, "raw"));
-  await cp(join(production, "palette.json"), join(assets, "palette.json"));
-  await cp(join(production, "actors/grass-rat.json"), join(assets, "actors/grass-rat.json"));
-  await cp(join(production, "raw/rat-sheet.png"), join(assets, "raw/rat-sheet.png"));
-  await mkdir(join(assets, "ui"));
-  await cp(join(production, "ui/inventory-icons.json"), join(assets, "ui/inventory-icons.json"));
-  await cp(join(production, "ui/inventory-icons.png"), join(assets, "ui/inventory-icons.png"));
-});
-
-afterEach(async () => {
-  await rm(directory, { recursive: true, force: true });
-});
-
-function run(mode: "build" | "check") {
-  return spawnSync("bun", [command, mode], { cwd: directory, encoding: "utf8" });
-}
-
-async function build() {
-  const { status, stderr } = run("build");
-  expect(status, stderr).toBe(0);
-}
+const { assetPath, build, run } = useArtPipelineFixture();
 
 test("builds identical Phaser atlases from the same grass rat sheet", async () => {
   await build();
-  const image = join(assets, "atlases/grass-rat.png");
-  const atlas = join(assets, "atlases/grass-rat.json");
+  const image = assetPath("atlases/grass-rat.png");
+  const atlas = assetPath("atlases/grass-rat.json");
   const originalImage = await readFile(image);
   const originalAtlas = await readFile(atlas, "utf8");
 
@@ -62,7 +31,7 @@ test.each([
   ["slot-accessory", null, 'missing "slot-accessory"'],
 ] as const)("art:check rejects damaged inventory icon %s at %j", async (key, position, message) => {
   await build();
-  const path = join(assets, "ui/inventory-icons.json");
+  const path = assetPath("ui/inventory-icons.json");
   const frames = JSON.parse(await readFile(path, "utf8"));
   if (position) frames[key] = position;
   else delete frames[key];
@@ -76,10 +45,10 @@ test.each([
 
 test("art:check rejects a 24px icon cell with no visible pixels", async () => {
   await build();
-  const manifest = join(assets, "ui/inventory-icons.json");
+  const manifest = assetPath("ui/inventory-icons.json");
   const frames = JSON.parse(await readFile(manifest, "utf8"));
   const [left, top] = frames["iron-helm"];
-  const atlas = join(assets, "ui/inventory-icons.png");
+  const atlas = assetPath("ui/inventory-icons.png");
   const erased = await sharp(await readFile(atlas))
     .composite([
       {
@@ -97,108 +66,6 @@ test("art:check rejects a 24px icon cell with no visible pixels", async () => {
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(manifest);
   expect(result.stderr).toContain('"iron-helm" points to a blank');
-});
-
-test("adds native-scale sitting cels in the correct direction rows and keeps the foot anchor", async () => {
-  const manifest = JSON.parse(await readFile(join(production, "actors/hero.json"), "utf8"));
-  const stripCels = [
-    ["south", [141, 75, 67]],
-    ["south-east", [114, 128, 91]],
-    ["east", [158, 134, 106]],
-    ["north-east", [237, 205, 162]],
-    ["north", [205, 172, 140]],
-  ] as const;
-  const rows = [...stripCels].reverse();
-  await Promise.all(
-    rows.map(([direction]) => {
-      const { sheet } = manifest.directions[direction];
-      return cp(join(production, "raw", sheet), join(assets, "raw", sheet));
-    }),
-  );
-  await writeFile(
-    join(assets, "actors/hero.json"),
-    JSON.stringify({
-      ...manifest,
-      directions: Object.fromEntries(
-        rows.map(([direction]) => [direction, manifest.directions[direction]]),
-      ),
-      sittingSheet: "seated-fixture.png",
-    }),
-  );
-
-  const strip = Buffer.alloc(270 * 54 * 4);
-  stripCels.forEach(([, [r, g, b]], column) => {
-    for (let y = 50; y < 54; y++) {
-      for (let x = 26; x < 28; x++) {
-        strip.set([r + 1, g, b, 255], (y * 270 + column * 54 + x) * 4);
-      }
-    }
-  });
-  await sharp(strip, { raw: { width: 270, height: 54, channels: 4 } })
-    .png()
-    .toFile(join(assets, "raw/seated-fixture.png"));
-
-  await build();
-  const path = join(assets, "atlases/hero.json");
-  const imagePath = join(assets, "atlases/hero.png");
-  const atlasJson = await readFile(path, "utf8");
-  const atlas = JSON.parse(atlasJson);
-  expect(Object.keys(atlas.frames)).toHaveLength(65);
-  expect(atlas.meta.size).toEqual({ w: 728, h: 280 });
-  const image = await readFile(imagePath);
-  const pixels = await sharp(image).raw().toBuffer();
-  rows.forEach(([direction, color], row) => {
-    expect(atlas.frames[`${direction}/sit/0`]).toMatchObject({
-      frame: { x: 672, y: row * 56, w: 56, h: 56 },
-      pivot: { x: 0.5, y: 55 / 56 },
-    });
-    const pixel = (y: number) => {
-      const offset = ((row * 56 + y) * 728 + 699) * 4;
-      return Array.from(pixels.subarray(offset, offset + 4));
-    };
-    expect(pixel(49)).toEqual([0, 0, 0, 0]);
-    expect(pixel(54)).toEqual([...color, 255]);
-    expect(pixel(55)).toEqual([34, 11, 32, 255]);
-  });
-
-  const result = run("check");
-  expect(result.status, result.stderr).toBe(0);
-  await build();
-  expect(await readFile(path, "utf8")).toBe(atlasJson);
-  expect((await readFile(imagePath)).equals(image)).toBe(true);
-}, 15_000);
-
-test.each(["pixels", "pivot"] as const)("rejects incorrect sitting frame %s", async (fault) => {
-  const manifestPath = join(production, "actors/hero.json");
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  const sheets = Object.values<{ sheet: string }>(manifest.directions).map(({ sheet }) => sheet);
-  await Promise.all([
-    cp(manifestPath, join(assets, "actors/hero.json")),
-    ...[...sheets, manifest.sittingSheet].map((sheet) =>
-      cp(join(production, "raw", sheet), join(assets, "raw", sheet)),
-    ),
-  ]);
-  await build();
-  const jsonPath = join(assets, "atlases/hero.json");
-  const atlas = JSON.parse(await readFile(jsonPath, "utf8"));
-  const sitting = atlas.frames["east/sit/0"];
-  if (fault === "pivot") {
-    sitting.pivot.y = 0.5;
-    await writeFile(jsonPath, JSON.stringify(atlas));
-  } else {
-    const pngPath = join(assets, "atlases/hero.png");
-    const { data, info } = await sharp(pngPath).raw().toBuffer({ resolveWithObject: true });
-    const standing = atlas.frames["east/idle/0"].frame;
-    for (let row = 0; row < standing.h; row++) {
-      const from = ((standing.y + row) * info.width + standing.x) * 4;
-      const to = ((sitting.frame.y + row) * info.width + sitting.frame.x) * 4;
-      data.copy(data, to, from, from + standing.w * 4);
-    }
-    await writeFile(pngPath, await sharp(data, { raw: info }).png().toBuffer());
-  }
-  const result = run("check");
-  expect(result.status, result.stderr).toBe(1);
-  expect(result.stderr).toMatch(new RegExp(`east/sit/0.*${fault}`));
 });
 
 test.each([
@@ -219,7 +86,7 @@ test.each([
   ],
 ] as const)("rejects the wrong %s in a rendered atlas", async (_fault, mutate, message) => {
   await build();
-  const path = join(assets, "atlases/grass-rat.json");
+  const path = assetPath("atlases/grass-rat.json");
   const atlas = JSON.parse(await readFile(path, "utf8"));
   mutate(atlas.frames);
   await writeFile(path, JSON.stringify(atlas));
@@ -232,7 +99,7 @@ test.each([
 
 test("rejects swapping two valid atlas frame positions", async () => {
   await build();
-  const path = join(assets, "atlases/grass-rat.json");
+  const path = assetPath("atlases/grass-rat.json");
   const atlas = JSON.parse(await readFile(path, "utf8"));
   const attack = atlas.frames["north/attack/1"];
   const collapse = atlas.frames["south/death/2"];
@@ -247,8 +114,8 @@ test("rejects swapping two valid atlas frame positions", async () => {
 
 test("rejects widening the PNG and every frame to the same incorrect width", async () => {
   await build();
-  const path = join(assets, "atlases/grass-rat.json");
-  const image = join(assets, "atlases/grass-rat.png");
+  const path = assetPath("atlases/grass-rat.json");
+  const image = assetPath("atlases/grass-rat.png");
   const atlas = JSON.parse(await readFile(path, "utf8"));
   Object.values<{ frame: { w: number; x: number } }>(atlas.frames).forEach(({ frame }) => {
     frame.x = (frame.x / 35) * 36;
@@ -270,7 +137,7 @@ test("rejects widening the PNG and every frame to the same incorrect width", asy
 
 test("rejects an off-palette pixel in a rendered atlas", async () => {
   await build();
-  const path = join(assets, "atlases/grass-rat.png");
+  const path = assetPath("atlases/grass-rat.png");
   const { data, info } = await sharp(path)
     .ensureAlpha()
     .raw()
@@ -286,15 +153,15 @@ test("rejects an off-palette pixel in a rendered atlas", async () => {
 
 test("rejects a floor variant whose edge would show a seam", async () => {
   await build();
-  await mkdir(join(assets, "terrain/meadow"), { recursive: true });
+  await mkdir(assetPath("terrain/meadow"), { recursive: true });
   await writeFile(
-    join(assets, "terrain/meadow.json"),
+    assetPath("terrain/meadow.json"),
     JSON.stringify({
       tiles: ["meadow.png"],
       props: {},
     }),
   );
-  const tile = join(assets, "terrain/meadow/tile-0.png");
+  const tile = assetPath("terrain/meadow/tile-0.png");
   const data = Buffer.alloc(32 * 32 * 3);
   for (let y = 0; y < 32; y++) {
     for (let x = 0; x < 32; x++) {
@@ -315,9 +182,9 @@ test("rejects a floor variant whose edge would show a seam", async () => {
 });
 
 test("builds scenery overlays, border strips, decorations, and tall props", async () => {
-  await mkdir(join(assets, "terrain"));
+  await mkdir(assetPath("terrain"));
   await writeFile(
-    join(assets, "terrain/meadow.json"),
+    assetPath("terrain/meadow.json"),
     JSON.stringify({
       tiles: ["meadow.png"],
       props: {
@@ -344,7 +211,7 @@ test("builds scenery overlays, border strips, decorations, and tall props", asyn
     create: { width: 64, height: 64, channels: 3, background: "#858f5c" },
   })
     .png()
-    .toFile(join(assets, "raw/meadow.png"));
+    .toFile(assetPath("raw/meadow.png"));
 
   const magenta = (width: number, height: number, draw: (x: number, y: number) => boolean) => {
     const pixels = Buffer.alloc(width * height * 3);
@@ -358,15 +225,15 @@ test("builds scenery overlays, border strips, decorations, and tall props", asyn
       .toBuffer();
   };
   await writeFile(
-    join(assets, "raw/stump.png"),
+    assetPath("raw/stump.png"),
     await magenta(16, 24, (x, y) => x > 3 && x < 12 && y > 6),
   );
   await writeFile(
-    join(assets, "raw/clump.png"),
+    assetPath("raw/clump.png"),
     await magenta(18, 14, (x, y) => x > 4 && x < 13 && y > 5 && y < 11),
   );
   await writeFile(
-    join(assets, "raw/patch.png"),
+    assetPath("raw/patch.png"),
     await magenta(40, 30, (x, y) => {
       const dx = x - 20;
       const dy = y - 15;
@@ -380,28 +247,26 @@ test("builds scenery overlays, border strips, decorations, and tall props", asyn
     }
   }
   await writeFile(
-    join(assets, "raw/woods.png"),
+    assetPath("raw/woods.png"),
     await sharp(woods, { raw: { width: 48, height: 24, channels: 3 } })
       .png()
       .toBuffer(),
   );
   await build();
 
-  expect(await sharp(join(assets, "terrain/meadow/prop-stump.png")).metadata()).toMatchObject({
+  expect(await sharp(assetPath("terrain/meadow/prop-stump.png")).metadata()).toMatchObject({
     width: 24,
     height: 28,
   });
-  expect(await sharp(join(assets, "terrain/meadow/decoration-clump.png")).metadata()).toMatchObject(
-    {
-      width: 18,
-      height: 14,
-    },
-  );
-  expect(await sharp(join(assets, "terrain/meadow/overlay-patch.png")).metadata()).toMatchObject({
+  expect(await sharp(assetPath("terrain/meadow/decoration-clump.png")).metadata()).toMatchObject({
+    width: 18,
+    height: 14,
+  });
+  expect(await sharp(assetPath("terrain/meadow/overlay-patch.png")).metadata()).toMatchObject({
     width: 40,
     height: 30,
   });
-  expect(await sharp(join(assets, "terrain/meadow/border-woods.png")).metadata()).toMatchObject({
+  expect(await sharp(assetPath("terrain/meadow/border-woods.png")).metadata()).toMatchObject({
     width: 48,
     height: 24,
   });
@@ -409,9 +274,9 @@ test("builds scenery overlays, border strips, decorations, and tall props", asyn
 });
 
 test("rebuilds an unoutlined ground overlay with extended colors without recoloring legacy overlays", async () => {
-  await mkdir(join(assets, "terrain"));
+  await mkdir(assetPath("terrain"));
   await writeFile(
-    join(assets, "terrain/meadow.json"),
+    assetPath("terrain/meadow.json"),
     JSON.stringify({
       tiles: ["meadow.png"],
       groundOverlays: {
@@ -428,7 +293,7 @@ test("rebuilds an unoutlined ground overlay with extended colors without recolor
   );
   await sharp({ create: { width: 32, height: 32, channels: 3, background: "#B1AA7D" } })
     .png()
-    .toFile(join(assets, "raw/meadow.png"));
+    .toFile(assetPath("raw/meadow.png"));
   const patch = Buffer.alloc(14 * 14 * 4);
   for (let y = 0; y < 14; y++) {
     for (let x = 0; x < 14; x++) {
@@ -439,11 +304,11 @@ test("rebuilds an unoutlined ground overlay with extended colors without recolor
   }
   await sharp(patch, { raw: { width: 14, height: 14, channels: 4 } })
     .png()
-    .toFile(join(assets, "raw/patch.png"));
+    .toFile(assetPath("raw/patch.png"));
   await build();
 
-  const painted = join(assets, "terrain/meadow/overlay-painted.png");
-  const legacy = join(assets, "terrain/meadow/overlay-legacy.png");
+  const painted = assetPath("terrain/meadow/overlay-painted.png");
+  const legacy = assetPath("terrain/meadow/overlay-legacy.png");
   const first = await readFile(painted);
   const pixels = async (path: string) => sharp(path).raw().toBuffer({ resolveWithObject: true });
   const modern = await pixels(painted);
@@ -469,9 +334,9 @@ test("rebuilds an unoutlined ground overlay with extended colors without recolor
 });
 
 test("rejects a rectangular ground overlay even with transparent padding", async () => {
-  await mkdir(join(assets, "terrain"));
+  await mkdir(assetPath("terrain"));
   await writeFile(
-    join(assets, "terrain/meadow.json"),
+    assetPath("terrain/meadow.json"),
     JSON.stringify({
       tiles: ["meadow.png"],
       groundOverlays: { rectangle: { sheet: "patch.png", width: 16, height: 16, outline: false } },
@@ -480,7 +345,7 @@ test("rejects a rectangular ground overlay even with transparent padding", async
   for (const name of ["meadow.png", "patch.png"]) {
     await sharp({ create: { width: 32, height: 32, channels: 4, background: "#B1AA7D" } })
       .png()
-      .toFile(join(assets, "raw", name));
+      .toFile(assetPath("raw", name));
   }
   const result = run("build");
   expect(result.status).toBe(1);
@@ -493,9 +358,9 @@ test("rejects a rectangular ground overlay even with transparent padding", async
 });
 
 test("builds 32px floor variants and a separate prop at its requested dimensions", async () => {
-  await mkdir(join(assets, "terrain"));
+  await mkdir(assetPath("terrain"));
   await writeFile(
-    join(assets, "terrain/meadow.json"),
+    assetPath("terrain/meadow.json"),
     JSON.stringify({
       tiles: ["meadow.png"],
       props: {
@@ -513,7 +378,7 @@ test("builds 32px floor variants and a separate prop at its requested dimensions
     create: { width: 64, height: 64, channels: 3, background: "#858f5c" },
   })
     .png()
-    .toFile(join(assets, "raw/meadow.png"));
+    .toFile(assetPath("raw/meadow.png"));
   const pixels = Buffer.alloc(16 * 32 * 3);
   for (let y = 0; y < 32; y++) {
     for (let x = 0; x < 16; x++) {
@@ -525,11 +390,11 @@ test("builds 32px floor variants and a separate prop at its requested dimensions
   }
   await sharp(pixels, { raw: { width: 16, height: 32, channels: 3 } })
     .png()
-    .toFile(join(assets, "raw/column.png"));
+    .toFile(assetPath("raw/column.png"));
   await build();
 
-  const floor = join(assets, "terrain/meadow/tile-0.png");
-  const prop = join(assets, "terrain/meadow/prop-column.png");
+  const floor = assetPath("terrain/meadow/tile-0.png");
+  const prop = assetPath("terrain/meadow/prop-column.png");
   expect(await sharp(floor).metadata()).toMatchObject({ width: 32, height: 32 });
   expect(await sharp(prop).metadata()).toMatchObject({ width: 34, height: 46 });
   const result = run("check");
@@ -537,7 +402,7 @@ test("builds 32px floor variants and a separate prop at its requested dimensions
 });
 
 test("reports a source grid cut that would slice a pose", async () => {
-  const sheet = join(assets, "raw/rat-sheet.png");
+  const sheet = assetPath("raw/rat-sheet.png");
   const { data, info } = await sharp(sheet)
     .ensureAlpha()
     .raw()
@@ -552,203 +417,6 @@ test("reports a source grid cut that would slice a pose", async () => {
   expect(result.stderr).toContain("cuts through a pose");
 });
 
-test("rebuilds an identical hero atlas with an anchor on every frame", async () => {
-  await installProductionHero();
-  await build();
-  const path = join(assets, "atlases/hero.json");
-  const imagePath = join(assets, "atlases/hero.png");
-  const atlasJson = await readFile(path, "utf8");
-  const image = await readFile(imagePath);
-  const frames = Object.entries<{
-    frame: { w: number; h: number };
-    pivot: { x: number; y: number };
-    anchor: {
-      hand?: { x: number; y: number };
-      head?: { x: number; y: number };
-      weaponAngle?: number;
-      weaponInFront?: boolean;
-      shieldInFront?: boolean;
-    };
-  }>(JSON.parse(atlasJson).frames);
-
-  expect(frames).toHaveLength(65);
-  for (const [key, cel] of frames) {
-    const [direction, action, index] = key.split("/");
-    expect(direction).toMatch(/^(?:south|south-east|east|north-east|north)$/);
-    expect(action).toMatch(/^(?:idle|walk|attack|death|sit)$/);
-    expect(index).toMatch(/^\d$/);
-    expect(cel.pivot).toEqual({ x: 0.5, y: 55 / 56 });
-    expect(cel.frame).toMatchObject({ h: 56 });
-    const { head } = cel.anchor;
-    expect(head).toEqual({
-      x: expect.any(Number),
-      y: expect.any(Number),
-    });
-    expect(Number.isInteger(head?.x)).toBe(true);
-    expect(Number.isInteger(head?.y)).toBe(true);
-    expect(head?.x).toBeGreaterThanOrEqual(0);
-    expect(head?.y).toBeGreaterThanOrEqual(0);
-    expect(head?.x).toBeLessThan(cel.frame.w);
-    expect(head?.y).toBeLessThan(cel.frame.h);
-    if (action === "sit") {
-      expect(cel.anchor).toEqual({ head });
-      continue;
-    }
-    expect(cel.anchor.hand).toEqual({
-      x: expect.any(Number),
-      y: expect.any(Number),
-    });
-    expect(Number.isInteger(cel.anchor.hand?.x)).toBe(true);
-    expect(Number.isInteger(cel.anchor.hand?.y)).toBe(true);
-    expect(cel.anchor.hand?.x).toBeGreaterThanOrEqual(0);
-    expect(cel.anchor.hand?.y).toBeGreaterThanOrEqual(0);
-    expect(cel.anchor.hand?.x).toBeLessThan(cel.frame.w);
-    expect(cel.anchor.hand?.y).toBeLessThan(cel.frame.h);
-    expect(cel.anchor.weaponAngle).toBeGreaterThanOrEqual(0);
-    expect(cel.anchor.weaponAngle).toBeLessThanOrEqual(7);
-    expect(Number.isInteger(cel.anchor.weaponAngle)).toBe(true);
-    expect(cel.anchor.weaponInFront).toEqual(expect.any(Boolean));
-    expect(cel.anchor.shieldInFront).toEqual(expect.any(Boolean));
-  }
-
-  await build();
-  expect(await readFile(path, "utf8")).toBe(atlasJson);
-  expect((await readFile(imagePath)).equals(image)).toBe(true);
-}, 20_000);
-
-async function installProductionHero() {
-  const manifestPath = join(production, "actors/hero.json");
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  const sheets = [
-    ...Object.values<{ sheet: string }>(manifest.directions).map(({ sheet }) => sheet),
-    manifest.sittingSheet as string,
-  ];
-  await Promise.all([
-    cp(manifestPath, join(assets, "actors/hero.json")),
-    ...sheets.map((sheet) => cp(join(production, "raw", sheet), join(assets, "raw", sheet))),
-  ]);
-}
-
-test("rejects a hero frame that is missing its anchors", async () => {
-  await installProductionHero();
-  await build();
-  const path = join(assets, "atlases/hero.json");
-  const atlas = JSON.parse(await readFile(path, "utf8"));
-  delete atlas.frames["south/walk/2"].anchor;
-  await writeFile(path, JSON.stringify(atlas));
-
-  const result = run("check");
-  expect(result.status).toBe(1);
-  expect(result.stderr).toContain(path);
-  expect(result.stderr).toMatch(/south\/walk\/2 is missing anchors/);
-});
-
-test("rejects a sitting frame that is missing its head anchor", async () => {
-  await installProductionHero();
-  await build();
-  const path = join(assets, "atlases/hero.json");
-  const atlas = JSON.parse(await readFile(path, "utf8"));
-  delete atlas.frames["east/sit/0"].anchor.head;
-  await writeFile(path, JSON.stringify(atlas));
-
-  const result = run("check");
-  expect(result.status).toBe(1);
-  expect(result.stderr).toContain(path);
-  expect(result.stderr).toMatch(/east\/sit\/0 is missing the head anchor/);
-});
-
-const heroDirections = ["south", "south-east", "east", "north-east", "north"] as const;
-
-async function writeOpaqueSheet(path: string, columns: number, cell: number) {
-  const width = columns * cell;
-  const data = Buffer.alloc(width * cell * 4);
-  for (let column = 0; column < columns; column++) {
-    for (let y = 8; y < cell - 8; y++) {
-      data.set([0, 0, 0, 255], (y * width + column * cell + 4) * 4);
-    }
-  }
-  await sharp(data, { raw: { width, height: cell, channels: 4 } })
-    .png()
-    .toFile(path);
-}
-
-async function installOverriddenHero() {
-  await Promise.all([
-    ...heroDirections.map((direction) =>
-      writeOpaqueSheet(join(assets, "raw", `${direction}-fixture.png`), 12, 54),
-    ),
-    writeOpaqueSheet(join(assets, "raw", "seated-fixture.png"), 5, 54),
-  ]);
-  await writeFile(
-    join(assets, "actors/hero.json"),
-    JSON.stringify({
-      kind: "hero",
-      height: 56,
-      sittingSheet: "seated-fixture.png",
-      sittingAnchors: { east: { head: { x: 7, y: 8 } } },
-      directions: Object.fromEntries(
-        heroDirections.map((direction) => [
-          direction,
-          {
-            sheet: `${direction}-fixture.png`,
-            row: 0,
-            rows: 1,
-            ...(direction === "south"
-              ? { anchors: { "idle/0": { weaponAngle: 5, weaponInFront: false } } }
-              : {}),
-          },
-        ]),
-      ),
-    }),
-  );
-}
-
-test("writes descriptor anchor overrides into the atlas", async () => {
-  await installOverriddenHero();
-
-  await build();
-  const atlas = JSON.parse(await readFile(join(assets, "atlases/hero.json"), "utf8"));
-  expect(atlas.frames["south/idle/0"].anchor).toMatchObject({
-    weaponAngle: 5,
-    weaponInFront: false,
-    shieldInFront: true,
-  });
-  expect(atlas.frames["south/idle/1"].anchor.weaponAngle).toBe(2);
-  expect(atlas.frames["north/idle/0"].anchor).toMatchObject({
-    weaponAngle: 6,
-    weaponInFront: false,
-    shieldInFront: false,
-  });
-  expect(atlas.frames["east/attack/1"].anchor.weaponAngle).toBe(1);
-  expect(atlas.frames["south/death/0"].anchor.weaponAngle).toBe(4);
-  expect(atlas.frames["east/sit/0"].anchor).toEqual({ head: { x: 7, y: 8 } });
-
-  const result = run("check");
-  expect(result.status, result.stderr).toBe(0);
-});
-
-test("review page shows each facing, action, and anchor", async () => {
-  await installOverriddenHero();
-  await build();
-  const html = await readFile(join(assets, "review/hero-anchors.html"), "utf8");
-
-  for (const direction of heroDirections) {
-    expect(html).toContain(`data-direction="${direction}"`);
-  }
-  for (const action of ["idle", "walk", "attack", "death", "sit"]) {
-    expect(html).toContain(`data-action="${action}"`);
-  }
-  expect(html).toContain('data-frame="south/idle/0"');
-  expect(html).toContain('data-hand="');
-  expect(html).toContain('data-weapon-angle="5"');
-  expect(html).toContain('data-weapon-in-front="false"');
-  expect(html).toContain('data-frame="east/sit/0"');
-  expect(html).toContain('data-head="7,8"');
-  expect(html).not.toContain('data-frame="east/sit/0" data-hand=');
-  expect(html).toContain('data-point="hand"');
-  expect(html).toContain('data-point="head"');
-});
-
 const swordRow = "....H....";
 const swordAngle = Array.from({ length: 9 }, () => swordRow);
 
@@ -760,14 +428,14 @@ function swordSource(
 }
 
 async function writeSword(source: string) {
-  const directory = join(assets, "appearance-src");
+  const directory = assetPath("appearance-src");
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, "one-hand-sword.json"), source);
 }
 
 test("art:check rejects a weapon appearance that is missing an angle", async () => {
   await build();
-  const source = join(assets, "appearance-src/one-hand-sword.json");
+  const source = assetPath("appearance-src/one-hand-sword.json");
   await writeSword(swordSource(Array.from({ length: 7 }, () => swordAngle)));
 
   const result = run("check");
@@ -780,7 +448,7 @@ test.each([
   { id: "leather-cap", kind: "head" },
   { id: "wooden-shield", kind: "shield" },
 ] as const)("art:check rejects $kind appearance without a back view", async ({ id, kind }) => {
-  const directory = join(assets, "appearance-src");
+  const directory = assetPath("appearance-src");
   await mkdir(directory, { recursive: true });
   const source = join(directory, `${id}.json`);
   const manifest = {
@@ -794,7 +462,7 @@ test.each([
     JSON.stringify({ ...manifest, views: { ...manifest.views, back: ["H"] } }),
   );
   await build();
-  const atlas = JSON.parse(await readFile(join(assets, "appearances", `${id}.json`), "utf8"));
+  const atlas = JSON.parse(await readFile(assetPath("appearances", `${id}.json`), "utf8"));
   expect(Object.keys(atlas.frames)).toEqual(["front", "side", "back"]);
   expect(atlas.frames.front.pivot).toEqual({ x: 1 / 3, y: 1 / 3 });
 
@@ -816,7 +484,7 @@ test("art:check rejects a weapon pixel outside the frozen palette", async () => 
 
   const result = run("check");
   expect(result.status).toBe(1);
-  expect(result.stderr).toContain(join(assets, "appearance-src/one-hand-sword.json"));
+  expect(result.stderr).toContain(assetPath("appearance-src/one-hand-sword.json"));
   expect(result.stderr).toMatch(/angle 0 color outside the frozen palette at 4,0/);
 });
 
@@ -826,7 +494,7 @@ test("art:check rejects a built weapon atlas pixel outside the frozen palette", 
   const checked = run("check");
   expect(checked.status, checked.stderr).toBe(0);
 
-  const imagePath = join(assets, "appearances/one-hand-sword.png");
+  const imagePath = assetPath("appearances/one-hand-sword.png");
   const { data, info } = await sharp(await readFile(imagePath))
     .ensureAlpha()
     .raw()

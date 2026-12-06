@@ -6,9 +6,22 @@
 
 原始 PNG 放在 `raw/`。用 `actors/<id>.json` 指定素材類型（`hero`、`monster` 或 `boss`）、成品每幀高度 `height`，以及各個 `directions` 的 `sheet`、總列數 `rows` 和列索引 `row`（從 0 開始）。每列依順序有待機 2 幀、移動 4 幀、出手 3 幀、死亡 3 幀。若原圖姿勢越過等格切點，可用 `cuts` 指定切點（鍵為切點前的幀數，值為原圖 x 座標），沿該列的洋紅空白切開。
 
-角色描述檔另以 `sittingSheet` 指定一張 270×54 px 的透明底坐姿圖。從左到右是 `south`、`south-east`、`east`、`north-east`、`north` 五個 54×54 px 的等寬格。每格在來源圖內水平置中並將接地像素對齊底部，保留坐姿上方的透明空間。編譯時套用同一色盤與 1 px 描邊，保留原始比例，並將各個朝向的 `sit/0` 放在該列第 13 欄。
+角色可用 `nativeStandingCels: true` 匯入已完成的站姿格。每格為 56×56 px 等寬格，已對齊腳底、畫好描邊並使用二元透明度。建置逐像素保留這些站姿格，`art:check` 核對與原圖一致。站姿格可使用 `palette.json` 現行全部 41 色。[ADR 0011](../../docs/adr/0011-shared-48-color-palette.md) 記錄的 48 色冷色遷移仍待實作。
+
+角色描述檔用 `walkInbetweens` 為南、東南、東、北向各指定一組補間格。每組的 `sheet` 是由四格 56×56 px 原尺寸步姿排成的 224×56 px 透明圖，`anchors` 記錄 `walk/4` 到 `walk/7` 的裝備錨點。編譯時把補間格放在對應朝向列的第 14 到 17 欄。遊戲每 45 ms 換一格，按 `0、4、1、5、2、6、3、7` 播放。西與西南分別鏡射東與東南。東北與西北用四格步行，每 90 ms 換一格。其餘朝向若圖集缺格，也沿用四格節奏。兩種節奏皆為 360 ms 一輪。
+
+角色描述檔另以 `sittingSheet` 指定一張 270×54 px 的透明底坐姿圖。從左到右是 `south`、`south-east`、`east`、`north-east`、`north` 五個 54×54 px 的等寬格。每格在來源圖內水平置中並將接地像素對齊底部，保留坐姿上方的透明空間。編譯時套用色盤前 32 色與 1 px 描邊，保留原始比例，並將各個朝向的 `sit/0` 放在該列第 13 欄。
 
 成品為 `atlases/<id>.png` 及 Phaser JSON Hash 格式的 `atlases/<id>.json`。每幀使用「朝向／狀態／索引」鍵，例如 `south/attack/1` 代表南向的出手第 2 幀。角色提供 `south`、`south-east`、`east`、`north-east`、`north`，怪物提供 `south`、`north`。每幀的 `pivot` 記錄底部中心的錨點。
+
+## 角色造型審查
+
+第三版男初心者的 56×56 px 格是比例與動作基準。女初心者使用墨梅色低束髮、金色髮帶與苔綠罩衣。鐵衛換上分片護肩和胸甲，保留各造型的髮型及酒紅／苔綠布料。四種身體使用相同的朝向、步態格、腳底與裝備錨點。
+
+- 初心者：[男](review/hero-paper-doll.html)、[女](review/hero-female-paper-doll.html)
+- 鐵衛：[男](review/iron-guard-paper-doll.html)、[女](review/iron-guard-female-paper-doll.html)
+
+紙娃娃頁以獵場的 1.25 倍顯示圖層，並列五個原始朝向和三個鏡射朝向。可分別顯示直劍、鐵盔、鐵盾或放大到 2 倍。由坐姿切回待機列可查看武器與盾的恢復位置。各頁可開啟自己的逐格錨點頁。
 
 ## 外觀
 

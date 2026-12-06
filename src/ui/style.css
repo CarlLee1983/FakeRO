@@ -1080,6 +1080,8 @@ button:focus-visible {
 
 @media (any-pointer: coarse) {
   .codex button,
+  .town-return-to-selection,
+  .town-save-failure button,
   .town-grid .workbench-actions button {
     min-block-size: 44px;
   }

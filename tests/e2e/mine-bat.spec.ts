@@ -1,14 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { oldBlade, redPotion } from "../../src/domain/items";
 import { abandonedMine, caveBat } from "../../src/domain/mine";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
+import { test } from "./gameplay-test";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
-import { starterSave } from "./saved-character";
+import { installCharacterSave, starterSave } from "./saved-character";
 
 const save = {
   ...starterSave,
@@ -40,11 +41,7 @@ for (const route of [
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1200, height: 800 });
     await pauseHuntClock(page);
-    await page.addInitScript((character) => {
-      if (!localStorage.getItem("fakero:save")) {
-        localStorage.setItem("fakero:save", JSON.stringify(character));
-      }
-    }, save);
+    await installCharacterSave(page, save);
     fixtureBundle ??= execFileSync(
       "bun",
       [

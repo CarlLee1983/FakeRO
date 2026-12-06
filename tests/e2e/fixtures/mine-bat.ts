@@ -7,7 +7,7 @@ import { createCharacterSave } from "../../../src/storage/character-save";
 const root = document.getElementById("game-shell");
 if (!root) throw new Error("找不到遊戲容器");
 const session = new GameSession(
-  createCharacterSave(() => window.localStorage),
+  createCharacterSave(() => window.gameplayStorage),
   { next: () => 0.5 },
 );
 startApp(root, session, {

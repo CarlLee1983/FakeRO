@@ -70,5 +70,5 @@ const loot: LootRng = {
 const root = document.getElementById("game-shell");
 if (!root) throw new Error("找不到遊戲容器");
 // This bundle runs only on the first page load. Reload uses the regular game and its save.
-window.localStorage.setItem("fakero:save", JSON.stringify(save));
-startApp(root, new GameSession(createCharacterSave(() => window.localStorage)), loot);
+window.gameplayStorage.setItem("fakero:save", JSON.stringify(save));
+startApp(root, new GameSession(createCharacterSave(() => window.gameplayStorage)), loot);

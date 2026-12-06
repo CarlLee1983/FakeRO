@@ -1,10 +1,12 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { saveCharacter } from "../../src/domain/save-format";
+import { test } from "./gameplay-test";
 import { clickCanvas } from "./hunt-canvas";
 import { moveBesideRat, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
+import { installCharacterSave } from "./saved-character";
 
 test.use({ viewport: { width: 960, height: 540 } });
 
@@ -60,14 +62,7 @@ test("獵場可開關角色視窗，開著時草鼠仍移動和出手", async ({
   await pauseHuntClock(page);
   // Bare hands leave the rat alive long enough to retaliate.
   const save = saveCharacter(createCharacter());
-  await page.addInitScript(
-    (stored) => {
-      if (!localStorage.getItem("fakero:save")) {
-        localStorage.setItem("fakero:save", JSON.stringify(stored));
-      }
-    },
-    { ...save, equipped: { ...save.equipped, weapon: null } },
-  );
+  await installCharacterSave(page, { ...save, equipped: { ...save.equipped, weapon: null } });
   await page.goto("./?e2e&seed=1");
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);
@@ -110,9 +105,7 @@ test("Base 1 花完 48 點時仍能查看角色素質", async ({ page, isMobile 
   test.skip(isMobile, "手機版面由另一張 ticket 驗收");
   const character = createCharacter();
   const save = saveCharacter({ ...character, stats: { ...character.stats, str: 19, agi: 3 } });
-  await page.addInitScript((save) => {
-    localStorage.setItem("fakero:save", JSON.stringify(save));
-  }, save);
+  await installCharacterSave(page, save);
   await page.goto("./");
   await page.getByRole("button", { name: "角色", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "角色素質" });

@@ -1,15 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createCharacter } from "../../src/domain/character";
 import { meadow } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
 import { sunkenTemple } from "../../src/domain/temple";
+import { test } from "./gameplay-test";
 import { hudPixel } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint, pointOnCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { defeatBeetlesForPickup, routeMinePickupFixture } from "./mine-pickup-fixture";
+import { installCharacterSave } from "./saved-character";
 
 test("場景探針只在網址帶 e2e 時開啟", async ({ page }) => {
   await pauseHuntClock(page);
@@ -49,11 +51,10 @@ test("探針觀測風車草原的移動、即時普攻、命中與擊倒", async
     ...createCharacter(),
     stats: { str: 4, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 },
   });
-  await page.addInitScript((stored) => {
-    localStorage.setItem("fakero:save", stored);
-  }, JSON.stringify(probeSave));
+  await installCharacterSave(page, probeSave);
   await page.goto("./?e2e&seed=1");
   await page.clock.runFor(100);
+  await expect(page.getByRole("heading", { name: "風車鎮" })).toBeVisible();
   expect(await page.evaluate(() => window.__huntProbe?.())).toBeNull();
   await page.getByRole("button", { name: "出發前往風車草原" }).click();
   await page.clock.runFor(100);

@@ -1,7 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { mineBladeS1, oldBlade, ore, redPotion, tidePriestCard } from "../../src/domain/items";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
-import { starterSave } from "./saved-character";
+import { test } from "./gameplay-test";
+import { installCharacterSave, starterSave } from "./saved-character";
 
 const startingSave = {
   ...starterSave,
@@ -25,15 +26,12 @@ const startingSave = {
 } satisfies CharacterSaveV4;
 
 test("鍵盤可取消或確認精煉所選礦刀［1］，升階後提示還差 1 金", async ({ page }) => {
-  await page.addInitScript((stored) => {
-    if (!localStorage.getItem("fakero:save")) {
-      localStorage.setItem("fakero:save", stored);
-    }
-  }, JSON.stringify(startingSave));
+  await installCharacterSave(page, startingSave);
   await page.goto("./");
 
   const open = page.getByRole("button", { name: "裝備工作桌" });
   await expect(open).toBeVisible();
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(open).toBeFocused();
   await page.keyboard.press("Enter");

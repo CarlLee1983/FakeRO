@@ -1,14 +1,14 @@
 # Image generation prompts
 
-All dates use the Asia/Taipei time zone. Raw images come from the built-in image tool. The entries below describe the selected crops and color grades.
+All dates use the Asia/Taipei time zone. The original generated images come from the built-in image tool. The entries below describe the selected crops and color grades.
 
 Sound effect credits are in the [Kenney audio provenance](../audio/PROVENANCE.md).
 
-The actor manifests describe slicing adjustments. The pipeline removes the magenta background, crops each row to the union of its poses, resizes and binarizes alpha, quantizes to the fixed 32 colors, adds a 1px plum outline and packs the atlases. The colors in `palette.json` come from `art-prototype/out/palette.png` at prototype commit `1e294b0`.
+The actor manifests describe slicing adjustments. For scaled actor sheets the pipeline removes the magenta background, crops each row to the union of its poses, resizes and binarizes alpha, quantizes to the original 32 colors, adds a 1 px plum outline and packs the atlases. The original colors in `palette.json` come from `art-prototype/out/palette.png` at prototype commit `1e294b0`. The current palette has 41 colors, including nine warm terrain swatches. The approved novice standing cels use this full palette to preserve their finished pixels. The 48-color migration is recorded in [ADR 0011](../../docs/adr/0011-shared-48-color-palette.md).
 
 ## [one-hand-sword](appearance-src/one-hand-sword.json)
 
-Hand-authored 2026-12-03 for the paper-doll tracer. Eight pre-drawn angles of one short sword, grip at the cell center. Palette colors are the brown grip `#8C6454`, ochre guard `#E27E59`, and pale blade `#E0D9A1`. The build adds the shared 1 px `#220B20` outline. The game does not rotate these frames.
+Hand-authored 2026-12-03 for the paper-doll tracer. On 2026-12-06, redrew all eight angles on 23×23 px grids, with eight blade pixels from guard to tip along the cardinal axes and six along each diagonal. The grip stays at the cell center. Palette colors are the brown grip `#8C6454`, ochre guard `#E27E59`, and pale blade `#E0D9A1`. The build adds the shared 1 px `#220B20` outline. The game uses the drawn frames directly.
 
 ## M7 equipment overlays
 
@@ -86,17 +86,25 @@ Background is perfectly flat solid pure MAGENTA (#FF00FF), edge to edge, includi
 
 ## Unarmed novice body
 
-Generated 2026-12-03 with ImageGen for the paper-doll tracer, replacing the armed hero strips. The five direction sheets and the sitting strip show the same chestnut-haired novice in a teal tunic, apricot cape and brown boots, with empty hands and no headgear. Standing sheets are twelve beats in order: two idles, four walks, attack wind-up, contact, recovery, then three collapse frames. South, south-east and east face those directions. North faces away. North-east is the back three-quarter view; its raised-fist attack and the last three fallen frames are the pass to rework if the angle drifts. The sitting strip is the same five directions seated, hands on the knees.
+Updated 2026-12-06 for the paper doll. The unarmed novice has chestnut hair, a cream shoulder cape, a burgundy tunic and dark leather boots. The approved `novice-v3.png` is the southeast neutral cel and is packed pixel for pixel. The approved motion study supplies the southeast walk and attack and the northeast neutral pose. The southeast and northeast breathing cels move the upper body by one pixel and keep the planted feet fixed.
 
-Each standing generation was a JPEG on flat #FF00FF. Near-magenta pixels were keyed, each separated pose was centered in an equal cell, and the result was stored as the sheet named below. The sitting figures were keyed, scaled with Lanczos3, and centered into the 270×54 transparent strip, two pixels under the boots. `hero.json` uses the equal grid and no manual cuts. [hero-turnaround.png](raw/hero-turnaround.png) is the earlier armed reference and is not packed into the atlas.
+The remaining poses come from five ImageGen sheets guided by the approved novice and motion studies. Each sheet was cut into twelve poses, aligned on a common foot line at 56×56 px and reduced to the existing palette with binary transparency. The sitting views are from a separate ImageGen strip in the same direction order. They were centered into 54×54 px source cels with room for the build's outline. The [hero manifest](actors/hero.json) records the hand and head anchors and equipment layering for the finished cels.
+
+Four intermediate walk poses per direction were selected from ImageGen studies guided by the approved novice strides for south, southeast, east and north. The poses were cropped, aligned at native scale with the existing foot line, and reduced to the current palette and binary transparency. The manifest records the hand and head anchors and equipment layering. Southwest mirrors southeast, and west mirrors east. [South walk strip](raw/hero-south-walk.png), [southeast walk strip](raw/hero-south-east-walk.png), [east walk strip](raw/hero-east-walk.png), [north walk strip](raw/hero-north-walk.png).
 
 Sheets: [hero-south.png](raw/hero-south.png), [hero-south-east.png](raw/hero-south-east.png), [hero-east.png](raw/hero-east.png), [hero-north-east.png](raw/hero-north-east.png), [hero-north.png](raw/hero-north.png), [hero-sitting.png](raw/hero-sitting.png).
 
-### Saved generation
+The source generations used one 4×3 grid per standing direction with two idles, four walks, three attacks and three falls. The selected ImageGen output IDs, in the same order as the six sheets above, are `356116e9-0b40-4656-8443-f7a014c43ecf`, `34700ec3-9c82-4c3b-b6bb-b234361bf195`, `1ad4c037-946c-4a4e-84d5-512afe808f69`, `0613805e-efb0-4e82-aa56-0f6d550384aa`, `2d79f902-7f04-474d-9593-26114d2110ce`, and `036cadb3-b5e6-4858-b684-9b2ecbf5faf3`.
 
-```text
-Identity-preserving production animation sheet of this original chibi adventurer. Keep the tousled chestnut hair with one upturned forelock, sea-glass teal belted tunic, short apricot cape, brown boots, chibi proportions, and a crisp dark plum outline. Remove the sword, scabbard, shield, and any hat. Both hands stay empty: a closed fist at the hip while idle or walking, and that same fist for the attack wind-up, contact, and recovery. One horizontal row of exactly twelve full-body sprites in equal cells, generous flat magenta #FF00FF gutters, one shared ground baseline. From left to right: idle, breathing, four walking steps, wind-up, contact, follow-through, knees buckling, falling, and lying flat. No shadow, grid, text, or borders. Draw a separate sheet for south, south-east, east, north-east, and north. The sitting strip is exactly five seated views of the same unarmed adventurer, hands on the knees, in that same direction order.
-```
+## Character appearances and iron guard
+
+Authored for FakeRO on 2026-12-06. The approved third-version novice sheets above supply the pose geometry. An ImageGen concept board used their contact sheet as its proportions and pixel-style reference. It explored a low plum tie with an ochre band and moss tunic, and a plated iron guard with burgundy or moss cloth. The bitmap sources are native pixel edits of the approved sheets. The concept board is design reference material.
+
+- [Female novice](actors/hero-female.json): plum side locks and tied hair, warm hair band, moss tunic.
+- [Male iron guard](actors/iron-guard.json): tiered pauldrons, segmented plate seams and greaves, burgundy sash and the approved chestnut hair.
+- [Female iron guard](actors/iron-guard-female.json): the same shaped armor with a moss sash and the female novice hairstyle.
+
+Each manifest lists its 10 finished source sheets in `raw/` and carries the per-cel v3 anchors. All three variants use the existing palette, 56×56 px standing and walk cels, and 54×54 px sitting sources. `bun run art:build` rebuilds the PNG/JSON atlases and both review pages for each body. `bun run art:check` compares the built cels and metadata with those sources.
 
 ## [thorn-bee.png](raw/thorn-bee.png)
 

@@ -9,7 +9,7 @@ import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
 import { type Move, pauseHuntClock } from "./hunt-clock";
 import { collectNearbyDrops } from "./hunt-pickup";
 import { readHuntProbe } from "./hunt-probe";
-import { starterSave } from "./saved-character";
+import { installCharacterSave, starterSave } from "./saved-character";
 
 export const initialMineSave = {
   ...starterSave,
@@ -58,9 +58,7 @@ export async function openMineFixture(
   await page.route("**/assets/index-*.js", (route) =>
     route.fulfill({ contentType: "text/javascript", body: fixtureBundle }),
   );
-  await page.addInitScript((save) => {
-    if (localStorage.getItem("fakero:save") === null) localStorage.setItem("fakero:save", save);
-  }, JSON.stringify(save));
+  await installCharacterSave(page, save);
   await pauseHuntClock(page);
   const query = new URLSearchParams({ e2e: "" });
   if (refineRolls) query.set("refine-rolls", refineRolls.join(","));

@@ -1,7 +1,8 @@
-import { devices, expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page } from "@playwright/test";
 import { mineBladeS1, oldBlade, ore, redPotion, tidePriestCard } from "../../src/domain/items";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
-import { starterSave } from "./saved-character";
+import { test } from "./gameplay-test";
+import { installCharacterSave, starterSave } from "./saved-character";
 
 const twoBladesSave = {
   ...starterSave,
@@ -25,11 +26,7 @@ const twoBladesSave = {
   nextEquipmentId: 4,
 } satisfies CharacterSaveV4;
 async function openTwoBladesSave(page: Page) {
-  await page.addInitScript((stored) => {
-    if (!localStorage.getItem("fakero:save")) {
-      localStorage.setItem("fakero:save", stored);
-    }
-  }, JSON.stringify(twoBladesSave));
+  await installCharacterSave(page, twoBladesSave);
   await page.goto("./");
   await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeVisible();
 }
@@ -37,6 +34,7 @@ async function openTwoBladesSave(page: Page) {
 test("鍵盤開工作桌與背包，可辨認穿戴、同款裝備和堆疊", async ({ page, hasTouch }) => {
   await openTwoBladesSave(page);
 
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "裝備工作桌" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -142,6 +140,7 @@ test.describe("手機橫向", () => {
 
 test("鍵盤比較同款礦刀［1］、取消或確認換裝，重整保留實例", async ({ page }) => {
   await openTwoBladesSave(page);
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   const equipment = page.getByRole("region", { name: "裝備清單" });

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import sharp from "sharp";
 import {
   ironShieldS1,
@@ -9,10 +9,11 @@ import {
 } from "../../src/domain/items";
 import type { CharacterSaveV4 } from "../../src/domain/save-format";
 import { sunkenTemple, templeGatekeeper } from "../../src/domain/temple";
+import { test } from "./gameplay-test";
 import { hudPixel, hudRegion } from "./hud-sampler";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
-import { starterSave } from "./saved-character";
+import { installCharacterSave, starterSave } from "./saved-character";
 import {
   lockGatekeeper,
   templeTouchControls,
@@ -56,9 +57,7 @@ for (const { name, viewport, isMobile } of [
       // 擊倒首領與確認倒數會推進多段遊戲時鐘。
       test.setTimeout(180_000);
       await pauseHuntClock(page);
-      await page.addInitScript((character) => {
-        localStorage.setItem("fakero:save", JSON.stringify(character));
-      }, save);
+      await installCharacterSave(page, save);
       await page.goto("./?e2e&seed=7");
       await page.clock.runFor(500);
       const departure = page.getByRole("button", { name: "出發前往沉沒神殿" });

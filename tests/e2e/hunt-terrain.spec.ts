@@ -1,11 +1,12 @@
 import { fileURLToPath } from "node:url";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import sharp, { type Sharp } from "sharp";
 import { huntingGrounds } from "../../src/domain/hunting-grounds";
 import { meadow, type Point } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
 import { sunkenTemple } from "../../src/domain/temple";
 import { huntCameraScroll } from "../../src/game/hunt-camera";
+import { test } from "./gameplay-test";
 import { clickCanvas, clickWorldPoint, worldToLogicalCanvas } from "./hunt-canvas";
 import { pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
