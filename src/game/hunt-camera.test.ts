@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { huntCameraBounds, huntCameraScroll } from "./hunt-camera";
+import { huntCameraBounds, huntCameraScroll, huntCameraView } from "./hunt-camera";
 
 describe("huntCameraScroll", () => {
   const world = { width: 1600, height: 1200 };
@@ -12,4 +12,24 @@ describe("huntCameraScroll", () => {
   test("centers the player away from edges", () => {
     expect(huntCameraScroll(world, { x: 800, y: 600 })).toEqual({ scrollX: 320, scrollY: 330 });
   });
+
+  test.each([
+    { zoom: 1.5, width: 640, height: 360 },
+    { zoom: 2, width: 480, height: 270 },
+  ] as const)(
+    "follows the player and clamps the visible area at $zoom×",
+    ({ zoom, width, height }) => {
+      const view = (x: number, y: number) =>
+        huntCameraView(huntCameraScroll(world, { x, y }, zoom), zoom);
+      expect(view(800, 600)).toEqual({
+        x: 800 - width / 2,
+        y: 600 - height / 2,
+        width,
+        height,
+        zoom,
+      });
+      expect(view(-160, -160)).toEqual({ x: -160, y: -160, width, height, zoom });
+      expect(view(1760, 1360)).toEqual({ x: 1760 - width, y: 1360 - height, width, height, zoom });
+    },
+  );
 });

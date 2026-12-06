@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { AssetLoadStatus } from "../asset-load-status";
 import type { FirstAidCastOutcome } from "../domain/first-aid";
 import { ironGuardTrialFinishStage } from "../domain/iron-guard-trial";
+import { type HuntCameraZoom, huntCameraZooms } from "../game/hunt-camera";
 import { isSittingKey } from "../hunt-shortcuts";
 import type { GameSession, PickupNotice, SessionSnapshot } from "../session/game-session";
 import { skillDetails } from "../session/skill-details";
@@ -77,6 +78,7 @@ interface AppProps {
   ) => {
     setPaused(value: boolean): void;
     setTouchMode?(value: boolean): void;
+    setCameraZoom?(value: HuntCameraZoom): void;
     castFirstAid?(): FirstAidCastOutcome | undefined;
     activateHotbar?(slot: number): void;
     setHotbarLift?(report: (pixels: number) => void): void;
@@ -102,6 +104,8 @@ export function App({ session, touch, mountGame, onCharacterSelection }: AppProp
   } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [atEntrance, setAtEntrance] = useState(false);
   const [hotbarLift, setHotbarLift] = useState(0);
+  const [cameraZoom, setCameraZoom] = useState<HuntCameraZoom>(1);
+  const applyCameraZoom = useRef<(value: HuntCameraZoom) => void>(() => {});
   const [assets, reportAssets] = useState<AssetLoadStatus>({ type: "loading" });
   const [displayedPickups, setDisplayedPickups] = useState<readonly DisplayedPickup[]>([]);
   const [questNotice, setQuestNotice] = useState<string>();
@@ -149,6 +153,7 @@ export function App({ session, touch, mountGame, onCharacterSelection }: AppProp
     });
     castFirstAid.current = () => game.castFirstAid?.();
     activateHotbar.current = (slot) => game.activateHotbar?.(slot);
+    applyCameraZoom.current = (zoom) => game.setCameraZoom?.(zoom);
     game.setHotbarLift?.(setHotbarLift);
     game.setIronWallDefenseReporter?.(setIronWallHardDef);
     game.setControlFeedback?.((message, pending) => {
@@ -204,9 +209,14 @@ export function App({ session, touch, mountGame, onCharacterSelection }: AppProp
     sync();
     return () => {
       lifecycle.abort();
+      applyCameraZoom.current = () => {};
       game.destroy();
     };
   }, [mountGame, session]);
+
+  useEffect(() => {
+    applyCameraZoom.current(cameraZoom);
+  }, [cameraZoom, mountGame, session]);
 
   useEffect(() => {
     if (map === "town" && menu.current?.open) {
@@ -352,8 +362,27 @@ export function App({ session, touch, mountGame, onCharacterSelection }: AppProp
         </button>
       ));
   const progressButtons = renderProgressButtons(true);
+  const cycleCameraZoom = () => {
+    setCameraZoom((current) => {
+      const next = (huntCameraZooms.indexOf(current) + 1) % huntCameraZooms.length;
+      return huntCameraZooms[next] ?? 1;
+    });
+  };
+  const zoomButton = (
+    <button
+      type="button"
+      class="hunt-zoom"
+      aria-label={`獵場縮放 ${cameraZoom}×`}
+      title="切換獵場縮放"
+      onTouchEnd={handleTouchRelease(cycleCameraZoom)}
+      onClick={cycleCameraZoom}
+    >
+      {cameraZoom}×
+    </button>
+  );
   const huntActions = (
     <>
+      {touchMode && zoomButton}
       {(trial || atEntrance) && (
         <button type="button" onTouchEnd={handleTouchRelease(returnToTown)} onClick={returnToTown}>
           {trial ? "離開試煉" : "返回城鎮"}
@@ -463,20 +492,23 @@ export function App({ session, touch, mountGame, onCharacterSelection }: AppProp
               data-ground={map}
               data-touch-mode={touchMode ? "" : undefined}
             >
-              <div class="hunt-label">
-                <div class="hunt-label-title">
-                  <strong>{groundName}</strong>
-                  {showPlaytest && <PlaytestClock session={session} paused={paused} />}
-                </div>
-                {trial ? (
-                  <TrialStatus {...trial} />
-                ) : (
-                  !touchMode && <span>點地移動／按住跟隨　點怪物鎖定　Insert 坐下</span>
-                )}
-              </div>
               <div class="hunt-menu-buttons">
                 {!moveHuntActions && huntActions}
                 {!touchMode && progressButtons}
+              </div>
+              <div class="hunt-label">
+                <div class="hunt-label-details">
+                  <div class="hunt-label-title">
+                    <strong>{groundName}</strong>
+                    {showPlaytest && <PlaytestClock session={session} paused={paused} />}
+                  </div>
+                  {trial ? (
+                    <TrialStatus {...trial} />
+                  ) : (
+                    !touchMode && <span>點地移動／按住跟隨　點怪物鎖定　Insert 坐下</span>
+                  )}
+                </div>
+                {!touchMode && zoomButton}
               </div>
             </div>
             {!paused && (

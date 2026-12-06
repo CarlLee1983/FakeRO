@@ -137,12 +137,12 @@ function copyTextCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
   return image;
 }
 
-function captureWhiteSprite(sprite: Sprite, { x, y }: Point): OverlayFlash["draw"] | undefined {
+function captureWhiteSprite(sprite: Sprite): OverlayFlash["draw"] | undefined {
   if (!sprite.scene || !sprite.visible) return undefined;
   const { cutX, cutY, cutWidth, cutHeight, source, x: offsetX, y: offsetY } = whiteFrame(sprite);
   const image = source.image;
   if (!image) return undefined;
-  const { displayOriginX, displayOriginY, rotation, flipX } = sprite;
+  const { x, y, displayOriginX, displayOriginY, rotation, flipX } = sprite;
   return (context) => {
     context.save();
     context.imageSmoothingEnabled = false;
@@ -219,19 +219,19 @@ export class HitFeedback {
     }
   }
 
-  captureDeath(nowMs: number, toCanvas: (world: Point) => Point): DeathHitFeedback {
+  captureDeath(nowMs: number): DeathHitFeedback {
     const numbers: OverlayNumber[] = [];
     const flashes: OverlayFlash[] = [];
     const sounds: number[] = [];
 
     const captureFlash = (sprite: Sprite, startMs: number, endMs: number) => {
-      const draw = captureWhiteSprite(sprite, toCanvas(sprite));
+      const draw = captureWhiteSprite(sprite);
       if (draw) flashes.push({ draw, startMs, endMs });
     };
     for (const { damage, text, origin, drift } of this.numbers) {
       numbers.push({
         image: copyTextCanvas(text.canvas),
-        origin: toCanvas(origin),
+        origin,
         drift,
         startMs: damage.appearedAtMs - nowMs,
       });
@@ -241,7 +241,7 @@ export class HitFeedback {
     }
     for (const hit of this.pending) {
       const startMs = Math.max(0, hit.deadlineMs - nowMs);
-      const origin = numberOrigin(toCanvas(hit.at));
+      const origin = numberOrigin(hit.at);
       const text = this.createText(origin, hit);
       numbers.push({
         image: copyTextCanvas(text.canvas),

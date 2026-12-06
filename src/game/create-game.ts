@@ -13,7 +13,7 @@ import {
   drawHeroDeath,
   type HeroDeath,
 } from "./hunt-actor";
-import { huntViewport } from "./hunt-camera";
+import { type HuntCameraZoom, type huntCameraView, huntViewport } from "./hunt-camera";
 import { HuntScene, huntSceneKey } from "./hunt-scene";
 import { AssetLoadingScene } from "./load-assets";
 import { assetTimeoutMs } from "./runtime-assets";
@@ -40,7 +40,12 @@ export function createGame(
   });
 
   let clearDeathOverlay: (() => void) | undefined;
-  function showHeroDeath(death: HeroDeath, feedback: DeathHitFeedback, contact?: ActorCel) {
+  function showHeroDeath(
+    { x, y, zoom }: ReturnType<typeof huntCameraView>,
+    death: HeroDeath,
+    feedback: DeathHitFeedback,
+    contact?: ActorCel,
+  ) {
     clearDeathOverlay?.();
     const overlay = document.createElement("canvas");
     overlay.className = "hero-death-overlay";
@@ -53,11 +58,14 @@ export function createGame(
     parent.append(overlay);
     const draw = (age: number) => {
       context.clearRect(0, 0, overlay.width, overlay.height);
+      context.save();
+      context.setTransform(zoom, 0, 0, zoom, -x * zoom, -y * zoom);
       const index = Math.floor(age / deathCelMs);
       if (index < deathCelCount) drawHeroDeath(context, death, index);
       if (contact && age < attackRecoveryMs) drawActorCel(context, contact);
       feedback.drawFlashes(context, age);
       feedback.drawNumbers(context, age);
+      context.restore();
     };
     draw(0);
     const beganAt = performance.now();
@@ -141,6 +149,9 @@ export function createGame(
     },
     setTouchMode(value: boolean) {
       huntScene.setTouchMode(value);
+    },
+    setCameraZoom(value: HuntCameraZoom) {
+      huntScene.setCameraZoom(value);
     },
     setPaused(value: boolean) {
       paused = value;
