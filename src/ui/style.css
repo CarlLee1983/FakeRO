@@ -202,32 +202,47 @@ button:focus-visible {
 }
 
 .hunt-label,
-.hunt-menu-buttons button {
+:is(.hunt-menu-buttons button, .hunt-label button) {
   border: 2px solid var(--hunt-wood);
   border-radius: 4px;
   box-shadow: inset 0 0 0 1px var(--hunt-highlight);
   color: var(--hunt-ink);
 }
 
-.hunt-menu-buttons button {
+:is(.hunt-menu-buttons, .hunt-label) button {
   pointer-events: auto;
   background: rgb(var(--hunt-parchment));
 }
 
-:where(.hunt-menu-buttons) button:hover {
+:where(.hunt-menu-buttons, .hunt-label) button:hover {
   background: var(--hunt-highlight);
 }
 
-:where(.hunt-menu-buttons) button:active {
+:where(.hunt-menu-buttons, .hunt-label) button:active {
   background: #d9c595;
 }
 
 .hunt-label {
-  display: grid;
+  display: flex;
+  align-items: center;
+  /* Keep the label on the left while the hunt actions come first in tab order. */
+  order: -1;
   max-inline-size: 39%;
-  gap: 0.15rem;
+  gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   background: rgb(var(--hunt-parchment) / 96%);
+}
+
+.hunt-label-details {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.hunt-label > .hunt-zoom {
+  /* Keep the button at the map's top-left edge as the title and hints change size. */
+  order: -1;
+  align-self: flex-start;
+  padding-block: 0;
 }
 
 .hunt-label-title {
@@ -343,15 +358,28 @@ button:focus-visible {
 @media (max-width: 40rem) {
   .hunt-controls:where(:not([data-touch-mode])) > .hunt-menu-buttons {
     min-inline-size: 0;
-    max-inline-size: 60%;
     flex-wrap: wrap;
     justify-content: flex-end;
+  }
+
+  .hunt-controls:where(:not([data-touch-mode], [data-ground="sunken-temple"]))
+    > .hunt-menu-buttons {
+    max-inline-size: 60%;
   }
 
   :where(.hunt-controls:not([data-touch-mode])) > .hunt-menu-buttons button {
     padding-inline: 0.45rem;
     white-space: nowrap;
   }
+}
+
+button.hunt-zoom {
+  min-inline-size: 3.5rem;
+  min-block-size: 44px;
+  padding-inline: 0.45rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  touch-action: manipulation;
 }
 
 .pause-menu {

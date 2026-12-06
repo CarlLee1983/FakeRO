@@ -148,6 +148,30 @@ test("往西時身體與武器的位移左右對調並一起翻轉", () => {
   ]);
 });
 
+test.each([
+  ["east", "side", 4.5, -55, false],
+  ["southeast", "side", 4.5, -55, false],
+  ["south", "front", 4.5, -55, false],
+  ["southwest", "side", -4.5, -55, true],
+  ["west", "side", -4.5, -55, true],
+  ["northwest", "side", -4.5, -55, true],
+  ["north", "back", 4.5, -55, false],
+  ["northeast", "side", 4.5, -55, false],
+] as const)("朝%s時頭飾使用%s視圖，位移為 (%s, %s)，翻轉為 %s", (facing, view, x, y, flipX) => {
+  const [, ...overlays] = composePaperDoll({
+    ...bare,
+    appearances: { head: "leather-cap" },
+    anchor: { head: { x: 35, y: 0 } },
+    facing,
+    action: "idle",
+    frame: 0,
+  });
+
+  expect(overlays).toEqual([
+    { part: "head", texture: "leather-cap", frame: view, offset: { x, y }, order: 3, flipX },
+  ]);
+});
+
 test("坐姿只有頭部錨點，只輸出頭飾疊加層", () => {
   expect(
     composePaperDoll({
