@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一轉職業動作預覽</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: clamp(1rem, 4vw, 2.5rem);
+    background: #24231f;
+    color: #f7efdf;
+    font: 1rem/1.5 system-ui, sans-serif;
+  }
+  h1 { margin: 0 0 .4rem; font-size: clamp(1.5rem, 4vw, 2.25rem); }
+  header > p { margin: 0 0 1rem; color: #d0c7b7; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+  button { min-width: 4rem; min-height: 44px; padding: .3rem .7rem; font: inherit; }
+  #frame { margin: 0; color: #e9c592; font-variant-numeric: tabular-nums; }
+  .viewport { position: relative; margin-top: 1rem; outline: 1px solid #63594b; }
+  canvas { display: block; width: 100%; height: auto; background: #18251e; image-rendering: pixelated; }
+  .label {
+    position: absolute;
+    transform: translateX(-50%);
+    margin-top: .4em;
+    padding: .1em .28em;
+    border: 1px solid #756c57;
+    border-radius: .2rem;
+    background: #24231f;
+    color: #f7efdf;
+    font-size: clamp(.5625rem, 2.2vw, .875rem);
+    white-space: nowrap;
+  }
+</style>
+<header>
+  <h1>一轉職業動作預覽</h1>
+  <p>六個職業在風車草原同步試播。鏡頭為預設 1×，角色以遊戲的 2× 顯示比例繪製。每秒播放 8 格。</p>
+  <div class="controls">
+    <button type="button" id="play" disabled>播放</button>
+    <button type="button" id="step" disabled>下一格</button>
+    <p id="frame">載入圖集與地景…</p>
+  </div>
+  <p id="status" role="status" hidden></p>
+</header>
+<main class="viewport" aria-label="風車草原的十二個一轉職業動作">
+  <canvas width="960" height="540" aria-hidden="true"></canvas>
+</main>
+<script>
+  const cellWidth = 100;
+  const cellHeight = 56;
+  const footY = 55;
+  const frameCount = 8;
+  const frameDuration = 125;
+  const heroScale = 2;
+  const atlasSpecs = [
+    { file: '../atlases/armed-melee.png', columns: 10, rows: 16, footX: 34 },
+    { file: 'm10-weapon-motion.png', columns: 8, rows: 4, footX: 45 },
+    { file: 'first-job-motion.png', columns: 8, rows: 6, footX: 50 },
+  ];
+  const jobs = [
+    { name: '鐵衛', atlas: 0, rows: [5, 11] },
+    { name: '獵弓手', atlas: 1, rows: [0, 1] },
+    { name: '術士', atlas: 1, rows: [2, 3] },
+    { name: '祈禱師', atlas: 2, rows: [0, 1] },
+    { name: '行商', atlas: 2, rows: [2, 3] },
+    { name: '影行者', atlas: 2, rows: [4, 5] },
+  ];
+  // Flat and upright fragments in the game draw order from buildScenery.
+  // The 1× hunt camera looks at world (680, 890), with top-left (200, 620).
+  const fragments = [
+    ['overlay-turf', -364, -632],
+    ['overlay-road', -365, -483],
+    ['decoration-road-stake', 152, 23],
+    ['decoration-road-stake', 286, 78],
+    ['decoration-road-stake', 378, 151],
+    ['decoration-road-stake', 543, 284],
+    ['decoration-road-stake', 765, 244],
+    ['decoration-road-stake', 922, 370],
+    ['decoration-scatter-flowers-gold', 859, 30],
+    ['decoration-scatter-gravel', 895, 39],
+    ['decoration-scatter-grass', 76, 85],
+    ['decoration-scatter-flowers-coral', 180, 82],
+    ['decoration-scatter-gravel', 733, 146],
+    ['decoration-scatter-grass', 847, 120],
+    ['decoration-scatter-gravel', 882, 88],
+    ['decoration-scatter-mushrooms', 57, 228],
+    ['decoration-scatter-flowers-coral', 132, 180],
+    ['decoration-scatter-grass', 271, 181],
+    ['decoration-scatter-grass', 827, 190],
+    ['decoration-scatter-flowers-coral', 929, 212],
+    ['decoration-scatter-flowers-coral', -9, 296],
+    ['decoration-scatter-mushrooms', 27, 275],
+    ['decoration-scatter-flowers-coral', 158, 320],
+    ['decoration-scatter-gravel', 221, 281],
+    ['decoration-scatter-flowers-gold', 359, 342],
+    ['decoration-scatter-flowers-gold', 431, 342],
+    ['decoration-scatter-grass', 504, 341],
+    ['decoration-scatter-flowers-gold', 635, 340],
+    ['decoration-scatter-gravel', 30, 406],
+    ['decoration-scatter-gravel', 161, 397],
+    ['decoration-scatter-flowers-gold', 214, 380],
+    ['decoration-scatter-mushrooms', 304, 375],
+    ['decoration-scatter-gravel', 441, 402],
+    ['decoration-scatter-gravel', 519, 410],
+    ['decoration-scatter-gravel', 614, 367],
+    ['decoration-scatter-mushrooms', 702, 379],
+    ['decoration-scatter-mushrooms', 841, 375],
+    ['decoration-scatter-grass', 940, 405],
+    ['decoration-scatter-grass', -26, 467],
+    ['decoration-scatter-grass', 16, 461],
+    ['decoration-scatter-grass', 159, 484],
+    ['decoration-scatter-flowers-coral', 283, 461],
+    ['decoration-scatter-flowers-coral', 310, 510],
+    ['decoration-scatter-grass', 436, 526],
+    ['decoration-scatter-flowers-gold', 519, 493],
+    ['decoration-scatter-flowers-coral', 623, 510],
+    ['decoration-scatter-flowers-coral', 734, 481],
+    ['decoration-scatter-flowers-coral', 837, 478],
+    ['decoration-scatter-mushrooms', 915, 513],
+    ['prop-448x280', 376, -275],
+  ];
+  const viewport = document.querySelector('.viewport');
+  const canvas = viewport.querySelector('canvas');
+  const context = canvas.getContext('2d');
+  context.imageSmoothingEnabled = false;
+  const play = document.querySelector('#play');
+  const step = document.querySelector('#step');
+  const frameLabel = document.querySelector('#frame');
+  const status = document.querySelector('#status');
+  const actors = jobs.flatMap(({ name, atlas, rows }, index) =>
+    rows.map((row, variant) => ({
+      name: variant === 0 ? '男' + name : '女' + name,
+      atlas,
+      row,
+      x: 84 + (index % 3) * 320 + variant * 152,
+      y: 211 + Math.floor(index / 3) * 206,
+    }))
+  );
+  let background;
+  let atlases;
+  let frame = 0;
+  let timer;
+
+  function makeCanvas(width, height) {
+    const layer = document.createElement('canvas');
+    layer.width = width;
+    layer.height = height;
+    return layer;
+  }
+
+  function loadImage(path) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('無法載入素材 ' + path));
+      image.src = path;
+    });
+  }
+
+  async function loadTerrain() {
+    const keys = new Set(['tile-0', ...fragments.map(([key]) => key)]);
+    const textures = new Map(await Promise.all([...keys].map(async key =>
+      [key, await loadImage('../terrain/windmill-meadow/' + key + '.png')]
+    )));
+    const tile = textures.get('tile-0');
+    const coloredTile = makeCanvas(tile.width, tile.height);
+    const tileContext = coloredTile.getContext('2d');
+    // Same tint as drawHuntTerrain for windmill meadow.
+    tileContext.drawImage(tile, 0, 0);
+    tileContext.globalCompositeOperation = 'multiply';
+    tileContext.fillStyle = '#eaffec';
+    tileContext.fillRect(0, 0, coloredTile.width, coloredTile.height);
+    tileContext.globalCompositeOperation = 'destination-in';
+    tileContext.drawImage(tile, 0, 0);
+
+    const layer = makeCanvas(canvas.width, canvas.height);
+    const floor = layer.getContext('2d');
+    const pattern = floor.createPattern(coloredTile, 'repeat');
+    pattern.setTransform(new DOMMatrix().translate(-200, -620));
+    floor.fillStyle = pattern;
+    floor.fillRect(0, 0, layer.width, layer.height);
+    for (const [key, x, y] of fragments) floor.drawImage(textures.get(key), x, y);
+    return layer;
+  }
+
+  async function loadAtlas({ file, columns, rows }) {
+    const image = await loadImage('./' + file);
+    if (image.naturalWidth !== columns * cellWidth || image.naturalHeight !== rows * cellHeight) {
+      throw new Error(file + ' 的尺寸與預覽格數不符。');
+    }
+    return image;
+  }
+
+  function render() {
+    context.drawImage(background, 0, 0);
+    for (const { atlas, row, x, y } of actors) {
+      const footX = atlasSpecs[atlas].footX;
+      context.drawImage(
+        atlases[atlas], frame * cellWidth, row * cellHeight, cellWidth, cellHeight,
+        Math.round(x - footX * heroScale), Math.round(y - footY * heroScale),
+        cellWidth * heroScale, cellHeight * heroScale
+      );
+    }
+    frameLabel.textContent = '第 ' + (frame + 1) + ' / ' + frameCount + ' 格';
+  }
+
+  function advance() {
+    frame = (frame + 1) % frameCount;
+    render();
+  }
+
+  function pause() {
+    clearInterval(timer);
+    timer = undefined;
+    play.textContent = '播放';
+  }
+
+  function start() {
+    timer = setInterval(advance, frameDuration);
+    play.textContent = '暫停';
+  }
+
+  play.addEventListener('click', () => {
+    if (timer === undefined) start();
+    else pause();
+  });
+  step.addEventListener('click', () => {
+    pause();
+    advance();
+  });
+
+  async function initialize() {
+    [background, atlases] = await Promise.all([
+      loadTerrain(),
+      Promise.all(atlasSpecs.map(loadAtlas)),
+    ]);
+    for (const { name, x, y } of actors) {
+      const label = document.createElement('span');
+      label.className = 'label';
+      label.textContent = name;
+      label.style.left = (x / canvas.width) * 100 + '%';
+      label.style.top = (y / canvas.height) * 100 + '%';
+      viewport.append(label);
+    }
+    render();
+    play.disabled = false;
+    step.disabled = false;
+    if (matchMedia('(prefers-reduced-motion: no-preference)').matches) start();
+  }
+
+  initialize().catch(error => {
+    frameLabel.hidden = true;
+    status.hidden = false;
+    status.textContent = error.message;
+  });
+</script>
+</html>

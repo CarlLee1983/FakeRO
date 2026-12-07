@@ -1,11 +1,12 @@
+import { armedMeleeTexture } from "./armed-melee";
 import { isHeroTexture } from "./hero-textures";
 
-/** Phaser treats `anchor` as the foot pivot. Player textures store paper-doll markers there and the foot on `pivot`. */
+/** Phaser reads `anchor` before `pivot`. Player atlases store paper-doll markers on `anchor`. */
 export function atlasJsonForPhaser<T extends { frames: Record<string, { anchor?: unknown }> }>(
   key: string,
   data: T,
 ): T {
-  if (!isHeroTexture(key)) return data;
+  if (!isHeroTexture(key) && key !== armedMeleeTexture) return data;
   return {
     ...data,
     frames: Object.fromEntries(

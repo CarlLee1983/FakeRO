@@ -4,8 +4,8 @@ import { leatherCap, thickBackGreatsword, woodenShield } from "../../src/domain/
 import { meadow } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
 import { test } from "./gameplay-test";
-import { clickWorldPoint } from "./hunt-canvas";
-import { pauseHuntClock } from "./hunt-clock";
+import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
+import { moveBesideRat, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { installCharacterSave, starterSave } from "./saved-character";
 
@@ -33,7 +33,7 @@ async function changeBagEquipment(bag: Locator, item: string, action: "穿戴" |
   await bag.getByRole("button", { name: `${action} ${item}`, exact: true }).click();
 }
 
-test("在獵場換穿雙手劍與短劍會切換武器外觀，卸下則隱藏武器層", async ({ page }) => {
+async function installIronGuardSave(page: Page) {
   await installCharacterSave(page, {
     ...starterSave,
     baseLevel: 5,
@@ -49,6 +49,10 @@ test("在獵場換穿雙手劍與短劍會切換武器外觀，卸下則隱藏�
     },
     nextEquipmentId: 4,
   });
+}
+
+test("在獵場換穿雙手劍與短劍會切換武器外觀，卸下則隱藏武器層", async ({ page }) => {
+  await installIronGuardSave(page);
   await enterMeadow(page);
   const { player: starting } = await readHuntProbe(page);
   expect(starting.appearances).toEqual({ weapon: "dagger", head: null, shield: null });
@@ -82,6 +86,82 @@ test("在獵場換穿雙手劍與短劍會切換武器外觀，卸下則隱藏�
   const { player: reentered } = await readHuntProbe(page);
   expect(reentered.appearances.weapon).toBeNull();
   expect(weaponLayer(reentered.layers)).toBeUndefined();
+});
+
+test("鐵衛普攻顯示連續的全身動作，換穿武器後使用對應的動作", async ({ page }) => {
+  await installIronGuardSave(page);
+  await page.addInitScript(() => {
+    let seed = 1;
+    Math.random = () => {
+      seed = Math.imul(seed, 1664525) + 1013904223;
+      return (seed >>> 0) / 2 ** 32;
+    };
+  });
+  await enterMeadow(page, "e2e&seed=1");
+
+  const bag = page.getByRole("dialog", { name: "背包", exact: true });
+  await page.keyboard.press("Alt+KeyE");
+  await changeBagEquipment(bag, "+0 厚背大劍 #3", "穿戴");
+  await page.keyboard.press("Alt+KeyE");
+  const targetPoint = await moveBesideRat(page);
+  let frame = await readHuntProbe(page);
+  const target = frame.monsters.find(
+    ({ canvas }) => canvas.x === targetPoint.x && canvas.y === targetPoint.y,
+  );
+  if (!target) throw new Error("找不到要攻擊的草鼠");
+  await clickCanvas(page, targetPoint);
+
+  for (let tick = 0; tick < 40 && frame.player.animation.key !== "attack"; tick += 1) {
+    await page.clock.runFor(16);
+    frame = await readHuntProbe(page);
+  }
+  expect(frame.player.animation).toEqual({ key: "attack", frame: 0 });
+  expect(frame.player.facing).toBe("east");
+  expect(frame.player.appearances.weapon).toBe("two-hand-sword");
+  const greatswordCels = new Set<string>();
+  for (let tick = 0; tick < 16 && frame.player.animation.key === "attack"; tick += 1) {
+    expect(frame.player.layers).toEqual([
+      expect.objectContaining({
+        part: "body",
+        texture: "armed-melee",
+        frame: expect.stringMatching(/^6\//),
+      }),
+    ]);
+    const body = frame.player.layers[0];
+    if (body) greatswordCels.add(body.frame);
+    if (frame.damageNumbers.some((number) => number.target === target.id)) break;
+    await page.clock.runFor(16);
+    frame = await readHuntProbe(page);
+  }
+  expect(frame.damageNumbers).toContainEqual(
+    expect.objectContaining({ target: target.id, value: expect.any(Number) }),
+  );
+  expect(frame.player.animation).toEqual({ key: "attack", frame: 1 });
+  expect(frame.player.layers[0]?.frame).toBe("6/5");
+  expect(greatswordCels.size).toBeGreaterThanOrEqual(3);
+
+  await page.keyboard.press("Alt+KeyE");
+  await changeBagEquipment(bag, "+0 舊刀 #1", "穿戴");
+  await page.keyboard.press("Alt+KeyE");
+  await page.clock.runFor(16);
+  const { player: swapped } = await readHuntProbe(page);
+  expect(swapped.animation.key).toBe("attack");
+  expect(swapped.appearances.weapon).toBe("dagger");
+  expect(swapped.layers).toEqual([
+    expect.objectContaining({
+      part: "body",
+      texture: "armed-melee",
+      frame: expect.stringMatching(/^4\//),
+    }),
+  ]);
+
+  await page.clock.runFor(250);
+  const { player: standing } = await readHuntProbe(page);
+  expect(standing.animation.key).toBe("idle");
+  expect(standing.layers).toEqual([
+    expect.objectContaining({ part: "body", texture: "iron-guard" }),
+    expect.objectContaining({ part: "weapon", texture: "dagger" }),
+  ]);
 });
 
 test("皮帽坐下仍顯示，木盾起身才恢復，卸下後兩個圖層都消失", async ({ page }) => {

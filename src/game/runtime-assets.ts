@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { huntingGrounds } from "../domain/hunting-grounds";
+import { armedMeleeFrames, armedMeleeTexture } from "./armed-melee";
 import { heroTextureKeys } from "./hero-textures";
 import {
   equipmentViewFrames,
@@ -15,6 +16,7 @@ export const assetTimeoutMs = 30_000;
 const assetKey = z.string().regex(/^[\w-]+$/);
 const terrainKey = z.string().regex(/^[\w-]+\/(?:tile|prop|decoration|overlay|border)-[\w-]+$/);
 const actorKeys = new Set<string>([
+  armedMeleeTexture,
   ...heroTextureKeys,
   ...huntingGrounds.flatMap(({ spawnZones }) => spawnZones.map(({ kind }) => kind.id)),
 ]);
@@ -24,13 +26,22 @@ const appearanceFrames = new Map<string, readonly string[]>([
 ]);
 
 export const runtimeAssetsManifest = z.object({
-  atlases: z.array(z.object({ key: assetKey, frames: z.array(z.string().min(1)).min(1) })).refine(
-    (atlases) => {
-      const keys = new Set(atlases.map(({ key }) => key));
-      return atlases.length === actorKeys.size && [...actorKeys].every((key) => keys.has(key));
-    },
-    `需要每個角色各一份圖集：${[...actorKeys].join(", ")}`,
-  ),
+  atlases: z
+    .array(z.object({ key: assetKey, frames: z.array(z.string().min(1)).min(1) }))
+    .refine(
+      (atlases) => {
+        const keys = new Set(atlases.map(({ key }) => key));
+        return atlases.length === actorKeys.size && [...actorKeys].every((key) => keys.has(key));
+      },
+      `需要每個角色各一份圖集：${[...actorKeys].join(", ")}`,
+    )
+    .refine((atlases) => {
+      const available = atlases.find(({ key }) => key === armedMeleeTexture)?.frames;
+      return (
+        available?.length === armedMeleeFrames.length &&
+        armedMeleeFrames.every((frame) => available.includes(frame))
+      );
+    }, "需要持械近戰的完整圖集"),
   appearances: z
     .array(z.object({ key: assetKey, frames: z.array(z.string().min(1)).min(1) }))
     .refine(

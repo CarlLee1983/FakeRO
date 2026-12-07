@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>職業與造型・持武動作試播</title>
+<style>
+  body { margin: 2rem auto; max-width: 50rem; padding: 0 1rem; font: 16px system-ui; background:#282521; color:#f4eee0 }
+  header { display:flex; flex-wrap:wrap; gap: .65rem; align-items:center }
+  button, select { font:inherit; min-height:44px; padding:0 .65rem }
+  section { border-bottom:1px solid #6c635b; padding:.5rem 0 1rem }
+  canvas { image-rendering:pixelated; background:#817a70; vertical-align:bottom; margin:0 .5rem .3rem 0; max-width:100%; height:auto }
+  .large { width:300px }
+  output { display:block; font-variant-numeric:tabular-nums }
+</style>
+<h1>職業與造型・持武動作試播</h1>
+<p>左側為 56 px 原尺寸，右側放大三倍。以 AGI 1、DEX 1 試播，命中格從 110 ms 開始。</p>
+<header>
+  <label>角色 <select id="job"><option>男初心者</option><option selected>女初心者</option><option>男鐵衛</option><option>女鐵衛</option></select></label>
+  <button type="button" id="toggle">暫停</button><button type="button" id="step">下一格</button>
+  <label>速度 <select id="speed"><option value="1">原速</option><option value=".25">四分之一速</option></select></label>
+</header>
+<main></main>
+<script>
+const weapons = [
+  ['短劍', [0,32,58,85,110,190]],
+  ['單手劍', [0,28,55,82,110,153,191,232]],
+  ['雙手劍', [0,22,44,66,88,110,145,178,210,240]],
+  ['槍', [0,27,54,82,110,154,194,235]],
+  ['斧', [0,28,57,84,110,155,201,242]],
+  ['鈍器', [0,32,60,85,110,151,193,230]]
+];
+const sprite = new Image();
+const job = document.querySelector('#job');
+const toggle = document.querySelector('#toggle');
+const speed = document.querySelector('#speed');
+let panels = [], playing = true, elapsed = 0, last = 0;
+function selectJob() {
+  elapsed = 0;
+  const index = job.selectedIndex;
+  const periods = index < 2 ? [1294,1394] : [996,1096,1194,1394,1494,1294];
+  const main = document.querySelector('main');
+  main.replaceChildren();
+  panels = periods.map((period, i) => {
+    const [name, starts] = weapons[i];
+    const section = document.createElement('section');
+    section.innerHTML = '<h2></h2><canvas width="100" height="56"></canvas><canvas class="large" width="100" height="56"></canvas><output></output>';
+    section.querySelector('h2').textContent = name + ' · ' + starts.length + ' 格';
+    main.append(section);
+    return { section, starts, period, row: [0,2,4,10][index]+i, frame: 0 };
+  });
+}
+function tick(now) {
+  if (playing && last) elapsed += (now-last)*Number(speed.value);
+  last = now;
+  for (const p of panels) {
+    const age = elapsed % p.period;
+    if (playing) p.frame = age >= 270 ? 0 : p.starts.findLastIndex(t => t <= age);
+    for (const c of p.section.querySelectorAll('canvas')) {
+      const g = c.getContext('2d');
+      g.clearRect(0,0,100,56);
+      g.drawImage(sprite,100*p.frame,56*p.row,100,56,0,0,100,56);
+    }
+    p.section.querySelector('output').textContent = (p.frame+1)+' / '+p.starts.length+(p.starts[p.frame]===110?' · 命中':'')+'　週期 '+p.period+' ms';
+  }
+  requestAnimationFrame(tick);
+}
+job.onchange = selectJob;
+toggle.onclick = () => { playing=!playing; toggle.textContent=playing?'暫停':'播放'; };
+document.querySelector('#step').onclick = () => {
+  playing=false; toggle.textContent='播放';
+  for (const p of panels) p.frame=(p.frame+1)%p.starts.length;
+};
+sprite.onload = () => { selectJob(); requestAnimationFrame(tick); };
+sprite.src = '../atlases/armed-melee.png';
+</script>
+</html>

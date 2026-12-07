@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 import atlas from "../../assets/art/atlases/hero.json";
+import heroFemaleAtlas from "../../assets/art/atlases/hero-female.json";
+import ironGuardAtlas from "../../assets/art/atlases/iron-guard.json";
+import ironGuardFemaleAtlas from "../../assets/art/atlases/iron-guard-female.json";
+import { armedMeleeFrame, armedMeleeTexture, attackContactMs } from "./armed-melee";
 import {
+  heroArmedMeleeLayers,
   heroPaperDollLayers,
   heroWalkCel,
   installPaperDollAtlas,
@@ -50,62 +55,128 @@ test("預覽從與獵場相同的西向圖層取得圖集裁切與鏡像錨點",
   ]);
 });
 
-const samples = [0, 45, 90, 135, 180, 225, 270, 315, 360];
-const extended = [0, 4, 1, 5, 2, 6, 3, 7, 0];
-const standard = [0, 0, 1, 1, 2, 2, 3, 3, 0];
+const walkSamples = [0, 45, 90, 135, 180, 225, 270, 315, 360];
+const walk8 = [0, 4, 1, 5, 2, 6, 3, 7, 0];
+const walk4 = [0, 0, 1, 1, 2, 2, 3, 3, 0];
 
-test("南、東南、東、北及其鏡射朝向每 45 ms 換一格並在 360 ms 後循環", () => {
-  installPaperDollAtlas("hero", atlas, "hero.png");
-  const extendedDirections = {
-    south: "south",
-    southeast: "south-east",
-    southwest: "south-east",
-    east: "east",
-    west: "east",
-    north: "north",
-  } as const;
-  for (const facing of facings) {
-    if (facing === "northeast" || facing === "northwest") {
-      expect(samples.map((elapsed) => heroWalkCel(facing, elapsed))).toEqual(standard);
-      continue;
+test.each([
+  ["hero", atlas],
+  ["hero-female", heroFemaleAtlas],
+  ["iron-guard", ironGuardAtlas],
+  ["iron-guard-female", ironGuardFemaleAtlas],
+] as const)("%s 的八向步行每 30 ms 換一格並在 360 ms 後循環", (texture, data) => {
+  installPaperDollAtlas(texture, data, `${texture}.png`);
+  const walk12 = [0, 4, 5, 1, 6, 7, 2, 8, 9, 3, 10, 11, 0];
+  for (const [facing, row, mirrored] of [
+    ["east", "east", false],
+    ["southeast", "south-east", false],
+    ["south", "south", false],
+    ["southwest", "south-east", true],
+    ["west", "east", true],
+    ["northwest", "north-east", true],
+    ["north", "north", false],
+    ["northeast", "north-east", false],
+  ] as const) {
+    for (const [step, expected] of walk12.entries()) {
+      const elapsed = step * 30;
+      if (step > 0) {
+        expect(heroWalkCel(facing, elapsed - 1, texture)).toBe(walk12[step - 1]);
+      }
+      const frame = heroWalkCel(facing, elapsed, texture);
+      expect(frame).toBe(expected);
+      const layers = heroPaperDollLayers(
+        { weapon: "one-hand-sword", head: "leather-cap", shield: "wooden-shield" },
+        facing,
+        "move",
+        frame,
+        texture,
+      );
+      expect(layers.map(({ part }) => part).sort()).toEqual(["body", "head", "shield", "weapon"]);
+      expect(layers.every(({ flipX }) => flipX === mirrored)).toBe(true);
+      expect(layers.find(({ part }) => part === "body")?.frame).toBe(`${row}/walk/${expected}`);
     }
-    expect(samples.map((elapsed) => heroWalkCel(facing, elapsed))).toEqual(extended);
-    expect(heroWalkCel(facing, 359)).toBe(7);
-    const layers = heroPaperDollLayers(
-      { weapon: "one-hand-sword", head: "leather-cap", shield: "wooden-shield" },
-      facing,
-      "move",
-      heroWalkCel(facing, 45),
-    );
-    const mirrored = facing === "southwest" || facing === "west";
-    expect(layers.map(({ part }) => part).sort()).toEqual(["body", "head", "shield", "weapon"]);
-    expect(layers.every(({ flipX }) => flipX === mirrored)).toBe(true);
-    expect(layers.find(({ part }) => part === "body")?.frame).toBe(
-      `${extendedDirections[facing]}/walk/4`,
-    );
   }
-  expect(samples.map((elapsed) => walkCel(elapsed))).toEqual(standard);
 });
 
-test("舊圖集各向皆沿用四格步行", () => {
+test("舊圖集與未載入的圖集沿用四格步行，與怪物時序相同", () => {
   const frames = Object.fromEntries(
-    Object.entries(atlas.frames).filter(([key]) => !/\/walk\/[4-7]$/.test(key)),
+    Object.entries(atlas.frames).filter(([key]) => !/\/walk\/(?:[4-9]|1[01])$/.test(key)),
   );
   installPaperDollAtlas("hero", { ...atlas, frames }, "hero.png");
   for (const facing of facings) {
-    expect(samples.map((elapsed) => heroWalkCel(facing, elapsed))).toEqual(standard);
+    expect(walkSamples.map((elapsed) => heroWalkCel(facing, elapsed))).toEqual(walk4);
+    expect(walkSamples.map((elapsed) => heroWalkCel(facing, elapsed, "missing"))).toEqual(walk4);
   }
+  expect(walkSamples.map((elapsed) => walkCel(elapsed))).toEqual(walk4);
 });
 
-test("補間格缺失時只讓對應朝向降回四格步行", () => {
+test("十二格步行缺少補間格的朝向回到四個主要姿勢", () => {
   const frames = Object.fromEntries(
-    Object.entries(atlas.frames).filter(([key]) => key !== "east/walk/5"),
+    Object.entries(atlas.frames).filter(
+      ([key]) => key !== "east/walk/5" && key !== "north-east/walk/9",
+    ),
+  );
+  installPaperDollAtlas("hero", { ...atlas, frames }, "hero.png");
+  for (const facing of ["east", "west", "northeast", "northwest"] as const) {
+    expect(
+      walkSamples.map((elapsed) => heroWalkCel(facing, elapsed)),
+      facing,
+    ).toEqual(walk4);
+  }
+  expect(heroWalkCel("south", 359)).toBe(11);
+});
+
+test("只有舊版八格的朝向每 45 ms 換一格", () => {
+  const frames = Object.fromEntries(
+    walk8.slice(0, -1).map((index) => [`east/walk/${index}`, atlas.frames["east/walk/0"]]),
   );
   installPaperDollAtlas("hero", { ...atlas, frames }, "hero.png");
   for (const facing of ["east", "west"] as const) {
-    expect(samples.map((elapsed) => heroWalkCel(facing, elapsed))).toEqual(standard);
+    expect(walkSamples.map((elapsed) => heroWalkCel(facing, elapsed))).toEqual(walk8);
+    expect(heroWalkCel(facing, 359)).toBe(7);
   }
-  for (const facing of ["south", "southeast", "southwest", "north"] as const) {
-    expect(samples.map((elapsed) => heroWalkCel(facing, elapsed))).toEqual(extended);
-  }
+});
+
+test("持武全身格在既有命中時點切入對應職業、造型與武器的命中格", () => {
+  expect(armedMeleeFrame("hero", "dagger", "east", attackContactMs - 1)).toBe("0/3");
+  expect(armedMeleeFrame("hero-female", "one-hand-sword", "west", attackContactMs)).toBe("3/4");
+  expect(armedMeleeFrame("iron-guard", "two-hand-sword", "southeast", attackContactMs)).toBe("6/5");
+  expect(armedMeleeFrame("iron-guard-female", "mace", "southwest", 242)).toBe("15/7");
+  expect(
+    armedMeleeFrame("iron-guard", "two-hand-sword", "northwest", attackContactMs),
+  ).toBeUndefined();
+  expect(armedMeleeFrame("hero", "mace", "west", attackContactMs)).toBeUndefined();
+  expect(armedMeleeFrame("hero", undefined, "west", attackContactMs)).toBeUndefined();
+});
+
+test("持武全身格以腳底為固定支點，向西鏡射頭飾與盾牌的逐格錨點", () => {
+  installPaperDollAtlas(
+    armedMeleeTexture,
+    {
+      meta: { size: { w: 100, h: 56 } },
+      frames: {
+        "0/4": {
+          frame: { x: 0, y: 0, w: 100, h: 56 },
+          pivot: { x: 0.3, y: 48 / 56 },
+          anchor: { head: { x: 42, y: 14 }, shield: { x: 28, y: 34 }, shieldInFront: false },
+        },
+      },
+    },
+    "/armed-melee.png",
+  );
+
+  const layers = heroArmedMeleeLayers(
+    { weapon: "dagger", head: "leather-cap", shield: "wooden-shield" },
+    "west",
+    1,
+    "hero",
+    attackContactMs,
+  );
+  expect(layers?.map(({ part, frame, offset, flipX }) => ({ part, frame, offset, flipX }))).toEqual(
+    [
+      { part: "shield", frame: "side", offset: { x: 2, y: -14 }, flipX: true },
+      { part: "body", frame: "0/4", offset: { x: 0, y: 0 }, flipX: true },
+      { part: "head", frame: "side", offset: { x: -12, y: -34 }, flipX: true },
+    ],
+  );
 });
