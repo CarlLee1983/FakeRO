@@ -96,7 +96,8 @@ test("角色審查以遊戲尺寸鏡射整組圖層，坐下只保留頭飾", ()
   const html = bodyAppearanceReview("iron-guard-female", actionFrames, [sword, helm, shield]);
 
   expect(html).toContain("../atlases/iron-guard-female.png");
-  expect(html).toContain("zoom: 1.25");
+  expect(html).toContain("zoom: 2");
+  expect(html).toContain("#zoom:checked) .cel { zoom: 4; }");
   const west = html.split('data-facing="west"')[1];
   expect(west).toContain('data-flip="true"');
   expect(west).toContain('data-layer="weapon" data-art-frame="2" data-order="1"');

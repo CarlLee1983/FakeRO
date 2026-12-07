@@ -35,6 +35,7 @@ const states = [
   ["attack", 3],
   ["death", 3],
 ] as const;
+const walkInbetweenCounts = [walkCelCount, walkCelCount * 2];
 const poses = states.flatMap(([state, count]) =>
   Array.from({ length: count }, (_, index) => `${state}/${index}`),
 );
@@ -72,7 +73,7 @@ export const actorSchema = z
         z.string().refine((direction) => directions.hero.includes(direction)),
         z.object({
           sheet: sheetName,
-          anchors: z.record(z.string().regex(/^walk\/[4-7]$/), standingAnchorOverride),
+          anchors: z.record(z.string().regex(/^walk\/(?:[4-9]|1[01])$/), standingAnchorOverride),
         }),
       )
       .optional(),
@@ -256,11 +257,12 @@ async function prepareSittingCels(root: string, sheetName: string, size: number)
 async function prepareWalkInbetweens(root: string, sheet: string, size: number) {
   const path = join(root, "raw", sheet);
   const strip = await readImage(path);
-  const width = size * walkCelCount;
-  if (strip.width !== width || strip.height !== size) {
-    throw new Error(`${path}: expected a ${width}×${size} walk inbetween strip`);
+  const count = strip.width / size;
+  if (!walkInbetweenCounts.includes(count) || strip.height !== size) {
+    const dimensions = walkInbetweenCounts.map((count) => `${size * count}×${size}`).join(" or ");
+    throw new Error(`${path}: expected a ${dimensions} walk inbetween strip`);
   }
-  return Array.from({ length: walkCelCount }, (_, index): FrameSource => {
+  return Array.from({ length: count }, (_, index): FrameSource => {
     const image = crop(strip, { left: index * size, top: 0, width: size, height: size });
     unionBounds([image], `${path}: walk/${walkCelCount + index}`);
     return { kind: "native", image };
@@ -294,6 +296,8 @@ async function prepareAtlas(root: string, actor: Actor) {
   const frameWidth = Math.max(sitting ? actor.height : 0, ...rows.map((row) => row.width));
   const baseColumns = poses.length + (sitting ? 1 : 0);
   const frames = rows.flatMap(({ direction, sources }, row) => {
+    const inbetweens = walk.get(direction) ?? [];
+    const celsPerTransition = inbetweens.length / walkCelCount;
     const atlasFrame = (pose: string, source: FrameSource, column: number): AtlasFrame => ({
       key: `${direction}/${pose}`,
       source,
@@ -303,18 +307,22 @@ async function prepareAtlas(root: string, actor: Actor) {
       const pose = poses[column] ?? "";
       const frame = atlasFrame(pose, source, column);
       if (!pose.startsWith("walk/")) return [frame];
-      const index = column - states[0][1];
-      const inbetween = walk.get(direction)?.[index];
-      return inbetween
-        ? [frame, atlasFrame(`walk/${walkCelCount + index}`, inbetween, baseColumns + index)]
-        : [frame];
+      // List frames in playback order for review while keeping atlas columns fixed.
+      const start = (column - states[0][1]) * celsPerTransition;
+      return [
+        frame,
+        ...inbetweens.slice(start, start + celsPerTransition).map((inbetween, offset) => {
+          const index = start + offset;
+          return atlasFrame(`walk/${walkCelCount + index}`, inbetween, baseColumns + index);
+        }),
+      ];
     });
     const sittingCel = sitting?.get(direction);
     if (sittingCel)
       rowFrames.push(atlasFrame("sit/0", { kind: "sitting", image: sittingCel }, poses.length));
     return rowFrames;
   });
-  const columns = baseColumns + (walk.size > 0 ? walkCelCount : 0);
+  const columns = baseColumns + Math.max(0, ...Array.from(walk.values(), (cels) => cels.length));
   return { frames, width: frameWidth * columns, height: actor.height * rows.length };
 }
 
@@ -504,7 +512,7 @@ export async function checkActor(root: string, id: string, actor: Actor, palette
   const imagePath = `${file}.png`;
   const image = await readImage(imagePath);
   const expected = await prepareAtlas(root, actor);
-  const frameCounts = `idle/walk/attack/death frame counts 2/4/3/3${actor.sittingSheet ? " plus one sit frame" : ""} for each direction${actor.walkInbetweens ? " and four walk inbetweens for each configured direction" : ""}`;
+  const frameCounts = `idle/walk/attack/death frame counts 2/4/3/3${actor.sittingSheet ? " plus one sit frame" : ""} for each direction${actor.walkInbetweens ? " and walk inbetween frames from each configured strip" : ""}`;
   if (Object.keys(atlas.frames).length !== expected.frames.length) {
     throw new Error(`${atlasPath}: expected ${frameCounts}`);
   }

@@ -43,7 +43,8 @@ const sword = "+0 直劍 #5";
 
 async function sampleActor(page: Page) {
   const { player } = await readHuntProbe(page);
-  const clip = await hudRegion(page, player.canvas.x - 27, player.canvas.y - 58, 54, 63);
+  // The 2× idle cel is 112 pixels wide. The cap extends above the cel's top edge.
+  const clip = await hudRegion(page, player.canvas.x - 56, player.canvas.y - 120, 112, 125);
   const screenshot = await page.screenshot({ scale: "css", clip });
   return { player, pixels: await sharp(screenshot).removeAlpha().raw().toBuffer() };
 }

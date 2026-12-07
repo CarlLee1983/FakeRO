@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import type { AssetLoadStatus } from "../asset-load-status";
+import { armedMeleeTexture } from "./armed-melee";
 import { atlasJsonForPhaser } from "./atlas-json";
 import { installPaperDollAtlas } from "./hero-cels";
 import { isHeroTexture } from "./hero-textures";
@@ -92,7 +93,7 @@ export class AssetLoadingScene extends Phaser.Scene {
             ) {
               throw new Error("無法讀取角色素材");
             }
-            if (isHeroTexture(key) || directory === "appearances") {
+            if (isHeroTexture(key) || key === armedMeleeTexture || directory === "appearances") {
               installPaperDollAtlas(key, data, url(`assets/art/${directory}/${key}.png`));
             }
             this.cache.text.remove(key);

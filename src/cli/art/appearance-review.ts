@@ -261,7 +261,7 @@ export function bodyAppearanceReview(
   .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
   figure { margin: 0; min-width: 88px; }
   figcaption { margin-top: 6px; color: #c8c2b8; font-size: 12px; }
-  .cel { position: relative; background-color: #73705d; zoom: 1.25; }
+  .cel { position: relative; background-color: #73705d; zoom: 2; }
   .cel > div { position: absolute; background-repeat: no-repeat; image-rendering: pixelated; }
   [data-flip="true"] { transform: scaleX(-1); }
   .controls { display: none; flex-wrap: wrap; gap: 0 16px; border: 0; margin: 0; padding: 0; }
@@ -269,7 +269,7 @@ export function bodyAppearanceReview(
   label { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; min-width: 44px; }
   @supports selector(:has(*)) {
     .controls { display: flex; }
-    main:has(#zoom:checked) .cel { zoom: 2; }
+    main:has(#zoom:checked) .cel { zoom: 4; }
     main:has(#weapon:not(:checked)) [data-layer="weapon"],
     main:has(#head:not(:checked)) [data-layer="head"],
     main:has(#shield:not(:checked)) [data-layer="shield"] { visibility: hidden; }
@@ -280,8 +280,8 @@ export function bodyAppearanceReview(
 <nav aria-label="角色造型">${links}</nav>
 <main>
 <h1>${title}</h1>
-<p>遊戲的 1.25 倍尺寸顯示。逐格確認握點、坐姿收裝、頭飾及盾牌遮擋。 <a href="${id}-anchors.html">看逐格錨點</a></p>
-<fieldset class="controls"><legend>檢視圖層</legend>${controls.join("")}<label><input type="checkbox" id="zoom"> 放大至 2 倍</label></fieldset>
+<p>遊戲的 2 倍尺寸顯示。逐格確認握點、坐姿收裝、頭飾及盾牌遮擋。 <a href="${id}-anchors.html">看逐格錨點</a></p>
+<fieldset class="controls"><legend>檢視圖層</legend>${controls.join("")}<label><input type="checkbox" id="zoom"> 放大至 4 倍</label></fieldset>
 ${sections.join("\n")}
 </main>
 </body>

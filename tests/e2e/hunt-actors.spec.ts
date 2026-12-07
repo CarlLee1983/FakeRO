@@ -70,7 +70,7 @@ for (const { name, viewport, hasTouch } of [
 
         const walkCels = new Set<number>();
         let framesWithoutDisplacement = 0;
-        for (let frame = 0; frame < 24; frame += 1) {
+        for (let frame = 0; frame < 48; frame += 1) {
           await page.clock.runFor(8);
           const current = await readHuntProbe(page);
           expect(current.timeMs).toBeGreaterThan(previous.timeMs);
@@ -86,7 +86,10 @@ for (const { name, viewport, hasTouch } of [
         }
         expect(previous.player.world.x).toBeLessThan(start.world.x - 32);
         expect(framesWithoutDisplacement).toBeGreaterThan(0);
-        expect(walkCels.size).toBeGreaterThan(1);
+        const cycle = [0, 4, 5, 1, 6, 7, 2, 8, 9, 3, 10, 11];
+        const [firstCel] = walkCels;
+        const cycleStart = cycle.indexOf(firstCel ?? -1);
+        expect([...walkCels]).toEqual([...cycle.slice(cycleStart), ...cycle.slice(0, cycleStart)]);
 
         await page.clock.runFor(960);
         const blocked = (await readHuntProbe(page)).player;

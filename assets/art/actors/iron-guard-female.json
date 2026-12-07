@@ -8,12 +8,12 @@
       "anchors": {
         "walk/4": {
           "hand": {
-            "x": 19,
-            "y": 33
+            "x": 17,
+            "y": 32
           },
           "head": {
-            "x": 26,
-            "y": 2
+            "x": 27,
+            "y": 1
           },
           "weaponAngle": 2,
           "weaponInFront": true,
@@ -21,8 +21,8 @@
         },
         "walk/5": {
           "hand": {
-            "x": 19,
-            "y": 32
+            "x": 16,
+            "y": 33
           },
           "head": {
             "x": 26,
@@ -34,12 +34,12 @@
         },
         "walk/6": {
           "hand": {
-            "x": 18,
+            "x": 17,
             "y": 33
           },
           "head": {
             "x": 26,
-            "y": 2
+            "y": 1
           },
           "weaponAngle": 2,
           "weaponInFront": true,
@@ -47,11 +47,63 @@
         },
         "walk/7": {
           "hand": {
+            "x": 18,
+            "y": 32
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/8": {
+          "hand": {
             "x": 19,
             "y": 32
           },
           "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/9": {
+          "hand": {
+            "x": 18,
+            "y": 32
+          },
+          "head": {
             "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/10": {
+          "hand": {
+            "x": 18,
+            "y": 32
+          },
+          "head": {
+            "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 2,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/11": {
+          "hand": {
+            "x": 17,
+            "y": 32
+          },
+          "head": {
+            "x": 27,
             "y": 1
           },
           "weaponAngle": 2,
@@ -65,7 +117,7 @@
       "anchors": {
         "walk/4": {
           "hand": {
-            "x": 23,
+            "x": 21,
             "y": 33
           },
           "head": {
@@ -78,7 +130,20 @@
         },
         "walk/5": {
           "hand": {
-            "x": 25,
+            "x": 26,
+            "y": 33
+          },
+          "head": {
+            "x": 29,
+            "y": 2
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/6": {
+          "hand": {
+            "x": 27,
             "y": 32
           },
           "head": {
@@ -89,9 +154,22 @@
           "weaponInFront": true,
           "shieldInFront": true
         },
-        "walk/6": {
+        "walk/7": {
           "hand": {
-            "x": 24,
+            "x": 23,
+            "y": 33
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/8": {
+          "hand": {
+            "x": 22,
             "y": 32
           },
           "head": {
@@ -102,10 +180,36 @@
           "weaponInFront": true,
           "shieldInFront": true
         },
-        "walk/7": {
+        "walk/9": {
           "hand": {
-            "x": 26,
+            "x": 27,
+            "y": 31
+          },
+          "head": {
+            "x": 27,
+            "y": 2
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/10": {
+          "hand": {
+            "x": 28,
             "y": 29
+          },
+          "head": {
+            "x": 28,
+            "y": 1
+          },
+          "weaponAngle": 1,
+          "weaponInFront": true,
+          "shieldInFront": true
+        },
+        "walk/11": {
+          "hand": {
+            "x": 21,
+            "y": 32
           },
           "head": {
             "x": 28,
@@ -122,7 +226,7 @@
       "anchors": {
         "walk/4": {
           "hand": {
-            "x": 23,
+            "x": 21,
             "y": 35
           },
           "head": {
@@ -135,12 +239,12 @@
         },
         "walk/5": {
           "hand": {
-            "x": 23,
-            "y": 33
+            "x": 25,
+            "y": 35
           },
           "head": {
             "x": 28,
-            "y": 4
+            "y": 2
           },
           "weaponAngle": 0,
           "weaponInFront": true,
@@ -161,8 +265,60 @@
         },
         "walk/7": {
           "hand": {
-            "x": 25,
-            "y": 32
+            "x": 21,
+            "y": 33
+          },
+          "head": {
+            "x": 29,
+            "y": 4
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/8": {
+          "hand": {
+            "x": 23,
+            "y": 33
+          },
+          "head": {
+            "x": 28,
+            "y": 4
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/9": {
+          "hand": {
+            "x": 27,
+            "y": 33
+          },
+          "head": {
+            "x": 28,
+            "y": 4
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/10": {
+          "hand": {
+            "x": 27,
+            "y": 33
+          },
+          "head": {
+            "x": 28,
+            "y": 3
+          },
+          "weaponAngle": 0,
+          "weaponInFront": true,
+          "shieldInFront": false
+        },
+        "walk/11": {
+          "hand": {
+            "x": 23,
+            "y": 35
           },
           "head": {
             "x": 28,
@@ -174,16 +330,125 @@
         }
       }
     },
+    "north-east": {
+      "sheet": "iron-guard-female-north-east-walk.png",
+      "anchors": {
+        "walk/4": {
+          "hand": {
+            "x": 38,
+            "y": 31
+          },
+          "head": {
+            "x": 30,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/5": {
+          "hand": {
+            "x": 38,
+            "y": 32
+          },
+          "head": {
+            "x": 29,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/6": {
+          "hand": {
+            "x": 38,
+            "y": 31
+          },
+          "head": {
+            "x": 30,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/7": {
+          "hand": {
+            "x": 38,
+            "y": 30
+          },
+          "head": {
+            "x": 30,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/8": {
+          "hand": {
+            "x": 38,
+            "y": 30
+          },
+          "head": {
+            "x": 30,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/9": {
+          "hand": {
+            "x": 37,
+            "y": 30
+          },
+          "head": {
+            "x": 30,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/10": {
+          "hand": {
+            "x": 37,
+            "y": 31
+          },
+          "head": {
+            "x": 29,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/11": {
+          "hand": {
+            "x": 38,
+            "y": 31
+          },
+          "head": {
+            "x": 30,
+            "y": 1
+          },
+          "weaponAngle": 7,
+          "weaponInFront": false,
+          "shieldInFront": false
+        }
+      }
+    },
     "north": {
       "sheet": "iron-guard-female-north-walk.png",
       "anchors": {
         "walk/4": {
           "hand": {
-            "x": 38,
-            "y": 33
+            "x": 37,
+            "y": 30
           },
           "head": {
-            "x": 28,
+            "x": 27,
             "y": 1
           },
           "weaponAngle": 6,
@@ -191,6 +456,32 @@
           "shieldInFront": false
         },
         "walk/5": {
+          "hand": {
+            "x": 36,
+            "y": 29
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/6": {
+          "hand": {
+            "x": 37,
+            "y": 30
+          },
+          "head": {
+            "x": 27,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/7": {
           "hand": {
             "x": 37,
             "y": 31
@@ -203,10 +494,10 @@
           "weaponInFront": false,
           "shieldInFront": false
         },
-        "walk/6": {
+        "walk/8": {
           "hand": {
             "x": 38,
-            "y": 31
+            "y": 33
           },
           "head": {
             "x": 27,
@@ -216,13 +507,39 @@
           "weaponInFront": false,
           "shieldInFront": false
         },
-        "walk/7": {
+        "walk/9": {
           "hand": {
-            "x": 36,
+            "x": 37,
+            "y": 35
+          },
+          "head": {
+            "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/10": {
+          "hand": {
+            "x": 37,
             "y": 34
           },
           "head": {
             "x": 26,
+            "y": 1
+          },
+          "weaponAngle": 6,
+          "weaponInFront": false,
+          "shieldInFront": false
+        },
+        "walk/11": {
+          "hand": {
+            "x": 37,
+            "y": 32
+          },
+          "head": {
+            "x": 27,
             "y": 1
           },
           "weaponAngle": 6,

@@ -1,22 +1,35 @@
 import { devices, expect, type Page } from "@playwright/test";
+import sharp from "sharp";
 import { type HuntGround, isInside } from "../../src/domain/hunting-ground";
 import { meadow, type Point } from "../../src/domain/meadow";
 import { abandonedMine } from "../../src/domain/mine";
 import { sunkenTemple } from "../../src/domain/temple";
 import { test } from "./gameplay-test";
-import { hudPixel } from "./hud-sampler";
+import { hudPixel, hudRegion } from "./hud-sampler";
 import { clickWorldPoint, worldToLogicalCanvas } from "./hunt-canvas";
 import { pauseHuntClock, stickMove, stickRadius } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 
-const fieldColor = [18, 59, 56, 255];
+const sealFillColor = [18, 59, 56];
 const plaqueColor = [27, 38, 34, 255];
 
 async function sampleMarker(page: Page, ground: HuntGround, marker: Point, plaque: Point) {
   const { player } = await readHuntProbe(page);
   const at = worldToLogicalCanvas(ground.world, player.world, marker);
+  // The hero can cover part of the ground seal while crossing the entrance.
+  const seal = await page.screenshot({
+    clip: await hudRegion(page, at.x - 36, at.y - 18, 72, 36),
+    scale: "css",
+  });
+  const pixels = await sharp(seal).removeAlpha().raw().toBuffer();
+  let fillPixels = 0;
+  for (let offset = 0; offset < pixels.length; offset += 3) {
+    if (sealFillColor.every((channel, index) => pixels[offset + index] === channel)) {
+      fillPixels += 1;
+    }
+  }
   return {
-    ground: await hudPixel(page, at.x + 23, at.y + 3),
+    sealFillFraction: fillPixels / (pixels.length / 3),
     plaque: await hudPixel(page, at.x + plaque.x, at.y + plaque.y),
   };
 }
@@ -67,7 +80,7 @@ for (const mobile of [false, true]) {
           if (inside) await expect(home).toBeVisible();
           else await expect(home).toBeHidden();
           const sample = await sampleMarker(page, ground, marker, plaque);
-          expect(sample.ground).toEqual(fieldColor);
+          expect(sample.sealFillFraction).toBeGreaterThan(0.05);
           if (inside) expect(sample.plaque).toEqual(plaqueColor);
           else expect(sample.plaque).not.toEqual(plaqueColor);
         }

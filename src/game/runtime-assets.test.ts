@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { armedMeleeFrames, armedMeleeTexture } from "./armed-melee";
 import { runtimeAssetsManifest } from "./runtime-assets";
 
 const manifest = {
@@ -14,7 +15,9 @@ const manifest = {
     "temple-priest",
     "thorn-bee",
     "tide-guard",
-  ].map((key) => ({ key, frames: ["south/idle/0"] })),
+  ]
+    .map((key) => ({ key, frames: ["south/idle/0"] }))
+    .concat({ key: armedMeleeTexture, frames: [...armedMeleeFrames] }),
   appearances: [
     ...["dagger", "one-hand-sword", "two-hand-sword", "spear", "axe", "mace"].map((key) => ({
       key,
@@ -35,6 +38,10 @@ test("素材清單需要完整且無重複的獵場角色圖集", () => {
   for (const atlases of [
     missingBoss,
     manifest.atlases.filter(({ key }) => key !== "iron-guard-female"),
+    manifest.atlases.filter(({ key }) => key !== armedMeleeTexture),
+    manifest.atlases.map((sheet) =>
+      sheet.key === armedMeleeTexture ? { ...sheet, frames: sheet.frames.slice(1) } : sheet,
+    ),
     [...missingBoss, { key: "hero", frames: ["south/idle/0"] }],
     [...manifest.atlases, { key: "unlisted", frames: ["south/idle/0"] }],
   ]) {

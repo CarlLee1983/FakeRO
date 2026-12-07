@@ -13,14 +13,13 @@ export const facings = [
 
 export type Facing = (typeof facings)[number];
 
-export const walkCelCount = 4;
-export const extendedWalkCels = [0, 4, 1, 5, 2, 6, 3, 7] as const;
+const standardWalkCels = [0, 1, 2, 3] as const;
+export const walkCelCount = standardWalkCels.length;
 const walkCycleMs = 360;
 
-export function walkCel(elapsed: number, extended = false): number {
-  const count = extended ? extendedWalkCels.length : walkCelCount;
-  const step = Math.floor(elapsed / (walkCycleMs / count)) % count;
-  return extended ? (extendedWalkCels[step] ?? 0) : step;
+export function walkCel(elapsed: number, cels: readonly number[] = standardWalkCels): number {
+  const step = Math.floor(elapsed / (walkCycleMs / cels.length)) % cels.length;
+  return cels[step] ?? 0;
 }
 
 const actorActions = ["idle", "move", "attack", "death", "sit"] as const;
@@ -49,6 +48,7 @@ export interface WornAppearances {
 export interface CelAnchor {
   readonly hand?: Point;
   readonly head?: Point;
+  readonly shield?: Point;
   readonly weaponAngle?: number;
   readonly weaponInFront?: boolean;
   readonly shieldInFront?: boolean;
@@ -77,12 +77,13 @@ export function paperDollLayerPosition(
 
 export interface PaperDollInput {
   readonly bodyTexture?: string;
+  readonly bodyFrame?: string;
   readonly appearances: WornAppearances;
   readonly facing: Facing;
   readonly action: ActorAction;
   readonly frame: number;
   readonly anchor: CelAnchor;
-  readonly cel: { readonly width: number; readonly height: number };
+  readonly cel: { readonly width: number; readonly height: number; readonly pivot?: Point };
 }
 
 function bodyRow(facing: Facing): string {
@@ -120,20 +121,20 @@ function equipmentView(facing: Facing) {
 
 export function composePaperDoll(input: PaperDollInput): readonly PaperDollLayer[] {
   const mirrored = facingMirrored(input.facing);
-  const { width, height } = input.cel;
+  const { width, height, pivot = { x: width / 2, y: height - 1 } } = input.cel;
   const overlay = (
     part: keyof WornAppearances,
     texture: string,
     frame: string,
-    pivot: Point,
+    anchor: Point,
     order: number,
   ): PaperDollLayer => ({
     part,
     texture,
     frame,
     offset: {
-      x: mirrored ? width / 2 - pivot.x : pivot.x - width / 2,
-      y: pivot.y - (height - 1),
+      x: mirrored ? pivot.x - anchor.x : anchor.x - pivot.x,
+      y: anchor.y - pivot.y,
     },
     order,
     flipX: mirrored,
@@ -142,7 +143,7 @@ export function composePaperDoll(input: PaperDollInput): readonly PaperDollLayer
     {
       part: "body",
       texture: input.bodyTexture ?? "hero",
-      frame: bodyFrameKey(input.facing, input.action, input.frame),
+      frame: input.bodyFrame ?? bodyFrameKey(input.facing, input.action, input.frame),
       offset: { x: 0, y: 0 },
       order: 0,
       flipX: mirrored,
@@ -154,13 +155,12 @@ export function composePaperDoll(input: PaperDollInput): readonly PaperDollLayer
   if (head && headAnchor) {
     layers.push(overlay("head", head, view, headAnchor, 3));
   }
-  if (input.action !== "sit" && hand) {
-    if (weapon && weaponAngle !== undefined && weaponInFront !== undefined) {
+  if (input.action !== "sit") {
+    if (weapon && hand && weaponAngle !== undefined && weaponInFront !== undefined) {
       layers.push(overlay("weapon", weapon, String(weaponAngle), hand, weaponInFront ? 1 : -1));
     }
-    if (shield && shieldInFront !== undefined) {
-      // The shield follows the off hand opposite the recorded weapon grip.
-      const offHand = { x: width - hand.x, y: hand.y };
+    const offHand = input.anchor.shield ?? (hand && { x: width - hand.x, y: hand.y });
+    if (shield && offHand && shieldInFront !== undefined) {
       layers.push(overlay("shield", shield, view, offHand, shieldInFront ? 2 : -2));
     }
   }

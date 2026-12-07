@@ -355,7 +355,7 @@ test("狩獵拾取蜂針後回到存點復活，重開保留素材堆疊", async
             player.canvas,
             0,
             player.facing.endsWith("west"),
-            1.25,
+            2,
           );
           return pixels(painter);
         });

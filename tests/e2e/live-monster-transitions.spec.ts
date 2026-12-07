@@ -369,6 +369,14 @@ for (const { viewport, mobile } of [
             await page.mouse.up();
           }
         };
+        if (kind === mineBeetle && !mobile) {
+          // Approach from the side so the hero cannot cover the beetle's first chase cel.
+          const { player } = current.frame;
+          const beetle = current.monster.world;
+          const flank = { x: beetle.x + 105, y: beetle.y };
+          await dragTo(player, flank);
+          await tick(Math.ceil((distance(player.world, flank) / speed) * 1000) + 50);
+        }
         if (kind === tideGuard && !mobile) {
           // Move inside the guard's melee reach before locking an attack with the longer-ranged sword.
           const guard = current.monster.world;

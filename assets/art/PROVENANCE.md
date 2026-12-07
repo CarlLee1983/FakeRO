@@ -90,7 +90,7 @@ Updated 2026-12-06 for the paper doll. The unarmed novice has chestnut hair, a c
 
 The remaining poses come from five ImageGen sheets guided by the approved novice and motion studies. Each sheet was cut into twelve poses, aligned on a common foot line at 56×56 px and reduced to the existing palette with binary transparency. The sitting views are from a separate ImageGen strip in the same direction order. They were centered into 54×54 px source cels with room for the build's outline. The [hero manifest](actors/hero.json) records the hand and head anchors and equipment layering for the finished cels.
 
-Four intermediate walk poses per direction were selected from ImageGen studies guided by the approved novice strides for south, southeast, east and north. The poses were cropped, aligned at native scale with the existing foot line, and reduced to the current palette and binary transparency. The manifest records the hand and head anchors and equipment layering. Southwest mirrors southeast, and west mirrors east. [South walk strip](raw/hero-south-walk.png), [southeast walk strip](raw/hero-south-east-walk.png), [east walk strip](raw/hero-east-walk.png), [north walk strip](raw/hero-north-walk.png).
+For the earlier eight-frame walk, four intermediate walk poses per direction were selected from ImageGen studies guided by the approved novice strides for south, southeast, east and north. The poses were cropped, aligned at native scale with the existing foot line, and reduced to the current palette and binary transparency. The manifest records the hand and head anchors and equipment layering. Southwest mirrors southeast, and west mirrors east. [South walk strip](raw/hero-south-walk.png), [southeast walk strip](raw/hero-south-east-walk.png), [east walk strip](raw/hero-east-walk.png), [north walk strip](raw/hero-north-walk.png).
 
 Sheets: [hero-south.png](raw/hero-south.png), [hero-south-east.png](raw/hero-south-east.png), [hero-east.png](raw/hero-east.png), [hero-north-east.png](raw/hero-north-east.png), [hero-north.png](raw/hero-north.png), [hero-sitting.png](raw/hero-sitting.png).
 
@@ -104,7 +104,9 @@ Authored for FakeRO on 2026-12-06. The approved third-version novice sheets abov
 - [Male iron guard](actors/iron-guard.json): tiered pauldrons, segmented plate seams and greaves, burgundy sash and the approved chestnut hair.
 - [Female iron guard](actors/iron-guard-female.json): the same shaped armor with a moss sash and the female novice hairstyle.
 
-Each manifest lists its 10 finished source sheets in `raw/` and carries the per-cel v3 anchors. All three variants use the existing palette, 56×56 px standing and walk cels, and 54×54 px sitting sources. `bun run art:build` rebuilds the PNG/JSON atlases and both review pages for each body. `bun run art:check` compares the built cels and metadata with those sources.
+Each manifest lists its finished source sheets in `raw/` and carries the per-cel v3 anchors. All three variants use the existing palette, 56×56 px standing and walk cels, and 54×54 px sitting sources. `bun run art:build` rebuilds the PNG/JSON atlases and both review pages for each body. `bun run art:check` compares the built cels and metadata with those sources.
+
+The twelve-frame walk cycle retains the four native key poses in each of the five source directions. The eight intermediate poses per direction were derived from those key poses and selected earlier passing poses using motion-compensated warping at native scale. The finished strips preserve the palette, binary transparency and planted sole line. All four playable bodies have their own strips and per-frame equipment anchors. [Walk source format and playback order](README.md)
 
 ## [thorn-bee.png](raw/thorn-bee.png)
 
@@ -412,3 +414,7 @@ Use case: stylized-concept. Create ONE original production raster sprite atlas f
 ```text
 Use case: stylized-concept. Paint a flat original game ground material atlas for a flooded ancient sandstone temple, hand-drawn native pixel-art, no anti-aliasing, chunky restrained clean high readability, strictly orthographic looking directly down, no walls or columns or objects at all. Square image full-bleed with three equal horizontal bands and no text, lines between bands, or labels. Top third is dark muted sage-gray damp weathered flat stone, broad irregular hard-to-see meandering cracks and fine flat patina pools over plain worn stone. Middle third is muted slightly pale ochre-gray worn sandstone pavers, offset running bond in strongly varied lengths and weathering, with soothing low-value seams and very few wet flecks. Bottom third is shallow dark sage and teal pooled standing water with sparse horizontal short broken ripple marks, cloudy flat silt underneath, no reflections of objects. Each band is full width with uniform illumination and subtle detail across it. Each material should look intentionally hand-pixeled with effectively 280 pixels across, not noise or a realistic photo. Restrained low contrast in each band so small game characters stand out when used as flooring. Pixel clusters of different sizes and irregular breaks. No stipple, no hatching, no hard black outlines, no perspective, no margins, no white, no foam, no text.
 ```
+
+## 初心者與鐵衛的近戰全身出手
+
+`atlases/armed-melee.png` 使用本專案以 ImageGen 繪製並經動作審閱的男女初心者、男女鐵衛持武圖。每格包含身體與武器。右前三分之四構圖以 100 × 56 px 收錄，格數依武器為 6、8 或 10。實機與[持武試播頁](review/job-melee-motion.html)共用同一張圖。

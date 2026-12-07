@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M10 弓與法杖動作預覽</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    max-width: 69rem;
+    margin: 0 auto;
+    padding: clamp(1rem, 4vw, 3rem);
+    background: #24231f;
+    color: #f7efdf;
+    font: 1rem/1.5 system-ui, sans-serif;
+  }
+  h1 { margin: 0 0 .4rem; font-size: clamp(1.5rem, 4vw, 2.25rem); }
+  header > p { margin: 0 0 1rem; color: #d0c7b7; }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+  }
+  button, select { min-height: 44px; padding: .3rem .7rem; font: inherit; }
+  button { min-width: 4rem; }
+  #frame { margin: 0; color: #e9c592; font-variant-numeric: tabular-nums; }
+  main {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    gap: 1rem;
+    margin-top: 1.5rem;
+  }
+  section { padding: .85rem; border: 1px solid #63594b; background: #302c26; }
+  h2 { margin: 0 0 .65rem; font-size: 1.125rem; }
+  .views { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  figure { margin: 0; min-width: 0; }
+  figcaption { margin-top: .25rem; color: #d0c7b7; font-size: .875rem; }
+  canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    background: #989084;
+    image-rendering: pixelated;
+  }
+  .zoom { width: 300px; }
+</style>
+<header>
+  <h1>M10 弓與法杖動作預覽</h1>
+  <p>每組動作 8 格，四組同步循環。原速每秒播放 8 格。</p>
+  <div class="controls">
+    <button type="button" id="play" disabled>播放</button>
+    <button type="button" id="step" disabled>下一格</button>
+    <label for="speed">速度
+      <select id="speed" disabled>
+        <option value="0.25">四分之一速</option>
+        <option value="0.5">半速</option>
+        <option value="1" selected>原速</option>
+        <option value="2">兩倍速</option>
+      </select>
+    </label>
+    <p id="frame">載入圖集…</p>
+  </div>
+  <p id="error" role="status" hidden></p>
+</header>
+<main>
+  <section>
+    <h2>男獵弓手</h2>
+    <div class="views">
+      <figure><canvas width="100" height="56" role="img" aria-label="男獵弓手的原尺寸動作"></canvas><figcaption>原尺寸</figcaption></figure>
+      <figure><canvas class="zoom" width="100" height="56" role="img" aria-label="男獵弓手的三倍放大動作"></canvas><figcaption>放大 3 倍</figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>女獵弓手</h2>
+    <div class="views">
+      <figure><canvas width="100" height="56" role="img" aria-label="女獵弓手的原尺寸動作"></canvas><figcaption>原尺寸</figcaption></figure>
+      <figure><canvas class="zoom" width="100" height="56" role="img" aria-label="女獵弓手的三倍放大動作"></canvas><figcaption>放大 3 倍</figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>男術士</h2>
+    <div class="views">
+      <figure><canvas width="100" height="56" role="img" aria-label="男術士的原尺寸動作"></canvas><figcaption>原尺寸</figcaption></figure>
+      <figure><canvas class="zoom" width="100" height="56" role="img" aria-label="男術士的三倍放大動作"></canvas><figcaption>放大 3 倍</figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>女術士</h2>
+    <div class="views">
+      <figure><canvas width="100" height="56" role="img" aria-label="女術士的原尺寸動作"></canvas><figcaption>原尺寸</figcaption></figure>
+      <figure><canvas class="zoom" width="100" height="56" role="img" aria-label="女術士的三倍放大動作"></canvas><figcaption>放大 3 倍</figcaption></figure>
+    </div>
+  </section>
+</main>
+<script>
+  const width = 100;
+  const height = 56;
+  const frameCount = 8;
+  const frameDuration = 125;
+  const atlas = new Image();
+  const play = document.querySelector('#play');
+  const step = document.querySelector('#step');
+  const speed = document.querySelector('#speed');
+  const frameLabel = document.querySelector('#frame');
+  const error = document.querySelector('#error');
+  const rows = Array.from(document.querySelectorAll('main section'), section =>
+    Array.from(section.querySelectorAll('canvas'), canvas => canvas.getContext('2d'))
+  );
+  let frame = 0;
+  let timer;
+
+  function render() {
+    rows.forEach((contexts, row) => {
+      for (const context of contexts) {
+        context.clearRect(0, 0, width, height);
+        context.drawImage(atlas, frame * width, row * height, width, height, 0, 0, width, height);
+      }
+    });
+    frameLabel.textContent = `第 ${frame + 1} / ${frameCount} 格`;
+  }
+
+  function advance() {
+    frame = (frame + 1) % frameCount;
+    render();
+  }
+
+  function pause() {
+    clearInterval(timer);
+    timer = undefined;
+    play.textContent = '播放';
+  }
+
+  function start() {
+    clearInterval(timer);
+    timer = setInterval(advance, frameDuration / Number(speed.value));
+    play.textContent = '暫停';
+  }
+
+  function showError(message) {
+    frameLabel.hidden = true;
+    error.hidden = false;
+    error.textContent = message;
+  }
+
+  play.addEventListener('click', () => {
+    if (timer === undefined) start();
+    else pause();
+  });
+  step.addEventListener('click', () => {
+    pause();
+    advance();
+  });
+  speed.addEventListener('change', () => {
+    if (timer !== undefined) start();
+  });
+  atlas.onload = () => {
+    if (atlas.naturalWidth !== width * frameCount || atlas.naturalHeight !== height * rows.length) {
+      showError('圖集尺寸須為 800 × 224 px。');
+      return;
+    }
+    render();
+    play.disabled = false;
+    step.disabled = false;
+    speed.disabled = false;
+    if (matchMedia('(prefers-reduced-motion: no-preference)').matches) start();
+  };
+  atlas.onerror = () => showError('無法載入圖集。請確認 m10-weapon-motion.png 和此頁位於同一資料夾。');
+  atlas.src = './m10-weapon-motion.png';
+</script>
+</html>

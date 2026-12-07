@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import { production, useArtPipelineFixture } from "./pipeline-fixture";
 
 const { assetPath, build, run } = useArtPipelineFixture();
+const walkOrder = [0, 4, 5, 1, 6, 7, 2, 8, 9, 3, 10, 11];
 
 test("adds native-scale sitting cels in the correct direction rows and keeps the foot anchor", async () => {
   const manifest = JSON.parse(await readFile(join(production, "actors/hero.json"), "utf8"));
@@ -121,19 +122,15 @@ test("rebuilds an identical hero atlas with an anchor on every frame", async () 
     };
   }>(JSON.parse(atlasJson).frames);
 
-  expect(frames).toHaveLength(81);
+  expect(frames).toHaveLength(105);
   expect(frames.filter(([key]) => key.includes("/walk/")).map(([key]) => key)).toEqual(
-    ["south", "south-east", "east", "north-east", "north"].flatMap((direction) =>
-      (direction === "north-east" ? [0, 1, 2, 3] : [0, 4, 1, 5, 2, 6, 3, 7]).map(
-        (index) => `${direction}/walk/${index}`,
-      ),
-    ),
+    heroDirections.flatMap((direction) => walkOrder.map((index) => `${direction}/walk/${index}`)),
   );
   for (const [key, cel] of frames) {
     const [direction, action, index] = key.split("/");
     expect(direction).toMatch(/^(?:south|south-east|east|north-east|north)$/);
     expect(action).toMatch(/^(?:idle|walk|attack|death|sit)$/);
-    expect(index).toMatch(/^\d$/);
+    expect(index).toMatch(/^\d{1,2}$/);
     expect(cel.pivot).toEqual({ x: 0.5, y: 55 / 56 });
     expect(cel.frame).toMatchObject({ h: 56 });
     const { head } = cel.anchor;
@@ -192,7 +189,7 @@ test("preserves walk inbetween pixels and existing frame positions in each row",
   await build();
   const path = assetPath("atlases/hero.json");
   const atlas = JSON.parse(await readFile(path, "utf8"));
-  expect(atlas.meta.size).toEqual({ w: 952, h: 280 });
+  expect(atlas.meta.size).toEqual({ w: 1176, h: 280 });
   const atlasSheet = assetPath("atlases/hero.png");
   const review = await readFile(assetPath("review/hero-anchors.html"), "utf8");
   const poses = [
@@ -220,10 +217,8 @@ test("preserves walk inbetween pixels and existing frame positions in each row",
         h: 56,
       });
     }
-    if (direction === "north-east") continue;
-
     const sourceSheet = assetPath(`raw/hero-${direction}-walk.png`);
-    for (let index = 4; index < 8; index++) {
+    for (let index = 4; index < 12; index++) {
       const left = (index - 4) * 56;
       const x = 728 + left;
       expect(atlas.frames[`${direction}/walk/${index}`].frame).toEqual({ x, y, w: 56, h: 56 });
@@ -238,18 +233,40 @@ test("preserves walk inbetween pixels and existing frame positions in each row",
       expect(actual.equals(expected)).toBe(true);
     }
 
-    const walkFrame = new RegExp(`data-frame="${direction}/walk/([0-7])"`, "g");
-    expect([...review.matchAll(walkFrame)].map((entry) => entry[1])).toEqual([
-      "0",
-      "4",
-      "1",
-      "5",
-      "2",
-      "6",
-      "3",
-      "7",
-    ]);
+    const walkFrame = new RegExp(`data-frame="${direction}/walk/(\\d+)"`, "g");
+    expect([...review.matchAll(walkFrame)].map((entry) => Number(entry[1]))).toEqual(walkOrder);
   }
+  const check = run("check");
+  expect(check.status, check.stderr).toBe(0);
+});
+
+test("builds and checks a legacy four-cel walk inbetween strip", async () => {
+  await installProductionHero();
+  const path = assetPath("actors/hero.json");
+  const manifest = JSON.parse(await readFile(path, "utf8"));
+  const { sheet, anchors } = manifest.walkInbetweens.south;
+  const sheetPath = assetPath("raw", sheet);
+  const legacyStrip = await sharp(sheetPath)
+    .extract({ left: 0, top: 0, width: 224, height: 56 })
+    .png()
+    .toBuffer();
+  await writeFile(sheetPath, legacyStrip);
+  manifest.walkInbetweens = {
+    south: {
+      sheet,
+      anchors: Object.fromEntries(
+        Object.entries(anchors).filter(([pose]) => /^walk\/[4-7]$/.test(pose)),
+      ),
+    },
+  };
+  await writeFile(path, JSON.stringify(manifest));
+
+  await build();
+  const atlas = JSON.parse(await readFile(assetPath("atlases/hero.json"), "utf8"));
+  expect(atlas.meta.size).toEqual({ w: 952, h: 280 });
+  expect(Object.keys(atlas.frames).filter((key) => key.startsWith("south/walk/"))).toEqual(
+    [0, 4, 1, 5, 2, 6, 3, 7].map((index) => `south/walk/${index}`),
+  );
   const check = run("check");
   expect(check.status, check.stderr).toBe(0);
 });
@@ -453,7 +470,7 @@ test("rebuilds all four paper dolls with distinct pixels and the v3 pose and anc
     .flatMap((facing) =>
       [
         ["idle", 2],
-        ["walk", facing === "north-east" ? 4 : 8],
+        ["walk", 12],
         ["attack", 3],
         ["death", 3],
         ["sit", 1],

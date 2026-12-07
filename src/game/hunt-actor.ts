@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import type { Point } from "../domain/meadow";
-import { heroPaperDollLayers, heroWalkCel } from "./hero-cels";
+import { attackContactMs } from "./armed-melee";
+import { heroArmedMeleeLayers, heroPaperDollLayers, heroWalkCel } from "./hero-cels";
 import { isHeroTexture } from "./hero-textures";
 import {
   type ActorAction,
@@ -12,13 +13,13 @@ import {
   walkCel,
 } from "./paper-doll";
 
-export const attackContactMs = 110;
+export { attackContactMs };
 export const attackRecoveryMs = 80;
 export const deathCelMs = 140;
 export const deathCelCount = 3;
 const shadowColor = 0x141c15;
 const shadowOpacity = 0.38;
-const heroPresentationScale = 1.25;
+const heroPresentationScale = 2;
 const layerDepthStep = 0.001;
 
 function monsterFrame(facing: Facing, key: ActorAction, index: number): string {
@@ -58,6 +59,7 @@ export class HuntActor {
   private movement: Point = { x: 0, y: 0 };
   private facing: Facing = "south";
   private key: ActorAction = "idle";
+  private frameIndex = 0;
   private stateSince = 0;
   private readonly pendingContacts: number[] = [];
   private contactAt?: number;
@@ -118,16 +120,9 @@ export class HuntActor {
   }
 
   readPose() {
-    const [, action, index] = this.sprite.frame.name.split("/");
-    const key =
-      action === "walk"
-        ? "move"
-        : action === "idle" || action === "attack" || action === "death" || action === "sit"
-          ? action
-          : this.key;
     return {
       facing: this.facing,
-      animation: { key, frame: Number(index ?? 0) },
+      animation: { key: this.key, frame: this.frameIndex },
       flashing: this.layers.some(
         (sprite) => sprite.visible && sprite.tintMode === Phaser.TintModes.FILL,
       ),
@@ -205,7 +200,8 @@ export class HuntActor {
       this.pendingContacts.shift();
       this.contactAt = now;
     }
-    const awaitingContact = this.pendingContacts.length > 0;
+    const nextContact = this.pendingContacts[0];
+    const awaitingContact = nextContact !== undefined;
     const contactAge = this.contactAt === undefined ? Infinity : now - this.contactAt;
     const key =
       this.deathAt !== undefined
@@ -242,8 +238,23 @@ export class HuntActor {
             : key === "sit"
               ? 0
               : Math.floor(elapsed / 380) % 2;
+    this.frameIndex = index;
     if (this.hero) {
-      this.presentHero(key, index);
+      const attackElapsed =
+        index === 0 && nextContact !== undefined
+          ? now - nextContact + attackContactMs
+          : attackContactMs + contactAge;
+      const armedMelee =
+        key === "attack" && Number.isFinite(attackElapsed)
+          ? heroArmedMeleeLayers(
+              this.appearances,
+              this.facing,
+              index,
+              this.textureKey,
+              attackElapsed,
+            )
+          : undefined;
+      this.presentHero(armedMelee ?? this.composed(key, index));
       return;
     }
 
@@ -258,8 +269,7 @@ export class HuntActor {
     return heroPaperDollLayers(this.appearances, this.facing, action, frame, this.textureKey);
   }
 
-  private presentHero(action: ActorAction, frame: number): void {
-    const layers = this.composed(action, frame);
+  private presentHero(layers: readonly PaperDollLayer[]): void {
     this.shown = layers;
     const active = new Set<PaperDollLayer["part"]>();
     for (const layer of layers) {

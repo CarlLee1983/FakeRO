@@ -24,7 +24,8 @@ const hunts = [
       { x: 860, y: 405 },
       { x: 1080, y: 405 },
       { x: 1220, y: 425 },
-      { x: 1300, y: 500 },
+      // Stop west of the bee so the player's taller sprite leaves its idle cel visible.
+      { x: 1240, y: 500 },
     ],
   },
   {

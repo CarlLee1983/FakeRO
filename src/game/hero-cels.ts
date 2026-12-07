@@ -1,10 +1,10 @@
 import { z } from "zod";
+import { armedMeleeFrame, armedMeleeTexture } from "./armed-melee";
 import { isHeroTexture } from "./hero-textures";
 import {
   type ActorAction,
   bodyFrameKey,
   composePaperDoll,
-  extendedWalkCels,
   type Facing,
   facings,
   type PaperDollLayer,
@@ -25,6 +25,7 @@ const paperDollAtlas = z.object({
         .object({
           hand: point.optional(),
           head: point.optional(),
+          shield: point.optional(),
           weaponAngle: z.number().optional(),
           weaponInFront: z.boolean().optional(),
           shieldInFront: z.boolean().optional(),
@@ -39,20 +40,27 @@ type PaperDollAtlas = z.infer<typeof paperDollAtlas>;
 const atlases = new Map<string, { readonly data: PaperDollAtlas; readonly imageUrl: string }>();
 const pendingAtlases = new Map<string, Promise<void>>();
 
-const extendedWalkFacings = new Map<string, ReadonlySet<Facing>>();
+const fullWalkCels = [0, 4, 5, 1, 6, 7, 2, 8, 9, 3, 10, 11] as const;
+const legacyWalkCels = [0, 4, 1, 5, 2, 6, 3, 7] as const;
+const heroWalkFacings = new Map<string, ReadonlyMap<Facing, readonly number[] | undefined>>();
 
 export function installPaperDollAtlas(texture: string, json: unknown, imageUrl: string) {
   const data = paperDollAtlas.parse(json);
   atlases.set(texture, { data, imageUrl });
   if (isHeroTexture(texture)) {
-    extendedWalkFacings.set(
+    heroWalkFacings.set(
       texture,
-      new Set(
-        facings.filter((facing) =>
-          extendedWalkCels.every(
-            (index) => data.frames[bodyFrameKey(facing, "move", index)] !== undefined,
-          ),
-        ),
+      new Map(
+        facings.map((facing) => {
+          const hasCel = (index: number) =>
+            data.frames[bodyFrameKey(facing, "move", index)] !== undefined;
+          // Cels 4–7 represent different phases in the two layouts.
+          const modern = fullWalkCels.some(
+            (index) => index >= legacyWalkCels.length && hasCel(index),
+          );
+          const cels = modern ? fullWalkCels : legacyWalkCels;
+          return [facing, cels.every(hasCel) ? cels : undefined];
+        }),
       ),
     );
   }
@@ -63,7 +71,8 @@ export async function loadPaperDollAtlas(texture: string, retry = false): Promis
   const pending = pendingAtlases.get(texture);
   if (pending) return pending;
 
-  const directory = isHeroTexture(texture) ? "atlases" : "appearances";
+  const directory =
+    isHeroTexture(texture) || texture === armedMeleeTexture ? "atlases" : "appearances";
   const url = new URL(`assets/art/${directory}/${texture}.json`, document.baseURI);
   const load = fetch(url, { cache: retry ? "reload" : "default" })
     .then(async (response) => {
@@ -79,7 +88,7 @@ export async function loadPaperDollAtlas(texture: string, retry = false): Promis
 }
 
 export function heroWalkCel(facing: Facing, elapsed: number, texture = "hero"): number {
-  return walkCel(elapsed, extendedWalkFacings.get(texture)?.has(facing));
+  return walkCel(elapsed, heroWalkFacings.get(texture)?.get(facing));
 }
 
 export function heroPaperDollLayers(
@@ -98,6 +107,31 @@ export function heroPaperDollLayers(
     frame,
     anchor: body?.anchor ?? {},
     cel: { width: body?.frame.w ?? 1, height: body?.frame.h ?? 1 },
+  });
+}
+
+export function heroArmedMeleeLayers(
+  { weapon, head, shield }: WornAppearances,
+  facing: Facing,
+  phase: number,
+  texture: string,
+  elapsed: number,
+) {
+  const bodyFrame = armedMeleeFrame(texture, weapon, facing, elapsed);
+  if (bodyFrame === undefined) return undefined;
+  const body = atlases.get(armedMeleeTexture)?.data.frames[bodyFrame];
+  if (!body) return undefined;
+
+  const { w: width, h: height } = body.frame;
+  return composePaperDoll({
+    bodyTexture: armedMeleeTexture,
+    bodyFrame,
+    appearances: { head, shield },
+    facing,
+    action: "attack",
+    frame: phase,
+    anchor: body.anchor ?? {},
+    cel: { width, height, pivot: { x: body.pivot.x * width, y: body.pivot.y * height } },
   });
 }
 
