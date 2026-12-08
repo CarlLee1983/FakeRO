@@ -1,11 +1,13 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import sharp from "sharp";
 import { changeEquipment, createCharacter } from "../../src/domain/character";
 import { leatherCap, thickBackGreatsword, woodenShield } from "../../src/domain/items";
 import { meadow } from "../../src/domain/meadow";
 import { saveCharacter } from "../../src/domain/save-format";
 import { test } from "./gameplay-test";
+import { hudPixel, hudRegion } from "./hud-sampler";
 import { clickCanvas, clickWorldPoint } from "./hunt-canvas";
-import { moveBesideRat, pauseHuntClock } from "./hunt-clock";
+import { approachMeadowRats, moveBesideRat, nearestMeadowRat, pauseHuntClock } from "./hunt-clock";
 import { readHuntProbe } from "./hunt-probe";
 import { installCharacterSave, starterSave } from "./saved-character";
 
@@ -162,6 +164,156 @@ test("鐵衛普攻顯示連續的全身動作，換穿武器後使用對應的�
     expect.objectContaining({ part: "body", texture: "iron-guard" }),
     expect.objectContaining({ part: "weapon", texture: "dagger" }),
   ]);
+});
+
+test("朝西北用短劍普攻，頭飾與盾在命中和收勢時跟著全身格鏡射", async ({ page }, info) => {
+  await installCharacterSave(page, {
+    ...starterSave,
+    baseLevel: 5,
+    stats: { ...starterSave.stats, dex: 12 },
+    inventory: {
+      ...starterSave.inventory,
+      equipment: [
+        ...starterSave.inventory.equipment,
+        { id: 3, kindId: leatherCap.id, refine: 0, sockets: [] },
+        { id: 4, kindId: woodenShield.id, refine: 0, sockets: [] },
+      ],
+    },
+    equipped: { ...starterSave.equipped, head: 3, shield: 4 },
+    nextEquipmentId: 5,
+  });
+  await enterMeadow(page, "e2e&seed=1");
+  await approachMeadowRats(page);
+  const { rat } = await nearestMeadowRat(page);
+  const near = await readHuntProbe(page);
+  const ratId = near.monsters.find(({ canvas }) => canvas.x === rat.x && canvas.y === rat.y)?.id;
+  const destination = { x: rat.x + 24, y: rat.y + 24 };
+  await clickCanvas(page, destination);
+  await page.clock.runFor(
+    Math.ceil(
+      (1000 *
+        Math.hypot(destination.x - near.player.canvas.x, destination.y - near.player.canvas.y)) /
+        meadow.playerMovementSpeed,
+    ) + 32,
+  );
+  const before = await readHuntProbe(page);
+  const target = before.monsters.find(({ id }) => id === ratId);
+  if (!target) throw new Error("找不到要從東南側攻擊的草鼠");
+  await clickCanvas(page, target.canvas);
+
+  let frame = before;
+  for (let tick = 0; tick < 40 && frame.player.animation.key !== "attack"; tick += 1) {
+    await page.clock.runFor(16);
+    frame = await readHuntProbe(page);
+  }
+  expect(frame.camera.zoom).toBe(1);
+  expect(frame.player.animation).toEqual({ key: "attack", frame: 0 });
+  expect(
+    frame.player.facing,
+    JSON.stringify({ rat, player: before.player.world, target: target.world }),
+  ).toBe("northwest");
+  expect(frame.player.layers).toContainEqual(
+    expect.objectContaining({
+      part: "body",
+      texture: "armed-melee",
+      frame: expect.stringMatching(/^northeast\/0\/[0-3]$/),
+      flipX: true,
+    }),
+  );
+
+  for (let tick = 0; tick < 12 && frame.player.animation.frame === 0; tick += 1) {
+    await page.clock.runFor(16);
+    frame = await readHuntProbe(page);
+  }
+  expect(frame.player.animation).toEqual({ key: "attack", frame: 1 });
+  expect(frame.damageNumbers).toContainEqual(expect.objectContaining({ target: target.id }));
+  const expectArmedPose = (cel: string) => {
+    expect(frame.player.layers.map(({ part }) => part).sort()).toEqual(["body", "head", "shield"]);
+    expect(frame.player.layers).toEqual(
+      expect.arrayContaining([
+        { part: "body", texture: "armed-melee", frame: cel, flipX: true },
+        { part: "head", texture: "leather-cap", frame: "side", flipX: true },
+        { part: "shield", texture: "wooden-shield", frame: "side", flipX: true },
+      ]),
+    );
+  };
+  const assertRenderedPose = async (
+    name: string,
+    samples: readonly (readonly [part: string, dx: number, dy: number, rgb: readonly number[]])[],
+  ) => {
+    const { x, y } = frame.player.canvas;
+    const screenshot = await page.screenshot({
+      scale: "css",
+      clip: await hudRegion(page, x - 105, y - 120, 210, 136),
+    });
+    await info.attach(name, {
+      body: screenshot,
+      contentType: "image/png",
+    });
+    const { data, info: pixels } = await sharp(screenshot)
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    for (const [part, dx, dy, expected] of samples) {
+      const start = ((120 + dy) * pixels.width + 105 + dx) * pixels.channels;
+      const actual = data.subarray(start, start + 3);
+      const colorError = expected.map((channel, index) => Math.abs((actual[index] ?? 0) - channel));
+      expect(Math.max(...colorError), `${name} ${part}`).toBeLessThanOrEqual(12);
+    }
+  };
+  expectArmedPose("northeast/0/4");
+  // Pixels are sampled relative to the foot point at the default 1× camera and 2× actor scale.
+  await assertRenderedPose("northwest-dagger-contact", [
+    ["皮帽", -37, -84, [141, 75, 67]],
+    ["皮帽圓角", -48, -98, [74, 66, 58]],
+    ["木盾外緣", -7, -30, [140, 100, 84]],
+    ["覆蓋木盾的身體", -16, -33, [133, 76, 76]],
+  ]);
+
+  await page.clock.runFor(100);
+  frame = await readHuntProbe(page);
+  expect(frame.player.animation).toEqual({ key: "attack", frame: 2 });
+  expectArmedPose("northeast/0/5");
+  await assertRenderedPose("northwest-dagger-recovery", [
+    ["皮帽", -3, -88, [141, 75, 67]],
+    ["木盾外緣", 22, -40, [140, 100, 84]],
+    ["覆蓋木盾的身體", 6, -36, [240, 212, 180]],
+  ]);
+});
+
+test("身體圖格首次顯示才細化，讀取失敗時沿用原圖", async ({ page }) => {
+  await page.addInitScript(() => {
+    const read = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function (x, y, width, height, settings?) {
+      const { dataset } = document.documentElement;
+      if (
+        width === 56 &&
+        height === 56 &&
+        this.canvas.width === width &&
+        this.canvas.height === height
+      ) {
+        dataset.bodyReads = String(Number(dataset.bodyReads ?? 0) + 1);
+        if (dataset.failBodyRead) throw new DOMException("無法讀取圖格", "SecurityError");
+      }
+      return read.call(this, x, y, width, height, settings);
+    };
+  });
+  await pauseHuntClock(page);
+  await page.goto("./?e2e");
+  await page.clock.runFor(100);
+  await expect(page.getByRole("button", { name: "出發前往風車草原" })).toBeVisible();
+  const root = page.locator("html");
+  expect(await root.getAttribute("data-body-reads")).toBeNull();
+  await root.evaluate((element) => {
+    element.dataset.failBodyRead = "true";
+  });
+
+  await departForMeadow(page);
+  const { player } = await readHuntProbe(page);
+  expect(player.animation).toEqual({ key: "idle", frame: 0 });
+  expect(await hudPixel(page, player.canvas.x, player.canvas.y - 80)).toEqual([237, 205, 162, 255]);
+  await page.clock.runFor(100);
+  await expect(root).toHaveAttribute("data-body-reads", "1");
 });
 
 test("皮帽坐下仍顯示，木盾起身才恢復，卸下後兩個圖層都消失", async ({ page }) => {

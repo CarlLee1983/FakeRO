@@ -42,6 +42,11 @@ test("素材清單需要完整且無重複的獵場角色圖集", () => {
     manifest.atlases.map((sheet) =>
       sheet.key === armedMeleeTexture ? { ...sheet, frames: sheet.frames.slice(1) } : sheet,
     ),
+    manifest.atlases.map((sheet) =>
+      sheet.key === armedMeleeTexture
+        ? { ...sheet, frames: sheet.frames.filter((frame) => frame !== "northeast/6/5") }
+        : sheet,
+    ),
     [...missingBoss, { key: "hero", frames: ["south/idle/0"] }],
     [...manifest.atlases, { key: "unlisted", frames: ["south/idle/0"] }],
   ]) {

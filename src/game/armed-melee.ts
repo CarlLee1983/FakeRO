@@ -23,10 +23,25 @@ const rows = {
   "iron-guard-female": { start: 10, weapons: 6 },
 } as const;
 
-export const armedMeleeFrames = Object.values(rows).flatMap(({ start, weapons }) =>
-  weaponAppearances
-    .slice(0, weapons)
-    .flatMap((weapon, row) => starts[weapon].map((_, index) => `${start + row}/${index}`)),
+const framePrefixes = {
+  east: "",
+  southeast: "",
+  south: "south/",
+  southwest: "",
+  west: "",
+  northwest: "northeast/",
+  north: "north/",
+  northeast: "northeast/",
+} as const satisfies Record<Facing, string>;
+
+export const armedMeleeFrames = [...new Set(Object.values(framePrefixes))].flatMap((prefix) =>
+  Object.values(rows).flatMap(({ start, weapons }) =>
+    weaponAppearances
+      .slice(0, weapons)
+      .flatMap((weapon, row) =>
+        starts[weapon].map((_, index) => `${prefix}${start + row}/${index}`),
+      ),
+  ),
 );
 
 export function armedMeleeFrame(
@@ -36,10 +51,6 @@ export function armedMeleeFrame(
   elapsed: number,
 ): string | undefined {
   if (!weapon || !isHeroTexture(texture)) return undefined;
-  // The approved poses are lateral, seen from the front. Back-facing attacks keep their own cels.
-  if (facing !== "east" && facing !== "west" && facing !== "southeast" && facing !== "southwest") {
-    return undefined;
-  }
   const { start, weapons } = rows[texture];
   const weaponIndex = weaponAppearances.indexOf(weapon);
   if (weaponIndex >= weapons) return undefined;
@@ -47,5 +58,5 @@ export function armedMeleeFrame(
   const timeline: readonly number[] = starts[weapon];
   const nextFrame = timeline.findIndex((time) => time > elapsed);
   const index = nextFrame < 0 ? timeline.length - 1 : Math.max(0, nextFrame - 1);
-  return `${start + weaponIndex}/${index}`;
+  return `${framePrefixes[facing]}${start + weaponIndex}/${index}`;
 }

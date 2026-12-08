@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import type { Point } from "../domain/meadow";
 import { attackContactMs } from "./armed-melee";
+import { characterRenderFrame, heroPresentationScale } from "./character-presentation";
 import { heroArmedMeleeLayers, heroPaperDollLayers, heroWalkCel } from "./hero-cels";
 import { isHeroTexture } from "./hero-textures";
 import {
@@ -19,7 +20,6 @@ export const deathCelMs = 140;
 export const deathCelCount = 3;
 const shadowColor = 0x141c15;
 const shadowOpacity = 0.38;
-const heroPresentationScale = 2;
 const layerDepthStep = 0.001;
 
 function monsterFrame(facing: Facing, key: ActorAction, index: number): string {
@@ -36,6 +36,7 @@ export interface ActorCel {
 
 export interface HeroDeathLayer {
   readonly frame: Phaser.Textures.Frame;
+  readonly scale: number;
   readonly offset: Point;
   readonly order: number;
   readonly flipX: boolean;
@@ -86,8 +87,8 @@ export class HuntActor {
     this.sprite = scene.add.sprite(x, y, textureKey, "south/idle/0").setDepth(y);
     this.layers.push(this.sprite);
     if (this.hero) {
-      this.sprite.setScale(heroPresentationScale);
       this.spritesByPart.set("body", this.sprite);
+      this.presentHero(this.composed("idle", 0));
     }
   }
 
@@ -274,10 +275,16 @@ export class HuntActor {
     const active = new Set<PaperDollLayer["part"]>();
     for (const layer of layers) {
       active.add(layer.part);
-      const sprite = this.spriteFor(layer);
-      if (sprite.texture.key !== layer.texture || sprite.frame.name !== layer.frame) {
-        sprite.setTexture(layer.texture, layer.frame);
+      const { frame, scale } = characterRenderFrame(
+        this.scene.textures,
+        layer.texture,
+        layer.frame,
+      );
+      const sprite = this.spriteFor(layer.part, frame);
+      if (sprite.frame !== frame) {
+        sprite.setTexture(frame.texture.key, frame.name);
       }
+      sprite.setScale(scale);
       sprite.setFlipX(layer.flipX);
       sprite.setPosition(
         this.foot.x + layer.offset.x * heroPresentationScale,
@@ -292,13 +299,14 @@ export class HuntActor {
     }
   }
 
-  private spriteFor(layer: PaperDollLayer): Phaser.GameObjects.Sprite {
-    const existing = this.spritesByPart.get(layer.part);
+  private spriteFor(
+    part: PaperDollLayer["part"],
+    frame: Phaser.Textures.Frame,
+  ): Phaser.GameObjects.Sprite {
+    const existing = this.spritesByPart.get(part);
     if (existing) return existing;
-    const sprite = this.scene.add
-      .sprite(this.foot.x, this.foot.y, layer.texture, layer.frame)
-      .setScale(heroPresentationScale);
-    this.spritesByPart.set(layer.part, sprite);
+    const sprite = this.scene.add.sprite(this.foot.x, this.foot.y, frame.texture, frame.name);
+    this.spritesByPart.set(part, sprite);
     this.layers.push(sprite);
     return sprite;
   }
@@ -315,7 +323,7 @@ export class HuntActor {
       anchor,
       cels: Array.from({ length: deathCelCount }, (_, index) =>
         this.composed("death", index).map((layer) => ({
-          frame: this.scene.textures.get(layer.texture).get(layer.frame),
+          ...characterRenderFrame(this.scene.textures, layer.texture, layer.frame),
           offset: layer.offset,
           order: layer.order,
           flipX: layer.flipX,
@@ -351,14 +359,20 @@ export function drawHeroDeath(
 
   context.save();
   context.translate(anchor.x, anchor.y);
-  context.scale(heroPresentationScale, heroPresentationScale);
   for (const layer of layers) {
-    drawActorCel(context, {
-      anchor: layer.offset,
-      frame: layer.frame,
-      flipX: layer.flipX,
-      rotation: 0,
-    });
+    drawActorCel(
+      context,
+      {
+        anchor: {
+          x: layer.offset.x * heroPresentationScale,
+          y: layer.offset.y * heroPresentationScale,
+        },
+        frame: layer.frame,
+        flipX: layer.flipX,
+        rotation: 0,
+      },
+      layer.scale,
+    );
   }
   context.restore();
 }
@@ -366,6 +380,7 @@ export function drawHeroDeath(
 export function drawActorCel(
   context: CanvasRenderingContext2D,
   { anchor, frame, flipX, rotation }: ActorCel,
+  scale = 1,
 ): void {
   const image = frame.source.image;
   if (!image) return;
@@ -374,7 +389,7 @@ export function drawActorCel(
   context.imageSmoothingEnabled = false;
   context.translate(anchor.x, anchor.y);
   context.rotate(rotation);
-  if (flipX) context.scale(-1, 1);
+  context.scale(flipX ? -scale : scale, scale);
   context.drawImage(
     image,
     frame.cutX,

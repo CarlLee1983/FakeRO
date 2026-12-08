@@ -3,6 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { actorSchema, buildActor, checkActor } from "./actors";
 import { writeAppearanceReviews } from "./appearance-review";
 import { processAppearances } from "./appearances";
+import { checkArmedMelee } from "./armed-melee";
 import { assetId, basePaletteSize, color, paletteSchema } from "./images";
 import { checkInventoryIcons } from "./inventory-icons";
 import { processTerrain } from "./terrain";
@@ -62,6 +63,7 @@ async function main() {
   }
   const appearanceCount = await processAppearances(root, palette, mode);
   if (mode === "build") await writeAppearanceReviews(root);
+  else await checkArmedMelee(root);
   console.log(
     `Art ${mode}: ${files.length} actor atlases, ${terrainManifests.length} terrain sets, ${appearanceCount} appearances`,
   );

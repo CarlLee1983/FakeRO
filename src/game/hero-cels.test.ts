@@ -142,20 +142,38 @@ test("持武全身格在既有命中時點切入對應職業、造型與武器�
   expect(armedMeleeFrame("hero-female", "one-hand-sword", "west", attackContactMs)).toBe("3/4");
   expect(armedMeleeFrame("iron-guard", "two-hand-sword", "southeast", attackContactMs)).toBe("6/5");
   expect(armedMeleeFrame("iron-guard-female", "mace", "southwest", 242)).toBe("15/7");
-  expect(
-    armedMeleeFrame("iron-guard", "two-hand-sword", "northwest", attackContactMs),
-  ).toBeUndefined();
   expect(armedMeleeFrame("hero", "mace", "west", attackContactMs)).toBeUndefined();
   expect(armedMeleeFrame("hero", undefined, "west", attackContactMs)).toBeUndefined();
 });
 
-test("持武全身格以腳底為固定支點，向西鏡射頭飾與盾牌的逐格錨點", () => {
+test.each([
+  ["east", "6"],
+  ["west", "6"],
+  ["southeast", "6"],
+  ["southwest", "6"],
+  ["south", "south/6"],
+  ["north", "north/6"],
+  ["northeast", "northeast/6"],
+  ["northwest", "northeast/6"],
+] as const)("鐵衛往%s以雙手劍準備、命中與收勢", (facing, row) => {
+  expect(armedMeleeFrame("iron-guard", "two-hand-sword", facing, 109)).toBe(`${row}/4`);
+  expect(armedMeleeFrame("iron-guard", "two-hand-sword", facing, 110)).toBe(`${row}/5`);
+  expect(armedMeleeFrame("iron-guard", "two-hand-sword", facing, 240)).toBe(`${row}/9`);
+});
+
+test.each([
+  ["west", "0/4", "side", true, 2, -12],
+  ["south", "south/0/4", "front", false, -2, 12],
+  ["north", "north/0/4", "back", false, -2, 12],
+  ["northeast", "northeast/0/4", "side", false, -2, 12],
+  ["northwest", "northeast/0/4", "side", true, 2, -12],
+] as const)("持武朝%s以腳底為支點合成頭飾與盾牌", (facing, frame, view, flipX, shieldX, headX) => {
   installPaperDollAtlas(
     armedMeleeTexture,
     {
       meta: { size: { w: 100, h: 56 } },
       frames: {
-        "0/4": {
+        [frame]: {
           frame: { x: 0, y: 0, w: 100, h: 56 },
           pivot: { x: 0.3, y: 48 / 56 },
           anchor: { head: { x: 42, y: 14 }, shield: { x: 28, y: 34 }, shieldInFront: false },
@@ -167,16 +185,16 @@ test("持武全身格以腳底為固定支點，向西鏡射頭飾與盾牌的�
 
   const layers = heroArmedMeleeLayers(
     { weapon: "dagger", head: "leather-cap", shield: "wooden-shield" },
-    "west",
+    facing,
     1,
     "hero",
     attackContactMs,
   );
   expect(layers?.map(({ part, frame, offset, flipX }) => ({ part, frame, offset, flipX }))).toEqual(
     [
-      { part: "shield", frame: "side", offset: { x: 2, y: -14 }, flipX: true },
-      { part: "body", frame: "0/4", offset: { x: 0, y: 0 }, flipX: true },
-      { part: "head", frame: "side", offset: { x: -12, y: -34 }, flipX: true },
+      { part: "shield", frame: view, offset: { x: shieldX, y: -14 }, flipX },
+      { part: "body", frame, offset: { x: 0, y: 0 }, flipX },
+      { part: "head", frame: view, offset: { x: headX, y: -34 }, flipX },
     ],
   );
 });
