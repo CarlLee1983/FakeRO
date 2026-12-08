@@ -9,18 +9,30 @@
   button, select { font:inherit; min-height:44px; padding:0 .65rem }
   section { border-bottom:1px solid #6c635b; padding:.5rem 0 1rem }
   canvas { image-rendering:pixelated; background:#817a70; vertical-align:bottom; margin:0 .5rem .3rem 0; max-width:100%; height:auto }
-  .large { width:300px }
   output { display:block; font-variant-numeric:tabular-nums }
 </style>
 <h1>職業與造型・持武動作試播</h1>
-<p>左側為 56 px 原尺寸，右側放大三倍。以 AGI 1、DEX 1 試播，命中格從 110 ms 開始。</p>
+<p>並列 56 px 原始動作格與遊戲的 2× 細緻輪廓，以腳底錨點對齊。以 AGI 1、DEX 1 試播，命中格從 110 ms 開始。</p>
 <header>
   <label>角色 <select id="job"><option>男初心者</option><option selected>女初心者</option><option>男鐵衛</option><option>女鐵衛</option></select></label>
+  <label for="facing">朝向
+    <select id="facing">
+      <option value="east">東</option>
+      <option value="southeast">東南</option>
+      <option value="south">南</option>
+      <option value="southwest">西南（鏡射）</option>
+      <option value="west">西（鏡射）</option>
+      <option value="northwest">西北（鏡射）</option>
+      <option value="north">北</option>
+      <option value="northeast">東北</option>
+    </select>
+  </label>
   <button type="button" id="toggle">暫停</button><button type="button" id="step">下一格</button>
   <label>速度 <select id="speed"><option value="1">原速</option><option value=".25">四分之一速</option></select></label>
 </header>
+<p id="error" role="status" hidden></p>
 <main></main>
-<script>
+<script type="module">
 const weapons = [
   ['短劍', [0,32,58,85,110,190]],
   ['單手劍', [0,28,55,82,110,153,191,232]],
@@ -30,12 +42,28 @@ const weapons = [
   ['鈍器', [0,32,60,85,110,151,193,230]]
 ];
 const sprite = new Image();
+const crop = document.createElement('canvas');
+const cropContext = crop.getContext('2d', { willReadFrequently: true });
+const refinedCels = new Map();
 const job = document.querySelector('#job');
+const facing = document.querySelector('#facing');
 const toggle = document.querySelector('#toggle');
 const speed = document.querySelector('#speed');
+const directions = {
+  east: { prefix: '', flip: false },
+  southeast: { prefix: '', flip: false },
+  south: { prefix: 'south/', flip: false },
+  southwest: { prefix: '', flip: true },
+  west: { prefix: '', flip: true },
+  northwest: { prefix: 'northeast/', flip: true },
+  north: { prefix: 'north/', flip: false },
+  northeast: { prefix: 'northeast/', flip: false },
+};
+let frames, originX, originY, viewHeight, refineCharacterCel;
 let panels = [], playing = true, elapsed = 0, last = 0;
 function selectJob() {
   elapsed = 0;
+  refinedCels.clear();
   const index = job.selectedIndex;
   const periods = index < 2 ? [1294,1394] : [996,1096,1194,1394,1494,1294];
   const main = document.querySelector('main');
@@ -43,34 +71,102 @@ function selectJob() {
   panels = periods.map((period, i) => {
     const [name, starts] = weapons[i];
     const section = document.createElement('section');
-    section.innerHTML = '<h2></h2><canvas width="100" height="56"></canvas><canvas class="large" width="100" height="56"></canvas><output></output>';
-    section.querySelector('h2').textContent = name + ' · ' + starts.length + ' 格';
+    section.innerHTML = '<h2></h2><canvas></canvas><canvas></canvas><output aria-live="off"></output>';
+    section.querySelector('h2').textContent = `${name} · ${starts.length} 格`;
+    const views = [...section.querySelectorAll('canvas')].map((canvas, index) => {
+      const scale = index + 1;
+      canvas.width = 2 * originX * scale;
+      canvas.height = viewHeight * scale;
+      const context = canvas.getContext('2d');
+      context.imageSmoothingEnabled = false;
+      return { canvas, context, scale };
+    });
     main.append(section);
-    return { section, starts, period, row: [0,2,4,10][index]+i, frame: 0 };
+    return { views, output: section.querySelector('output'), starts, period, row: [0,2,4,10][index]+i, frame: 0 };
   });
+}
+function refinedCel(frame) {
+  const cached = refinedCels.get(frame);
+  if (cached) return cached;
+
+  const { x, y, w, h } = frame;
+  if (crop.width !== w || crop.height !== h) {
+    crop.width = w;
+    crop.height = h;
+  }
+  cropContext.imageSmoothingEnabled = false;
+  cropContext.clearRect(0, 0, w, h);
+  cropContext.drawImage(sprite, x, y, w, h, 0, 0, w, h);
+  const source = cropContext.getImageData(0, 0, w, h);
+  const canvas = document.createElement('canvas');
+  canvas.width = 2 * w;
+  canvas.height = 2 * h;
+  const pixels = refineCharacterCel(source.data, w, h);
+  canvas.getContext('2d').putImageData(new ImageData(pixels, canvas.width, canvas.height), 0, 0);
+  refinedCels.set(frame, canvas);
+  return canvas;
 }
 function tick(now) {
   if (playing && last) elapsed += (now-last)*Number(speed.value);
   last = now;
+  const { prefix, flip } = directions[facing.value];
   for (const p of panels) {
     const age = elapsed % p.period;
     if (playing) p.frame = age >= 270 ? 0 : p.starts.findLastIndex(t => t <= age);
-    for (const c of p.section.querySelectorAll('canvas')) {
-      const g = c.getContext('2d');
-      g.clearRect(0,0,100,56);
-      g.drawImage(sprite,100*p.frame,56*p.row,100,56,0,0,100,56);
+    const key = `${prefix}${p.row}/${p.frame}`;
+    const frame = frames[key];
+    if (!frame) {
+      showError(`圖集缺少動作格 ${key}。`);
+      return;
     }
-    p.section.querySelector('output').textContent = (p.frame+1)+' / '+p.starts.length+(p.starts[p.frame]===110?' · 命中':'')+'　週期 '+p.period+' ms';
+    const { x, y, w, h, pivotX, pivotY } = frame;
+    for (const { canvas, context, scale } of p.views) {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.setTransform(flip ? -1 : 1, 0, 0, 1, originX * scale, originY * scale);
+      if (scale === 1) {
+        context.drawImage(sprite, x, y, w, h, -pivotX, -pivotY, w, h);
+      } else {
+        context.drawImage(refinedCel(frame), -pivotX * scale, -pivotY * scale);
+      }
+      context.resetTransform();
+    }
+    const contact = p.starts[p.frame] === 110 ? ' · 命中' : '';
+    p.output.textContent = `${p.frame + 1} / ${p.starts.length}${contact}　週期 ${p.period} ms`;
   }
   requestAnimationFrame(tick);
 }
-job.onchange = selectJob;
+job.onchange = () => { if (frames) selectJob(); };
 toggle.onclick = () => { playing=!playing; toggle.textContent=playing?'暫停':'播放'; };
 document.querySelector('#step').onclick = () => {
   playing=false; toggle.textContent='播放';
   for (const p of panels) p.frame=(p.frame+1)%p.starts.length;
 };
-sprite.onload = () => { selectJob(); requestAnimationFrame(tick); };
-sprite.src = '../atlases/armed-melee.png';
+function showError(message) {
+  const error = document.querySelector('#error');
+  error.hidden = false;
+  error.textContent = message;
+}
+async function loadAtlas() {
+  sprite.src = '../atlases/armed-melee.png';
+  const [response, refinement] = await Promise.all([
+    fetch('../atlases/armed-melee.json'),
+    import('../character-pixels.mjs'),
+    sprite.decode(),
+  ]);
+  if (!response.ok) throw new Error('無法讀取近戰圖集資料。');
+  const atlas = await response.json();
+  ({ refineCharacterCel } = refinement);
+  frames = Object.fromEntries(Object.entries(atlas.frames).map(([key, { frame, pivot }]) => [
+    key,
+    { ...frame, pivotX: Math.round(frame.w * pivot.x), pivotY: Math.round(frame.h * pivot.y) },
+  ]));
+  const cells = Object.values(frames);
+  originX = Math.max(...cells.map(({ w, pivotX }) => Math.max(pivotX, w - pivotX)));
+  originY = Math.max(...cells.map(({ pivotY }) => pivotY));
+  viewHeight = originY + Math.max(...cells.map(({ h, pivotY }) => h - pivotY));
+  selectJob();
+  requestAnimationFrame(tick);
+}
+loadAtlas().catch(() => showError('無法載入近戰圖集。請從 FakeRO 開發伺服器開啟本頁。'));
 </script>
 </html>

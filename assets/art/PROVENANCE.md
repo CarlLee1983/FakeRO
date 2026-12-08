@@ -418,3 +418,9 @@ Use case: stylized-concept. Paint a flat original game ground material atlas for
 ## 初心者與鐵衛的近戰全身出手
 
 `atlases/armed-melee.png` 使用本專案以 ImageGen 繪製並經動作審閱的男女初心者、男女鐵衛持武圖。每格包含身體與武器。右前三分之四構圖以 100 × 56 px 收錄，格數依武器為 6、8 或 10。實機與[持武試播頁](review/job-melee-motion.html)共用同一張圖。
+
+2026-12-07 為四種造型補繪正南、正北及東北的全身持武出手。使用 ImageGen，以 `raw/{hero,hero-female,iron-guard,iron-guard-female}-{south,north,north-east}.png` 的原始造型與舊持武圖集的武器及動作為參考。三個方向各有 124 格，沿用各武器的格數與接觸幀。
+
+成品以透明裁切、最近鄰縮圖和腳底對位整理成 100 × 56 px 貼圖格，逐格記錄頭頂及適用的副手錨點。圖集以 2,000 × 1,792 px 收錄四組動作，左上為原圖，右上為正南，左下為正北，右下為東北。
+
+`atlases/armed-melee.png` 與 `atlases/armed-melee.json` 是供後續編輯的像素及定位母檔。`bun run art:check` 直接驗證這對檔案。

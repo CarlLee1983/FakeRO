@@ -22,6 +22,9 @@ export function useArtPipelineFixture() {
     await cp(join(production, "palette.json"), assetPath("palette.json"));
     await cp(join(production, "actors/grass-rat.json"), assetPath("actors/grass-rat.json"));
     await cp(join(production, "raw/rat-sheet.png"), assetPath("raw/rat-sheet.png"));
+    await mkdir(assetPath("atlases"));
+    await cp(join(production, "atlases/armed-melee.json"), assetPath("atlases/armed-melee.json"));
+    await cp(join(production, "atlases/armed-melee.png"), assetPath("atlases/armed-melee.png"));
     await mkdir(assetPath("ui"));
     await cp(join(production, "ui/inventory-icons.json"), assetPath("ui/inventory-icons.json"));
     await cp(join(production, "ui/inventory-icons.png"), assetPath("ui/inventory-icons.png"));
